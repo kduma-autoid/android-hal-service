@@ -54,7 +54,7 @@ class SunmiSs2222DeviceBeepTest {
         initialize(deviceBeep = false)
         scan()
         execute("beep", """{"kind":"ok"}""")
-        execute("setConfig", """{"goodReadBeep":false}""")
+        execute("setBeep", """{"enabled":false}""")
         verify(exactly = 0) { beeper.beep() }
         verify { driver.muteGoodReadBeep = false }
         coVerify { driver.beep(error = false) }
@@ -62,15 +62,15 @@ class SunmiSs2222DeviceBeepTest {
     }
 
     @Test
-    fun goodReadBeepSwitchesTheDeviceBeepNotTheScanners() = runTest {
+    fun setBeepSwitchesTheDeviceBeepNotTheScanners() = runTest {
         initialize(deviceBeep = true)
-        execute("setConfig", """{"goodReadBeep":false}""")
+        execute("setBeep", """{"enabled":false}""")
         scan()
         verify(exactly = 0) { beeper.beep() }
 
         execute("beep", """{"kind":"ok"}""")
         verify(exactly = 1) { beeper.beep() }
-        execute("setConfig", """{"goodReadBeep":true}""")
+        execute("setBeep", """{"enabled":true}""")
         scan()
         verify(exactly = 2) { beeper.beep() }
         coVerify(exactly = 0) { driver.writeParams(match { 0x38 in it }) }

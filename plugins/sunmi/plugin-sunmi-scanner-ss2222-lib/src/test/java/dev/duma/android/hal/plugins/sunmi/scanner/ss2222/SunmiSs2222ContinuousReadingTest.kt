@@ -125,7 +125,7 @@ class SunmiSs2222ContinuousReadingTest {
             check(state == State.IDLE) { "writeParams while $state" }
         }
 
-        val result = plugin.execute("sunmi.scanner.ss2222.setConfig", """{"goodReadBeep":false}""")
+        val result = plugin.execute("sunmi.scanner.ss2222.setSymbologies", """{"EAN8":true}""")
 
         assertTrue(result.toString(), result is CommandResult.Success)
         coVerify(timeout = 2_000, exactly = 2) { driver.start(singleShot = false) }

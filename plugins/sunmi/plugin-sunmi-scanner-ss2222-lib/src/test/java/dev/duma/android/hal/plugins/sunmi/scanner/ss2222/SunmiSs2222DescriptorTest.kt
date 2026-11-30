@@ -38,7 +38,7 @@ class SunmiSs2222DescriptorTest {
 
     @Test fun `invalid writes are rejected even with no hardware and unknown interface methods stay unsupported`() = runTest {
         val plugin = SunmiSs2222ScannerPlugin()
-        assertEquals("bad_request", (plugin.execute("${plugin.pluginId}.setConfig", """{"permanent":true}""") as CommandResult.Failure).code)
+        assertEquals("bad_request", (plugin.execute("${plugin.pluginId}.setSymbologies", """{"permanent":true}""") as CommandResult.Failure).code)
         assertEquals("unsupported_method", (plugin.execute("barcodeScanner.factoryReset", "{}") as CommandResult.Failure).code)
     }
 }

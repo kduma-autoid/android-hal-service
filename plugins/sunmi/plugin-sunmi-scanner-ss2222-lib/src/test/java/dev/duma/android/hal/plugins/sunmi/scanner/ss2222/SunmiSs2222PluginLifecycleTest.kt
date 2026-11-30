@@ -140,7 +140,7 @@ class SunmiSs2222PluginLifecycleTest {
     @Test fun diagnosticsAndNamedWritesShareValidationBeforeUsb() = runTest {
         plugin.initialize(pluginContext())
         val calls = listOf(
-            "setConfig" to """{"symbologies":{"MICROPDF417":true}}""",
+            "setSymbologies" to """{"MICROPDF417":true}""",
             "setParams" to """{"parameters":[{"id":138,"value":12}]}""",
             "rawCommand" to """{"opcode":198,"data":"FF F3 03 01"}""",
             "rawCommand" to """{"opcode":198,"data":"FF 03 01","status":8}""",
@@ -148,7 +148,7 @@ class SunmiSs2222PluginLifecycleTest {
         )
         for ((method, params) in calls) {
             val result = plugin.execute("sunmi.scanner.ss2222.$method", params) as CommandResult.Failure
-            assertEquals(if (!BuildConfig.WITH_EXPERIMENTAL && method != "setConfig") "unsupported_method" else "bad_request", result.code)
+            assertEquals(if (!BuildConfig.WITH_EXPERIMENTAL && method != "setSymbologies") "unsupported_method" else "bad_request", result.code)
         }
         coVerify(exactly = 0) { drivers.single().writeParams(any()) }
     }

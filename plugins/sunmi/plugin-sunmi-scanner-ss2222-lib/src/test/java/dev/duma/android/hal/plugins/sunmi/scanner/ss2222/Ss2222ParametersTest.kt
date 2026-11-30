@@ -10,9 +10,9 @@ import kotlin.test.assertTrue
 class Ss2222ParametersTest {
     private fun json(value: String) = Json.parseToJsonElement(value).jsonObject
 
-    @Test fun `named configuration maps only the verified symbologies and sound settings`() {
-        assertEquals(mapOf(0xF024 to 1, 0x03 to 0, 0x38 to 0), Ss2222Parameters.config(json(
-            """{"symbologies":{"DATA_MATRIX":true,"EAN13":false},"goodReadBeep":false}"""
+    @Test fun `named symbologies map only to the verified parameters`() {
+        assertEquals(mapOf(0xF024 to 1, 0x03 to 0), Ss2222Parameters.symbologies(json(
+            """{"DATA_MATRIX":true,"EAN13":false}"""
         )))
         assertEquals(14, Ss2222Parameters.symbologies.size)
         assertTrue(0x09 !in Ss2222Parameters.configurableIds) // Code93 never decoded on the device.
@@ -21,10 +21,10 @@ class Ss2222ParametersTest {
 
     @Test fun `wrong types unknown options and irreversible settings are rejected`() {
         for (input in listOf(
-            """{"goodReadBeep":"false"}""", """{"beepVolume":"low"}""",
-            """{"symbologies":{"AZTEC":true}}""", """{"symbologies":[]}""",
-            """{"goodReadBeep":true,"permanent":true}""", "{}",
-        )) assertFailsWith<IllegalArgumentException>(input) { Ss2222Parameters.config(json(input)) }
+            """{"EAN13":"false"}""", """{"beepVolume":"low"}""",
+            """{"AZTEC":true}""", """{"symbologies":{"EAN13":true}}""",
+            """{"EAN13":true,"permanent":true}""", "{}",
+        )) assertFailsWith<IllegalArgumentException>(input) { Ss2222Parameters.symbologies(json(input)) }
         for (id in listOf(0xEB, 0xF303, 0x8A, 0xF202, 0x69, 0x68, 0x6A, 0x8C, 0x2D)) {
             assertFailsWith<IllegalArgumentException> { Ss2222Parameters.validateWrites(mapOf(id to 0)) }
         }

@@ -49,7 +49,7 @@ z głośnika urządzenia (głośność multimediów) raz na każdy przyjęty kod
 więc nie czeka na wypisanie kodu w trybie klawiatury i nie opóźnia odczytu ciągłego. Dźwięk i klasa `Beeper` są w module
 `plugins/common/scan-feedback-lib`, wspólnym z pluginem skanera wbudowanego.
 
-- `goodReadBeep` w `setConfig`/`getConfig` dotyczy wtedy beepu HAL (do ponownej inicjalizacji pluginu); `38` zostaje `00`.
+- `isBeep`/`setBeep` dotyczą wtedy beepu HAL (do ponownej inicjalizacji pluginu); `38` zostaje `00`.
 - Metoda `beep` gra z urządzenia: `ok` ten sam dźwięk, `error` oktawę niżej.
 - `setParams` i `rawCommand` nadal piszą wprost do skanera.
 - Przy zamknięciu i po błędzie HAL oddaje skaner z `38=01` (wartość fabryczna), także gdy zastał `00`: najpewniej zostawił
@@ -96,7 +96,7 @@ skaner włączony (`E9`) zamiast wyłączonego (`EA`), więc nie zostaje martwy 
 Kontrolowane zamknięcie przywraca parametry i włącza skaner niezależnie od ustawienia. Inicjalizacja
 nadal na chwilę wysyła `EA`, bo zapis parametrów wymaga bezczynności.
 
-- Operacje wymagające bezczynności (`trigger`, `startContinuous`, `setConfig`, `setParams`,
+- Operacje wymagające bezczynności (`trigger`, `startContinuous`, `setSymbologies`, `setParams`,
   `rawCommand` `C6`/`E9`) najpierw zatrzymują sesję tła, a po nich odczyt ciągły wraca sam.
   Po `trigger` wraca dopiero po pojedynczym odczycie (lub `stop`).
 - `stop` przy wyłączonym ustawieniu kończy bieżący skan, po czym odczyt ciągły wraca. Żeby skaner
@@ -116,9 +116,11 @@ Natywne nazwy mają prefiks `sunmi.scanner.ss2222.`. Wszystkie parametry są obi
 | `startContinuous` | `{}` | `{}` po ACK, kolejne wyniki |
 | `getStatus` | `{}` | `state`, `available`, `keyboardFilterEnabled`, `continuous`, `usbMode`, `device` |
 | `getDeviceInfo` | `{}` | `model`, `productId`, `hardwareVersion`, `firmwareVersion` |
-| `getConfig` | `{}` | `symbologies`, `goodReadBeep` |
-| `setConfig` | częściowa konfiguracja poniżej | `{}` po kontrolnym odczycie |
-| `beep` | `{"kind":"ok"}` lub `{"kind":"error"}` | `{}` po ACK (z urządzenia: od razu) |
+| `getSymbologies` | `{}` | `{"EAN13":true,…}`; nieznana wartość to `null` |
+| `setSymbologies` | podzbiór poniższych kluczy | `{}` po kontrolnym odczycie; wszystkie albo żadna |
+| `isBeep` | `{}` | `{"enabled":true}` |
+| `setBeep` | `{"enabled":false}` | `{}` |
+| `beep` | `{}`, `{"kind":"ok"}` lub `{"kind":"error"}` | `{}` po ACK (z urządzenia: od razu) |
 | `readParam` | `{"id":138}` | `{"id":138,"value":"11"}` (hex) |
 | `setParams` | `{"parameters":[{"id":3,"value":1}]}` | `{}` |
 | `rawCommand` | `{"opcode":163,"data":""}` | odpowiedź zależna od opcode |
@@ -129,16 +131,13 @@ bo tak mówi kontrakt interfejsu. Diagnostyka
 eksperymentalnych i uprawnienia `super`. Wywołanie AAR bezpośrednio omija autoryzację hosta;
 aplikacja osadzająca bibliotekę odpowiada za kontrolę dostępu do jej API.
 
-Przykład konfiguracji:
+Przykład `setSymbologies`:
 
 ```json
-{
-  "symbologies": {"DATA_MATRIX": true, "EAN13": true},
-  "goodReadBeep": false
-}
+{"DATA_MATRIX": true, "EAN13": true}
 ```
 
-| Klucz `symbologies` | Parametr SSI |
+| Symbologia | Parametr SSI |
 |---|---|
 | `EAN13`, `EAN8` | `03`, `04` |
 | `UPC_A`, `UPC_E` | `01`, `02` |
@@ -148,9 +147,9 @@ Przykład konfiguracji:
 | `PDF417`, `CODE11`, `GS1_DATABAR` | `0F`, `0A`, `F052` |
 
 Przełączniki przyjmują boolean. `DATA_MATRIX` dotyczy potwierdzonego kwadratowego Data Matrix.
-Nie ma osobnego przełącznika MicroPDF417. `goodReadBeep` to `38` (0/1). Głośności skanera (`8C`) plugin nie zmienia.
+Nie ma osobnego przełącznika MicroPDF417. `isBeep`/`setBeep` bez beepu z urządzenia to `38` (0/1). Głośności skanera (`8C`) plugin nie zmienia.
 Nieznane ustawienia i wartości są odrzucane przed wysłaniem USB. Nieznane wartości odczytane
-z urządzenia mają w `getConfig` wartość `null`.
+z urządzenia mają w `getSymbologies` wartość `null`.
 
 Zapisy są dozwolone w bezczynności, wyłącznie ze statusem SSI `00`. Sterownik zapamiętuje
 poprzednie wartości, weryfikuje zapis i przy częściowym błędzie próbuje go wycofać.
@@ -166,7 +165,7 @@ Diagnostyka czyta wyłącznie parametry z niepustą odpowiedzią w dostarczonym 
 
 - `A3`: brak danych; zwraca `{"reply":"..."}` z pełną odpowiedzią SSI.
 - `C7`: jeden identyfikator parametru, np. `"F2 02"`; wynik jak `readParam`.
-- `C6`: `"FF <id> <value> ..."`; ten sam zakres zapisów co `setConfig`.
+- `C6`: `"FF <id> <value> ..."`; symbologie i `38`.
 - `E6`: `"00"` lub `"01"`; jak `beep`.
 - `E9`, `EA`: brak danych; jak `startContinuous` i `stop`.
 

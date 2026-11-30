@@ -135,7 +135,7 @@ async function startReading() {
   if (isSs2222.value) {
     try {
       if (beepAtEnd.value) {
-        await ss2222('setConfig', { goodReadBeep: false });
+        await ss2222('setBeep', { enabled: false });
         muted = true;
       }
       try {
@@ -170,7 +170,7 @@ async function restoreBeep() {
   if (!muted) return;
   muted = false;
   try {
-    await ss2222('setConfig', { goodReadBeep: true });
+    await ss2222('setBeep', { enabled: true });
   } catch {
     /* the scanner may be gone */
   }

@@ -35,23 +35,15 @@ internal object Ss2222Parameters {
         return value.content
     }
 
-    private fun boolean(params: JsonObject, key: String): Boolean {
+    fun boolean(params: JsonObject, key: String): Boolean {
         val value = params[key] as? JsonPrimitive
         require(value != null && !value.isString && value.booleanOrNull != null) { "$key must be a boolean" }
         return value.booleanOrNull!!
     }
 
-    fun config(params: JsonObject): Map<Int, Int> {
-        checkKeys(params, setOf("symbologies", "goodReadBeep"))
-        val values = linkedMapOf<Int, Int>()
-        if ("symbologies" in params) {
-            val codes = params["symbologies"] as? JsonObject
-                ?: throw IllegalArgumentException("symbologies must be an object")
-            checkKeys(codes, symbologies.keys)
-            codes.keys.forEach { key -> values[symbologies.getValue(key)] = if (boolean(codes, key)) 1 else 0 }
-        }
-        if ("goodReadBeep" in params) values[GOOD_READ_BEEP] = if (boolean(params, "goodReadBeep")) 1 else 0
-        return validateWrites(values)
+    fun symbologies(params: JsonObject): Map<Int, Int> {
+        checkKeys(params, symbologies.keys)
+        return validateWrites(params.keys.associate { symbologies.getValue(it) to if (boolean(params, it)) 1 else 0 })
     }
 
     fun parameters(params: JsonObject): Map<Int, Int> {
