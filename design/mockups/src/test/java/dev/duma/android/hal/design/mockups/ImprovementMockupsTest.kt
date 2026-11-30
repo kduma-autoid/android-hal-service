@@ -5,6 +5,9 @@ import dev.duma.android.hal.design.mockups.ui.improvements.DiagnosticsReportScre
 import dev.duma.android.hal.design.mockups.ui.improvements.GrantRequestPolishScreen
 import dev.duma.android.hal.design.mockups.ui.improvements.OverviewStoppedUnexpectedlyScreen
 import dev.duma.android.hal.design.mockups.ui.improvements.QuickSettingsTileIllustration
+import dev.duma.android.hal.design.mockups.ui.improvements.WidgetMediumPhoneIllustration
+import dev.duma.android.hal.design.mockups.ui.improvements.WidgetMediumTerminalIllustration
+import dev.duma.android.hal.design.mockups.ui.improvements.WidgetSmallStatesIllustration
 import org.junit.Rule
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -29,4 +32,7 @@ class ImprovementMockupsTest {
     @Test fun i03_grant_request_pl_phone_light() = shot("I-03-grant-request-pl", MockDevice.Phone) { GrantRequestPolishScreen() }
     @Test fun i04_device_setup_restricted_flex3_light() = shot("I-04-device-setup-restricted", MockDevice.Flex3) { DeviceSetupRestrictedScreen() }
     @Test fun i05_quick_settings_tile_phone_dark() = shot("I-05-quick-settings-tile", MockDevice.Phone, dark = true) { QuickSettingsTileIllustration() }
+    @Test fun i06_widget_small_states_phone_light() = shot("I-06-widget-small-states", MockDevice.Phone) { WidgetSmallStatesIllustration() }
+    @Test fun i07_widget_medium_flex3_light() = shot("I-07-widget-medium", MockDevice.Flex3) { WidgetMediumTerminalIllustration() }
+    @Test fun i08_widget_medium_phone_dark() = shot("I-08-widget-medium", MockDevice.Phone, dark = true) { WidgetMediumPhoneIllustration() }
 }

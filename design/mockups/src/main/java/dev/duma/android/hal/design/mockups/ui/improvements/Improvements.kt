@@ -306,12 +306,12 @@ private fun QsTile(
 ) {
     val bg = if (active) activeColor else qsInactive
     val fg = if (active) activeContent else Color(0xFFE4E1E9)
-    Surface(modifier.height(72.dp), shape = RoundedCornerShape(28.dp), color = bg, contentColor = fg) {
-        Row(Modifier.padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    Surface(modifier.heightIn(min = 72.dp), shape = RoundedCornerShape(28.dp), color = bg, contentColor = fg) {
+        Row(Modifier.padding(horizontal = 16.dp, vertical = 8.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             icon(fg)
             Column {
                 Text(title, style = MaterialTheme.typography.titleSmall, maxLines = 1)
-                Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                Text(subtitle, style = MaterialTheme.typography.bodySmall, maxLines = 3)
             }
         }
     }
@@ -329,6 +329,7 @@ private fun HalMark(color: Color, letter: Color) {
 @Composable
 fun QuickSettingsTileIllustration() {
     val s = MaterialTheme.colorScheme
+    val muted = Color(0xFFC7C5D0)
     Box(Modifier.fillMaxSize().background(qsBlack)) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Text("9:15  Mon, 30 Nov", style = MaterialTheme.typography.titleMedium, color = Color.White, modifier = Modifier.padding(top = 8.dp, bottom = 4.dp))
@@ -337,18 +338,21 @@ fun QuickSettingsTileIllustration() {
                 QsTile("Bluetooth", "Off", false, s.primaryContainer, s.onPrimaryContainer, Modifier.weight(1f)) { Icon(Icons.Outlined.Bluetooth, null) }
             }
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                QsTile("HAL Service", "Running · 8400", true, s.primary, s.onPrimary, Modifier.weight(1f)) { HalMark(it, s.primary) }
+                // main state of the illustration: the service is stopped, tap starts it
+                QsTile("HAL Service", "Tap to start", false, s.primary, s.onPrimary, Modifier.weight(1f)) { HalMark(it, qsInactive) }
                 QsTile("Flashlight", "Off", false, s.primaryContainer, s.onPrimaryContainer, Modifier.weight(1f)) { Icon(Icons.Outlined.FlashlightOn, null) }
             }
-            Text(
-                "Illustration — not an app screen",
-                style = MaterialTheme.typography.labelMedium, color = Color(0xFFC7C5D0),
-                modifier = Modifier.padding(top = 4.dp),
-            )
+            Text("Illustration — not an app screen", style = MaterialTheme.typography.labelMedium, color = muted, modifier = Modifier.padding(top = 4.dp))
             Spacer(Modifier.height(24.dp))
-            Text("Same tile when the service is stopped:", style = MaterialTheme.typography.labelMedium, color = Color(0xFFC7C5D0))
-            Row {
-                QsTile("HAL Service", "Stopped", false, s.primary, s.onPrimary, Modifier.fillMaxWidth(0.5f).padding(end = 6.dp)) { HalMark(it, qsInactive) }
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Running", style = MaterialTheme.typography.labelMedium, color = muted)
+                    QsTile("HAL Service", "Running · 8400", true, s.primary, s.onPrimary, Modifier.fillMaxWidth()) { HalMark(it, s.primary) }
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("After a crash", style = MaterialTheme.typography.labelMedium, color = muted)
+                    QsTile("HAL Service", "Stopped unexpectedly · Tap to start", false, s.primary, s.onPrimary, Modifier.fillMaxWidth()) { HalMark(it, qsInactive) }
+                }
             }
         }
     }
