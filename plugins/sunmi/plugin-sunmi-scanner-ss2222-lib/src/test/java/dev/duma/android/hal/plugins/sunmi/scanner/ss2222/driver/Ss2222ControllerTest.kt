@@ -161,6 +161,19 @@ class Ss2222ControllerTest {
     }
 
     @Test
+    fun `host trigger mode left behind by a killed HAL is not handed back`() = runTest {
+        val fixture = fixture(this)
+        fixture.transport.parameters[0x8A] = 0x08
+        fixture.transport.parameters[0x88] = 0x63
+        fixture.controller.initialize(fixture.transport)
+
+        fixture.controller.controlledClose()
+
+        assertEquals(0x11, fixture.transport.parameters[0x8A])
+        assertEquals(0x1E, fixture.transport.parameters[0x88])
+    }
+
+    @Test
     fun `closing waits for keyboard output and hands the scanner back reading`() = runTest {
         val fixture = fixture(this, commandTimeoutMs = 2_000)
         fixture.transport.outputMsPerByte = 20

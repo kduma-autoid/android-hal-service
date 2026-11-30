@@ -264,7 +264,7 @@ class Ss2222Driver(
             permissionRequest = null
             // Not bound to this driver's scope, which is cancelled at the end. The next driver waits for
             // it, see [discoverAndConnect].
-            val cleanup = closingScope.launch {
+            val cleanup = chainClose {
                 try {
                     controller.controlledClose()
                     // Barrier against an open/initialize path which started before close().
@@ -284,8 +284,7 @@ class Ss2222Driver(
                     scope.cancel()
                 }
             }
-            lastClose = cleanup
-            // Usually done in some 50 ms. A scanner busy typing a code out answers only afterwards, which
+            // Usually done well within that. A scanner busy typing a code out answers only afterwards, which
             // takes seconds, and the caller is the main thread: finish in the background then.
             runBlocking(Dispatchers.IO) { withTimeoutOrNull(CLOSE_WAIT_MS) { cleanup.join() } }
         }
@@ -564,8 +563,22 @@ class Ss2222Driver(
         /** Longest [close] keeps its caller waiting. */
         private const val CLOSE_WAIT_MS = 500L
         private val closingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+        /**
+         * The latest close. Each one waits for those before it: a driver closed while it was still
+         * waiting to connect is done at once, and must not hide an earlier one that is not.
+         */
         @Volatile
-        private var lastClose: Job? = null
+        internal var lastClose: Job? = null
+
+        @Synchronized
+        private fun chainClose(cleanup: suspend () -> Unit): Job {
+            val previous = lastClose
+            return closingScope.launch {
+                previous?.join()
+                cleanup()
+            }.also { lastClose = it }
+        }
         private const val MODE_SWITCH_TIMEOUT_MS = 8_000L
         /** The scanner in TTDATA mode (`F2 01` = 0C): its engine maker's own USB identity. */
         const val DATA_VENDOR_ID = 0xAF99

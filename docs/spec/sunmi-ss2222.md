@@ -143,7 +143,7 @@ poprzednie wartości, weryfikuje zapis i przy częściowym błędzie próbuje go
 Kontrolowane `dispose()` przywraca ustawienia sprzed przejęcia urządzenia i włącza skanowanie
 dla innych aplikacji. Sprzątanie ma ograniczenie czasu. Po zabiciu procesu lub utracie USB
 przywrócenie nie jest gwarantowane: ustawienia tymczasowe mogą pozostać do odłączenia zasilania.
-`dispose()` czeka na to najwyżej 500 ms (zwykle ok. 50 ms), bo działa na głównym wątku. Gdy skaner jeszcze wypisuje kod,
+`dispose()` czeka na to najwyżej 500 ms, bo działa na głównym wątku. Gdy skaner jeszcze wypisuje kod,
 zamykanie kończy się w tle, a następny driver w tym samym procesie czeka z połączeniem. Jeśli proces zginie wcześniej,
 skaner zostaje wyłączony do ponownego startu HAL lub podłączenia.
 

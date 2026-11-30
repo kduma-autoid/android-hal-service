@@ -19,6 +19,7 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
+import kotlinx.coroutines.Job
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -142,6 +143,35 @@ class Ss2222DriverUsbLifecycleTest {
             verify(exactly = 0) { fixture.usb.openDevice(any<UsbDevice>()) }
         } finally {
             driver.close()
+        }
+    }
+
+    @Test
+    fun `a driver connects only after every earlier close, even past a driver that never connected`() {
+        val scanner = usbDevice(6, "/dev/bus/usb/001/006")
+        val fixture = fixture(scanner, linkedMapOf("scanner" to scanner))
+        val requests = CountDownLatch(1)
+        every {
+            fixture.usb.requestPermission(any<UsbDevice>(), any<PendingIntent>())
+        } answers { requests.countDown() }
+        val slowClose = Job()
+        Ss2222Driver.lastClose = slowClose // an earlier driver still handing the scanner back
+
+        val second = driver(fixture.context, mutableListOf(), CountDownLatch(1))
+        second.open()
+        val startedAt = System.nanoTime()
+        second.close()
+        assertTrue((System.nanoTime() - startedAt) / 1_000_000 < 2_000, "close() must not block its caller")
+
+        val third = driver(fixture.context, mutableListOf(), CountDownLatch(1))
+        try {
+            third.open()
+            assertFalse(requests.await(500, TimeUnit.MILLISECONDS), "must wait for the first close")
+            slowClose.complete()
+            assertTrue(requests.await(5, TimeUnit.SECONDS))
+        } finally {
+            slowClose.complete()
+            third.close()
         }
     }
 

@@ -136,8 +136,11 @@ internal class Ss2222Controller(
                 val lightMode = oneByteParameter(PARAM_LIGHT_MODE)
                 val decodeSession = oneByteParameter(PARAM_DECODE_SESSION)
                 synchronized(sessionLock) {
-                    snapshots[PARAM_DECODE_SESSION] = decodeSession
-                    snapshots[PARAM_TRIGGER_MODE] = triggerMode
+                    // Host trigger mode is what a HAL killed during a single read left behind, never the
+                    // scanner's own setting: handed back like that it would read for no one.
+                    val leftBehind = triggerMode == TRIGGER_MODE_HOST
+                    snapshots[PARAM_DECODE_SESSION] = if (leftBehind) DECODE_SESSION_DEFAULT else decodeSession
+                    snapshots[PARAM_TRIGGER_MODE] = if (leftBehind) TRIGGER_MODE_DEFAULT else triggerMode
                     snapshots[PARAM_LIGHT_MODE] = lightMode
                 }
                 writeAndVerify(
