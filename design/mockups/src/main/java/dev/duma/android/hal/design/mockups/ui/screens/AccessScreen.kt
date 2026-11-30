@@ -157,7 +157,12 @@ fun TokenDetailScreen(t: Token) {
 fun TokenDetailBody(t: Token, modifier: Modifier = Modifier, paneTitle: Boolean = false) {
     CenteredColumn(720.dp, modifier) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
-            if (paneTitle) item { Text(t.name, Modifier.padding(16.dp), style = MaterialTheme.typography.headlineSmall) }
+            if (paneTitle) item {
+                Row(Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                    Text(t.name, Modifier.weight(1f), style = MaterialTheme.typography.headlineSmall)
+                    RevokeButton()
+                }
+            }
             if (t.fullAccess) item {
                 Banner(
                     Status.Warning, "Full access", "This client can call every method except super and experimental ones.",
@@ -165,59 +170,40 @@ fun TokenDetailBody(t: Token, modifier: Modifier = Modifier, paneTitle: Boolean 
                 )
             }
             item { SectionHeader("Client") }
-            item {
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    overlineContent = { Text("Type") },
-                    headlineContent = { Text(when (t.type) { ClientType.Web -> "Web app"; ClientType.Android -> "Android app"; ClientType.Service -> "Service" }) },
-                )
-            }
+            item { Field("Type", when (t.type) { ClientType.Web -> "Web app"; ClientType.Android -> "Android app"; ClientType.Service -> "Service" }) }
             item { CopyableRow(if (t.type == ClientType.Web) "Origin" else "Package", t.identity) }
-            if (t.certificate != null) item {
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    overlineContent = { Text("Signing certificate") },
-                    headlineContent = { Text(t.certificate, style = HalType.monoBody) },
-                )
-            }
+            if (t.certificate != null) item { Field("Signing certificate", t.certificate, mono = true) }
             item { SectionHeader("Permissions") }
             permissionRows(t)
             item { SectionHeader("Grant") }
             item {
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    overlineContent = { Text("Granted") },
-                    headlineContent = { Text(t.granted) },
-                    supportingContent = { Text("By ${t.grantedBy.replaceFirstChar { it.lowercase() }.let { if (it.startsWith("a person")) "a person on this device" else it }}") },
-                )
+                val by = if (t.grantedBy.startsWith("A person")) "a person on this device" else t.grantedBy.replaceFirstChar { it.lowercase() }
+                Field("Granted", t.granted + " · by $by")
             }
-            item {
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    overlineContent = { Text("Expires") },
-                    headlineContent = { Text(t.expires) },
-                    supportingContent = t.expiresIn?.let { e -> { Text(e) } },
-                )
-            }
-            item {
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    overlineContent = { Text("Token") },
-                    headlineContent = { Text(t.token, style = HalType.monoBody) },
-                )
-            }
-            item {
-                OutlinedButton(
-                    onClick = {},
-                    Modifier.padding(16.dp).fillMaxWidth(),
-                    colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
-                ) {
-                    Icon(Icons.Outlined.KeyOff, null, Modifier.padding(end = 8.dp))
-                    Text("Revoke access")
-                }
-            }
+            item { Field("Expires", t.expires + (t.expiresIn?.let { " ($it)" } ?: "")) }
+            item { Field("Token", t.token, mono = true) }
+            if (!paneTitle) item { RevokeButton(Modifier.padding(16.dp).fillMaxWidth()) }
         }
+    }
+}
+
+@Composable
+private fun Field(label: String, value: String, mono: Boolean = false) {
+    Column(Modifier.padding(horizontal = 16.dp, vertical = 6.dp)) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(value, style = if (mono) HalType.monoBody else MaterialTheme.typography.bodyLarge)
+    }
+}
+
+@Composable
+private fun RevokeButton(modifier: Modifier = Modifier) {
+    OutlinedButton(
+        onClick = {}, modifier,
+        colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error),
+    ) {
+        Icon(Icons.Outlined.KeyOff, null, Modifier.padding(end = 8.dp))
+        Text("Revoke access")
     }
 }
 

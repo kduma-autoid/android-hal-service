@@ -1,6 +1,10 @@
 package dev.duma.android.hal.design.mockups
 
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.ui.Modifier
 import dev.duma.android.hal.design.mockups.fake.FakeData
+import dev.duma.android.hal.design.mockups.ui.components.*
 import dev.duma.android.hal.design.mockups.ui.screens.*
 import org.junit.Rule
 import org.junit.Test
@@ -15,8 +19,10 @@ import org.robolectric.annotation.GraphicsMode
 class ProposedMockupsTest {
     @get:Rule val rule = createMockupRule()
 
-    private fun shot(name: String, device: MockDevice, dark: Boolean, content: @androidx.compose.runtime.Composable () -> Unit) =
-        captureMockup(rule, name, device, dark, content)
+    private fun shot(
+        name: String, device: MockDevice, dark: Boolean, fontScale: Float = 1f,
+        content: @androidx.compose.runtime.Composable () -> Unit,
+    ) = captureMockup(rule, name, device, dark, fontScale, content)
 
     private val P = MockDevice.Phone
     private val PT = MockDevice.PhoneTall
@@ -63,4 +69,73 @@ class ProposedMockupsTest {
     @Test fun m14_interface_providers_printer_pos_light() = shot("14-interface-providers-printer", POS, false) {
         HardwareScreen(HardwareUiState(tab = HwTab.Interfaces, selectedInterface = ifacePrinter))
     }
+
+
+    // ---- 15-18 Access
+    @Test fun m15_tokens_phone_light() = shot("15-tokens", P, false) { AccessScreen(AccessUiState()) }
+    @Test fun m15_tokens_phone_dark() = shot("15-tokens", P, true) { AccessScreen(AccessUiState()) }
+    @Test fun m16_token_detail_full_access_phone_light() = shot("16-token-detail-full-access", P, false) { TokenDetailScreen(FakeData.tokens[1]) }
+    @Test fun m17_tokens_detail_pos_light() = shot("17-tokens-detail", POS, false) { AccessScreen(AccessUiState(selected = 3)) }
+    private val revoke: @androidx.compose.runtime.Composable () -> Unit = {
+        Box(Modifier.fillMaxSize()) {
+            AccessScreen(AccessUiState())
+            ScrimOverlay { RevokeDialog("pos-frontend") }
+        }
+    }
+    @Test fun m18_revoke_dialog_phone_light() = shot("18-revoke-dialog", P, false, content = revoke)
+    @Test fun m18_revoke_dialog_phone_dark() = shot("18-revoke-dialog", P, true, content = revoke)
+
+    // ---- 19-23 Connections, broadcast, sign-in, onboarding, settings
+    @Test fun m19_connections_phone_light() = shot("19-connections", P, false) { ConnectionsScreen(ConnectionsUiState()) }
+    @Test fun m19_connections_phone_dark() = shot("19-connections", P, true) { ConnectionsScreen(ConnectionsUiState()) }
+    @Test fun m19_connections_pos_light() = shot("19-connections", POS, false) { ConnectionsScreen(ConnectionsUiState()) }
+    @Test fun m20_broadcast_events_phone_light() = shot("20-broadcast-events", P, false) { BroadcastEventsScreen(BroadcastUiState(false)) }
+    @Test fun m21_signin_key_hidden_phone_light() = shot("21-signin-key-hidden", P, false) {
+        AccessScreen(AccessUiState(tab = AccessTab.SignIn))
+    }
+    @Test fun m22_onboarding_phone_light() = shot("22-onboarding", P, false) { OnboardingScreen() }
+    @Test fun m22_onboarding_phone_dark() = shot("22-onboarding", P, true) { OnboardingScreen() }
+    @Test fun m22_onboarding_pos_light() = shot("22-onboarding", POS, false) { OnboardingScreen() }
+    @Test fun m23_settings_phone_light() = shot("23-settings", P, false) { SettingsScreen(DeviceSetupState(true, false, false)) }
+
+    // ---- P2: 24-41
+    @Test fun m24_service_stopped_hardware_phone_light() = shot("24-service-stopped-hardware", P, false) { HardwareScreen(HardwareUiState(running = false)) }
+    @Test fun m25_tokens_empty_phone_light() = shot("25-tokens-empty", P, false) { AccessScreen(AccessUiState(tokens = emptyList())) }
+    @Test fun m26_overview_starting_phone_light() = shot("26-overview-starting", P, false) {
+        OverviewScreen(OverviewUiState(ServiceState.Starting, emptyList()))
+    }
+    @Test fun m27_overview_lan_phone_light() = shot("27-overview-lan", P, false) {
+        OverviewScreen(OverviewUiState(ServiceState.Running, FakeData.attentionLan, lan = true))
+    }
+    @Test fun m28_plugin_experimental_phone_light() = shot("28-plugin-experimental", P, false) { PluginDetailScreen(PluginDetailState("sunmi.kiosk")) }
+    @Test fun m29_plugin_partial_experimental_phone_light() = shot("29-plugin-partial-experimental", P, false) { PluginDetailScreen(PluginDetailState("sunmi.card")) }
+    @Test fun m30_plugin_unsupported_phone_light() = shot("30-plugin-unsupported", P, false) { PluginDetailScreen(PluginDetailState("sunmi.nfc")) }
+    @Test fun m30_plugin_unsupported_phone_dark() = shot("30-plugin-unsupported", P, true) { PluginDetailScreen(PluginDetailState("sunmi.nfc")) }
+    @Test fun m31_plugin_not_available_phone_light() = shot("31-plugin-not-available", P, false) { PluginDetailScreen(PluginDetailState(null, notFound = true)) }
+    @Test fun m32_interface_methods_printer_phone_light() = shot("32-interface-methods-printer", P, false) {
+        InterfaceDetailScreen(InterfaceDetailState("printer", IfaceTab.Methods, expanded = setOf("printer.printImage")))
+    }
+    @Test fun m33_broadcast_events_on_phone_light() = shot("33-broadcast-events-on", P, false) { BroadcastEventsScreen(BroadcastUiState(true)) }
+    @Test fun m34_server_settings_phone_light() = shot("34-server-settings", P, false) {
+        ServerSettingsScreen(ServerSettingsUiState(customPort = true, portText = "99999", portError = true, lan = true))
+    }
+    @Test fun m35_signin_key_shown_phone_light() = shot("35-signin-key-shown", P, false) {
+        AccessScreen(AccessUiState(tab = AccessTab.SignIn, signIn = SignInUiState(true, true, keyShown = true)))
+    }
+    @Test fun m36_signin_off_phone_light() = shot("36-signin-off", P, false) {
+        AccessScreen(AccessUiState(tab = AccessTab.SignIn, signIn = SignInUiState(false, false)))
+    }
+    @Test fun m37_stop_dialog_phone_light() = shot("37-stop-dialog", P, false) {
+        Box(Modifier.fillMaxSize()) { OverviewScreen(running); ScrimOverlay { StopDialog() } }
+    }
+    @Test fun m38_http_endpoints_sheet_phone_light() = shot("38-http-endpoints-sheet", P, false) {
+        Box(Modifier.fillMaxSize()) { ConnectionsScreen(ConnectionsUiState()); HttpEndpointsSheet() }
+    }
+    @Test fun m39_plugins_filter_issues_phone_light() = shot("39-plugins-filter-issues", P, false) {
+        HardwareScreen(HardwareUiState(filter = PluginFilter.Issues))
+    }
+    @Test fun m40_plugin_methods_pos_light() = shot("40-plugin-methods", POS, false) {
+        HardwareScreen(HardwareUiState(selectedPlugin = printerMethods))
+    }
+    @Test fun m41_overview_fontscale_phone_light() = shot("41-overview-fontscale", P, false, fontScale = 1.3f) { OverviewScreen(running) }
 }

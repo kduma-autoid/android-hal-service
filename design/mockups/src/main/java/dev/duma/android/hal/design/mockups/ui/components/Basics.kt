@@ -155,10 +155,9 @@ fun CodeBlock(label: String, code: String, modifier: Modifier = Modifier) {
             }
             Text(
                 code,
-                Modifier.horizontalScroll(rememberScrollState()).padding(end = 8.dp),
+                Modifier.padding(end = 8.dp),
                 style = HalType.monoSmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
                 color = MaterialTheme.colorScheme.onSurface,
-                softWrap = false,
             )
         }
     }
@@ -273,5 +272,14 @@ fun BrandTile(size: Dp = 40.dp, modifier: Modifier = Modifier) {
 fun CenteredColumn(maxWidth: Dp, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
     Box(modifier.fillMaxWidth(), Alignment.TopCenter) {
         Box(Modifier.widthIn(max = maxWidth).fillMaxWidth()) { content() }
+    }
+}
+
+/** Compact read-only label/value pair (overline + value), 6dp vertical padding. */
+@Composable
+fun LabeledValue(label: String, modifier: Modifier = Modifier, content: @Composable () -> Unit) {
+    Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        content()
     }
 }

@@ -55,7 +55,7 @@ internal fun permissionInfo(p: String): Pair<String, ImageVector> = when {
     p.startsWith("barcodeScanner") -> "Barcode Scanner" to Icons.Outlined.QrCodeScanner
     p.startsWith("magneticCardReader") -> "Magnetic Card Reader" to Icons.Outlined.CreditCard
     p.startsWith("scale") -> "Scale" to Icons.Outlined.Scale
-    else -> p.substringBefore('.') to Icons.Outlined.Memory
+    else -> p.substringBefore('.').replaceFirstChar { it.uppercase() } to Icons.Outlined.Memory
 }
 
 /** The single consent composable shared by the overlay window and the Activity (spec 6.10 / 7.3). */

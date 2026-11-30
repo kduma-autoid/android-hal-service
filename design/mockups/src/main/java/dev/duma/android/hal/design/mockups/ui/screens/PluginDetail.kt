@@ -51,6 +51,7 @@ import dev.duma.android.hal.design.mockups.ui.components.CopyableRow
 import dev.duma.android.hal.design.mockups.ui.components.EmptyState
 import dev.duma.android.hal.design.mockups.ui.components.EventCard
 import dev.duma.android.hal.design.mockups.ui.components.HalTopBar
+import dev.duma.android.hal.design.mockups.ui.components.LabeledValue
 import dev.duma.android.hal.design.mockups.ui.components.MethodCard
 import dev.duma.android.hal.design.mockups.ui.components.SectionHeader
 import dev.duma.android.hal.design.mockups.ui.components.ServiceStoppedState
@@ -107,7 +108,7 @@ fun PluginDetailBody(state: PluginDetailState, modifier: Modifier = Modifier, pa
             tabs.forEach { (t, label) -> Tab(selected = t == state.tab, onClick = {}, text = { Text(label, maxLines = 1) }) }
         }
         CenteredColumn(840.dp, Modifier.weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
                 when (state.tab) {
                     PluginTab.Overview -> overview(p, state)
                     PluginTab.Methods -> methods(p, state)
@@ -167,23 +168,17 @@ private fun androidx.compose.foundation.lazy.LazyListScope.overview(p: Plugin, s
     }
     item { SectionHeader("About", top = 12.dp) }
     item {
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            overlineContent = { Text("Source") },
-            headlineContent = { Text(if (p.source is Source.External) "External app" else "Built-in") },
-            supportingContent = (p.source as? Source.External)?.let { s -> { Text(s.pkg, style = HalType.monoSmall) } },
-        )
+        LabeledValue("Source") {
+            Text(if (p.source is Source.External) "External app" else "Built-in", style = MaterialTheme.typography.bodyLarge)
+            (p.source as? Source.External)?.let { Text(it.pkg, style = HalType.monoSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
+        }
     }
     if (p.capabilities.isNotEmpty()) item {
-        ListItem(
-            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-            overlineContent = { Text("Capabilities") },
-            headlineContent = {
-                FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    p.capabilities.forEach { StatusLabel(Status.Info, it, null) }
-                }
-            },
-        )
+        LabeledValue("Capabilities") {
+            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                p.capabilities.forEach { StatusLabel(Status.Info, it, null) }
+            }
+        }
     }
 }
 

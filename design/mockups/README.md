@@ -8,17 +8,17 @@ JVM (Robolectric native graphics + Roborazzi). No device or emulator needed. Not
     ./gradlew :design:mockups:testDebugUnitTest
 
 PNGs are written to `/home/vercel-sandbox/android-hal-service/.context/ui-review/screens/proposed/`
-(constant `MOCKUP_OUT_DIR` in `src/test/.../MockupCapture.kt`) as `<name>-<device>-<light|dark>.png`.
+(constant `MOCKUP_OUT_DIR` in `src/test/.../MockupCapture.kt`) as `<NN-name>-<phone|pos>-<light|dark>.png`.
 
-## Adding a mockup
+## Layout
 
-Put the composable in `src/main` and add a test next to `SampleScreenMockupTest`:
+- `ui/theme` - `HalTheme`, `HalColors` (ALL colour generation; `ActiveColorMode` is the one-line switch:
+  material-kolor TonalSpot from `#4C5CF5` with the primary roles overridden, plus extended success/warning colours).
+- `ui/components` - StatusLabel, Banner, CodeBlock, CopyableRow, SectionHeader, EmptyState, MethodCard, DevBadge,
+  nav frame (NavigationBar on compact / NavigationRail on expanded), dialogs (scrim + Surface).
+- `ui/screens` - stateless `XScreen(state: XUiState)`; `fake/FakeData.kt` - spec 10.1 data.
+- `src/test/.../ProposedMockupsTest.kt` - one test per mockup file.
 
-    captureMockup(rule, "my-screen", MockDevice.Phone, dark = false) { MyScreen() }
-
-Devices: `phone` (411x891dp, xxhdpi, portrait, gesture nav bar) and `pos` (1280x800dp, mdpi, landscape).
-Content is wrapped in a fake status bar (24dp, "12:30" + icons) and, on phone, a gesture bar. Qualifiers are
-applied per capture, so window size class and `NavigationSuiteScaffold` (bar on phone, rail on pos) follow the device.
-
-`HalTheme` generates its colour scheme from the brand seed `#4C5CF5` with material-kolor; `HalTheme.extended`
-holds success/warning/neutral container colours.
+Devices: `phone` (411x891dp, xxhdpi), `PhoneTall` (same width, 2400dp tall, for `-full` mockups) and `pos`
+(1280x800dp, mdpi, landscape). No fake status/navigation bars are drawn. Expanded layouts (rail, list-detail,
+two columns) are chosen from the window width (>= 840dp), not from the adaptive scaffold.

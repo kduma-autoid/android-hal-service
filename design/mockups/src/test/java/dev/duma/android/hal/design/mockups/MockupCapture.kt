@@ -7,6 +7,9 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.unit.Density
 import dev.duma.android.hal.design.mockups.ui.theme.HalTheme
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.junit4.ComposeTestRule
@@ -48,12 +51,13 @@ fun captureMockup(
     name: String,
     device: MockDevice,
     dark: Boolean,
+    fontScale: Float = 1f,
     content: @Composable () -> Unit,
 ) {
     RuntimeEnvironment.setQualifiers(device.qualifiers(dark))
     val scenario = ActivityScenario.launch(ComponentActivity::class.java)
     scenario.onActivity { a ->
-        a.setContent { HalTheme(darkTheme = dark) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) { content() } } }
+        a.setContent { HalTheme(darkTheme = dark) { CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) { content() } } } }
     }
     rule.waitForIdle()
     File(MOCKUP_OUT_DIR).mkdirs()
