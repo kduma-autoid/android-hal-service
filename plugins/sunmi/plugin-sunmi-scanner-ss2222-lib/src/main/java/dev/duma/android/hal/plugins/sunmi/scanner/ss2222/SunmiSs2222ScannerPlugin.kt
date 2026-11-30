@@ -174,7 +174,7 @@ class SunmiSs2222ScannerPlugin internal constructor(
                 val body = buildJsonObject {
                     put("data", String(raw, start, end - start, Charsets.UTF_8))
                     put("format", codeId?.format ?: "UNKNOWN")
-                    put("rawData", Base64.encodeToString(raw, start, raw.size - start, Base64.NO_WRAP))
+                    put("rawData", Base64.encodeToString(raw, start, end - start, Base64.NO_WRAP))
                     if (codeId != null) put("aimId", codeId.id)
                 }
                 emit("$ID.barcode", body)
@@ -492,8 +492,8 @@ class SunmiSs2222ScannerPlugin internal constructor(
             )),
             DescriptorGroup(events = listOf(
                 EventDescriptor("$ID.barcode", "Decoded barcode. format and aimId are known in data mode only. data is the bytes as UTF-8; " +
-                    "rawData has the exact bytes, terminator included, without the AIM id.", ID,
-                    exampleEvent = "{\"data\":\"123\",\"format\":\"CODE128\",\"rawData\":\"MTIzDQ==\",\"aimId\":\"]C0\"}"),
+                    "rawData has the code's exact bytes, without the AIM id and the CR the scanner adds.", ID,
+                    exampleEvent = "{\"data\":\"123\",\"format\":\"CODE128\",\"rawData\":\"MTIz\",\"aimId\":\"]C0\"}"),
                 EventDescriptor("$ID.stateChanged", "Scanner lifecycle or scan session changed.", ID,
                     exampleEvent = "{\"state\":\"IDLE\"}"),
                 EventDescriptor("$ID.error", "USB, protocol or configuration failure.", ID,

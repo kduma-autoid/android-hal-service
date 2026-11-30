@@ -69,7 +69,7 @@ class SunmiSs2222PluginLifecycleTest {
         val body = Json.parseToJsonElement(events.first().second).jsonObject
         assertEquals("  QR\n", body.getValue("data").jsonPrimitive.content)
         assertEquals("UNKNOWN", body.getValue("format").jsonPrimitive.content)
-        assertEquals("ICBRUgoN", body.getValue("rawData").jsonPrimitive.content)
+        assertEquals("ICBRUgo=", body.getValue("rawData").jsonPrimitive.content)
         assertEquals(events[0].second, events[1].second)
     }
 
@@ -82,7 +82,16 @@ class SunmiSs2222PluginLifecycleTest {
         assertEquals("5901234123457", body.getValue("data").jsonPrimitive.content)
         assertEquals("EAN13", body.getValue("format").jsonPrimitive.content)
         assertEquals("]E0", body.getValue("aimId").jsonPrimitive.content)
-        assertEquals("NTkwMTIzNDEyMzQ1Nw0=", body.getValue("rawData").jsonPrimitive.content)
+        assertEquals("NTkwMTIzNDEyMzQ1Nw==", body.getValue("rawData").jsonPrimitive.content)
+    }
+
+    @Test fun onlyTheOneCrTheScannerAddsIsDropped() {
+        plugin.setEventCallback(callback)
+        plugin.initialize(pluginContext())
+        val payload = byteArrayOf(0, 0x41, 0x0d, 0x0a, 0x0d, 0xff.toByte(), 0x0d)
+        listeners.single().onBarcode(payload + 0x0d)
+        val raw = Json.parseToJsonElement(events.first().second).jsonObject.getValue("rawData").jsonPrimitive.content
+        assertArrayEquals(payload, android.util.Base64.decode(raw, android.util.Base64.DEFAULT))
     }
 
     @Test fun keyboardModeLeavesACodeThatLooksLikeAnIdAlone() {

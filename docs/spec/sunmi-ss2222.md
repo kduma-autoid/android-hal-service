@@ -177,11 +177,11 @@ przez diagnostykę. Reset, zapis trwały i pozostałe komendy są odrzucane.
 Plugin emituje `sunmi.scanner.ss2222.barcode` oraz `barcodeScanner.onScan` z tym samym wynikiem:
 
 ```json
-{"data":"123","format":"CODE128","rawData":"MTIzDQ==","aimId":"]C0"}
+{"data":"123","format":"CODE128","rawData":"MTIz","aimId":"]C0"}
 ```
 
-`rawData` zawiera dokładne bajty w Base64, łącznie z terminatorem, bez identyfikatora AIM. `data` dekoduje UTF-8
-z pominięciem jednego końcowego CR; pozostałe białe znaki pozostają. HAL wyłącza konwersję tekstu
+`rawData` to dokładna treść kodu w Base64, także binarna: bez identyfikatora AIM i bez jednego CR, który skaner dokleja
+na końcu. `data` to te same bajty jako UTF-8; białe znaki z kodu pozostają. HAL wyłącza konwersję tekstu
 na GBK w skanerze (`F206=00`, [`sunmi-ss2222-protocol.md`](sunmi-ss2222-protocol.md) §2.3), więc kod UTF-8 przychodzi bez strat.
 Kod w innym kodowaniu trzeba odczytać z `rawData`.
 `format` i `aimId` pochodzą z identyfikatora AIM (`2D=01`), który HAL włącza tylko w trybie danych: w trybie klawiatury
