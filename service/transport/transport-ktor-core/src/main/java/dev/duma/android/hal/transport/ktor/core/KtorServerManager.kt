@@ -7,6 +7,7 @@ import io.ktor.server.engine.*
 import io.ktor.server.netty.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.plugins.cors.routing.*
+import kotlin.concurrent.thread
 
 /**
  * Response header naming the interface provider that handled a call. Shared so the transport that
@@ -66,11 +67,33 @@ class KtorServerManager {
     }
 
     /**
-     * Stop the Ktor server gracefully.
+     * Stops the Ktor server and disconnects its clients. Called on the main thread when the service
+     * is destroyed, so it must be quick.
+     *
+     * Ktor's grace period is Netty's *quiet* period: each event loop group sits it out in full even
+     * with nothing left to do, so 1000 ms froze the UI for over 2 s on every stop. There is nothing
+     * to be graceful about: the plugins that would finish a request are disposed right after this.
+     *
+     * Ktor's own timeout does not cover a handler blocking its thread, so the wait is bounded here;
+     * the rest of the shutdown then finishes in the background. The port is free either way.
      */
     fun stop() {
-        server?.stop(gracePeriodMillis = 1000, timeoutMillis = 2000)
+        server?.let { stopping ->
+            val worker = thread(name = "hal-ktor-stop", isDaemon = true) {
+                try {
+                    stopping.stop(gracePeriodMillis = 0, timeoutMillis = STOP_TIMEOUT_MS)
+                } catch (e: Exception) {
+                    stopping.environment.log.warn("Server did not stop cleanly", e)
+                }
+            }
+            worker.join(STOP_TIMEOUT_MS)
+        }
         server = null
         started = false
+    }
+
+    private companion object {
+        /** Longest the caller of [stop] waits. */
+        const val STOP_TIMEOUT_MS = 250L
     }
 }
