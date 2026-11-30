@@ -14,10 +14,8 @@ internal object Ss2222Parameters {
         "CODABAR" to 0x07, "QR_CODE" to 0xF025, "DATA_MATRIX" to 0xF024,
         "PDF417" to 0x0F, "CODE11" to 0x0A, "GS1_DATABAR" to 0xF052,
     )
-    val volumes = listOf("high", "medium", "low", "mute")
     const val GOOD_READ_BEEP = 0x38
-    const val VOLUME = 0x8C
-    val configurableIds: Set<Int> = symbologies.values.toSet() + GOOD_READ_BEEP + VOLUME
+    val configurableIds: Set<Int> = symbologies.values.toSet() + GOOD_READ_BEEP
 
     fun checkKeys(params: JsonObject, allowed: Set<String>) {
         require(params.keys.all { it in allowed }) {
@@ -44,7 +42,7 @@ internal object Ss2222Parameters {
     }
 
     fun config(params: JsonObject): Map<Int, Int> {
-        checkKeys(params, setOf("symbologies", "goodReadBeep", "beepVolume"))
+        checkKeys(params, setOf("symbologies", "goodReadBeep"))
         val values = linkedMapOf<Int, Int>()
         if ("symbologies" in params) {
             val codes = params["symbologies"] as? JsonObject
@@ -53,11 +51,6 @@ internal object Ss2222Parameters {
             codes.keys.forEach { key -> values[symbologies.getValue(key)] = if (boolean(codes, key)) 1 else 0 }
         }
         if ("goodReadBeep" in params) values[GOOD_READ_BEEP] = if (boolean(params, "goodReadBeep")) 1 else 0
-        if ("beepVolume" in params) {
-            val volume = volumes.indexOf(string(params, "beepVolume"))
-            require(volume >= 0) { "beepVolume must be high, medium, low or mute" }
-            values[VOLUME] = volume
-        }
         return validateWrites(values)
     }
 
@@ -81,7 +74,7 @@ internal object Ss2222Parameters {
         require(values.isNotEmpty()) { "At least one setting is required" }
         for ((id, value) in values) {
             require(id in configurableIds) { "Parameter $id is not writable" }
-            require(value in if (id == VOLUME) 0..3 else 0..1) { "Invalid value for parameter $id" }
+            require(value in 0..1) { "Invalid value for parameter $id" }
         }
         return values
     }

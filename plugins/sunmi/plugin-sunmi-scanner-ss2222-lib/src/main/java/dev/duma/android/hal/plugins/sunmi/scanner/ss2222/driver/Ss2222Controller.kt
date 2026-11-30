@@ -149,6 +149,9 @@ internal class Ss2222Controller(
                     snapshots[PARAM_TRIGGER_MODE] = if (leftBehind) TRIGGER_MODE_DEFAULT else triggerMode
                     snapshots[PARAM_LIGHT_MODE] = lightMode
                 }
+                // In keyboard mode the identifier would be typed out with every code.
+                val codeId = newTransport.outputMsPerByte == 0L
+                synchronized(sessionLock) { snapshots[PARAM_CODE_ID] = CODE_ID_NONE }
                 val mute = muteGoodReadBeep
                 // Handed back with the beep on, its factory setting: a 0 read now is most likely what a
                 // HAL killed earlier left behind.
@@ -157,7 +160,11 @@ internal class Ss2222Controller(
                     linkedMapOf(
                         PARAM_TRIGGER_MODE to TRIGGER_MODE_DEFAULT,
                         PARAM_LIGHT_MODE to LIGHT_MODE_FIRMWARE,
-                    ).apply { if (mute) put(PARAM_GOOD_READ_BEEP, 0) },
+                    ).apply {
+                        if (mute) put(PARAM_GOOD_READ_BEEP, 0)
+                        // Off in keyboard mode also after a HAL killed in data mode.
+                        put(PARAM_CODE_ID, if (codeId) CODE_ID_AIM else CODE_ID_NONE)
+                    },
                     captureSnapshots = false,
                 )
                 synchronized(sessionLock) {
@@ -730,7 +737,7 @@ internal class Ss2222Controller(
             if (transport !== active) return
             desynchronized = true
             if (hostTrigger) restore += hostTriggerRestoreLocked()
-            snapshots[PARAM_GOOD_READ_BEEP]?.let { restore[PARAM_GOOD_READ_BEEP] = it }
+            for (id in listOf(PARAM_GOOD_READ_BEEP, PARAM_CODE_ID)) snapshots[id]?.let { restore[id] = it }
             hostTrigger = false
             resetSessionLocked()
             setState(Ss2222Driver.State.ERROR)
@@ -867,6 +874,9 @@ internal class Ss2222Controller(
         const val TRIGGER_MODE_DEFAULT = 0x11
         const val TRIGGER_MODE_HOST = 0x08
         const val PARAM_GOOD_READ_BEEP = 0x38
+        const val PARAM_CODE_ID = 0x2D
+        const val CODE_ID_NONE = 0
+        const val CODE_ID_AIM = 1
         /** Length of a START_DECODE session in 100 ms, 0x63 at most. */
         const val PARAM_DECODE_SESSION = 0x88
         const val DECODE_SESSION_MAX = 0x63

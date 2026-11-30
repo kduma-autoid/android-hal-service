@@ -17,11 +17,10 @@ class Beeper(context: Context) {
     private val soundId: Int = soundPool.load(context, R.raw.hal_scan_beep, 1)
     private val vibrator: Vibrator? = context.getSystemService(Context.VIBRATOR_SERVICE) as? Vibrator
 
-    /** [volume] is a share of the media volume, 0..1. */
-    fun beep(volume: Float = 1f) = play(volume, rate = 1f)
+    fun beep() = play(rate = 1f)
 
     /** The same sound, an octave lower. */
-    fun errorBeep(volume: Float = 1f) = play(volume, rate = 0.5f)
+    fun errorBeep() = play(rate = 0.5f)
 
     fun vibrate() {
         val v = vibrator ?: return
@@ -36,7 +35,7 @@ class Beeper(context: Context) {
     /** Frees the sound; the beeper must not be used any more. */
     fun release() = soundPool.release()
 
-    private fun play(volume: Float, rate: Float) {
-        if (volume > 0f) soundPool.play(soundId, volume, volume, 1, 0, rate)
+    private fun play(rate: Float) {
+        soundPool.play(soundId, 1f, 1f, 1, 0, rate)
     }
 }

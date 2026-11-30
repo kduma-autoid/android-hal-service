@@ -50,7 +50,6 @@ więc nie czeka na wypisanie kodu w trybie klawiatury i nie opóźnia odczytu ci
 `plugins/common/scan-feedback-lib`, wspólnym z pluginem skanera wbudowanego.
 
 - `goodReadBeep` w `setConfig`/`getConfig` dotyczy wtedy beepu HAL (do ponownej inicjalizacji pluginu); `38` zostaje `00`.
-- `beepVolume` zapisuje `8C` i skaluje beep HAL (100%, 50%, 20%, 0% głośności multimediów).
 - Metoda `beep` gra z urządzenia: `ok` ten sam dźwięk, `error` oktawę niżej.
 - `setParams` i `rawCommand` nadal piszą wprost do skanera.
 - Przy zamknięciu i po błędzie HAL oddaje skaner z `38=01` (wartość fabryczna), także gdy zastał `00`: najpewniej zostawił
@@ -117,7 +116,7 @@ Natywne nazwy mają prefiks `sunmi.scanner.ss2222.`. Wszystkie parametry są obi
 | `startContinuous` | `{}` | `{"status":"scanning"}` po ACK, kolejne wyniki |
 | `getStatus` | `{}` | `state`, `available`, `keyboardFilterEnabled`, `continuous`, `usbMode`, `device` |
 | `getDeviceInfo` | `{}` | `model`, `productId`, `hardwareVersion`, `firmwareVersion` |
-| `getConfig` | `{}` | `symbologies`, `goodReadBeep`, `beepVolume` |
+| `getConfig` | `{}` | `symbologies`, `goodReadBeep` |
 | `setConfig` | częściowa konfiguracja poniżej | `{}` po kontrolnym odczycie |
 | `beep` | `{"kind":"ok"}` lub `{"kind":"error"}` | `{}` po ACK (z urządzenia: od razu) |
 | `readParam` | `{"id":138}` | `{"id":138,"value":"11"}` (hex) |
@@ -134,8 +133,7 @@ Przykład konfiguracji:
 ```json
 {
   "symbologies": {"DATA_MATRIX": true, "EAN13": true},
-  "goodReadBeep": false,
-  "beepVolume": "medium"
+  "goodReadBeep": false
 }
 ```
 
@@ -149,8 +147,7 @@ Przykład konfiguracji:
 | `PDF417`, `CODE11`, `GS1_DATABAR` | `0F`, `0A`, `F052` |
 
 Przełączniki przyjmują boolean. `DATA_MATRIX` dotyczy potwierdzonego kwadratowego Data Matrix.
-Nie ma osobnego przełącznika MicroPDF417. `goodReadBeep` to `38` (0/1), a `beepVolume` to
-`8C`: `high` (0), `medium` (1), `low` (2), `mute` (3). `mute` wycisza też metodę `beep`.
+Nie ma osobnego przełącznika MicroPDF417. `goodReadBeep` to `38` (0/1). Głośności skanera (`8C`) plugin nie zmienia.
 Nieznane ustawienia i wartości są odrzucane przed wysłaniem USB. Nieznane wartości odczytane
 z urządzenia mają w `getConfig` wartość `null`.
 
@@ -180,12 +177,15 @@ przez diagnostykę. Reset, zapis trwały i pozostałe komendy są odrzucane.
 Plugin emituje `sunmi.scanner.ss2222.barcode` oraz `barcodeScanner.onScan` z tym samym wynikiem:
 
 ```json
-{"data":"123","format":"UNKNOWN","rawData":"MTIzDQ=="}
+{"data":"123","format":"CODE128","rawData":"MTIzDQ==","aimId":"]C0"}
 ```
 
-`rawData` zawiera dokładne bajty w Base64, łącznie z terminatorem. `data` dekoduje UTF-8
-z pominięciem jednego końcowego CR; pozostałe białe znaki pozostają. Symbologia nie jest
-odgadywana z tekstu. Składanie animowanych QR należy do klienta.
+`rawData` zawiera dokładne bajty w Base64, łącznie z terminatorem, bez identyfikatora AIM. `data` dekoduje UTF-8
+z pominięciem jednego końcowego CR; pozostałe białe znaki pozostają. Skaner przekodowuje tekst na GB2312
+([`sunmi-ss2222-protocol.md`](sunmi-ss2222-protocol.md) §2.3), więc w `data` pewne jest tylko ASCII.
+`format` i `aimId` pochodzą z identyfikatora AIM (`2D=01`), który HAL włącza tylko w trybie danych: w trybie klawiatury
+skaner wypisywałby go przed każdym kodem, więc `format` to tam `UNKNOWN`, a `aimId` nie ma. EAN-13, UPC-A i UPC-E mają wspólne
+`]E0` i rozróżnia je długość. Składanie animowanych QR należy do klienta.
 
 `sunmi.scanner.ss2222.stateChanged` zawiera `{"state":"IDLE"}`. Stany:
 `DISCONNECTED`, `WAITING_FOR_PERMISSION`, `CONNECTING`, `IDLE`, `STARTING`, `SCANNING`,

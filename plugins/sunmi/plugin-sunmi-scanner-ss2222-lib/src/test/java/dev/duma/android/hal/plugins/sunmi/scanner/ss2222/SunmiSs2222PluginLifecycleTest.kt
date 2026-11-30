@@ -8,6 +8,7 @@ import dev.duma.android.hal.contract.HalPluginEventCallback
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.plugins.sunmi.scanner.ss2222.driver.DriverException
 import dev.duma.android.hal.plugins.sunmi.scanner.ss2222.driver.Ss2222Driver
+import dev.duma.android.hal.plugins.sunmi.scanner.ss2222.driver.UsbMode
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -70,6 +71,41 @@ class SunmiSs2222PluginLifecycleTest {
         assertEquals("UNKNOWN", body.getValue("format").jsonPrimitive.content)
         assertEquals("ICBRUgoN", body.getValue("rawData").jsonPrimitive.content)
         assertEquals(events[0].second, events[1].second)
+    }
+
+    @Test fun dataModeNamesTheSymbologyAndKeepsTheIdOutOfTheCode() {
+        plugin.setEventCallback(callback)
+        plugin.initialize(pluginContext())
+        every { drivers.single().usbMode } returns UsbMode.DATA
+        listeners.single().onBarcode("]E05901234123457\r".encodeToByteArray())
+        val body = Json.parseToJsonElement(events.first().second).jsonObject
+        assertEquals("5901234123457", body.getValue("data").jsonPrimitive.content)
+        assertEquals("EAN13", body.getValue("format").jsonPrimitive.content)
+        assertEquals("]E0", body.getValue("aimId").jsonPrimitive.content)
+        assertEquals("NTkwMTIzNDEyMzQ1Nw0=", body.getValue("rawData").jsonPrimitive.content)
+    }
+
+    @Test fun keyboardModeLeavesACodeThatLooksLikeAnIdAlone() {
+        plugin.setEventCallback(callback)
+        plugin.initialize(pluginContext())
+        every { drivers.single().usbMode } returns UsbMode.KEYBOARD_HID
+        listeners.single().onBarcode("]Q1text\r".encodeToByteArray())
+        val body = Json.parseToJsonElement(events.first().second).jsonObject
+        assertEquals("]Q1text", body.getValue("data").jsonPrimitive.content)
+        assertEquals("UNKNOWN", body.getValue("format").jsonPrimitive.content)
+    }
+
+    @Test fun errorTypesTellAClientWhatToDo() = runTest {
+        plugin.initialize(pluginContext())
+        for ((code, type) in listOf(
+            "closing" to CommandResult.ErrorType.UNAVAILABLE,
+            "desynchronized" to CommandResult.ErrorType.UNAVAILABLE,
+            "invalid_parameter" to CommandResult.ErrorType.BAD_REQUEST,
+            "nak" to CommandResult.ErrorType.INTERNAL,
+        )) {
+            coEvery { drivers.single().stop() } throws DriverException(code, code)
+            assertEquals(type, (plugin.execute("barcodeScanner.stop", "{}") as CommandResult.Failure).type)
+        }
     }
 
     @Test fun disposedAndReplacedDriverCallbacksCannotChangeNewGeneration() {

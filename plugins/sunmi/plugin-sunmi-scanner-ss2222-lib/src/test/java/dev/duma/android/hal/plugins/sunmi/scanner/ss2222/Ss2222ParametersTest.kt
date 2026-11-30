@@ -11,8 +11,8 @@ class Ss2222ParametersTest {
     private fun json(value: String) = Json.parseToJsonElement(value).jsonObject
 
     @Test fun `named configuration maps only the verified symbologies and sound settings`() {
-        assertEquals(mapOf(0xF024 to 1, 0x03 to 0, 0x38 to 0, 0x8C to 2), Ss2222Parameters.config(json(
-            """{"symbologies":{"DATA_MATRIX":true,"EAN13":false},"goodReadBeep":false,"beepVolume":"low"}"""
+        assertEquals(mapOf(0xF024 to 1, 0x03 to 0, 0x38 to 0), Ss2222Parameters.config(json(
+            """{"symbologies":{"DATA_MATRIX":true,"EAN13":false},"goodReadBeep":false}"""
         )))
         assertEquals(14, Ss2222Parameters.symbologies.size)
         assertTrue(0x09 !in Ss2222Parameters.configurableIds) // Code93 never decoded on the device.
@@ -21,18 +21,18 @@ class Ss2222ParametersTest {
 
     @Test fun `wrong types unknown options and irreversible settings are rejected`() {
         for (input in listOf(
-            """{"goodReadBeep":"false"}""", """{"beepVolume":2}""",
+            """{"goodReadBeep":"false"}""", """{"beepVolume":"low"}""",
             """{"symbologies":{"AZTEC":true}}""", """{"symbologies":[]}""",
             """{"goodReadBeep":true,"permanent":true}""", "{}",
         )) assertFailsWith<IllegalArgumentException>(input) { Ss2222Parameters.config(json(input)) }
-        for (id in listOf(0xEB, 0xF303, 0x8A, 0xF202, 0x69, 0x68, 0x6A)) {
+        for (id in listOf(0xEB, 0xF303, 0x8A, 0xF202, 0x69, 0x68, 0x6A, 0x8C, 0x2D)) {
             assertFailsWith<IllegalArgumentException> { Ss2222Parameters.validateWrites(mapOf(id to 0)) }
         }
     }
 
     @Test fun `numeric diagnostic writes cannot bypass named configuration policy`() {
-        assertEquals(mapOf(0x38 to 0, 0x8C to 3), Ss2222Parameters.parameters(json(
-            """{"parameters":[{"id":56,"value":0},{"id":140,"value":3}]}"""
+        assertEquals(mapOf(0x38 to 0, 0x03 to 1), Ss2222Parameters.parameters(json(
+            """{"parameters":[{"id":56,"value":0},{"id":3,"value":1}]}"""
         )))
         for (input in listOf(
             """{"parameters":[{"id":56,"value":2}]}""",

@@ -45,7 +45,7 @@ class SunmiSs2222DeviceBeepTest {
     fun beepsOncePerAcceptedCodeAndKeepsTheScannerSilent() {
         initialize(deviceBeep = true)
         scan()
-        verify(exactly = 1) { beeper.beep(1f) }
+        verify(exactly = 1) { beeper.beep() }
         verify { driver.muteGoodReadBeep = true }
     }
 
@@ -55,7 +55,7 @@ class SunmiSs2222DeviceBeepTest {
         scan()
         execute("beep", """{"kind":"ok"}""")
         execute("setConfig", """{"goodReadBeep":false}""")
-        verify(exactly = 0) { beeper.beep(any()) }
+        verify(exactly = 0) { beeper.beep() }
         verify { driver.muteGoodReadBeep = false }
         coVerify { driver.beep(error = false) }
         coVerify { driver.writeParams(mapOf(0x38 to 0)) }
@@ -66,26 +66,23 @@ class SunmiSs2222DeviceBeepTest {
         initialize(deviceBeep = true)
         execute("setConfig", """{"goodReadBeep":false}""")
         scan()
-        verify(exactly = 0) { beeper.beep(any()) }
+        verify(exactly = 0) { beeper.beep() }
 
         execute("beep", """{"kind":"ok"}""")
-        verify(exactly = 1) { beeper.beep(1f) }
+        verify(exactly = 1) { beeper.beep() }
         execute("setConfig", """{"goodReadBeep":true}""")
         scan()
-        verify(exactly = 2) { beeper.beep(1f) }
+        verify(exactly = 2) { beeper.beep() }
         coVerify(exactly = 0) { driver.writeParams(match { 0x38 in it }) }
         coVerify(exactly = 0) { driver.beep(any()) }
     }
 
     @Test
-    fun beepVolumeAndErrorSoundApplyToTheDevice() = runTest {
+    fun errorSoundComesFromTheDevice() = runTest {
         initialize(deviceBeep = true)
-        execute("setConfig", """{"beepVolume":"medium"}""")
-        scan()
         execute("beep", """{"kind":"error"}""")
-        verify { beeper.beep(0.5f) }
-        verify { beeper.errorBeep(0.5f) }
-        coVerify { driver.writeParams(mapOf(0x8C to 1)) }
+        verify { beeper.errorBeep() }
+        coVerify(exactly = 0) { driver.beep(any()) }
     }
 
     @Test

@@ -218,6 +218,19 @@ class Ss2222ControllerTest {
     }
 
     @Test
+    fun `the AIM id is requested in data mode only, and taken back on close`() = runTest {
+        for ((msPerByte, expected) in listOf(0L to 1, 20L to 0)) {
+            val fixture = fixture(this)
+            fixture.transport.outputMsPerByte = msPerByte
+            fixture.transport.parameters[0x2D] = 1 // what a HAL killed in data mode left behind
+            fixture.controller.initialize(fixture.transport)
+            assertEquals(expected, fixture.transport.parameters[0x2D])
+            fixture.controller.controlledClose()
+            assertEquals(0, fixture.transport.parameters[0x2D])
+        }
+    }
+
+    @Test
     fun `closing waits for keyboard output and hands the scanner back reading`() = runTest {
         val fixture = fixture(this, commandTimeoutMs = 2_000)
         fixture.transport.outputMsPerByte = 20
