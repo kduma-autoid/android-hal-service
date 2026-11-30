@@ -3,6 +3,7 @@ package dev.duma.android.hal.service.service
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.util.Log
 import dev.duma.android.hal.service.ui.state.LastStop
 import dev.duma.android.hal.service.ui.state.StopReason
 
@@ -19,14 +20,21 @@ class PackageReplacedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val log = ServiceStopLog.of(context)
+        // Read before markUpdated() clears the running marker: it says whether the service was up.
+        val wasRunning = log.wasRunning()
         // The old process died because of the update, not because of a failure.
         log.markUpdated()
-        if (!shouldRestart(log.lastStop())) return
-        HalServiceControl.start(context)
+        if (!shouldRestart(wasRunning, log.lastStop())) return
+        // Android 12+ may refuse a foreground start (ForegroundServiceStartNotAllowedException): never crash here.
+        runCatching { HalServiceControl.start(context) }
+            .onFailure { Log.w(TAG, "Could not restart the service after the update", it) }
     }
 
     companion object {
-        /** Restart unless the last thing that happened was the user's own Stop. */
-        fun shouldRestart(lastStop: LastStop?): Boolean = lastStop?.reason != StopReason.User
+        private const val TAG = "PackageReplaced"
+
+        /** Restart only a service that was running before the update, and not one the user had stopped. */
+        fun shouldRestart(wasRunning: Boolean, lastStop: LastStop?): Boolean =
+            wasRunning && lastStop?.reason != StopReason.User
     }
 }

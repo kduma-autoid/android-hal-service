@@ -116,6 +116,9 @@ class ServiceStopLog(
         editor.apply()
     }
 
+    /** Whether a process marked the service as running and has not stopped it cleanly since. */
+    fun wasRunning(): Boolean = prefs.getInt(KEY_RUNNING_PID, -1) != -1
+
     /** The app was updated: its process dies by design, which is not a failure. Called before the restart. */
     fun markUpdated() {
         prefs.edit().remove(KEY_RUNNING_PID).remove(KEY_RUNNING_SINCE).apply()

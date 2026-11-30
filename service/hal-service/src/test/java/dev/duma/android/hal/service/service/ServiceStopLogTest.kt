@@ -171,10 +171,24 @@ class ServiceStopLogTest {
         assertNull(l.lastStop())
     }
 
-    @Test fun `package replaced restarts unless the user stopped`() {
-        assertTrue(PackageReplacedReceiver.shouldRestart(null))
-        assertTrue(PackageReplacedReceiver.shouldRestart(LastStop(StopReason.Error, 1)))
-        assertTrue(PackageReplacedReceiver.shouldRestart(LastStop(StopReason.System, 1)))
-        assertFalse(PackageReplacedReceiver.shouldRestart(LastStop(StopReason.User, 1)))
+    @Test fun `package replaced restarts only a service that was running and not user stopped`() {
+        assertTrue(PackageReplacedReceiver.shouldRestart(true, null))
+        assertTrue(PackageReplacedReceiver.shouldRestart(true, LastStop(StopReason.Error, 1)))
+        assertTrue(PackageReplacedReceiver.shouldRestart(true, LastStop(StopReason.System, 1)))
+        assertFalse(PackageReplacedReceiver.shouldRestart(true, LastStop(StopReason.User, 1)))
+        assertFalse(PackageReplacedReceiver.shouldRestart(false, null))
+        assertFalse(PackageReplacedReceiver.shouldRestart(false, LastStop(StopReason.Error, 1)))
+    }
+
+    @Test fun `wasRunning follows the running marker`() {
+        val l = log(1)
+        assertFalse(l.wasRunning())
+        l.markStarted()
+        assertTrue(l.wasRunning())
+        l.markUpdated()
+        assertFalse(l.wasRunning())
+        l.markStarted()
+        l.recordUserStop()
+        assertFalse(l.wasRunning())
     }
 }
