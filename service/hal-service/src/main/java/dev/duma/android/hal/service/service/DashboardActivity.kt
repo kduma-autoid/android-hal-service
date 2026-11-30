@@ -196,7 +196,9 @@ class DashboardActivity : AppCompatActivity() {
         setContentView(drawerLayout)
 
         requestMissingPermissions()
-        autoStartService()
+        // Only when opened, not when recreated: a keyboard coming or going does that, such as a scanner
+        // handed back on Stop, and it would start the service the user has just stopped.
+        if (savedInstanceState == null) autoStartService()
     }
 
     override fun onResume() {
