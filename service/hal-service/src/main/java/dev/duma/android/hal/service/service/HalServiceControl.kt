@@ -23,7 +23,8 @@ object HalServiceControl {
 
     /** Stops the service and records that the user asked for it (the Overview then shows a neutral "Stopped"). */
     fun stop(context: Context) {
-        ServiceStopLog.of(context).recordUserStop()
+        // Stopping a service that is not running must not overwrite why it stopped earlier (Error, System).
+        if (HalService.isServiceRunning) ServiceStopLog.of(context).recordUserStop()
         context.stopService(Intent(context, HalService::class.java))
     }
 

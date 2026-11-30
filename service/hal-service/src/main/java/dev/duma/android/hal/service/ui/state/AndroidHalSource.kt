@@ -14,6 +14,8 @@ import dev.duma.android.hal.service.service.HalServiceControl
 import dev.duma.android.hal.service.service.ServiceStopLog
 import dev.duma.android.hal.service.ui.hardware.HardwareMapper
 import dev.duma.android.hal.service.ui.hardware.ResourceInterfaceNamer
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 
 /**
  * [HalSource] over the real thing: the `HalService.Companion` statics, Android permission state and
@@ -30,6 +32,7 @@ class AndroidHalSource(private val context: Context) : HalSource {
     private var tokenCounts = 0 to 0
     private var notShownAt = 0L
     private var notShown = 0
+    private var dirtyExitResolved = false
 
     override suspend fun read(): HalSnapshot {
         val running = HalService.isServiceRunning
@@ -81,7 +84,11 @@ class AndroidHalSource(private val context: Context) : HalSource {
         val (tokens, full) = readTokens()
         // A process that died while the service ran (OOM kill, native crash, ...) is classified here, on the
         // first read of the next process; crashes and startup failures were recorded by the service itself.
-        if (!running) stopLog.resolveDirtyExit()
+        // That can mean an ActivityManager IPC (API 30+), so once per process and off the main thread.
+        if (!dirtyExitResolved) {
+            dirtyExitResolved = true
+            if (!running) withContext(Dispatchers.IO) { stopLog.resolveDirtyExit() }
+        }
 
         return HalSnapshot(
             service = if (running) ServiceState.Running else ServiceState.Stopped,
