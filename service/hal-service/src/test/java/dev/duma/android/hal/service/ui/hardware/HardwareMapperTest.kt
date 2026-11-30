@@ -1,0 +1,499 @@
+package dev.duma.android.hal.service.ui.hardware
+
+import android.content.Context
+import androidx.test.core.app.ApplicationProvider
+import dev.duma.android.hal.contract.DescriptorGroup
+import dev.duma.android.hal.contract.InterfaceBinding
+import dev.duma.android.hal.contract.PluginSetting
+import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.definer
+import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.lightContract
+import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.printerContract
+import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.printerProvider
+import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.printerWith5Providers
+import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.scaleContract
+import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.scannerContract
+import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.ss2222
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Before
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class HardwareMapperTest {
+    private lateinit var hw: FakeHardware
+
+    @Before fun setUp() {
+        hw = FakeHardware(ApplicationProvider.getApplicationContext<Context>())
+    }
+
+    private fun item(id: String) = hw.lists().plugins.items.first { it.id == id }
+
+    // ------------------------------------------------------------------ plugin list
+
+    @Test fun `a stopped service has no lists and no details`() {
+        hw.builtIn(ss2222())
+        hw.running = false
+        assertNull(hw.mapper.readLists())
+        assertEquals(DetailState.ServiceStopped, hw.mapper.readPlugin("sunmi.scanner.ss2222"))
+        assertEquals(DetailState.ServiceStopped, hw.mapper.readInterface("printer"))
+    }
+
+    @Test fun `pure interface definers are not plugins but a refused definer stays with its warning`() {
+        hw.builtIn(definer(scaleContract, "Scale"))
+        // The second claim on "scale" is refused: it keeps its own API, but a pure definer would be a ghost.
+        hw.builtIn(FakePlugin("dymo.m10", "Dymo M10", defines = listOf(scaleContract), capabilities = emptyList()))
+        hw.builtIn(FakePlugin("sunmi.device", "Sunmi Device Info", groups = listOf(DescriptorGroup(methods = listOf(method("sunmi.device.get"))))))
+
+        val ids = hw.lists().plugins.items.map { it.id }
+        assertEquals(listOf("sunmi.device"), ids.filter { it != "dymo.m10" })
+        assertFalse("interface.scale" in ids)
+        // dymo.m10 is a pure definer whose contract was refused (interface.scale came first).
+        assertEquals(PluginStatus.ContractIgnored, item("dymo.m10").status)
+    }
+
+    @Test fun `a definer with its own api stays on the list`() {
+        hw.builtIn(
+            FakePlugin(
+                "combo", "Combo", defines = listOf(lightContract),
+                groups = listOf(DescriptorGroup(methods = listOf(method("combo.x")))),
+            ),
+        )
+        assertEquals(PluginStatus.Active, item("combo").status)
+    }
+
+    @Test fun `status follows the precedence unsupported, not connected, ignored, experimental, active`() {
+        hw.builtIn(FakePlugin("a.active", "A", groups = listOf(DescriptorGroup(methods = listOf(method("a.active.x"))))))
+        hw.builtIn(FakePlugin("b.unsupported", "B", supported = false, experimental = true, groups = listOf(DescriptorGroup(methods = listOf(method("b.x"))))))
+        hw.builtIn(FakePlugin("c.away", "C", experimental = true, groups = listOf(DescriptorGroup(methods = listOf(method("c.x"))))))
+        hw.registry.setPluginAvailability("c.away", false)
+        hw.builtIn(FakePlugin("d.exp", "D", experimental = true, groups = listOf(DescriptorGroup(methods = listOf(method("d.x"))))))
+        hw.builtIn(FakePlugin("e.exp.on", "E", experimental = true, groups = listOf(DescriptorGroup(methods = listOf(method("e.x"))))))
+        hw.experimental.enablePlugin("e.exp.on")
+
+        assertEquals(PluginStatus.Active, item("a.active").status)
+        assertEquals(PluginStatus.NotSupported, item("b.unsupported").status)
+        assertEquals(PluginStatus.NotConnected, item("c.away").status)
+        assertEquals(PluginStatus.ExperimentalOff, item("d.exp").status)
+        assertEquals(PluginStatus.Experimental, item("e.exp.on").status)
+    }
+
+    @Test fun `sections group by state in display order and filters count what the chips say`() {
+        hw.builtIn(FakePlugin("z.active", "Zed", groups = listOf(DescriptorGroup(methods = listOf(method("z.x"))))))
+        hw.builtIn(FakePlugin("m.exp", "Mid", experimental = true, groups = listOf(DescriptorGroup(methods = listOf(method("m.x"))))))
+        hw.builtIn(FakePlugin("a.active", "Alpha", groups = listOf(DescriptorGroup(methods = listOf(method("a.x"))))))
+        hw.builtIn(FakePlugin("n.off", "Nope", supported = false, groups = listOf(DescriptorGroup(methods = listOf(method("n.x"))))))
+        hw.builtIn(FakePlugin("l.gone", "Lost", groups = listOf(DescriptorGroup(methods = listOf(method("l.x"))))))
+        hw.registry.setPluginAvailability("l.gone", false)
+
+        val plugins = hw.lists().plugins
+        assertEquals(listOf("Alpha", "Lost", "Mid", "Nope", "Zed"), plugins.items.map { it.name })
+        assertEquals(5, plugins.count(PluginFilter.All))
+        assertEquals(2, plugins.count(PluginFilter.Active))
+        assertEquals(2, plugins.count(PluginFilter.Issues))
+        assertEquals(1, plugins.count(PluginFilter.Experimental))
+        assertEquals(
+            listOf(PluginGroup.Active to listOf("Alpha", "Zed"), PluginGroup.Experimental to listOf("Mid"), PluginGroup.NotConnected to listOf("Lost"), PluginGroup.NotSupported to listOf("Nope")),
+            plugins.sections(PluginFilter.All).map { it.group to it.items.map { i -> i.name } },
+        )
+        assertEquals(listOf(PluginGroup.NotConnected, PluginGroup.NotSupported), plugins.sections(PluginFilter.Issues).map { it.group })
+        assertEquals(listOf("Alpha", "Zed"), plugins.sections(PluginFilter.Active).single().items.map { it.name })
+    }
+
+    @Test fun `a row knows its source, version and counts`() {
+        hw.external(ss2222())
+        val row = item("sunmi.scanner.ss2222")
+        assertEquals(SourceKind.External, row.source)
+        assertEquals(11, row.methods)
+        assertEquals(3, row.events)
+        assertEquals(1, row.version)
+    }
+
+    @Test fun `keyboard filter off is flagged only for plugins that declare rules`() {
+        hw.builtIn(ss2222())
+        hw.builtIn(FakePlugin("plain", "Plain", groups = listOf(DescriptorGroup(methods = listOf(method("plain.x"))))))
+        assertTrue(item("sunmi.scanner.ss2222").keyboardFilterOff)
+        assertFalse(item("plain").keyboardFilterOff)
+        hw.keyboardFilterOn = true
+        assertFalse(item("sunmi.scanner.ss2222").keyboardFilterOff)
+    }
+
+    // ------------------------------------------------------------------ interface list
+
+    @Test fun `interfaces list shows the registry default, readiness and problems first`() {
+        hw.printerWith5Providers()
+        hw.builtIn(definer(lightContract, "Light"))
+        hw.builtIn(FakePlugin("sunmi.light", "Sunmi Status Light", binds = listOf(InterfaceBinding("light")), groups = emptyList()))
+        hw.registry.setPluginAvailability("sunmi.light", false)
+
+        val list = hw.lists().interfaces.items
+        assertEquals(listOf("light", "printer"), list.map { it.id })
+        val light = list[0]
+        assertEquals("Light", light.name)
+        assertEquals(0, light.ready)
+        assertEquals(1, light.total)
+        assertNull(light.defaultProviderName)
+        val printer = list[1]
+        assertEquals("Printer", printer.name)
+        // sunmi, bt, usb (off), legacy (not connected), label (unsupported): 2 are ready.
+        assertEquals(2, printer.ready)
+        assertEquals(5, printer.total)
+        assertEquals("Sunmi Printer", printer.defaultProviderName)
+    }
+
+    @Test fun `an experimental provider without opt-in is not ready and never the default`() {
+        hw.builtIn(definer(lightContract, "Light"))
+        hw.builtIn(FakePlugin("exp.light", "Experimental Light", experimental = true, binds = listOf(InterfaceBinding("light", 100))))
+        hw.builtIn(FakePlugin("std.light", "Standard Light", binds = listOf(InterfaceBinding("light", 1))))
+
+        val before = hw.lists().interfaces.items.single()
+        assertEquals(1, before.ready)
+        assertEquals("Standard Light", before.defaultProviderName)
+
+        hw.mapper.setExperimental("exp.light", true)
+        val after = hw.lists().interfaces.items.single()
+        assertEquals(2, after.ready)
+        assertEquals("Experimental Light", after.defaultProviderName)
+    }
+
+    @Test fun `unknown interfaces fall back to the definer name and then to the id`() {
+        val ids = hw.registry
+        hw.builtIn(FakePlugin("interface.gadget", "[Interface] Gadget", defines = listOf(contract("gadget", listOf(method("gadget.go")))), capabilities = emptyList()))
+        hw.builtIn(FakePlugin("custom.definer", "Custom thing", defines = listOf(contract("noname", listOf(method("noname.go")))), capabilities = emptyList()))
+        val names = hw.lists().interfaces.items.associate { it.id to it.name }
+        assertEquals("Gadget", names["gadget"])
+        assertEquals("Custom thing", names["noname"])
+        assertNotNull(ids)
+        assertEquals("zzz", InterfaceNamer.Raw.name("zzz", null))
+    }
+
+    // ------------------------------------------------------------------ plugin detail
+
+    @Test fun `SS2222 detail carries settings, keyboard filter, experimental opt-in and grouped methods`() {
+        hw.builtIn(ss2222())
+        hw.builtIn(definer(scannerContract, "Barcode Scanner"))
+        hw.settings.setBoolean("sunmi.scanner.ss2222", "dataMode", false)
+
+        val d = hw.plugin("sunmi.scanner.ss2222")
+        assertEquals(PluginStatus.Active, d.status)
+        assertFalse(d.wholePluginExperimental)
+        assertEquals(listOf(true, false), d.settings.map { it.on })
+        assertEquals("disableBetweenScans", d.settings[0].key)
+        assertTrue(d.settings[0].description.length > 100)
+        assertEquals(KeyboardFilterUi(listOf("USB 324F:0113"), enabled = false), d.keyboardFilter)
+        assertEquals(ExperimentalUi(enabled = false, methods = 3, events = 0), d.experimental)
+        assertEquals(emptyList<String>(), d.capabilities) // the only capability is the plugin id itself
+        assertEquals(11, d.methods.size)
+        assertEquals(3, d.events.size)
+        assertEquals(listOf("Scanning", "Configuration", "SSI diagnostics"), d.methodGroups)
+        assertEquals("trigger", d.methods.first().title)
+        assertEquals("sunmi.scanner.ss2222.trigger", d.methods.first().doc.id)
+        assertEquals("ssi.beep", d.methods.first { it.doc.id.endsWith("ssi.beep") }.title)
+        assertTrue(d.methods.first { it.title == "ssi.beep" }.doc.experimental)
+        assertFalse(d.methods.first { it.title == "trigger" }.doc.experimental)
+        assertEquals("sunmi.scanner.ss2222", d.methods.commonPermission())
+        assertEquals("""{"timeoutMs":5000}""", d.methods.first().doc.params)
+    }
+
+    @Test fun `the keyboard filter card follows the Android setting`() {
+        hw.builtIn(ss2222())
+        hw.keyboardFilterOn = true
+        assertEquals(true, hw.plugin("sunmi.scanner.ss2222").keyboardFilter?.enabled)
+    }
+
+    @Test fun `an experimental event alone earns the opt-in row, which the old screen missed`() {
+        hw.builtIn(FakePlugin("evt", "Eventful", groups = listOf(DescriptorGroup(methods = listOf(method("evt.m")), events = listOf(event("evt.e", experimental = true))))))
+        val d = hw.plugin("evt")
+        assertEquals(ExperimentalUi(false, methods = 0, events = 1), d.experimental)
+        assertFalse(d.wholePluginExperimental)
+    }
+
+    @Test fun `a plugin without anything experimental has no opt-in row`() {
+        hw.builtIn(FakePlugin("calm", "Calm", groups = listOf(DescriptorGroup(methods = listOf(method("calm.m"))))))
+        assertNull(hw.plugin("calm").experimental)
+    }
+
+    @Test fun `a fully experimental plugin counts every method and event and reads the opt-in`() {
+        hw.builtIn(
+            FakePlugin(
+                "sunmi.kiosk", "Sunmi Kiosk Mode", experimental = true, capabilities = listOf("kiosk"),
+                groups = listOf(DescriptorGroup(methods = listOf(method("sunmi.kiosk.enter"), method("sunmi.kiosk.exit")), events = listOf(event("sunmi.kiosk.changed")))),
+            ),
+        )
+        var d = hw.plugin("sunmi.kiosk")
+        assertTrue(d.wholePluginExperimental)
+        assertEquals(PluginStatus.ExperimentalOff, d.status)
+        assertEquals(ExperimentalUi(false, 2, 1), d.experimental)
+        assertEquals(listOf("kiosk"), d.capabilities)
+        assertTrue(d.methods.all { it.doc.experimental })
+        hw.experimental.enablePlugin("sunmi.kiosk")
+        d = hw.plugin("sunmi.kiosk")
+        assertEquals(PluginStatus.Experimental, d.status)
+        assertTrue(d.experimental!!.enabled)
+    }
+
+    @Test fun `without an experimental config the opt-in row is hidden`() {
+        hw.builtIn(FakePlugin("evt", "Eventful", experimental = true, groups = listOf(DescriptorGroup(methods = listOf(method("evt.m"))))))
+        val noConfig = HardwareMapper({ hw.registry }, { null }, hw.settings, { false })
+        assertNull((noConfig.readPlugin("evt") as DetailState.Ready).value.experimental)
+    }
+
+    @Test fun `an unavailable plugin is marked in its detail, the old screen only did so in the list`() {
+        hw.builtIn(FakePlugin("legacy", "Legacy", groups = listOf(DescriptorGroup(methods = listOf(method("legacy.m"))))))
+        hw.registry.setPluginAvailability("legacy", false)
+        assertEquals(PluginStatus.NotConnected, hw.plugin("legacy").status)
+    }
+
+    @Test fun `an unsupported plugin has a status, no settings and no instance to ask`() {
+        hw.builtIn(FakePlugin("sunmi.nfc", "Sunmi NFC", supported = false, settings = listOf(PluginSetting("k", "T", "", true)), groups = listOf(DescriptorGroup(methods = listOf(method("sunmi.nfc.read"))))))
+        val d = hw.plugin("sunmi.nfc")
+        assertEquals(PluginStatus.NotSupported, d.status)
+        assertTrue(d.settings.isEmpty())
+        assertFalse(d.settingsUnavailable)
+        assertEquals(PluginStatus.NotSupported, item("sunmi.nfc").status)
+    }
+
+    @Test fun `unknown plugins are not found instead of echoing the id`() {
+        hw.builtIn(ss2222())
+        assertEquals(DetailState.NotFound, hw.mapper.readPlugin("does.not.exist"))
+        assertEquals(DetailState.NotFound, hw.mapper.readInterface("nope"))
+    }
+
+    @Test fun `source of an external plugin carries the package`() {
+        hw.external(ss2222(), "dev.duma.android.hal.bundle.msr605x")
+        val d = hw.plugin("sunmi.scanner.ss2222")
+        assertEquals(SourceKind.External, d.source)
+        assertEquals("dev.duma.android.hal.bundle.msr605x", d.packageName)
+    }
+
+    @Test fun `empty examples stay empty so the card can leave the block out`() {
+        hw.builtIn(FakePlugin("e", "E", groups = listOf(DescriptorGroup(methods = listOf(method("e.m", params = "", result = ""))))))
+        val m = hw.plugin("e").methods.single().doc
+        assertEquals("", m.params)
+        assertEquals("", m.result)
+    }
+
+    // ------------------------------------------------------------------ plugin detail: interfaces
+
+    @Test fun `a provider says how much of the contract it supports and what it lacks`() {
+        hw.printerWith5Providers()
+        val p = hw.plugin("sunmi.printer").provides.single()
+        assertEquals("Printer", p.name)
+        assertEquals(1, p.version)
+        assertEquals(100, p.priority)
+        assertEquals(listOf("escpos", "tspl", "image", "cut"), p.features)
+        assertEquals(4, p.supportedMethods)
+        assertEquals(5, p.totalMethods)
+        assertEquals(listOf("printer.printZpl" to "zpl"), p.unsupported)
+        assertTrue(p.registered)
+        assertEquals(1, hw.plugin("sunmi.printer").interfaceCount)
+    }
+
+    @Test fun `a binding to an interface nobody defines is reported as unregistered`() {
+        hw.builtIn(printerProvider("lonely.printer", "Lonely"))
+        val p = hw.plugin("lonely.printer").provides.single()
+        assertFalse(p.registered)
+        assertNull(p.version)
+        assertEquals(0, p.totalMethods)
+    }
+
+    @Test fun `a defined contract that is honoured shows its size and features`() {
+        hw.printerWith5Providers()
+        val d = hw.plugin("interface.printer")
+        val def = d.defines.single()
+        assertNull(def.ignored)
+        assertEquals(5, def.methodCount)
+        assertEquals(listOf("escpos", "tspl", "zpl", "image", "cut"), def.features)
+        assertEquals("Printer", def.name)
+        assertTrue(d.methods.isEmpty())
+    }
+
+    @Test fun `a refused contract names who holds the interface`() {
+        hw.builtIn(FakePlugin("dymo.m10", "Dymo M10 Postal Scale", defines = listOf(scaleContract), groups = listOf(DescriptorGroup(methods = listOf(method("dymo.m10.read"))))))
+        hw.builtIn(FakePlugin("sunmi.printer", "Sunmi Printer", defines = listOf(scaleContract), groups = listOf(DescriptorGroup(methods = listOf(method("sunmi.printer.print"))))))
+        val d = hw.plugin("sunmi.printer")
+        assertEquals(PluginStatus.ContractIgnored, d.status)
+        assertEquals(IgnoredReason.DefinedBy("dymo.m10", "Dymo M10 Postal Scale"), d.defines.single().ignored)
+        assertNull(hw.plugin("dymo.m10").defines.single().ignored)
+    }
+
+    @Test fun `an unsupported definer holds nothing and nobody defines the interface`() {
+        hw.builtIn(FakePlugin("old.scale", "Old Scale", supported = false, defines = listOf(scaleContract), groups = listOf(DescriptorGroup(methods = listOf(method("old.scale.read"))))))
+        assertEquals(IgnoredReason.NotRegistered, hw.plugin("old.scale").defines.single().ignored)
+    }
+
+    @Test fun `an external plugin that displaced a built-in does not hold the built-in's contract`() {
+        val builtIn = FakePlugin("shared.scale", "Built-in Scale", defines = listOf(scaleContract), groups = listOf(DescriptorGroup(methods = listOf(method("shared.scale.read")))))
+        hw.builtIn(builtIn)
+        hw.external(FakePlugin("shared.scale", "External Scale", version = 2, defines = listOf(scaleContract), groups = listOf(DescriptorGroup(methods = listOf(method("shared.scale.read"))))))
+        assertEquals(IgnoredReason.Displaced, hw.plugin("shared.scale").defines.single().ignored)
+    }
+
+    // ------------------------------------------------------------------ interface detail
+
+    @Test fun `printer detail keeps unsupported providers out of the order and tells the two axes apart`() {
+        hw.printerWith5Providers()
+        val d = hw.iface("printer")
+        assertEquals("Printer", d.name)
+        assertEquals(1, d.version)
+        assertEquals(listOf("escpos", "tspl", "zpl", "image", "cut"), d.features)
+        assertEquals(DefinerUi("interface.printer", "[Interface] Printer"), d.definedBy)
+        assertEquals(listOf("sunmi.printer", "bt.printer", "usb.printer", "legacy.printer"), d.order.map { it.pluginId })
+        assertEquals(listOf("sunmi.label"), d.unsupported.map { it.pluginId })
+        assertEquals(5, d.providerCount)
+
+        val sunmi = d.order[0]
+        assertTrue(sunmi.isDefault && sunmi.available && sunmi.enabled)
+        assertEquals(SourceKind.BuiltIn, sunmi.source)
+        assertEquals(SourceKind.External, d.order[1].source)
+        val usb = d.order[2]
+        assertTrue(usb.available && !usb.enabled && !usb.isDefault)
+        val legacy = d.order[3]
+        assertTrue(!legacy.available && legacy.enabled)
+        assertFalse(d.unsupported.single().supported)
+        // Only the registry says which one is the default.
+        assertEquals(1, d.order.count { it.isDefault })
+    }
+
+    @Test fun `a provider that is both off and disconnected shows both facts`() {
+        hw.printerWith5Providers()
+        hw.mapper.setProviderEnabled("printer", "legacy.printer", false)
+        val legacy = hw.iface("printer").order.first { it.pluginId == "legacy.printer" }
+        assertFalse(legacy.available)
+        assertFalse(legacy.enabled)
+    }
+
+    @Test fun `methods carry the feature they need, super and experimental flags and relative titles`() {
+        hw.builtIn(
+            definer(
+                contract(
+                    "printer",
+                    listOf(method("printer.print", "printer"), method("printer.printZpl", "printer", superRequired = true), method("printer.raw", "printer", experimental = true)),
+                    features = listOf(dev.duma.android.hal.contract.InterfaceFeature("zpl", "ZPL", listOf("printer.printZpl"))),
+                ),
+                "Printer",
+            ),
+        )
+        val d = hw.iface("printer")
+        assertEquals(listOf("print", "printZpl", "raw"), d.methods.map { it.title })
+        assertEquals(listOf(null, "zpl", null), d.methods.map { it.doc.needs })
+        assertEquals(listOf(false, true, false), d.methods.map { it.doc.isSuper })
+        assertEquals(listOf(false, false, true), d.methods.map { it.doc.experimental })
+        assertEquals("printer", d.commonPermission)
+        assertTrue(d.events.isEmpty())
+    }
+
+    @Test fun `an interface with an experimental contract marks every method`() {
+        hw.builtIn(definer(contract("light", listOf(method("light.on"))).copy(experimental = true), "Light"))
+        assertTrue(hw.iface("light").methods.single().doc.experimental)
+    }
+
+    @Test fun `different permissions are not collapsed and events come from the contract`() {
+        hw.builtIn(definer(scannerContract.copy(methods = listOf(method("barcodeScanner.a", "x"), method("barcodeScanner.b", "y"))), "Barcode Scanner"))
+        val d = hw.iface("barcodeScanner")
+        assertNull(d.commonPermission)
+        assertEquals(listOf("barcode"), d.events.map { it.title })
+    }
+
+    @Test fun `an interface without providers lists none`() {
+        hw.builtIn(definer(lightContract, "Light"))
+        val d = hw.iface("light")
+        assertEquals(0, d.providerCount)
+    }
+
+    @Test fun `an experimental provider without opt-in is flagged`() {
+        hw.builtIn(definer(lightContract, "Light"))
+        hw.builtIn(FakePlugin("exp.light", "Experimental Light", experimental = true, binds = listOf(InterfaceBinding("light"))))
+        val p = hw.iface("light").order.single()
+        assertTrue(p.experimentalOff)
+        assertFalse(p.isDefault)
+        hw.experimental.enablePlugin("exp.light")
+        val on = hw.iface("light").order.single()
+        assertFalse(on.experimentalOff)
+        assertTrue(on.isDefault)
+    }
+
+    // ------------------------------------------------------------------ writes
+
+    @Test fun `a plugin setting is stored and the plugin is told`() {
+        val p = ss2222()
+        hw.builtIn(p)
+        hw.mapper.setPluginSetting("sunmi.scanner.ss2222", "dataMode", false)
+        assertEquals(listOf("dataMode" to false), p.changes)
+        assertFalse(hw.settings.getBoolean("sunmi.scanner.ss2222", "dataMode", true))
+        assertEquals(false, hw.plugin("sunmi.scanner.ss2222").settings.first { it.key == "dataMode" }.on)
+        // The other one keeps its default.
+        assertEquals(true, hw.plugin("sunmi.scanner.ss2222").settings.first { it.key == "disableBetweenScans" }.on)
+    }
+
+    @Test fun `the experimental opt-in writes through ExperimentalConfig`() {
+        hw.builtIn(ss2222())
+        hw.mapper.setExperimental("sunmi.scanner.ss2222", true)
+        assertTrue(hw.experimental.isPluginEnabled("sunmi.scanner.ss2222"))
+        assertTrue(hw.plugin("sunmi.scanner.ss2222").experimental!!.enabled)
+        hw.mapper.setExperimental("sunmi.scanner.ss2222", false)
+        assertFalse(hw.experimental.isPluginEnabled("sunmi.scanner.ss2222"))
+    }
+
+    @Test fun `moving a provider swaps it with its neighbour among the supported ones and the default follows`() {
+        hw.printerWith5Providers()
+        hw.mapper.moveProvider("printer", "bt.printer", -1)
+        var d = hw.iface("printer")
+        assertEquals(listOf("bt.printer", "sunmi.printer", "usb.printer", "legacy.printer"), d.order.map { it.pluginId })
+        assertEquals("bt.printer", d.order.single { it.isDefault }.pluginId)
+        assertEquals("Bluetooth ESC/POS Printer", hw.lists().interfaces.items.single().defaultProviderName)
+
+        hw.mapper.moveProvider("printer", "bt.printer", +1)
+        d = hw.iface("printer")
+        assertEquals(listOf("sunmi.printer", "bt.printer", "usb.printer", "legacy.printer"), d.order.map { it.pluginId })
+    }
+
+    @Test fun `the order sent to the registry has unsupported providers appended last`() {
+        hw.printerWith5Providers()
+        hw.mapper.moveProvider("printer", "usb.printer", -1)
+        val stored = dev.duma.android.hal.service.config.InterfacePreferenceConfig(ApplicationProvider.getApplicationContext()).getOrder("printer")
+        assertEquals(listOf("sunmi.printer", "usb.printer", "bt.printer", "legacy.printer", "sunmi.label"), stored)
+    }
+
+    @Test fun `moving past either end of the order or moving an unsupported provider does nothing`() {
+        hw.printerWith5Providers()
+        val before = hw.iface("printer").order.map { it.pluginId }
+        hw.mapper.moveProvider("printer", "sunmi.printer", -1)
+        hw.mapper.moveProvider("printer", "legacy.printer", +1)
+        hw.mapper.moveProvider("printer", "sunmi.label", -1)
+        hw.mapper.moveProvider("printer", "ghost", -1)
+        assertEquals(before, hw.iface("printer").order.map { it.pluginId })
+        assertEquals(listOf("sunmi.label"), hw.iface("printer").unsupported.map { it.pluginId })
+    }
+
+    @Test fun `switching a provider off moves the default and the ready count`() {
+        hw.printerWith5Providers()
+        hw.mapper.setProviderEnabled("printer", "sunmi.printer", false)
+        val d = hw.iface("printer")
+        assertFalse(d.order.first().enabled)
+        assertEquals("bt.printer", d.order.single { it.isDefault }.pluginId)
+        assertEquals(1, hw.lists().interfaces.items.single().ready)
+        hw.mapper.setProviderEnabled("printer", "sunmi.printer", true)
+        assertEquals("sunmi.printer", hw.iface("printer").order.single { it.isDefault }.pluginId)
+    }
+
+    @Test fun `unsupported providers keep their enabled flag when others change`() {
+        hw.printerWith5Providers()
+        hw.mapper.setProviderEnabled("printer", "usb.printer", true)
+        assertTrue(hw.iface("printer").unsupported.single().enabled)
+    }
+
+    @Test fun `relative names strip only a real prefix`() {
+        assertEquals("print", HardwareMapper.relativeName("sunmi.printer.print", "sunmi.printer"))
+        assertEquals("query.getStatus", HardwareMapper.relativeName("sunmi.printerx.printer.query.getStatus".removePrefix("sunmi.printerx."), "printer"))
+        assertEquals("other.thing", HardwareMapper.relativeName("other.thing", "sunmi.printer"))
+        assertEquals("sunmi.printer", HardwareMapper.relativeName("sunmi.printer", "sunmi.printer"))
+        assertEquals("sunmi.printerx.go", HardwareMapper.relativeName("sunmi.printerx.go", "sunmi.printer"))
+    }
+}

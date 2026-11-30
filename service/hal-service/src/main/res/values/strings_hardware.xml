@@ -1,0 +1,181 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Hardware: tabs, filters, groups -->
+    <string name="hw_tab_plugins">Plugins %1$d</string>
+    <string name="hw_tab_interfaces">Interfaces %1$d</string>
+    <string name="hw_tab_plugins_plain">Plugins</string>
+    <string name="hw_tab_interfaces_plain">Interfaces</string>
+    <string name="hw_filter_all">All %1$d</string>
+    <string name="hw_filter_active">Active %1$d</string>
+    <string name="hw_filter_issues">Issues %1$d</string>
+    <string name="hw_filter_experimental">Experimental %1$d</string>
+    <string name="hw_group_active">Active · %1$d</string>
+    <string name="hw_group_experimental">Experimental · %1$d</string>
+    <string name="hw_group_contract_ignored">Contract ignored · %1$d</string>
+    <string name="hw_group_not_connected">Not connected · %1$d</string>
+    <string name="hw_group_not_supported">Not supported on this device · %1$d</string>
+
+    <!-- Status labels -->
+    <string name="hw_status_active">Active</string>
+    <string name="hw_status_experimental">Experimental</string>
+    <string name="hw_status_experimental_off">Experimental · off</string>
+    <string name="hw_status_not_connected">Not connected</string>
+    <string name="hw_status_not_supported">Not supported</string>
+    <string name="hw_status_contract_ignored">Contract ignored</string>
+    <string name="hw_filter_off">Filter off</string>
+
+    <!-- Plugin rows -->
+    <string name="hw_source_builtin">Built-in</string>
+    <string name="hw_source_external">External</string>
+    <string name="hw_source_unknown">Unknown</string>
+    <string name="hw_plugin_builtin_cd">Built-in plugin</string>
+    <string name="hw_plugin_external_cd">External plugin</string>
+    <string name="hw_open_plugin_details">Open plugin details</string>
+    <string name="hw_open_interface_details">Open interface details</string>
+    <string name="hw_row_meta">v%1$d · %2$s</string>
+    <string name="hw_row_meta_counts">v%1$d · %2$s · %3$s</string>
+    <string name="hw_row_meta_counts2">v%1$d · %2$s · %3$s, %4$s</string>
+    <plurals name="hw_methods_count">
+        <item quantity="one">%d method</item>
+        <item quantity="other">%d methods</item>
+    </plurals>
+    <plurals name="hw_events_count">
+        <item quantity="one">%d event</item>
+        <item quantity="other">%d events</item>
+    </plurals>
+
+    <!-- Empty and stopped states -->
+    <string name="hw_plugins_empty_title">No plugins</string>
+    <string name="hw_plugins_empty_body">This build has no hardware plugins. Install a plugin bundle to add hardware.</string>
+    <string name="hw_plugins_filter_empty">No plugins match this filter</string>
+    <string name="hw_show_all">Show all</string>
+    <string name="hw_interfaces_empty_title">No interfaces</string>
+    <string name="hw_interfaces_empty_body">No plugin defines an interface in this build.</string>
+    <string name="hw_stopped_body">Start the service to see plugins and interfaces.</string>
+    <string name="hw_select_plugin">Select a plugin</string>
+    <string name="hw_select_interface">Select an interface</string>
+    <string name="hw_select_body">Its details show up here.</string>
+
+    <!-- Interface list -->
+    <string name="hw_interface_no_provider">No provider</string>
+    <string name="hw_interface_default">Default: %1$s · %2$s</string>
+    <plurals name="hw_providers_ready">
+        <item quantity="one">%1$d of %2$d provider ready</item>
+        <item quantity="other">%1$d of %2$d providers ready</item>
+    </plurals>
+
+    <!-- Names of known interfaces (a device, not a protocol) -->
+    <string name="hw_interface_printer">Printer</string>
+    <string name="hw_interface_barcode_scanner">Barcode Scanner</string>
+    <string name="hw_interface_magnetic_card_reader">Magnetic Card Reader</string>
+    <string name="hw_interface_scale">Scale</string>
+    <string name="hw_interface_light">Light</string>
+    <string name="hw_interface_demo">Demo</string>
+
+    <!-- Detail pages: shared -->
+    <string name="hw_tab_overview">Overview</string>
+    <string name="hw_tab_methods">Methods %1$d</string>
+    <string name="hw_tab_events">Events %1$d</string>
+    <string name="hw_tab_plugin_interfaces">Interfaces %1$d</string>
+    <string name="hw_tab_providers">Providers %1$d</string>
+    <string name="hw_back">Back</string>
+
+    <!-- Plugin detail: Overview -->
+    <string name="hw_banner_not_connected_title">Hardware not connected</string>
+    <string name="hw_banner_not_connected_body">This plugin starts working when its device is attached.</string>
+    <string name="hw_banner_not_supported_title">Not supported on this device</string>
+    <string name="hw_banner_not_supported_body">This device doesn\'t have the hardware this plugin needs. Its methods can\'t be called.</string>
+    <string name="hw_banner_experimental_title">Experimental plugin</string>
+    <string name="hw_banner_experimental_off">Its methods may change or fail. They are off until you turn them on.</string>
+    <string name="hw_banner_experimental_on">Its methods may change or fail. You turned them on for this device.</string>
+    <string name="hw_banner_ignored_title">Contract ignored</string>
+    <string name="hw_banner_ignored_body">This plugin defines an interface that HAL is not using. See the Interfaces tab.</string>
+
+    <string name="hw_kf_title">Keyboard filter</string>
+    <string name="hw_kf_body">Stops this device from typing into other apps.</string>
+    <string name="hw_kf_matches">Matches</string>
+    <string name="hw_kf_on">On</string>
+    <string name="hw_kf_off">Off</string>
+    <string name="hw_kf_open">Open accessibility settings</string>
+    <string name="hw_kf_settings">Accessibility settings</string>
+    <string name="hw_kf_note">Shows the Android setting only. Test with the device to confirm.</string>
+
+    <string name="hw_exp_title">Experimental methods</string>
+    <plurals name="hw_exp_methods_part">
+        <item quantity="one">%d method</item>
+        <item quantity="other">%d methods</item>
+    </plurals>
+    <plurals name="hw_exp_events_part">
+        <item quantity="one">%d event</item>
+        <item quantity="other">%d events</item>
+    </plurals>
+    <string name="hw_exp_body_one">%1$s that may change or fail.</string>
+    <string name="hw_exp_body_two">%1$s and %2$s that may change or fail.</string>
+
+    <string name="hw_settings_title">Settings</string>
+    <string name="hw_settings_unavailable">Settings are available when the plugin is connected.</string>
+    <string name="hw_about_title">About</string>
+    <string name="hw_about_source">Source</string>
+    <string name="hw_about_external_app">External app</string>
+    <string name="hw_about_capabilities">Capabilities</string>
+
+    <!-- Methods / Events tabs -->
+    <string name="hw_permission_all">Permission for all methods</string>
+    <string name="hw_filter_methods">Filter methods</string>
+    <string name="hw_filter_events">Filter events</string>
+    <string name="hw_chip_group_all">All %1$d</string>
+    <string name="hw_chip_group">%1$s %2$d</string>
+    <string name="hw_chip_experimental">Experimental %1$d</string>
+    <string name="hw_expand_all">Expand all</string>
+    <string name="hw_collapse_all">Collapse all</string>
+    <string name="hw_no_methods">No methods</string>
+    <string name="hw_no_events">No events</string>
+    <string name="hw_no_match">Nothing matches this filter</string>
+
+    <!-- Plugin detail: Interfaces tab -->
+    <string name="hw_provides">Provides</string>
+    <string name="hw_defines">Defines</string>
+    <string name="hw_provided_meta">v%1$d · priority %2$d</string>
+    <string name="hw_provided_meta_unregistered">priority %1$d</string>
+    <string name="hw_advertised_features">Advertised features</string>
+    <string name="hw_supports_methods">Supports %1$d of %2$d methods</string>
+    <string name="hw_not_supported_methods">Not supported: %1$s</string>
+    <string name="hw_needs_item">%1$s (needs %2$s)</string>
+    <string name="hw_interface_not_registered">Interface not registered</string>
+    <string name="hw_interface_not_registered_body">No plugin defines %1$s, so this binding is unused.</string>
+    <string name="hw_defined_meta">v%1$d · %2$s</string>
+    <string name="hw_defined_meta_features">v%1$d · %2$s · %3$s</string>
+    <string name="hw_ignored_not_registered">No plugin holds this interface, so the contract isn\'t used.</string>
+    <string name="hw_ignored_displaced">The built-in plugin this one replaced still defines %1$s.</string>
+    <string name="hw_ignored_other">%1$s is already defined by %2$s.</string>
+    <string name="hw_open_named">Open %1$s</string>
+
+    <!-- Errors -->
+    <string name="hw_plugin_unavailable_title">Plugin not available</string>
+    <string name="hw_plugin_unavailable_body">It may have been uninstalled or the service restarted.</string>
+    <string name="hw_back_to_plugins">Back to plugins</string>
+    <string name="hw_interface_unavailable_title">Interface not available</string>
+    <string name="hw_interface_unavailable_body">It may have been removed or the service restarted.</string>
+    <string name="hw_back_to_interfaces">Back to interfaces</string>
+    <string name="hw_title_plugin">Plugin</string>
+    <string name="hw_title_interface">Interface</string>
+
+    <!-- Interface detail -->
+    <string name="hw_defined_by">Defined by</string>
+    <string name="hw_header_interface">v%1$d</string>
+    <string name="hw_header_interface_features">v%1$d · %2$s</string>
+    <string name="hw_providers_intro">Apps that use %1$s get the first one that is on and connected. Move one up to prefer it.</string>
+    <string name="hw_providers_default_note">Calls to %1$s.* without @pluginId go to the default.</string>
+    <string name="hw_preferred_order">Preferred order</string>
+    <string name="hw_not_supported_section">Not supported on this device</string>
+    <string name="hw_move_up">Move %1$s up</string>
+    <string name="hw_move_down">Move %1$s down</string>
+    <string name="hw_provider_default">Default</string>
+    <string name="hw_provider_ready">Ready</string>
+    <string name="hw_provider_meta">%1$s · %2$s</string>
+    <string name="hw_provider_state_on">On</string>
+    <string name="hw_provider_state_off">Off</string>
+    <string name="hw_provider_open_plugin">Open plugin</string>
+    <string name="hw_no_providers_title">No providers</string>
+    <string name="hw_no_providers_body">No installed plugin implements %1$s. Calls to %1$s.* will fail.</string>
+</resources>

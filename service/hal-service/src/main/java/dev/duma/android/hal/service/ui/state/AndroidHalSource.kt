@@ -11,6 +11,8 @@ import dev.duma.android.hal.contract.isInterfaceDefinerOnly
 import dev.duma.android.hal.service.service.HalService
 import dev.duma.android.hal.service.service.HalServiceControl
 import dev.duma.android.hal.service.service.ServiceStopLog
+import dev.duma.android.hal.service.ui.hardware.HardwareMapper
+import dev.duma.android.hal.service.ui.hardware.ResourceInterfaceNamer
 
 /**
  * [HalSource] over the real thing: the `HalService.Companion` statics, Android permission state and
@@ -20,6 +22,7 @@ import dev.duma.android.hal.service.service.ServiceStopLog
 class AndroidHalSource(private val context: Context) : HalSource {
 
     private val stopLog = ServiceStopLog.of(context)
+    private val interfaceNamer = ResourceInterfaceNamer(context)
 
     /** Tokens are read from Room, which is heavier than the statics, so they are refreshed less often. */
     private var tokensAt = 0L
@@ -55,14 +58,15 @@ class AndroidHalSource(private val context: Context) : HalSource {
 
         val interfaces = registry?.getRegisteredInterfaces().orEmpty().map { contract ->
             val impls = registry!!.getAllInterfaceImplementors(contract.interfaceId)
-            val ready = impls.filter { it.available && it.supported && it.enabled }
+            // Same notion of "ready" as Hardware: an experimental provider the user has not opted in to does not count.
+            val ready = impls.filter { HardwareMapper.isReady(it, HalService.experimentalConfig) }
             val definerName = registry.definerForInterface(contract.interfaceId)?.let { names[it] }
             InterfaceFact(
                 id = contract.interfaceId,
-                name = interfaceDisplayName(contract.interfaceId, definerName),
+                name = interfaceNamer.name(contract.interfaceId, definerName),
                 total = impls.size,
                 ready = ready.size,
-                defaultProviderName = ready.firstOrNull()?.let { names[it.pluginId] ?: it.pluginId },
+                defaultProviderName = impls.firstOrNull { it.isDefault }?.let { names[it.pluginId] ?: it.pluginId },
                 brokenProviderName = impls.firstOrNull { it.supported && !it.available }?.let { names[it.pluginId] ?: it.pluginId },
             )
         }.sortedBy { it.id }

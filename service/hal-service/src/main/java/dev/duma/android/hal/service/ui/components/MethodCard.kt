@@ -43,7 +43,13 @@ data class MethodDocUi(
     val needs: String? = null,
 )
 
-data class EventDocUi(val id: String, val description: String, val payload: String, val experimental: Boolean = false)
+data class EventDocUi(
+    val id: String,
+    val description: String,
+    val payload: String,
+    val experimental: Boolean = false,
+    val group: String = "",
+)
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -103,14 +109,15 @@ fun MethodCard(
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (title != method.id) CopyableRow(stringResource(R.string.ui_method), method.id)
             if (!hidePermission) CopyableRow(stringResource(R.string.ui_permission), method.permission)
+            // An empty example is left out (the old UI did too); "{}" is an explicit "nothing".
             if (method.params == "{}") {
                 Text(stringResource(R.string.ui_no_parameters), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
+            } else if (method.params.isNotEmpty()) {
                 CodeBlock(stringResource(R.string.ui_parameters), method.params)
             }
             if (method.result == "{}") {
                 Text(stringResource(R.string.ui_returns_nothing), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            } else {
+            } else if (method.result.isNotEmpty()) {
                 CodeBlock(stringResource(R.string.ui_result), method.result)
             }
         }
@@ -130,7 +137,7 @@ fun EventCard(
     }) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (title != event.id) CopyableRow(stringResource(R.string.ui_event), event.id)
-            CodeBlock(stringResource(R.string.ui_example_payload), event.payload)
+            if (event.payload.isNotEmpty()) CodeBlock(stringResource(R.string.ui_example_payload), event.payload)
         }
     }
 }
