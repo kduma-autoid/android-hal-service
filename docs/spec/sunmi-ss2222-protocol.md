@@ -173,7 +173,7 @@ Komendy Newland (`~␁0000…;␃`, `@SCNMOD` itd.) i broadcast `Setting_cmd` ap
 | `12`–`1F` | różne | długości min/max symbologii (Zebra) ¹. `12`/`13` Code 39: kod 6 znaków przestaje się czytać po `12`=`01`, `06`, `08` (przy `13=00`) i po `13=01`; `13=06`, `08` i więcej nie przeszkadza; przywrócenie `00` przywraca odczyt ✔. **Pułapka `17` (ITF):** po zapisie `17=08` ITF przestał się czytać i przywrócenie `00` nie pomogło, pomogło przepięcie ✔ |
 | `11` | `00` | Code 39 Full ASCII (`]A4`) ✔ |
 | `22` / `23` | `01` | UPC-A / UPC-E: `00` bez cyfry systemu, `01` z nią, `02` z krajem i systemem (`00…`) ✔ |
-| `25` | `00` | UPC-E zamieniany na UPC-A (`01`) ✔ |
+| `25` | `00` | UPC-E zamieniany na UPC-A (`01`); działa na nim potem `22` (z `02`: EAN-13 `0012345000065`), a `28` nie ✔ |
 | `28` / `29` | `01` | UPC-A / UPC-E: wysyłanie cyfry kontrolnej (`00` = nie) ✔ |
 | `30` | `00` | Code 39: wymagana cyfra kontrolna ✔ |
 | `2B` | `00` | Code 39: wysyłanie sprawdzonej cyfry kontrolnej (`]A1` z nią, `]A3` bez) ✔ |
@@ -183,6 +183,8 @@ Komendy Newland (`~␁0000…;␃`, `@SCNMOD` itd.) i broadcast `Setting_cmd` ap
 | `2D` | `00` | Transmit Code ID: `01` = AIM (`]E0`, `]Q1`, `]C0`, `]d1`, `]L2` …) ✔ |
 | `38` | `01` | beep po dobrym odczycie (`00` = cisza, światło dalej mruga, `E6` działa) ✔ |
 | `69` | `00` | prefiks (jeden bajt ASCII) ✔ |
+| `53` | `00` | Bookland: ISBN-13 → ISBN-10 z `]X0` (`9788372780638` → `8372780633`) ✔. **Uwaga:** także dla prefiksu `979`, który ISBN-10 nie ma (`9791090636071` → `1090636075`, kod bez sensu) ✔. `F1 40` (format ISBN, `01`): zapis `00`/`02` → NAK ✔ |
+| `10` `27` `54` | `00` | u Zebry dodatki EAN/UPC, EAN-8 → EAN-13, ISBT: zapis `01`–`03` → NAK, czyli tych funkcji nie ma ✔ |
 | `68` / `6A` | `0A` / `0D` | sufiks 1 (LF) / sufiks 2 (CR) ✔ |
 | `EB` | `00` | format: `0` dane, `1` +S1, `2` +S2, `3` +S1+S2, `4` P+dane, `5` P+dane+S1, `6` P+dane+S2, `7` P+dane+S1+S2 ✔. **Pułapka:** fabrycznie czyta się `00`, a kod i tak kończy się CR; sam zapis `EB` wyłącza ten ukryty terminator – zawsze ustawiaj `EB` jawnie (np. `02`) |
 | `88` | `1E` | czas sesji `E4` ×100 ms (3 s) ✔ |
