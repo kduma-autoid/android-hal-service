@@ -8,6 +8,8 @@ internal object SsiCodec {
     const val REQUEST_REVISION = 0xA3
     const val REPLY_REVISION = 0xA4
     const val PARAM_SEND = 0xC6
+    const val START_DECODE = 0xE4
+    const val STOP_DECODE = 0xE5
     const val PARAM_REQUEST = 0xC7
     const val ACK = 0xD0
     const val NAK = 0xD1

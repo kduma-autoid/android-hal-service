@@ -38,7 +38,7 @@ class Ss2222ControllerTest {
 
         assertEquals(listOf("FIRST\r"), events.barcodes.map { it.decodeToString() })
         assertEquals(Ss2222Driver.State.IDLE, controller.state)
-        assertTrue(transport.opcodes.takeLast(2).containsAll(listOf(SsiCodec.SCAN_ENABLE, SsiCodec.SCAN_DISABLE)))
+        assertEquals(listOf(SsiCodec.START_DECODE, SsiCodec.SCAN_DISABLE, SsiCodec.PARAM_SEND), transport.opcodes.takeLast(3))
     }
 
     @Test
@@ -53,7 +53,7 @@ class Ss2222ControllerTest {
         fixture.controller.onMessage(fixture.transport, "SECOND\r".encodeToByteArray())
         runCurrent() // no virtual time passes
 
-        assertEquals(SsiCodec.SCAN_DISABLE, fixture.transport.opcodes.last())
+        assertEquals(listOf(SsiCodec.SCAN_DISABLE, SsiCodec.PARAM_SEND), fixture.transport.opcodes.takeLast(2))
         assertEquals(Ss2222Driver.State.IDLE, fixture.controller.state)
         assertEquals(listOf("CODE\r"), fixture.events.barcodes.map { it.decodeToString() })
     }
@@ -72,7 +72,7 @@ class Ss2222ControllerTest {
         fixture.controller.onMessage(fixture.transport, ByteArray(500) { 'A'.code.toByte() })
         advanceUntilIdle()
 
-        assertEquals(listOf(SsiCodec.SCAN_DISABLE), fixture.transport.opcodes.drop(before))
+        assertEquals(listOf(SsiCodec.SCAN_DISABLE, SsiCodec.PARAM_SEND), fixture.transport.opcodes.drop(before))
         assertEquals(listOf(Ss2222Driver.State.STOPPING, Ss2222Driver.State.IDLE), fixture.events.states)
         assertTrue(!fixture.transport.closed, "the session must not be invalidated")
         assertTrue(fixture.events.errors.isEmpty(), fixture.events.errors.toString())
@@ -91,6 +91,92 @@ class Ss2222ControllerTest {
 
         assertEquals(Ss2222Driver.State.ERROR, fixture.controller.state)
         assertTrue(currentTime - started < 3_000)
+    }
+
+    @Test
+    fun `a single read uses the scanner's own one-code session and restores its settings`() = runTest {
+        val fixture = fixture(this)
+        fixture.transport.parameters[0x88] = 0x1E
+        fixture.controller.initialize(fixture.transport)
+        val before = fixture.transport.opcodes.size
+
+        fixture.controller.start(singleShot = true)
+
+        assertEquals(
+            listOf(SsiCodec.PARAM_SEND, SsiCodec.SCAN_ENABLE, SsiCodec.START_DECODE),
+            fixture.transport.opcodes.drop(before),
+        )
+        assertEquals(0x08, fixture.transport.parameters[0x8A])
+        assertEquals(0x63, fixture.transport.parameters[0x88])
+
+        fixture.controller.stop()
+        assertEquals(0x11, fixture.transport.parameters[0x8A])
+        assertEquals(0x1E, fixture.transport.parameters[0x88])
+    }
+
+    @Test
+    fun `continuous reading stays out of host trigger mode`() = runTest {
+        val fixture = fixture(this)
+        fixture.controller.initialize(fixture.transport)
+        val before = fixture.transport.opcodes.size
+
+        fixture.controller.start(singleShot = false)
+        fixture.controller.stop()
+
+        assertEquals(listOf(SsiCodec.SCAN_ENABLE, SsiCodec.SCAN_DISABLE), fixture.transport.opcodes.drop(before))
+    }
+
+    @Test
+    fun `a single read outlasts the scanner's decode session until a code or a stop`() = runTest {
+        val fixture = fixture(this)
+        fixture.controller.initialize(fixture.transport)
+        fixture.controller.start(singleShot = true)
+        val before = fixture.transport.opcodes.size
+
+        advanceTimeBy(30_000)
+        runCurrent()
+        assertEquals(
+            List(3) { listOf(SsiCodec.STOP_DECODE, SsiCodec.START_DECODE) }.flatten(),
+            fixture.transport.opcodes.drop(before),
+        )
+
+        fixture.controller.onMessage(fixture.transport, "CODE\r".encodeToByteArray())
+        advanceUntilIdle() // would never return if renewing went on
+        assertEquals(Ss2222Driver.State.IDLE, fixture.controller.state)
+        assertEquals(listOf("CODE\r"), fixture.events.barcodes.map { it.decodeToString() })
+    }
+
+    @Test
+    fun `a rejected decode session leaves the scanner idle with its settings restored`() = runTest {
+        val fixture = fixture(this)
+        fixture.controller.initialize(fixture.transport)
+        fixture.transport.nakNext = SsiCodec.START_DECODE
+
+        val failure = assertFailsWith<DriverException> { fixture.controller.start(singleShot = true) }
+
+        assertEquals("nak", failure.code)
+        assertEquals(Ss2222Driver.State.IDLE, fixture.controller.state)
+        assertEquals(0x11, fixture.transport.parameters[0x8A])
+        assertTrue(fixture.transport.opcodes.contains(SsiCodec.SCAN_DISABLE))
+    }
+
+    @Test
+    fun `closing waits for keyboard output and hands the scanner back reading`() = runTest {
+        val fixture = fixture(this, commandTimeoutMs = 2_000)
+        fixture.transport.outputMsPerByte = 20
+        fixture.controller.initialize(fixture.transport)
+        fixture.controller.start(singleShot = true)
+        fixture.transport.delayNextMs[SsiCodec.SCAN_DISABLE] = 500 * 12L + 500
+        fixture.controller.onMessage(fixture.transport, ByteArray(500) { 'A'.code.toByte() })
+        runCurrent()
+
+        fixture.controller.controlledClose()
+        advanceUntilIdle()
+
+        assertEquals(SsiCodec.SCAN_ENABLE, fixture.transport.opcodes.last())
+        assertEquals(0x11, fixture.transport.parameters[0x8A])
+        assertTrue(fixture.transport.closed)
+        assertTrue(fixture.events.errors.isEmpty(), fixture.events.errors.toString())
     }
 
     @Test
@@ -192,7 +278,11 @@ class Ss2222ControllerTest {
 
         assertFailsWith<DriverException> { fixture.controller.start(singleShot = true) }
 
-        assertEquals(listOf(SsiCodec.SCAN_ENABLE, SsiCodec.SCAN_DISABLE), fixture.transport.opcodes.takeLast(2))
+        assertEquals(
+            listOf(SsiCodec.SCAN_ENABLE, SsiCodec.PARAM_SEND, SsiCodec.SCAN_DISABLE),
+            fixture.transport.opcodes.takeLast(3),
+        )
+        assertEquals(0x11, fixture.transport.parameters[0x8A], "not left in host trigger mode")
     }
 
     @Test
@@ -207,7 +297,11 @@ class Ss2222ControllerTest {
         assertFailsWith<DriverException> { fixture.controller.start(singleShot = true) }
 
         // The unanswered start, then the release: enable again, never disable.
-        assertEquals(listOf(SsiCodec.SCAN_ENABLE, SsiCodec.SCAN_ENABLE), fixture.transport.opcodes.takeLast(2))
+        assertEquals(
+            listOf(SsiCodec.SCAN_ENABLE, SsiCodec.PARAM_SEND, SsiCodec.SCAN_ENABLE),
+            fixture.transport.opcodes.takeLast(3),
+        )
+        assertEquals(0x11, fixture.transport.parameters[0x8A], "not left in host trigger mode")
         assertEquals(Ss2222Driver.State.ERROR, fixture.controller.state)
     }
 

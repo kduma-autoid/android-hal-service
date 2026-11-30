@@ -20,6 +20,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
@@ -261,31 +262,43 @@ class Ss2222Driver(
             lifecycleGeneration.incrementAndGet()
             permissionGeneration.incrementAndGet()
             permissionRequest = null
-            try {
-                runBlocking(Dispatchers.IO) {
+            // Not bound to this driver's scope, which is cancelled at the end. The next driver waits for
+            // it, see [discoverAndConnect].
+            val cleanup = closingScope.launch {
+                try {
                     controller.controlledClose()
                     // Barrier against an open/initialize path which started before close().
                     withTimeoutOrNull(CONNECT_BARRIER_TIMEOUT_MS) {
                         connectMutex.withLock { }
                     }
                     activeTransport?.close()
+                } finally {
+                    activeTransport = null
+                    unregisterReceivers()
+                    deviceInfoValue = null
+                    stateValue = State.DISCONNECTED
+                    closed = true
+                    main.post {
+                        if (closed) listener.onStateChanged(State.DISCONNECTED)
+                    }
+                    scope.cancel()
                 }
-            } finally {
-                activeTransport = null
-                unregisterReceivers()
-                deviceInfoValue = null
-                stateValue = State.DISCONNECTED
-                closed = true
-                main.post {
-                    if (closed) listener.onStateChanged(State.DISCONNECTED)
-                }
-                scope.cancel()
             }
+            lastClose = cleanup
+            // Usually done in some 50 ms. A scanner busy typing a code out answers only afterwards, which
+            // takes seconds, and the caller is the main thread: finish in the background then.
+            runBlocking(Dispatchers.IO) { withTimeoutOrNull(CLOSE_WAIT_MS) { cleanup.join() } }
         }
     }
 
-    private suspend fun discoverAndConnect() = connectMutex.withLock {
-        if (!wantOpen.get() || closing.get() || requireHotplug) return@withLock
+    private suspend fun discoverAndConnect() {
+        // A previous driver may still be handing the same scanner back.
+        lastClose?.join()
+        connectMutex.withLock { discoverAndConnectLocked() }
+    }
+
+    private suspend fun discoverAndConnectLocked() {
+        if (!wantOpen.get() || closing.get() || requireHotplug) return
         val matches = usb.deviceList.values.filter(::isScanner)
         when (scannerMultiplicity(matches.size)) {
             ScannerMultiplicity.NONE -> publishState(State.DISCONNECTED)
@@ -548,6 +561,11 @@ class Ss2222Driver(
         private const val EXPECTED_MODEL = "SS2222"
         private const val EXTRA_PERMISSION_GENERATION = "generation"
         private const val CONNECT_BARRIER_TIMEOUT_MS = 3_500L
+        /** Longest [close] keeps its caller waiting. */
+        private const val CLOSE_WAIT_MS = 500L
+        private val closingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        @Volatile
+        private var lastClose: Job? = null
         private const val MODE_SWITCH_TIMEOUT_MS = 8_000L
         /** The scanner in TTDATA mode (`F2 01` = 0C): its engine maker's own USB identity. */
         const val DATA_VENDOR_ID = 0xAF99

@@ -4,8 +4,10 @@ import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.TimeoutCancellationException
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -71,6 +73,13 @@ internal class Ss2222Controller(
      * carry no transaction id, and each queued duplicate leaves one behind to match a later command.
      */
     private var busyUntilMs = 0L
+    /**
+     * The scanner is in host trigger mode (`8A=08`) for a single read: it decodes one code per
+     * START_DECODE and stops by itself. Disabling it after the code is not enough, it finishes a frame
+     * already captured and beeps for that one too.
+     */
+    private var hostTrigger = false
+    private var rearmJob: Job? = null
     private var singleShot = false
     private var singleAccepted = false
     @Volatile
@@ -105,6 +114,7 @@ internal class Ss2222Controller(
                 desynchronized = false
                 closing = false
                 snapshots.clear()
+                hostTrigger = false
                 resetSessionLocked()
                 setState(Ss2222Driver.State.CONNECTING)
                 generation
@@ -124,7 +134,9 @@ internal class Ss2222Controller(
 
                 val triggerMode = oneByteParameter(PARAM_TRIGGER_MODE)
                 val lightMode = oneByteParameter(PARAM_LIGHT_MODE)
+                val decodeSession = oneByteParameter(PARAM_DECODE_SESSION)
                 synchronized(sessionLock) {
+                    snapshots[PARAM_DECODE_SESSION] = decodeSession
                     snapshots[PARAM_TRIGGER_MODE] = triggerMode
                     snapshots[PARAM_LIGHT_MODE] = lightMode
                 }
@@ -177,8 +189,26 @@ internal class Ss2222Controller(
         }
 
         try {
-            commandExpectingAck(SsiCodec.SCAN_ENABLE)
+            if (singleShot) {
+                synchronized(sessionLock) { hostTrigger = true }
+                writeTemporary(
+                    linkedMapOf(
+                        PARAM_TRIGGER_MODE to TRIGGER_MODE_HOST,
+                        PARAM_DECODE_SESSION to DECODE_SESSION_MAX,
+                    ),
+                )
+                commandExpectingAck(SsiCodec.SCAN_ENABLE)
+                commandExpectingAck(SsiCodec.START_DECODE)
+            } else {
+                commandExpectingAck(SsiCodec.SCAN_ENABLE)
+            }
         } catch (e: Throwable) {
+            if (singleShot && e is DriverException && e.code == "nak") {
+                try {
+                    commandExpectingAck(SsiCodec.SCAN_DISABLE)
+                } catch (_: Throwable) { }
+                leaveHostTrigger()
+            }
             synchronized(sessionLock) {
                 resetSessionLocked()
                 if (state != Ss2222Driver.State.ERROR && state != Ss2222Driver.State.DISCONNECTED) {
@@ -201,6 +231,8 @@ internal class Ss2222Controller(
             if (singleShot && buffered.isNotEmpty()) {
                 singleAccepted = true
                 autoStop = true
+            } else if (singleShot) {
+                rearmJob = scope.launch { keepDecoding() }
             }
         }
         if (singleShot) buffered.firstOrNull()?.let { events.onBarcode(source, it) }
@@ -230,6 +262,7 @@ internal class Ss2222Controller(
 
         try {
             commandExpectingAck(SsiCodec.SCAN_DISABLE)
+            leaveHostTrigger()
             synchronized(sessionLock) {
                 resetSessionLocked()
                 if (state != Ss2222Driver.State.DISCONNECTED && state != Ss2222Driver.State.ERROR) {
@@ -246,6 +279,55 @@ internal class Ss2222Controller(
             throw e
         }
     }
+
+    /** A decode session lasts 9.9 s at most, a single read waits as long as it takes. */
+    private suspend fun keepDecoding() {
+        while (true) {
+            delay(REARM_MS)
+            // Cancelling a command half-way would desynchronize SSI, so only the delay is cancellable.
+            withContext(NonCancellable) {
+                operationMutex.withLock {
+                    try {
+                        if (!awaitingSingleRead()) return@withLock
+                        commandExpectingAck(SsiCodec.STOP_DECODE)
+                        // A code may have come in before the session was stopped.
+                        if (awaitingSingleRead()) commandExpectingAck(SsiCodec.START_DECODE)
+                    } catch (e: Throwable) {
+                        report(e)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun awaitingSingleRead(): Boolean = synchronized(sessionLock) {
+        state == Ss2222Driver.State.SCANNING && singleShot && !singleAccepted && !closing
+    }
+
+    /** Back to the reading mode of [startContinuous][start]; a failure does not fail the stop. */
+    private suspend fun leaveHostTrigger() {
+        val restore = synchronized(sessionLock) {
+            // While closing, restoreSnapshots() does this.
+            if (!hostTrigger || closing) return
+            hostTriggerRestoreLocked()
+        }
+        try {
+            writeTemporary(restore)
+            synchronized(sessionLock) { hostTrigger = false }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            report(e)
+        }
+    }
+
+    private fun hostTriggerRestoreLocked(): Map<Int, Int> = linkedMapOf(
+        PARAM_TRIGGER_MODE to TRIGGER_MODE_DEFAULT,
+        PARAM_DECODE_SESSION to (snapshots[PARAM_DECODE_SESSION] ?: DECODE_SESSION_DEFAULT),
+    )
+
+    private suspend fun writeTemporary(values: Map<Int, Int>) =
+        commandExpectingAck(SsiCodec.PARAM_SEND, SsiCodec.parameterWriteData(values))
 
     suspend fun beep(error: Boolean) {
         operationMutex.withLock {
@@ -369,7 +451,8 @@ internal class Ss2222Controller(
             resetSessionLocked()
         }
         try {
-            withTimeout(closeTimeoutMs) {
+            // Long enough for what the scanner is still typing out, else it would be left disabled.
+            withTimeout(closeTimeoutMs + remainingBusyMs()) {
                 operationMutex.withLock {
                     val active = transport ?: return@withLock
                     restoring = true
@@ -625,15 +708,24 @@ internal class Ss2222Controller(
     }
 
     private suspend fun invalidate(active: MessageTransport, failure: DriverException) {
+        val hostRestore: Map<Int, Int>?
         synchronized(sessionLock) {
             if (transport !== active) return
             desynchronized = true
+            hostRestore = if (hostTrigger) hostTriggerRestoreLocked() else null
+            hostTrigger = false
             resetSessionLocked()
             setState(Ss2222Driver.State.ERROR)
         }
         events.onError(failure.code, failure.message ?: failure.code)
         withContext(NonCancellable) {
             try {
+                // In host trigger mode the scanner would not read on its own for anyone else.
+                hostRestore?.let { values ->
+                    withTimeout(250) {
+                        active.send(SsiCodec.encode(SsiCodec.PARAM_SEND, SsiCodec.parameterWriteData(values)))
+                    }
+                }
                 val release = if (keepScanningEnabled) SsiCodec.SCAN_ENABLE else SsiCodec.SCAN_DISABLE
                 withTimeout(250) { active.send(SsiCodec.encode(release)) }
                 // Leaving data mode re-enumerates the scanner in keyboard mode, which also counts as the
@@ -685,7 +777,7 @@ internal class Ss2222Controller(
 
     /**
      * Disables the scanner as soon as the single barcode is in: every millisecond it stays enabled it
-     * keeps decoding (and beeping) further codes, which HAL would discard. SCAN_DISABLE is sent once.
+     * may keep decoding (and beeping) further codes, which HAL would discard. SCAN_DISABLE is sent once.
      * While the scanner types the code out it only queues commands, see [busyUntilMs].
      */
     private suspend fun stopAfterSingleRead() {
@@ -698,6 +790,8 @@ internal class Ss2222Controller(
     }
 
     private fun resetSessionLocked() {
+        rearmJob?.cancel()
+        rearmJob = null
         singleShot = false
         singleAccepted = false
         earlyBarcodes.clear()
@@ -750,6 +844,13 @@ internal class Ss2222Controller(
         const val PARAM_USB_MODE = 0xF201
         const val USB_MODE_ACK_TIMEOUT_MS = 1_000L
         const val TRIGGER_MODE_DEFAULT = 0x11
+        const val TRIGGER_MODE_HOST = 0x08
+        /** Length of a START_DECODE session in 100 ms, 0x63 at most. */
+        const val PARAM_DECODE_SESSION = 0x88
+        const val DECODE_SESSION_MAX = 0x63
+        const val DECODE_SESSION_DEFAULT = 0x1E
+        /** Renew a decode session before it runs out after 9.9 s. */
+        const val REARM_MS = 9_000L
         const val LIGHT_MODE_FIRMWARE = 0x00
         const val MAX_EARLY_BARCODES = 32
         val NON_INVALIDATING_ERRORS = setOf("closing", "device_disconnected", "nak")

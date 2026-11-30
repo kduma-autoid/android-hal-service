@@ -22,7 +22,10 @@ z urządzeniem i konkretną próbą połączenia; odmowa nie udostępnia skanera
 Inicjalizacja wyłącza skanowanie (`EA`), odczytuje wersję (`A3` → `A4`) i zapewnia tymczasowo
 tryb `8A=11` oraz światło sterowane przez firmware (`F202=00`). Zachowuje beep po odczycie.
 Skany spoza sesji są odrzucane. `trigger` uruchamia pojedynczą sesję bez limitu oczekiwania;
-pierwszy wynik zamyka przyjmowanie następnych i od razu powoduje jedno `EA`. W trybie klawiatury skaner
+używa do tego sesji jednego kodu w skanerze (`8A=08`, `E9`, `E4`), odnawianej co 9 s (`E5`, `E4`), bo trwa
+najwyżej 9,9 s. Samo `E9`/`EA` nie wystarcza: po ACK na `EA` skaner potrafi dokończyć złapany już kadr i piknąć
+drugi raz. Pierwszy wynik zamyka przyjmowanie następnych i od razu powoduje jedno `EA`, po którym HAL przywraca
+`8A=11` i `88`. W trybie klawiatury skaner
 odpowie na nie dopiero po wypisaniu kodu (12,5 ms/znak), więc przez ten czas sesja jest w `STOPPING`.
 `startContinuous` działa do
 `stop`. Kolejny start aktywnej sesji zwraca `busy`, a `stop` w bezczynności jest idempotentny.
@@ -140,6 +143,9 @@ poprzednie wartości, weryfikuje zapis i przy częściowym błędzie próbuje go
 Kontrolowane `dispose()` przywraca ustawienia sprzed przejęcia urządzenia i włącza skanowanie
 dla innych aplikacji. Sprzątanie ma ograniczenie czasu. Po zabiciu procesu lub utracie USB
 przywrócenie nie jest gwarantowane: ustawienia tymczasowe mogą pozostać do odłączenia zasilania.
+`dispose()` czeka na to najwyżej 500 ms (zwykle ok. 50 ms), bo działa na głównym wątku. Gdy skaner jeszcze wypisuje kod,
+zamykanie kończy się w tle, a następny driver w tym samym procesie czeka z połączeniem. Jeśli proces zginie wcześniej,
+skaner zostaje wyłączony do ponownego startu HAL lub podłączenia.
 
 Diagnostyka czyta wyłącznie parametry z niepustą odpowiedzią w dostarczonym `sweep-all.tsv`.
 `rawCommand` przyjmuje opcode jako liczbę i dane hex, bez nagłówka, statusu czy checksumy:
