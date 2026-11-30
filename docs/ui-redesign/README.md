@@ -291,6 +291,15 @@ Zasada: aplikacja działa po każdym etapie, stary i nowy UI współistnieją, a
 
 Ryzyka ogólne: Robolectric + Compose + okna overlay (testować composable, nie okno), terminale z nietypową gęstością i `fontScale` (preview z `fontScale = 1.3`), tryb kiosk blokujący systemowe ustawienia (obsłużyć `ActivityNotFoundException` komunikatem w Snackbarze). Szczegóły: sekcja 9 [specyfikacji](specyfikacja.md).
 
+## Koncepcje v2 (po feedbacku)
+
+Na podstawie feedbacku (zakładki zostają, w „Needs attention” same strzałki) powstały dwie koncepcje, które wdrażają rekomendacje z alternatyw: **A „Main v2”** (zachowawcza, rekomendowana) i **B „Devices”** (Hardware z zakładkami „Devices | Plugins”, kafelki urządzeń, liczniki problemów na pasku nawigacji). Szczegóły i porównanie są w [`koncepcje-v2.md`](koncepcje-v2.md).
+
+<table><tr>
+<td><img src="img/v2/V2A-02-overview-flex3-light.png" width="420"><br>A: Overview na FLEX 3</td>
+<td><img src="img/v2/V2B-03-hardware-devices-flex3-light.png" width="420"><br>B: Hardware → Devices na FLEX 3</td>
+</tr></table>
+
 ## Alternatywne podejścia (spike'i)
 
 Po akceptacji kierunku głównego powstały trzy alternatywne kierunki, każdy z dwiema makietami. Szczegóły, ocena i porównanie są w [`alternatywy.md`](alternatywy.md).
@@ -312,6 +321,7 @@ Rekomendacja: zostać przy propozycji głównej i przenieść do niej trzy eleme
 ## Pełna galeria i materiały
 
 - [Pełna specyfikacja](specyfikacja.md): audyt (sekcja 2), założenia (3), architektura informacji (4), system wizualny (5), specyfikacja ekranów (6), notyfikacje (7), architektura Compose (8), plan migracji (9), lista makiet (10).
+- [Koncepcje v2](koncepcje-v2.md) i makiety w [`img/v2/`](img/v2/).
 - [Alternatywne podejścia](alternatywy.md) i makiety w [`img/spikes/`](img/spikes/).
 - [`img/proposed/`](img/proposed/): wszystkie 69 makiet; nazwy `NN-nazwa-{phone|pos|flex3}-{light|dark}.png` odpowiadają tabelom w sekcji 10 specyfikacji.
 - [`img/current/INDEX.md`](img/current/INDEX.md): opis wszystkich 94 zrzutów obecnego UI.
