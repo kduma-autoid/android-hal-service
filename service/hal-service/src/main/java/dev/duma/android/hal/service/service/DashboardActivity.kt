@@ -1,7 +1,6 @@
 package dev.duma.android.hal.service.service
 
 import android.Manifest
-import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import dev.duma.android.hal.contract.allEvents
@@ -84,12 +83,10 @@ class DashboardActivity : AppCompatActivity() {
         } else {
             window.navigationBarColor = Color.BLACK
         }
-        window.statusBarColor = ContextCompat.getColor(this, R.color.purple_700)
+        window.statusBarColor = ContextCompat.getColor(this, R.color.hal_status_bar)
 
-        val toolbar = Toolbar(this).apply {
-            val ta = context.obtainStyledAttributes(intArrayOf(androidx.appcompat.R.attr.colorPrimary))
-            setBackgroundColor(ta.getColor(0, Color.parseColor("#6200EE")))
-            ta.recycle()
+        val toolbar = Toolbar(androidx.appcompat.view.ContextThemeWrapper(this, R.style.ThemeOverlay_HALService_Toolbar)).apply {
+            setBackgroundColor(ContextCompat.getColor(context, R.color.hal_toolbar))
             setTitleTextColor(Color.WHITE)
             title = "Dashboard"
             setOnApplyWindowInsetsListener { v, insets ->
@@ -122,9 +119,7 @@ class DashboardActivity : AppCompatActivity() {
 
             addHeaderView(LinearLayout(this@DashboardActivity).apply {
                 orientation = LinearLayout.VERTICAL
-                val ta = context.obtainStyledAttributes(intArrayOf(androidx.appcompat.R.attr.colorPrimary))
-                setBackgroundColor(ta.getColor(0, Color.parseColor("#6200EE")))
-                ta.recycle()
+                setBackgroundColor(ContextCompat.getColor(context, R.color.hal_toolbar))
                 setPadding(48, 48, 48, 32)
                 setOnApplyWindowInsetsListener { v, insets ->
                     v.setPadding(v.paddingLeft, insets.systemWindowInsetTop + 48, v.paddingRight, v.paddingBottom)
@@ -789,7 +784,7 @@ class DashboardActivity : AppCompatActivity() {
             override fun onSwiped(vh: RecyclerView.ViewHolder, direction: Int) {
                 val position = vh.bindingAdapterPosition
                 val token = adapter.tokens[position]
-                AlertDialog.Builder(this@DashboardActivity)
+                com.google.android.material.dialog.MaterialAlertDialogBuilder(this@DashboardActivity)
                     .setTitle("Revoke token")
                     .setMessage("Revoke token for client \"${token.clientId}\"?")
                     .setPositiveButton("Revoke") { _, _ ->

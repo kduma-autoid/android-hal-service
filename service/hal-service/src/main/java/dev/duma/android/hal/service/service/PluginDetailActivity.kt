@@ -18,6 +18,7 @@ import android.widget.ScrollView
 import android.widget.TextView
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.Toolbar
+import androidx.core.content.ContextCompat
 import dev.duma.android.hal.contract.KeyboardFilter
 import dev.duma.android.hal.contract.allEvents
 import dev.duma.android.hal.contract.allMethods
@@ -34,10 +35,8 @@ class PluginDetailActivity : AppCompatActivity() {
     }
 
     private fun createToolbar(title: String): Toolbar {
-        return Toolbar(this).apply {
-            val ta = context.obtainStyledAttributes(intArrayOf(androidx.appcompat.R.attr.colorPrimary))
-            setBackgroundColor(ta.getColor(0, Color.parseColor("#6200EE")))
-            ta.recycle()
+        return Toolbar(androidx.appcompat.view.ContextThemeWrapper(this, R.style.ThemeOverlay_HALService_Toolbar)).apply {
+            setBackgroundColor(ContextCompat.getColor(context, R.color.hal_toolbar))
             setTitleTextColor(Color.WHITE)
             this.title = title
             setOnApplyWindowInsetsListener { v, insets ->
@@ -54,7 +53,7 @@ class PluginDetailActivity : AppCompatActivity() {
         } else {
             window.navigationBarColor = Color.BLACK
         }
-        window.statusBarColor = androidx.core.content.ContextCompat.getColor(this, R.color.purple_700)
+        window.statusBarColor = androidx.core.content.ContextCompat.getColor(this, R.color.hal_status_bar)
 
         setSupportActionBar(toolbar)
         supportActionBar?.setDisplayHomeAsUpEnabled(true)
