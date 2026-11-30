@@ -1,0 +1,163 @@
+package dev.duma.android.hal.service.ui.shell
+
+import android.content.Context
+import android.content.Intent
+import android.os.Build
+import androidx.activity.compose.BackHandler
+import androidx.compose.material3.SnackbarHostState
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.platform.LocalContext
+import androidx.core.net.toUri
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.ViewModelProvider
+import androidx.lifecycle.compose.LifecycleResumeEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import androidx.lifecycle.viewmodel.compose.viewModel
+import dev.duma.android.hal.service.BuildConfig
+import dev.duma.android.hal.service.R
+import dev.duma.android.hal.service.ui.components.LocalShowMessage
+import dev.duma.android.hal.service.ui.diagnostics.DeviceInfo
+import dev.duma.android.hal.service.ui.diagnostics.DiagnosticsCallbacks
+import dev.duma.android.hal.service.ui.diagnostics.DiagnosticsScreen
+import dev.duma.android.hal.service.ui.diagnostics.DiagnosticsViewModel
+import dev.duma.android.hal.service.ui.onboarding.OnboardingPrefs
+import dev.duma.android.hal.service.ui.onboarding.OnboardingScreen
+import dev.duma.android.hal.service.ui.overview.OverviewCallbacks
+import dev.duma.android.hal.service.ui.overview.OverviewScreen
+import dev.duma.android.hal.service.ui.overview.OverviewViewModel
+import dev.duma.android.hal.service.ui.settings.AboutInfo
+import dev.duma.android.hal.service.ui.settings.SettingsCallbacks
+import dev.duma.android.hal.service.ui.settings.SettingsScreen
+import dev.duma.android.hal.service.ui.settings.SettingsViewModel
+import dev.duma.android.hal.service.ui.settings.SystemSettingsLauncher
+import dev.duma.android.hal.service.ui.settings.rememberDeviceSetupActions
+import dev.duma.android.hal.service.ui.state.HalStateRepository
+import dev.duma.android.hal.service.ui.state.SetupRow
+import kotlinx.coroutines.launch
+
+internal fun aboutInfo(context: Context): AboutInfo {
+    val version = try {
+        val info = context.packageManager.getPackageInfo(context.packageName, 0)
+        "${info.versionName} (${androidx.core.content.pm.PackageInfoCompat.getLongVersionCode(info)})"
+    } catch (_: Exception) {
+        ""
+    }
+    return AboutInfo(version, if (BuildConfig.FLAVOR.contains("sunmi", ignoreCase = true)) "sunmi" else "generic", BuildConfig.DEVELOPMENT)
+}
+
+private class HalViewModelFactory(
+    private val repository: HalStateRepository,
+    private val about: AboutInfo,
+) : ViewModelProvider.Factory {
+    @Suppress("UNCHECKED_CAST")
+    override fun <T : ViewModel> create(modelClass: Class<T>): T = when (modelClass) {
+        ShellViewModel::class.java -> ShellViewModel(repository)
+        OverviewViewModel::class.java -> OverviewViewModel(repository)
+        SettingsViewModel::class.java -> SettingsViewModel(repository, about)
+        DiagnosticsViewModel::class.java -> DiagnosticsViewModel(repository, about, DeviceInfo(Build.VERSION.RELEASE, Build.VERSION.SDK_INT, Build.MODEL))
+        else -> error("Unknown ViewModel $modelClass")
+    } as T
+}
+
+/** Root of the new UI: state-based navigation over onboarding, the four destinations, Settings and Diagnostics. */
+@Composable
+fun HalApp() {
+    val context = LocalContext.current
+    val repository = remember { HalStateRepository.get(context) }
+    val about = remember { aboutInfo(context) }
+    val factory = remember { HalViewModelFactory(repository, about) }
+    val shellVm: ShellViewModel = viewModel(factory = factory)
+    val overviewVm: OverviewViewModel = viewModel(factory = factory)
+    val settingsVm: SettingsViewModel = viewModel(factory = factory)
+    val diagnosticsVm: DiagnosticsViewModel = viewModel(factory = factory)
+
+    val shell by shellVm.uiState.collectAsStateWithLifecycle()
+    val nav = rememberSaveable(saver = AppNavState.Saver) { AppNavState() }
+    var onboarding by rememberSaveable { mutableStateOf(!OnboardingPrefs.isDone(context)) }
+    var helpRow by rememberSaveable { mutableStateOf<String?>(null) }
+
+    val snackbar = remember { SnackbarHostState() }
+    val scope = rememberCoroutineScope()
+    val showMessage: (String) -> Unit = { msg -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(msg) } }
+
+    // Permission state changes outside the app (Android settings), so re-read on every return.
+    LifecycleResumeEffect(Unit) {
+        shellVm.refresh()
+        onPauseOrDispose {}
+    }
+    BackHandler(enabled = nav.stack.isNotEmpty()) { nav.back() }
+
+    val shellCallbacks = ShellCallbacks(
+        onStart = shellVm::start,
+        onStop = shellVm::requestStop,
+        onSettings = { nav.push(Screen.Settings) },
+        onSelect = nav::select,
+    )
+
+    CompositionLocalProvider(LocalShowMessage provides showMessage) {
+        val setupActions = rememberDeviceSetupActions(onRestricted = settingsVm::markRestricted, onResult = settingsVm::refresh)
+        val settings by settingsVm.uiState.collectAsStateWithLifecycle()
+        when {
+            onboarding -> {
+                val finish = { OnboardingPrefs.markDone(context); onboarding = false }
+                OnboardingScreen(settings, onSetup = setupActions, onSkip = finish, onDone = finish)
+            }
+            nav.top == Screen.Settings -> SettingsScreen(
+                state = settings,
+                callbacks = SettingsCallbacks(
+                    onBack = { nav.back() },
+                    onSetup = setupActions,
+                    onOpenWebDemo = {
+                        val ok = SystemSettingsLauncher.launch(context, Intent(Intent.ACTION_VIEW, "https://hal.duma.dev/".toUri()))
+                        if (!ok) showMessage(context.getString(R.string.settings_no_browser))
+                    },
+                    onOpenDiagnostics = { nav.push(Screen.Diagnostics) },
+                    onHowTo = { helpRow = it.name },
+                    onDismissHelp = { helpRow = null },
+                    onTryAgain = { row -> helpRow = null; setupActions(row) },
+                ),
+                shell = shell,
+                shellCallbacks = shellCallbacks,
+                highlight = nav.highlight,
+                helpRow = helpRow?.let(SetupRow::valueOf),
+                packageName = context.packageName,
+                snackbarHostState = snackbar,
+            )
+            nav.top == Screen.Diagnostics -> {
+                val state by diagnosticsVm.uiState.collectAsStateWithLifecycle()
+                DiagnosticsScreen(state, DiagnosticsCallbacks(onBack = { nav.back() }, onShare = { shareText(context, it) }))
+            }
+            else -> HalMainScaffold(nav.destination, shell, shellCallbacks, snackbarHostState = snackbar) { padding ->
+                when (nav.destination) {
+                    MainDestination.Overview -> {
+                        val state by overviewVm.uiState.collectAsStateWithLifecycle()
+                        OverviewScreen(
+                            state,
+                            OverviewCallbacks(
+                                onStart = shellVm::start,
+                                onStop = shellVm::requestStop,
+                                onNavigate = nav::open,
+                                onOpenDiagnostics = { nav.push(Screen.Diagnostics) },
+                            ),
+                            padding,
+                        )
+                    }
+                    else -> ComingSoonScreen(nav.destination, padding)
+                }
+            }
+        }
+        if (shell.stopDialogVisible) StopServiceDialog(onConfirm = shellVm::confirmStop, onDismiss = shellVm::dismissStop)
+    }
+}
+
+private fun shareText(context: Context, text: String) {
+    val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
+    SystemSettingsLauncher.launch(context, Intent.createChooser(send, context.getString(R.string.diagnostics_share_chooser)))
+}

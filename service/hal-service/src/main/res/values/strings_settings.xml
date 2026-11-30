@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings screen (ui/settings), shared device-setup rows and the help sheet. -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_device_setup">Device setup</string>
+    <string name="settings_notifications_title">Notifications</string>
+    <string name="settings_notifications_body">Shows access requests and service status.</string>
+    <string name="settings_overlay_title">Show over other apps</string>
+    <string name="settings_overlay_body">Shows access requests on top of the app that asks. Without it they arrive as notifications.</string>
+    <string name="settings_keyboard_title">Keyboard filter</string>
+    <string name="settings_keyboard_body">Stops scanners and card readers from typing into other apps.</string>
+    <string name="settings_keyboard_used_by">Used by %1$s.</string>
+    <plurals name="settings_keyboard_used_by_count">
+        <item quantity="one">Used by %d plugin.</item>
+        <item quantity="other">Used by %d plugins.</item>
+    </plurals>
+    <string name="settings_state_allowed">Allowed</string>
+    <string name="settings_state_on">On</string>
+    <string name="settings_action_allow">Allow</string>
+    <string name="settings_action_turn_on">Turn on</string>
+    <string name="settings_restricted">Restricted</string>
+    <string name="settings_restricted_body">This device doesn\'t let apps open this setting. An administrator has to allow it.</string>
+    <string name="settings_restricted_overlay_body">This device doesn\'t let apps open this setting. Access requests arrive as notifications until an administrator allows it.</string>
+    <string name="settings_how_to">How to turn it on</string>
+    <string name="settings_cant_open">Couldn\'t open Android settings</string>
+
+    <string name="settings_about">About</string>
+    <string name="settings_about_version">Version %1$s</string>
+    <string name="settings_about_build">Build</string>
+    <string name="settings_variant_generic">Generic</string>
+    <string name="settings_variant_sunmi">Sunmi</string>
+    <string name="settings_variant_development">Development</string>
+    <string name="settings_variant_stable">Stable</string>
+    <string name="settings_variant_format">%1$s · %2$s</string>
+    <string name="settings_web_demo">Open web demo</string>
+    <string name="settings_web_demo_host" translatable="false">hal.duma.dev</string>
+    <string name="settings_no_browser">No browser available</string>
+    <string name="settings_diagnostics_title">Diagnostics report</string>
+    <string name="settings_diagnostics_body">Copy or share the device state for support.</string>
+
+    <string name="help_try_again">Try opening settings again</string>
+    <string name="help_command">Command</string>
+    <string name="help_package">Package</string>
+    <string name="help_intro">Ask the device administrator to grant this permission, or run this command from a computer:</string>
+    <string name="help_overlay_title">Allow showing over other apps</string>
+    <string name="help_notifications_title">Allow notifications</string>
+    <string name="help_keyboard_title">Turn on the keyboard filter</string>
+    <string name="help_keyboard_note">The command replaces the list of enabled accessibility services. Append the component if other services are already on.</string>
+    <string name="help_close">Close</string>
+</resources>

@@ -1,0 +1,37 @@
+package dev.duma.android.hal.service.ui.settings
+
+import dev.duma.android.hal.service.ui.state.SetupRow
+
+enum class SetupStatus { Granted, Missing, Restricted }
+
+data class SetupRowUi(val row: SetupRow, val status: SetupStatus)
+
+/** Version, variant and DEV flag, resolved once from the package (not from the service). */
+data class AboutInfo(val version: String, val flavorDevice: String, val development: Boolean) {
+    /** "Generic · Development" label parts are resolved by the screen from [flavorDevice]/[development]. */
+    val variantIsSunmi: Boolean get() = flavorDevice.equals("sunmi", ignoreCase = true)
+}
+
+data class SettingsUiState(
+    /** Null below Android 13 (no permission to grant). */
+    val notifications: SetupRowUi? = null,
+    val overlay: SetupRowUi = SetupRowUi(SetupRow.Overlay, SetupStatus.Missing),
+    /** Null when no plugin declares keyboard filter rules. */
+    val keyboardFilter: SetupRowUi? = null,
+    val keyboardPlugins: List<String> = emptyList(),
+    val about: AboutInfo = AboutInfo("", "generic", false),
+) {
+    val rows: List<SetupRowUi> get() = listOfNotNull(notifications, overlay, keyboardFilter)
+}
+
+data class SettingsCallbacks(
+    val onBack: () -> Unit = {},
+    /** Open the Android screen for the row (or request the permission). */
+    val onSetup: (SetupRow) -> Unit = {},
+    val onOpenWebDemo: () -> Unit = {},
+    val onOpenDiagnostics: () -> Unit = {},
+    /** Opens the "How to turn it on" sheet for a restricted row. */
+    val onHowTo: (SetupRow) -> Unit = {},
+    val onDismissHelp: () -> Unit = {},
+    val onTryAgain: (SetupRow) -> Unit = {},
+)

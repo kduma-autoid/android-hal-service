@@ -150,8 +150,17 @@ class DashboardActivity : AppCompatActivity() {
                 isCheckable = false
             }
 
+            // Development builds only: entry to the new Compose UI (the old dashboard stays the launcher).
+            val newUiId = sectionTitles.size + 2
+            if (BuildConfig.DEVELOPMENT) {
+                menu.add(1, newUiId, newUiId, getString(R.string.shell_try_new_ui)).apply { isCheckable = false }
+            }
+
             setNavigationItemSelectedListener { item ->
-                if (item.itemId == demoId) {
+                if (item.itemId == newUiId && BuildConfig.DEVELOPMENT) {
+                    startActivity(Intent(this@DashboardActivity, dev.duma.android.hal.service.ui.shell.MainActivity::class.java))
+                    drawerLayout.closeDrawers()
+                } else if (item.itemId == demoId) {
                     try {
                         startActivity(Intent(Intent.ACTION_VIEW, "https://hal.duma.dev/".toUri()))
                     } catch (_: android.content.ActivityNotFoundException) {
@@ -240,9 +249,7 @@ class DashboardActivity : AppCompatActivity() {
                 marginEnd = 8
             }
             setOnClickListener {
-                val intent = Intent(this@DashboardActivity, HalService::class.java)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
-                else startService(intent)
+                HalServiceControl.start(this@DashboardActivity)
                 pollServiceReady()
             }
         })
@@ -252,7 +259,7 @@ class DashboardActivity : AppCompatActivity() {
                 marginStart = 8
             }
             setOnClickListener {
-                stopService(Intent(this@DashboardActivity, HalService::class.java))
+                HalServiceControl.stop(this@DashboardActivity)
                 refreshCurrentTab()
             }
         })
@@ -264,7 +271,7 @@ class DashboardActivity : AppCompatActivity() {
         val displayHost = boundHost.takeIf { it != "0.0.0.0" } ?: "localhost"
         // When bound to all interfaces (development "LAN access" mode), surface the device's
         // own LAN addresses so it's clear where other machines on the network can reach it.
-        val lanAddresses = if (boundHost == "0.0.0.0") deviceLanAddresses() else emptyList()
+        val lanAddresses = if (boundHost == "0.0.0.0") HalServiceControl.deviceLanAddresses() else emptyList()
         layout.addView(sectionHeader("Endpoints"))
         layout.addView(TextView(this).apply {
             text = buildString {
@@ -1061,9 +1068,7 @@ class DashboardActivity : AppCompatActivity() {
 
     private fun autoStartService() {
         if (!HalService.isServiceRunning) {
-            val intent = Intent(this, HalService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
-            else startService(intent)
+            HalServiceControl.start(this)
             pollServiceReady()
         }
     }
@@ -1080,25 +1085,10 @@ class DashboardActivity : AppCompatActivity() {
         }
     }
 
-    /** Non-loopback IPv4 addresses of this device, used to show reachable URLs when the server is
-     *  bound to all interfaces (development "LAN access" mode). Empty on any lookup error. */
-    private fun deviceLanAddresses(): List<String> =
-        try {
-            Collections.list(NetworkInterface.getNetworkInterfaces())
-                .filter { it.isUp && !it.isLoopback }
-                .flatMap { Collections.list(it.inetAddresses) }
-                .filterIsInstance<Inet4Address>()
-                .filterNot { it.isLoopbackAddress }
-                .mapNotNull { it.hostAddress }
-                .distinct()
-        } catch (_: Exception) {
-            emptyList()
-        }
-
     /** Stops the service and starts a fresh instance so config changes (e.g. bind address/port)
      *  take effect. */
     private fun restartService() {
-        stopService(Intent(this, HalService::class.java))
+        HalServiceControl.stop(this)
         lifecycleScope.launch {
             // Wait for the running instance to tear down before starting a fresh one.
             var waited = 0
@@ -1107,9 +1097,7 @@ class DashboardActivity : AppCompatActivity() {
                 waited += 100
             }
             delay(200)
-            val intent = Intent(this@DashboardActivity, HalService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
-            else startService(intent)
+            HalServiceControl.start(this@DashboardActivity)
             pollServiceReady()
         }
     }

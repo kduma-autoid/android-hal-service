@@ -57,6 +57,12 @@
             </intent-filter>
         </activity>
 
+        <!-- New Compose UI. No launcher filter: reached from the old dashboard's drawer in development builds. -->
+        <activity
+            android:name=".ui.shell.MainActivity"
+            android:exported="false"
+            android:windowSoftInputMode="adjustResize" />
+
         <activity
             android:name=".service.PluginDetailActivity"
             android:exported="false" />
