@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Shared Compose components (ui/components). -->
+    <string name="ui_dev_badge" translatable="false">DEV</string>
+    <string name="ui_copy_named">Copy %1$s</string>
+    <string name="ui_expand">Expand</string>
+    <string name="ui_collapse">Collapse</string>
+    <string name="ui_label_super">Super</string>
+    <string name="ui_label_experimental">Experimental</string>
+    <string name="ui_label_needs">Needs: %1$s</string>
+    <string name="ui_method">Method</string>
+    <string name="ui_event">Event</string>
+    <string name="ui_permission">Permission</string>
+    <string name="ui_parameters">Parameters</string>
+    <string name="ui_result">Result</string>
+    <string name="ui_example_payload">Example payload</string>
+    <string name="ui_no_parameters">No parameters</string>
+    <string name="ui_returns_nothing">Returns nothing</string>
+    <string name="ui_service_stopped_title">Service is stopped</string>
+    <string name="ui_service_stopped_body">Start the service to see the hardware it provides.</string>
+    <string name="ui_service_start">Start service</string>
+</resources>

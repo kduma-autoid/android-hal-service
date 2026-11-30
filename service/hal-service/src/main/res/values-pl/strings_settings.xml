@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="settings_title">Ustawienia</string>
+    <string name="settings_device_setup">Konfiguracja urządzenia</string>
+    <string name="settings_notifications_title">Powiadomienia</string>
+    <string name="settings_notifications_body">Pokazują prośby o dostęp i stan serwisu.</string>
+    <string name="settings_overlay_title">Wyświetlanie nad innymi aplikacjami</string>
+    <string name="settings_overlay_body">Pokazuje prośby o dostęp nad aplikacją, która o nie prosi. Bez tego przychodzą jako powiadomienia.</string>
+    <string name="settings_keyboard_title">Filtr klawiatury</string>
+    <string name="settings_keyboard_body">Nie pozwala skanerom i czytnikom kart pisać w innych aplikacjach.</string>
+    <string name="settings_keyboard_used_by">Używany przez: %1$s.</string>
+    <plurals name="settings_keyboard_used_by_count">
+        <item quantity="one">Używany przez %d plugin.</item>
+        <item quantity="few">Używany przez %d pluginy.</item>
+        <item quantity="many">Używany przez %d pluginów.</item>
+        <item quantity="other">Używany przez %d pluginów.</item>
+    </plurals>
+    <string name="settings_state_allowed">Zezwolono</string>
+    <string name="settings_state_on">Włączony</string>
+    <string name="settings_action_allow">Zezwól</string>
+    <string name="settings_action_turn_on">Włącz</string>
+    <string name="settings_restricted">Zablokowane</string>
+    <string name="settings_restricted_body">To urządzenie nie pozwala aplikacjom otworzyć tego ustawienia. Musi je włączyć administrator.</string>
+    <string name="settings_restricted_overlay_body">To urządzenie nie pozwala aplikacjom otworzyć tego ustawienia. Prośby o dostęp przychodzą jako powiadomienia, dopóki administrator tego nie włączy.</string>
+    <string name="settings_how_to">Jak to włączyć</string>
+    <string name="settings_cant_open">Nie udało się otworzyć ustawień Androida</string>
+
+    <string name="settings_about">O aplikacji</string>
+    <string name="settings_about_version">Wersja %1$s</string>
+    <string name="settings_about_build">Kompilacja</string>
+    <string name="settings_variant_generic">Generic</string>
+    <string name="settings_variant_sunmi">Sunmi</string>
+    <string name="settings_variant_development">Development</string>
+    <string name="settings_variant_stable">Stable</string>
+    <string name="settings_variant_format">%1$s · %2$s</string>
+    <string name="settings_web_demo">Otwórz demo w przeglądarce</string>
+    <string name="settings_no_browser">Brak przeglądarki</string>
+    <string name="settings_diagnostics_title">Raport diagnostyczny</string>
+    <string name="settings_diagnostics_body">Skopiuj lub udostępnij stan urządzenia do wsparcia.</string>
+
+    <string name="help_try_again">Spróbuj ponownie otworzyć ustawienia</string>
+    <string name="help_command">Polecenie</string>
+    <string name="help_package">Pakiet</string>
+    <string name="help_intro">Poproś administratora urządzenia o nadanie tego uprawnienia albo uruchom to polecenie z komputera:</string>
+    <string name="help_overlay_title">Zezwól na wyświetlanie nad innymi aplikacjami</string>
+    <string name="help_notifications_title">Zezwól na powiadomienia</string>
+    <string name="help_keyboard_title">Włącz filtr klawiatury</string>
+    <string name="help_keyboard_note">Polecenie zastępuje listę włączonych usług dostępności. Jeśli inne usługi są już włączone, dopisz ten komponent do listy.</string>
+    <string name="help_close">Zamknij</string>
+</resources>

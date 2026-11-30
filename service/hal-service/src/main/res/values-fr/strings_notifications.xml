@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DRAFT — needs native-speaker review (fable-improvements.md #3). -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="notif_channel_service_name">État du service</string>
+    <string name="notif_channel_service_desc">Indique que HAL Service est en cours d\'exécution</string>
+    <string name="notif_channel_grant_name">Demandes d\'accès</string>
+    <string name="notif_channel_grant_desc">Applications demandant à utiliser le matériel</string>
+    <string name="notif_service_title">HAL Service est en cours d\'exécution</string>
+    <string name="notif_service_text_local">À l\'écoute sur %1$s</string>
+    <string name="notif_service_text_lan">Accessible depuis le réseau sur le port %1$d</string>
+    <string name="notif_action_stop">Arrêter</string>
+    <string name="notif_grant_title">%1$s souhaite utiliser le matériel</string>
+    <string name="notif_grant_text">Appuyez pour vérifier. Refus automatique dans %1$d s.</string>
+    <string name="notif_action_review">Vérifier</string>
+    <string name="notif_public_title">Une application souhaite utiliser le matériel</string>
+</resources>

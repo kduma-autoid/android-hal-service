@@ -1,0 +1,18 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="hal_primary">#FFBAC3FF</color>
+    <color name="hal_on_primary">#FF08218A</color>
+    <color name="hal_primary_container">#FF293CA0</color>
+    <color name="hal_on_primary_container">#FFDEE0FF</color>
+    <color name="hal_secondary">#FFC3C5DD</color>
+    <color name="hal_on_secondary">#FF2C2F42</color>
+    <color name="hal_secondary_container">#FF434659</color>
+    <color name="hal_on_secondary_container">#FFE0E0F9</color>
+    <color name="hal_surface">#FF121318</color>
+    <color name="hal_on_surface">#FFE4E1E9</color>
+    <color name="hal_on_surface_variant">#FFC6C5D0</color>
+
+    <!-- primary is light in dark mode, so the white-text app bar uses the dark primary container. -->
+    <color name="hal_toolbar">#FF293CA0</color>
+    <color name="hal_status_bar">#FF1B2A80</color>
+</resources>

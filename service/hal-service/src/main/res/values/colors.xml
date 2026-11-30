@@ -1,10 +1,22 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="purple_200">#FFBB86FC</color>
-    <color name="purple_500">#FF6200EE</color>
-    <color name="purple_700">#FF3700B3</color>
-    <color name="teal_200">#FF03DAC5</color>
-    <color name="teal_700">#FF018786</color>
     <color name="black">#FF000000</color>
     <color name="white">#FFFFFFFF</color>
+
+    <!-- Brand palette (spec 5.1, seed #4C5CF5). Mirrors ui/theme/HalColors.kt for the XML screens. -->
+    <color name="hal_primary">#FF4C5CF5</color>
+    <color name="hal_on_primary">#FFFFFFFF</color>
+    <color name="hal_primary_container">#FFDEE0FF</color>
+    <color name="hal_on_primary_container">#FF00105C</color>
+    <color name="hal_secondary">#FF5B5D72</color>
+    <color name="hal_on_secondary">#FFFFFFFF</color>
+    <color name="hal_secondary_container">#FFE0E0F9</color>
+    <color name="hal_on_secondary_container">#FF181A2C</color>
+    <color name="hal_surface">#FFFBF8FF</color>
+    <color name="hal_on_surface">#FF1B1B21</color>
+    <color name="hal_on_surface_variant">#FF45464F</color>
+
+    <!-- Colour of the programmatic app bars / drawer header of the old screens (white text on top). -->
+    <color name="hal_toolbar">#FF4C5CF5</color>
+    <color name="hal_status_bar">#FF2F33C9</color>
 </resources>

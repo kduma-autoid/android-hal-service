@@ -1,0 +1,196 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="hw_tab_plugins">Pluginy %1$d</string>
+    <string name="hw_tab_interfaces">Interfejsy %1$d</string>
+    <string name="hw_tab_plugins_plain">Pluginy</string>
+    <string name="hw_tab_interfaces_plain">Interfejsy</string>
+    <string name="hw_filter_all">Wszystkie %1$d</string>
+    <string name="hw_filter_active">Aktywne %1$d</string>
+    <string name="hw_filter_issues">Problemy %1$d</string>
+    <string name="hw_filter_experimental">Eksperymentalne %1$d</string>
+    <string name="hw_group_active">Aktywne · %1$d</string>
+    <string name="hw_group_experimental">Eksperymentalne · %1$d</string>
+    <string name="hw_group_contract_ignored">Kontrakt zignorowany · %1$d</string>
+    <string name="hw_group_not_connected">Niepodłączone · %1$d</string>
+    <string name="hw_group_not_supported">Nieobsługiwane na tym urządzeniu · %1$d</string>
+
+    <string name="hw_status_active">Aktywny</string>
+    <string name="hw_status_experimental">Eksperymentalny</string>
+    <string name="hw_status_experimental_off">Eksperymentalny · wyłączony</string>
+    <string name="hw_status_not_connected">Niepodłączony</string>
+    <string name="hw_status_not_supported">Nieobsługiwany</string>
+    <string name="hw_status_contract_ignored">Kontrakt zignorowany</string>
+    <string name="hw_filter_off">Filtr wyłączony</string>
+
+    <string name="hw_source_builtin">Wbudowany</string>
+    <string name="hw_source_external">Zewnętrzny</string>
+    <string name="hw_source_unknown">Nieznane</string>
+    <string name="hw_plugin_builtin_cd">Plugin wbudowany</string>
+    <string name="hw_plugin_external_cd">Plugin zewnętrzny</string>
+    <string name="hw_open_plugin_details">Otwórz szczegóły pluginu</string>
+    <string name="hw_open_interface_details">Otwórz szczegóły interfejsu</string>
+    <plurals name="hw_methods_count">
+        <item quantity="one">%d metoda</item>
+        <item quantity="few">%d metody</item>
+        <item quantity="many">%d metod</item>
+        <item quantity="other">%d metody</item>
+    </plurals>
+    <plurals name="hw_events_count">
+        <item quantity="one">%d zdarzenie</item>
+        <item quantity="few">%d zdarzenia</item>
+        <item quantity="many">%d zdarzeń</item>
+        <item quantity="other">%d zdarzenia</item>
+    </plurals>
+
+    <string name="hw_plugins_empty_title">Brak pluginów</string>
+    <string name="hw_plugins_empty_body">Ta wersja nie ma pluginów sprzętowych. Zainstaluj pakiet pluginów, aby dodać sprzęt.</string>
+    <string name="hw_plugins_filter_empty">Żaden plugin nie pasuje do filtra</string>
+    <string name="hw_show_all">Pokaż wszystkie</string>
+    <string name="hw_interfaces_empty_title">Brak interfejsów</string>
+    <string name="hw_interfaces_empty_body">Żaden plugin w tej wersji nie definiuje interfejsu.</string>
+    <string name="hw_stopped_body">Uruchom usługę, aby zobaczyć pluginy i interfejsy.</string>
+    <string name="hw_select_plugin">Wybierz plugin</string>
+    <string name="hw_select_interface">Wybierz interfejs</string>
+    <string name="hw_select_body">Szczegóły pojawią się tutaj.</string>
+
+    <string name="hw_interface_no_provider">Brak dostawcy</string>
+    <string name="hw_interface_default">Domyślny: %1$s · %2$s</string>
+    <plurals name="hw_providers_ready">
+        <item quantity="one">%1$d z %2$d dostawcy gotowy</item>
+        <item quantity="few">%1$d z %2$d dostawców gotowych</item>
+        <item quantity="many">%1$d z %2$d dostawców gotowych</item>
+        <item quantity="other">%1$d z %2$d dostawcy gotowych</item>
+    </plurals>
+
+    <string name="hw_interface_printer">Drukarka</string>
+    <string name="hw_interface_barcode_scanner">Skaner kodów kreskowych</string>
+    <string name="hw_interface_magnetic_card_reader">Czytnik kart magnetycznych</string>
+    <string name="hw_interface_scale">Waga</string>
+    <string name="hw_interface_light">Światło</string>
+    <string name="hw_interface_demo">Demo</string>
+
+    <string name="hw_tab_overview">Przegląd</string>
+    <string name="hw_tab_methods">Metody %1$d</string>
+    <string name="hw_tab_events">Zdarzenia %1$d</string>
+    <string name="hw_tab_plugin_interfaces">Interfejsy %1$d</string>
+    <string name="hw_tab_providers">Dostawcy %1$d</string>
+    <string name="hw_back">Wstecz</string>
+
+    <string name="hw_banner_not_connected_title">Sprzęt nie jest podłączony</string>
+    <string name="hw_banner_not_connected_body">Ten plugin zacznie działać, gdy podłączysz jego urządzenie.</string>
+    <string name="hw_banner_not_supported_title">Nieobsługiwane na tym urządzeniu</string>
+    <string name="hw_banner_not_supported_body">To urządzenie nie ma sprzętu, którego potrzebuje ten plugin. Jego metod nie można wywołać.</string>
+    <string name="hw_banner_experimental_title">Plugin eksperymentalny</string>
+    <string name="hw_banner_experimental_off">Jego metody mogą się zmienić lub zawodzić. Są wyłączone, dopóki ich nie włączysz.</string>
+    <string name="hw_banner_experimental_on">Jego metody mogą się zmienić lub zawodzić. Włączono je dla tego urządzenia.</string>
+    <string name="hw_banner_ignored_title">Kontrakt zignorowany</string>
+    <string name="hw_banner_ignored_body">Ten plugin definiuje interfejs, którego HAL nie używa. Zobacz zakładkę Interfejsy.</string>
+
+    <string name="hw_kf_title">Filtr klawiatury</string>
+    <string name="hw_kf_body">Nie pozwala temu urządzeniu wpisywać znaków w innych aplikacjach.</string>
+    <string name="hw_kf_matches">Obejmuje</string>
+    <string name="hw_kf_on">Wł.</string>
+    <string name="hw_kf_off">Wył.</string>
+    <string name="hw_kf_open">Otwórz ustawienia dostępności</string>
+    <string name="hw_kf_settings">Ustawienia dostępności</string>
+    <string name="hw_kf_note">Pokazuje tylko ustawienie Androida. Sprawdź działanie na urządzeniu.</string>
+
+    <string name="hw_exp_title">Metody eksperymentalne</string>
+    <plurals name="hw_exp_methods_part">
+        <item quantity="one">%d metoda</item>
+        <item quantity="few">%d metody</item>
+        <item quantity="many">%d metod</item>
+        <item quantity="other">%d metody</item>
+    </plurals>
+    <plurals name="hw_exp_events_part">
+        <item quantity="one">%d zdarzenie</item>
+        <item quantity="few">%d zdarzenia</item>
+        <item quantity="many">%d zdarzeń</item>
+        <item quantity="other">%d zdarzenia</item>
+    </plurals>
+    <string name="hw_exp_body_one">%1$s, które mogą się zmienić lub zawodzić.</string>
+    <string name="hw_exp_body_two">%1$s i %2$s, które mogą się zmienić lub zawodzić.</string>
+
+    <string name="hw_settings_title">Ustawienia</string>
+    <string name="hw_settings_unavailable">Ustawienia są dostępne, gdy plugin jest podłączony.</string>
+    <string name="hw_about_title">Informacje</string>
+    <string name="hw_about_source">Źródło</string>
+    <string name="hw_about_external_app">Aplikacja zewnętrzna</string>
+    <string name="hw_about_capabilities">Możliwości</string>
+
+    <string name="hw_permission_all">Uprawnienie dla wszystkich metod</string>
+    <string name="hw_filter_methods">Filtruj metody</string>
+    <string name="hw_filter_events">Filtruj zdarzenia</string>
+    <string name="hw_chip_group_all">Wszystkie %1$d</string>
+    <string name="hw_chip_experimental">Eksperymentalne %1$d</string>
+    <string name="hw_expand_all">Rozwiń wszystkie</string>
+    <string name="hw_collapse_all">Zwiń wszystkie</string>
+    <string name="hw_no_methods">Brak metod</string>
+    <string name="hw_no_events">Brak zdarzeń</string>
+    <string name="hw_no_match">Nic nie pasuje do filtra</string>
+
+    <string name="hw_provides">Dostarcza</string>
+    <string name="hw_defines">Definiuje</string>
+    <string name="hw_provided_meta">v%1$d · priorytet %2$d</string>
+    <string name="hw_provided_meta_unregistered">priorytet %1$d</string>
+    <string name="hw_advertised_features">Zgłaszane funkcje</string>
+    <string name="hw_supports_methods">Obsługuje %1$d z %2$d metod</string>
+    <string name="hw_not_supported_methods">Nieobsługiwane: %1$s</string>
+    <string name="hw_needs_item">%1$s (wymaga %2$s)</string>
+    <string name="hw_interface_not_registered">Interfejs niezarejestrowany</string>
+    <string name="hw_interface_not_registered_body">Żaden plugin nie definiuje %1$s, więc to powiązanie nie jest używane.</string>
+    <string name="hw_ignored_not_registered">Żaden plugin nie utrzymuje tego interfejsu, więc kontrakt nie jest używany.</string>
+    <string name="hw_ignored_displaced">Wbudowany plugin, który ten zastąpił, nadal definiuje %1$s.</string>
+    <string name="hw_ignored_other">%1$s jest już zdefiniowany przez %2$s.</string>
+    <string name="hw_open_named">Otwórz %1$s</string>
+
+    <string name="hw_plugin_unavailable_title">Plugin niedostępny</string>
+    <string name="hw_plugin_unavailable_body">Mógł zostać odinstalowany albo usługa została zrestartowana.</string>
+    <string name="hw_back_to_plugins">Wróć do pluginów</string>
+    <string name="hw_interface_unavailable_title">Interfejs niedostępny</string>
+    <string name="hw_interface_unavailable_body">Mógł zostać usunięty albo usługa została zrestartowana.</string>
+    <string name="hw_back_to_interfaces">Wróć do interfejsów</string>
+    <string name="hw_title_plugin">Plugin</string>
+    <string name="hw_title_interface">Interfejs</string>
+
+    <string name="hw_defined_by">Zdefiniowany przez</string>
+    <string name="hw_providers_intro">Aplikacje korzystające z urządzenia „%1$s” używają pierwszego włączonego i podłączonego dostawcy. Przesuń jednego wyżej, aby go preferować.</string>
+    <string name="hw_providers_default_note">Wywołania %1$s.* bez @pluginId trafiają do domyślnego.</string>
+    <string name="hw_preferred_order">Kolejność preferencji</string>
+    <string name="hw_not_supported_section">Nieobsługiwane na tym urządzeniu</string>
+    <string name="hw_move_up">Przesuń %1$s w górę</string>
+    <string name="hw_move_down">Przesuń %1$s w dół</string>
+    <string name="hw_provider_default">Domyślny</string>
+    <string name="hw_provider_ready">Gotowy</string>
+    <string name="hw_provider_state_on">Wł.</string>
+    <string name="hw_provider_state_off">Wył.</string>
+    <string name="hw_provider_open_plugin">Otwórz plugin</string>
+    <string name="hw_no_providers_title">Brak dostawców</string>
+    <string name="hw_no_providers_body">Żaden zainstalowany plugin nie implementuje %1$s. Wywołania %1$s.* zakończą się błędem.</string>
+
+    <!-- Aplikacje z pluginami -->
+    <string name="hw_apps_header">Aplikacje z pluginami · %1$d</string>
+    <string name="hw_app_state_detected">Wykryta</string>
+    <string name="hw_app_state_connecting">Łączenie…</string>
+    <string name="hw_app_state_disconnected">Rozłączona</string>
+    <string name="hw_app_state_failed">Nie udało się połączyć</string>
+    <string name="hw_app_state_no_plugin">Brak pluginu</string>
+    <plurals name="hw_app_state_connected">
+        <item quantity="one">Połączona · %d plugin</item>
+        <item quantity="few">Połączona · %d pluginy</item>
+        <item quantity="many">Połączona · %d pluginów</item>
+        <item quantity="other">Połączona · %d pluginy</item>
+    </plurals>
+    <string name="hw_app_error_bind_refused">Android odmówił powiązania z usługą pluginu aplikacji. Sprawdź, czy aplikacja jest włączona, a jej usługa udostępniona.</string>
+    <string name="hw_app_error_bind_denied">Brak zgody na powiązanie z usługą pluginu aplikacji.</string>
+    <string name="hw_app_error_null_binding">Usługa pluginu aplikacji nie odpowiedziała.</string>
+    <string name="hw_app_error_binding_died">Utracono połączenie z aplikacją (została zaktualizowana, wyłączona lub zatrzymana).</string>
+    <string name="hw_app_error_not_kept">Połączono, ale żaden plugin nie został zachowany: jego identyfikator jest zajęty, nie ma metod ani zdarzeń albo nie jest tu obsługiwany.</string>
+    <string name="hw_app_no_plugin_body">Aplikacja deklaruje usługę pluginu bez identyfikatora pluginu, więc nic nie zostało połączone.</string>
+    <string name="hw_app_disconnected_body">Proces aplikacji się zatrzymał. HAL Service połączy się ponownie, gdy Android go uruchomi.</string>
+    <string name="hw_app_detected_body">Znaleziona. Jeszcze niepołączona.</string>
+    <string name="hw_app_meta">Wersja %1$s</string>
+    <string name="hw_open_app_info">Otwórz informacje o aplikacji</string>
+    <string name="hw_about_app_status">Połączenie z aplikacją</string>
+    <string name="hw_about_last_connected">Ostatnio połączono %1$s</string>
+</resources>

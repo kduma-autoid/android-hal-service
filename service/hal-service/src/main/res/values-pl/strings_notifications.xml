@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="notif_channel_service_name">Stan usługi</string>
+    <string name="notif_channel_service_desc">Pokazuje, że HAL Service działa</string>
+    <string name="notif_channel_grant_name">Prośby o dostęp</string>
+    <string name="notif_channel_grant_desc">Aplikacje proszące o użycie sprzętu</string>
+    <string name="notif_service_title">HAL Service działa</string>
+    <string name="notif_service_text_local">Nasłuchuje na %1$s</string>
+    <string name="notif_service_text_lan">Dostępna w sieci na porcie %1$d</string>
+    <string name="notif_action_stop">Zatrzymaj</string>
+    <string name="notif_grant_title">%1$s chce korzystać ze sprzętu</string>
+    <string name="notif_grant_text">Dotknij, aby sprawdzić. Automatyczna odmowa za %1$d s.</string>
+    <string name="notif_action_review">Sprawdź</string>
+    <string name="notif_public_title">Aplikacja chce korzystać ze sprzętu</string>
+</resources>

@@ -1,0 +1,26 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- App shell: navigation, app bar, stop dialog (ui/shell). -->
+    <string name="shell_nav_overview">Overview</string>
+    <string name="shell_nav_hardware">Hardware</string>
+    <string name="shell_nav_connections">Connections</string>
+    <string name="shell_nav_access">Access</string>
+    <string name="shell_nav_attention_badge">Needs attention</string>
+    <string name="shell_app_title" translatable="false">HAL Service</string>
+    <string name="shell_settings">Settings</string>
+    <string name="shell_back">Back</string>
+    <string name="shell_coming_soon_title">Coming soon</string>
+    <string name="shell_coming_soon_body">This section is not ready in the new interface yet.</string>
+    <string name="shell_status_running">Running</string>
+    <string name="shell_status_stopped">Stopped</string>
+    <string name="shell_status_starting">Starting…</string>
+    <string name="shell_status_failed">Couldn\'t start</string>
+    <string name="shell_status_unexpected">Stopped unexpectedly</string>
+    <string name="shell_action_stop">Stop</string>
+    <string name="shell_action_retry">Try again</string>
+    <string name="shell_stop_title">Stop HAL Service?</string>
+    <string name="shell_stop_body">Apps lose access to hardware until you start it again. It starts automatically after a restart of the device.</string>
+    <string name="shell_cancel">Cancel</string>
+    <string name="shell_copied">Copied</string>
+    <string name="shell_try_new_ui">Try new UI</string>
+</resources>

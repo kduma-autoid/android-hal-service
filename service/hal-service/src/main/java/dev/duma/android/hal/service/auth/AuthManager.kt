@@ -1,6 +1,9 @@
 package dev.duma.android.hal.service.auth
 
 import dev.duma.android.hal.transport.core.CallerContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 
 /**
  * Orchestrates the requestToken flow: verifies service key JWT if provided,
@@ -12,7 +15,12 @@ class AuthManager(
     private val serviceKeyVerifier: ServiceKeyVerifier,
     private val deviceKeyVerifier: (() -> ServiceKeyVerifier?)? = null,
     private val showGrantDialog: suspend (CallerContext, TokenRequest) -> GrantDecision,
-    private val isSuperViaDialogAllowed: () -> Boolean = { false }
+    private val isSuperViaDialogAllowed: () -> Boolean = { false },
+    /** Where outcomes of requests that needed a person are recorded (improvement #11); null records nothing. */
+    private val requestLog: AccessRequestLog? = null,
+    /** How the dialog was (or could not be) presented. Asked once the request has resolved. */
+    private val grantChannel: () -> GrantChannel = { GrantChannel.Overlay },
+    private val clock: () -> Long = System::currentTimeMillis
 ) {
     suspend fun requestToken(request: TokenRequest, callerContext: CallerContext): TokenResponse {
         if (request.serviceKey != null) {
@@ -134,7 +142,7 @@ class AuthManager(
 
         // Pass filtered permissions to dialog so user sees only what will actually be granted
         val filteredRequest = request.copy(requestedPermissions = grantedPermissions.takeIf { it != listOf("*") })
-        val decision = showGrantDialog(callerContext, filteredRequest)
+        val decision = askUser(callerContext, request, filteredRequest)
 
         return when (decision) {
             GrantDecision.AllowPermanent -> {
@@ -168,6 +176,38 @@ class AuthManager(
                 TokenResponse.Error("timeout", "Nobody answered the permission dialog in time")
             }
         }
+    }
+
+    /**
+     * Shows the dialog and records how the request ended: the single place where a request that needed a
+     * person resolves, whether by an answer, a timeout, or the client going away (cancellation).
+     * Requests answered from an existing token never reach this, and neither do service key grants.
+     */
+    private suspend fun askUser(callerContext: CallerContext, original: TokenRequest, filtered: TokenRequest): GrantDecision {
+        val requestedAt = clock()
+        suspend fun log(decision: AccessDecision, channel: GrantChannel) {
+            requestLog?.record(
+                requestedAt, original.clientId, callerContext.packageName, callerContext.origin,
+                original.requestedPermissions, decision, channel,
+            )
+        }
+        val decision = try {
+            showGrantDialog(callerContext, filtered)
+        } catch (e: CancellationException) {
+            withContext(NonCancellable) { log(AccessDecision.Cancelled, grantChannel()) }
+            throw e
+        }
+        val channel = grantChannel()
+        val outcome = when (decision) {
+            GrantDecision.AllowPermanent -> AccessDecision.AllowedAlways
+            GrantDecision.AllowDay -> AccessDecision.AllowedToday
+            GrantDecision.Deny -> AccessDecision.Denied
+            GrantDecision.Timeout -> if (channel == GrantChannel.None) AccessDecision.NotShown else AccessDecision.TimedOut
+        }
+        // The client may cancel right after the person answered; the answer must still be recorded. It is one
+        // small local insert, so it is kept inline (and deterministic) rather than moved to another scope.
+        withContext(NonCancellable) { log(outcome, channel) }
+        return decision
     }
 
     /**
