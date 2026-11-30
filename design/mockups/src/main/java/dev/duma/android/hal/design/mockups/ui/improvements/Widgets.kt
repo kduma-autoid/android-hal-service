@@ -3,6 +3,17 @@
 package dev.duma.android.hal.design.mockups.ui.improvements
 
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.shape.GenericShape
+import androidx.compose.ui.draw.drawWithContent
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.graphics.ColorFilter
+import androidx.compose.ui.graphics.ColorMatrix
+import androidx.compose.ui.graphics.Paint
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.drawscope.drawIntoCanvas
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -46,8 +57,8 @@ private fun IllustrationCaption(modifier: Modifier = Modifier) {
 
 /** Generic launcher icon: 56dp circle (surfaceContainerHigh) with a generic glyph and a label. No real logos. */
 @Composable
-private fun AppIcon(label: String, glyph: ImageVector?, letter: String? = null) {
-    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.width(72.dp)) {
+private fun AppIcon(label: String, glyph: ImageVector?, letter: String? = null, width: androidx.compose.ui.unit.Dp = 72.dp) {
+    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(6.dp), modifier = Modifier.width(width)) {
         val dark = MaterialTheme.colorScheme.surface.luminance() < 0.5f
         Box(
             Modifier.size(56.dp).background(
@@ -65,12 +76,12 @@ private fun AppIcon(label: String, glyph: ImageVector?, letter: String? = null) 
 }
 
 @Composable
-private fun AppIconRow(modifier: Modifier = Modifier, spacing: androidx.compose.ui.unit.Dp = 16.dp) {
+private fun AppIconRow(modifier: Modifier = Modifier, spacing: androidx.compose.ui.unit.Dp = 16.dp, iconWidth: androidx.compose.ui.unit.Dp = 72.dp) {
     Row(modifier, horizontalArrangement = Arrangement.spacedBy(spacing)) {
-        AppIcon("Phone", Icons.Outlined.Call)
-        AppIcon("Browser", Icons.Outlined.Language)
-        AppIcon("Acme Cashier", null, letter = "A")
-        AppIcon("Settings", Icons.Outlined.Settings)
+        AppIcon("Phone", Icons.Outlined.Call, width = iconWidth)
+        AppIcon("Browser", Icons.Outlined.Language, width = iconWidth)
+        AppIcon("Acme Cashier", null, letter = "A", width = iconWidth)
+        AppIcon("Settings", Icons.Outlined.Settings, width = iconWidth)
     }
 }
 
@@ -80,37 +91,131 @@ private fun WidgetSurface(modifier: Modifier, color: Color = MaterialTheme.color
     Surface(modifier, shape = RoundedCornerShape(28.dp), color = color, tonalElevation = 0.dp, shadowElevation = 2.dp, content = content)
 }
 
-// ================================================================ small widget (about 2x1, 180 x 72 dp)
+// ================================================================ small widgets (1x1 = 72 x 72 dp, 2x1 = 180 x 72 dp)
 
-private enum class SmallState { Running, Stopped, StoppedUnexpectedly, NeedsAttention }
+/** The four states shown in I-06. */
+private enum class SmallState { Running, NeedsAttention, Stopped, Crashed }
 
+private val TriangleShape = GenericShape { size, _ ->
+    moveTo(size.width / 2f, 0f); lineTo(size.width, size.height); lineTo(0f, size.height); close()
+}
+
+private val OctagonShape = GenericShape { size, _ ->
+    val w = size.width; val h = size.height; val c = 0.29f
+    moveTo(w * c, 0f); lineTo(w * (1 - c), 0f); lineTo(w, h * c); lineTo(w, h * (1 - c))
+    lineTo(w * (1 - c), h); lineTo(w * c, h); lineTo(0f, h * (1 - c)); lineTo(0f, h * c); close()
+}
+
+/** Brand tile, desaturated and at 60% alpha for Stopped / Crashed (spec #13: third, independent signal). */
+@Composable
+private fun DimmedBrandTile(size: androidx.compose.ui.unit.Dp, dimmed: Boolean) {
+    if (!dimmed) { BrandTile(size); return }
+    Box(
+        Modifier.drawWithContent {
+            drawIntoCanvas { canvas ->
+                val paint = Paint().apply {
+                    colorFilter = ColorFilter.colorMatrix(ColorMatrix().apply { setToSaturation(0f) })
+                    alpha = 0.6f
+                }
+                canvas.saveLayer(Rect(Offset.Zero, this.size), paint)
+                drawContent()
+                canvas.restore()
+            }
+        },
+    ) { BrandTile(size) }
+}
+
+/** State badge: shape + symbol differ per state (colour is secondary). 22dp outer = 18dp fill + 2dp white ring. */
+@Composable
+private fun StateBadge(state: SmallState, modifier: Modifier = Modifier) {
+    val h = HalTheme.colors
+    val s = MaterialTheme.colorScheme
+    val shape: Shape = when (state) {
+        SmallState.Running -> CircleShape
+        SmallState.NeedsAttention -> TriangleShape
+        SmallState.Stopped -> RoundedCornerShape(5.dp)
+        SmallState.Crashed -> OctagonShape
+    }
+    val fill = when (state) {
+        SmallState.Running -> h.success
+        SmallState.NeedsAttention -> h.warning
+        SmallState.Stopped -> s.surfaceContainerHighest
+        SmallState.Crashed -> s.error
+    }
+    val fg = when (state) {
+        SmallState.Running -> h.onSuccess
+        SmallState.NeedsAttention -> h.onWarning
+        SmallState.Stopped -> s.onSurface
+        SmallState.Crashed -> s.onError
+    }
+    val outer = if (state == SmallState.NeedsAttention) 26.dp else 22.dp
+    Box(modifier.size(outer).background(fill, shape).border(2.dp, Color.White, shape), Alignment.Center) {
+        val icon = Modifier.size(14.dp)
+        when (state) {
+            SmallState.Running -> Icon(Icons.Outlined.Check, "Running", icon, tint = fg)
+            SmallState.NeedsAttention -> Text(
+                "!", Modifier.offset(y = 2.dp), color = fg, fontSize = 12.sp, lineHeight = 12.sp, fontWeight = FontWeight.ExtraBold,
+            )
+            SmallState.Stopped -> Icon(Icons.Outlined.PlayArrow, "Stopped", icon, tint = fg)
+            SmallState.Crashed -> Icon(Icons.Outlined.Close, "Crashed", Modifier.size(13.dp), tint = fg)
+        }
+    }
+}
+
+/** 1x1 launcher cell: brand tile (40dp) with state badge bottom-end, and a self-drawn 11sp label. */
+@Composable
+private fun TinyWidget(state: SmallState) {
+    val s = MaterialTheme.colorScheme
+    val label = when (state) {
+        SmallState.Running -> "Running"
+        SmallState.NeedsAttention -> "Check"
+        SmallState.Stopped -> "Start"
+        SmallState.Crashed -> "Crashed"
+    }
+    Surface(Modifier.size(72.dp), shape = RoundedCornerShape(20.dp), color = s.surfaceContainerLow, shadowElevation = 2.dp) {
+        Column(Modifier.fillMaxSize(), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center) {
+            Box(Modifier.size(width = 48.dp, height = 46.dp)) {
+                DimmedBrandTile(40.dp, dimmed = state == SmallState.Stopped || state == SmallState.Crashed)
+                StateBadge(state, Modifier.align(Alignment.BottomEnd))
+            }
+            Spacer(Modifier.height(2.dp))
+            Text(label, style = MaterialTheme.typography.labelSmall, color = s.onSurface, maxLines = 1)
+        }
+    }
+}
+
+/** 2x1 widget. Stopped / Crashed: line 1 is the state name, line 2 is the call to action. */
 @Composable
 private fun SmallWidget(state: SmallState) {
     val h = HalTheme.colors
     val s = MaterialTheme.colorScheme
-    val bg = if (state == SmallState.StoppedUnexpectedly) s.errorContainer else s.surfaceContainerLow
-    WidgetSurface(Modifier.size(width = 180.dp, height = 72.dp), color = bg) {
-        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+    val crashed = state == SmallState.Crashed
+    WidgetSurface(Modifier.size(width = 180.dp, height = 72.dp), color = if (crashed) s.errorContainer else s.surfaceContainerLow) {
+        Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
             val (circle, glyphColor, icon, desc) = when (state) {
                 SmallState.Running -> Quad(h.successContainer, h.onSuccessContainer, Icons.Outlined.CheckCircle, "Running")
-                SmallState.Stopped -> Quad(s.surfaceContainerHighest, s.onSurfaceVariant, Icons.Outlined.StopCircle, "Stopped")
-                SmallState.StoppedUnexpectedly -> Quad(s.error, s.onError, Icons.Outlined.Error, "Stopped unexpectedly")
                 SmallState.NeedsAttention -> Quad(h.warningContainer, h.onWarningContainer, Icons.Outlined.Warning, "Needs attention")
+                SmallState.Stopped -> Quad(s.surfaceContainerHighest, s.onSurfaceVariant, Icons.Outlined.StopCircle, "Stopped")
+                SmallState.Crashed -> Quad(s.error, s.onError, Icons.Outlined.Error, "Crashed")
             }
             Box(Modifier.size(40.dp).background(circle, CircleShape), Alignment.Center) {
                 Icon(icon, desc, Modifier.size(24.dp), tint = glyphColor)
             }
+            val (line1, line2) = when (state) {
+                SmallState.Running -> "HAL Service" to "Running"
+                SmallState.NeedsAttention -> "HAL Service" to "Running · 2 to check"
+                SmallState.Stopped -> "Stopped" to "Tap to start"
+                SmallState.Crashed -> "Crashed" to "Tap to start"
+            }
+            val c1 = if (crashed) s.onErrorContainer else s.onSurface
+            val c2 = when (state) {
+                SmallState.Stopped -> s.primary
+                SmallState.Crashed -> s.onErrorContainer
+                else -> s.onSurfaceVariant
+            }
             Column(Modifier.weight(1f)) {
-                Text("HAL Service", fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = if (state == SmallState.StoppedUnexpectedly) s.onErrorContainer else s.onSurface, maxLines = 1)
-                when (state) {
-                    SmallState.Running -> Text("Running", fontSize = 12.sp, lineHeight = 14.sp, color = s.onSurfaceVariant)
-                    SmallState.Stopped -> Text("Stopped · Tap to start", fontSize = 12.sp, lineHeight = 14.sp, color = s.primary, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                    SmallState.StoppedUnexpectedly -> Text(
-                        "Stopped unexpectedly · Tap to start", fontSize = 12.sp, lineHeight = 14.sp,
-                        color = s.onErrorContainer, maxLines = 2, overflow = TextOverflow.Ellipsis,
-                    )
-                    SmallState.NeedsAttention -> Text("Running · 2 to check", fontSize = 12.sp, lineHeight = 14.sp, color = s.onSurfaceVariant, maxLines = 2)
-                }
+                Text(line1, fontSize = 14.sp, lineHeight = 18.sp, fontWeight = FontWeight.Medium, color = c1, maxLines = 1)
+                Text(line2, fontSize = 12.sp, lineHeight = 14.sp, color = c2, maxLines = 2)
             }
         }
     }
@@ -121,19 +226,28 @@ private data class Quad(val a: Color, val b: Color, val c: ImageVector, val d: S
 @Composable
 fun WidgetSmallStatesIllustration() {
     LauncherBackground(dark = false) {
-        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        Column(Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                val st = MaterialTheme.typography.labelMedium
+                val c = MaterialTheme.colorScheme.onSurfaceVariant
+                Spacer(Modifier.width(80.dp))
+                Text("1×1", Modifier.width(72.dp), style = st, color = c, textAlign = TextAlign.Center)
+                Text("2×1", Modifier.width(180.dp), style = st, color = c, textAlign = TextAlign.Center)
+            }
             listOf(
                 "Running" to SmallState.Running,
-                "Stopped" to SmallState.Stopped,
-                "Stopped unexpectedly" to SmallState.StoppedUnexpectedly,
                 "Needs attention" to SmallState.NeedsAttention,
+                "Stopped" to SmallState.Stopped,
+                "Crashed" to SmallState.Crashed,
             ).forEach { (label, st) ->
-                Text(label, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                SmallWidget(st)
-                Spacer(Modifier.height(14.dp))
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text(label, Modifier.width(80.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurface)
+                    TinyWidget(st)
+                    SmallWidget(st)
+                }
             }
             Spacer(Modifier.height(8.dp))
-            AppIconRow(spacing = 12.dp)
+            AppIconRow(spacing = 0.dp, iconWidth = 84.dp)
         }
         IllustrationCaption(Modifier.align(Alignment.BottomStart).padding(24.dp))
     }
