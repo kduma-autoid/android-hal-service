@@ -132,6 +132,8 @@ Komendy Newland (`~␁0000…;␃`, `@SCNMOD` itd.) i broadcast `Setting_cmd` ap
 - **Nie ponawiać komendy bez odpowiedzi:** każda zakolejkowana kopia dostaje własny ACK (6 × `EA` → 6 × ACK), a ACK nie ma
   identyfikatora, więc nadmiarowy pasuje do następnej komendy ✔. HAL wysyła `EA` raz, od razu po kodzie, i wydłuża limit każdej
   komendy o pozostały czas wypisywania (20 ms/bajt z zapasem; w TTDATA 0).
+- `EA` (z ACK) nie przerywa trwającej sesji `E4`: światło gaśnie dopiero po jej upływie (`88`), zaobserwowane na FLEX 3.
+  Najpierw trzeba wysłać `E5`.
 - Po ACK na `EA` skaner może jeszcze odczytać (i potwierdzić dźwiękiem) złapany już kadr, 0,29–0,34 s po pierwszym kodzie:
   2 z 12 odczytów szybko zmieniających się kodów w TTDATA ✔ (FLEX 3). W trybie `8A=08` z `E4`: 0 z 32 ✔.
 - Stała pauza 300 ms przed `EA` pozwalała skanerowi odczytać w tym czasie 2–3 kolejne kody ✔ (CPad, rolling QR).

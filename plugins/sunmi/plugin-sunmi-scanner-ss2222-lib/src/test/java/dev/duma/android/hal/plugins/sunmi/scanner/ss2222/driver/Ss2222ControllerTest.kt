@@ -109,7 +109,13 @@ class Ss2222ControllerTest {
         assertEquals(0x08, fixture.transport.parameters[0x8A])
         assertEquals(0x63, fixture.transport.parameters[0x88])
 
+        val started = fixture.transport.opcodes.size
         fixture.controller.stop()
+        // The decode session is still waiting: SCAN_DISABLE alone would leave it on until it runs out.
+        assertEquals(
+            listOf(SsiCodec.STOP_DECODE, SsiCodec.SCAN_DISABLE, SsiCodec.PARAM_SEND),
+            fixture.transport.opcodes.drop(started),
+        )
         assertEquals(0x11, fixture.transport.parameters[0x8A])
         assertEquals(0x1E, fixture.transport.parameters[0x88])
     }

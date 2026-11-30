@@ -266,6 +266,10 @@ internal class Ss2222Controller(
         if (!shouldStop) return
 
         try {
+            // SCAN_DISABLE is acknowledged but does not end a decode session that is still waiting for a
+            // code: the light stayed on until the session ran out.
+            val waiting = synchronized(sessionLock) { hostTrigger && !singleAccepted }
+            if (waiting) commandExpectingAck(SsiCodec.STOP_DECODE)
             commandExpectingAck(SsiCodec.SCAN_DISABLE)
             leaveHostTrigger()
             synchronized(sessionLock) {
