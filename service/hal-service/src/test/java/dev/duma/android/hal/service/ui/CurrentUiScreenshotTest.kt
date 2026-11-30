@@ -79,6 +79,7 @@ import java.time.Instant
 /**
  * Throwaway screenshot harness: renders every screen/state of the HAL Service app without a device
  * and writes PNGs to [OUT_DIR]. Not a regression test (it asserts nothing).
+ * Opt-in: skipped unless `-Phal.screenshots=true` (see SCREENSHOTS.md).
  */
 @RunWith(RobolectricTestRunner::class)
 @GraphicsMode(GraphicsMode.Mode.NATIVE)
@@ -454,6 +455,7 @@ class CurrentUiScreenshotTest {
 
     @Before
     fun setUp() {
+        ScreenshotConfig.assumeEnabled()
         File(OUT_DIR).mkdirs()
         grantPermissions(overlay = true, notifications = true)
         serviceRunning()
@@ -848,6 +850,6 @@ class CurrentUiScreenshotTest {
     }
 
     companion object {
-        const val OUT_DIR = "/home/vercel-sandbox/android-hal-service/.context/ui-review/screens/current"
+        val OUT_DIR: String get() = ScreenshotConfig.dir("current")
     }
 }

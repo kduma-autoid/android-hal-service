@@ -1,0 +1,87 @@
+package dev.duma.android.hal.service.ui
+
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.unit.Density
+import androidx.test.core.app.ActivityScenario
+import com.github.takahirom.roborazzi.captureRoboImage
+import dev.duma.android.hal.service.ui.theme.HalTheme
+import org.junit.Before
+import org.junit.Rule
+import org.junit.runner.RunWith
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.annotation.Config
+import org.robolectric.annotation.GraphicsMode
+import java.io.File
+
+/** Devices the UI is designed for (spec 5.4). */
+enum class ScreenshotDevice(val id: String, private val size: String, private val orientation: String, private val density: String) {
+    /** Typical phone, 411x891dp at xxhdpi. */
+    Phone("phone", "w411dp-h891dp", "port", "xxhdpi"),
+    /** Tall phone window, renders a whole scrolling list. */
+    PhoneTall("phone-tall", "w411dp-h2400dp", "port", "xxhdpi"),
+    /** POS terminal, 1280x800dp at mdpi. */
+    Pos("pos", "w1280dp-h800dp", "land", "mdpi"),
+    /** Sunmi FLEX 3: 1920x1080px at 204dpi = 1506x847dp. */
+    Flex3("flex3", "w1506dp-h847dp", "land", "204dpi");
+
+    /** Qualifiers in the order Android requires: size, orientation, night mode, density. */
+    fun qualifiers(dark: Boolean) = "$size-$orientation-${if (dark) "night" else "notnight"}-$density"
+}
+
+/**
+ * Base class for Compose screenshot tests. Subclasses call [captureScreen]; PNGs land in
+ * `<ScreenshotConfig dir>/<subdir>/<name>-<device>-<light|dark>.png`. Skipped unless `-Phal.screenshots=true`.
+ */
+@RunWith(RobolectricTestRunner::class)
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+@Config(sdk = [34])
+abstract class ComposeScreenshotTest(private val subdir: String = "compose") {
+    @get:Rule
+    val rule = createEmptyComposeRule()
+
+    @Before
+    fun requireScreenshotsEnabled() = ScreenshotConfig.assumeEnabled()
+
+    /**
+     * Renders [content] in [HalTheme] on a Surface, at the size and density of [device], and writes the PNG.
+     * The activity is launched after the qualifiers are applied so window size classes match the device.
+     */
+    fun captureScreen(
+        name: String,
+        device: ScreenshotDevice = ScreenshotDevice.Phone,
+        dark: Boolean = false,
+        fontScale: Float = 1f,
+        content: @Composable () -> Unit,
+    ) {
+        RuntimeEnvironment.setQualifiers(device.qualifiers(dark))
+        val scenario = ActivityScenario.launch(ComponentActivity::class.java)
+        scenario.onActivity { activity ->
+            activity.setContent {
+                HalTheme(darkTheme = dark) {
+                    CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+                        Surface(
+                            Modifier.fillMaxSize(),
+                            color = MaterialTheme.colorScheme.surface,
+                            contentColor = MaterialTheme.colorScheme.onSurface,
+                        ) { content() }
+                    }
+                }
+            }
+        }
+        rule.waitForIdle()
+        val file = File(ScreenshotConfig.dir(subdir), "$name-${device.id}-${if (dark) "dark" else "light"}.png")
+        rule.onRoot().captureRoboImage(file.path)
+        scenario.close()
+    }
+}
