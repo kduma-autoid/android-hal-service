@@ -97,6 +97,15 @@
             </intent-filter>
         </receiver>
 
+        <!-- Restarts the service after an app update (unless the user stopped it). Spike #12 verifies the FGS start. -->
+        <receiver
+            android:name=".service.PackageReplacedReceiver"
+            android:exported="false">
+            <intent-filter>
+                <action android:name="android.intent.action.MY_PACKAGE_REPLACED" />
+            </intent-filter>
+        </receiver>
+
     </application>
 
 </manifest>

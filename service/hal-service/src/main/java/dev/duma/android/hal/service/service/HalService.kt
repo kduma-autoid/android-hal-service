@@ -60,6 +60,9 @@ class HalService : Service() {
         private const val GRANT_DIALOG_TIMEOUT_MS = 60_000L
         const val PORT = 8400
 
+        /** Intent action (sent by the notification's Stop button) that stops the service as the user's choice. */
+        const val ACTION_STOP = "dev.duma.android.hal.service.ACTION_STOP"
+
         var isServiceRunning: Boolean = false
             private set
         var transportRegistry: TransportRegistry? = null
@@ -89,10 +92,18 @@ class HalService : Service() {
     private lateinit var pluginRegistry: PluginRegistry
     private lateinit var ktorServerManager: KtorServerManager
     private var aidlBinder: IBinder? = null
+    private lateinit var stopLog: ServiceStopLog
 
     override fun onCreate() {
         super.onCreate()
         Log.i(TAG, "HAL Service starting...")
+
+        // Why the service last stopped (improvement #2): classify what a previous process left behind,
+        // then mark this one as running and record a crash of it should it happen.
+        stopLog = ServiceStopLog.of(this)
+        stopLog.resolveDirtyExit()
+        stopLog.markStarted()
+        ServiceStopLog.installCrashRecorder(this)
 
         // 1. Room database
         val db = Room.databaseBuilder(applicationContext, TokenDatabase::class.java, "hal-tokens")
@@ -268,7 +279,15 @@ class HalService : Service() {
 
         // 14. Start Ktor server if any Ktor transports registered
         if (ktorServerManager.hasModules) {
-            ktorServerManager.start(bindPort, bindHost)
+            try {
+                ktorServerManager.start(bindPort, bindHost)
+            } catch (e: Exception) {
+                // Typically a BindException (port taken). Record why, then fail as before: the service
+                // must not pretend to run, and the foreground contract is already broken at this point.
+                Log.e(TAG, "Ktor server failed to start on $bindHost:$bindPort", e)
+                stopLog.recordStartupFailure(e)
+                throw e
+            }
             Log.i(TAG, "Ktor server started on $bindHost:$bindPort")
         } else {
             Log.i(TAG, "No Ktor transports registered, skipping server start")
@@ -323,6 +342,12 @@ class HalService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_STOP) {
+            // "Stop" in the notification: same meaning as Stop in the app.
+            stopLog.recordUserStop()
+            stopSelf()
+            return START_NOT_STICKY
+        }
         return START_STICKY
     }
 
@@ -340,6 +365,7 @@ class HalService : Service() {
         ktorServerManager.stop()
         pluginRegistry.disconnectAll(this)
         scope.cancel()
+        stopLog.markStoppedCleanly()
         super.onDestroy()
     }
 

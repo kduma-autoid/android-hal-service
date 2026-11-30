@@ -10,6 +10,7 @@ import dev.duma.android.hal.contract.KeyboardFilter
 import dev.duma.android.hal.contract.isInterfaceDefinerOnly
 import dev.duma.android.hal.service.service.HalService
 import dev.duma.android.hal.service.service.HalServiceControl
+import dev.duma.android.hal.service.service.ServiceStopLog
 
 /**
  * [HalSource] over the real thing: the `HalService.Companion` statics, Android permission state and
@@ -18,7 +19,7 @@ import dev.duma.android.hal.service.service.HalServiceControl
  */
 class AndroidHalSource(private val context: Context) : HalSource {
 
-    private val prefs get() = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val stopLog = ServiceStopLog.of(context)
 
     /** Tokens are read from Room, which is heavier than the statics, so they are refreshed less often. */
     private var tokensAt = 0L
@@ -71,7 +72,9 @@ class AndroidHalSource(private val context: Context) : HalSource {
         val broadcast = event.firstOrNull { it.transportId.contains("broadcast", ignoreCase = true) }
 
         val (tokens, full) = readTokens()
-        val stop = prefs.getString(KEY_STOPPED_BY, null)?.let { runCatching { StopReason.valueOf(it) }.getOrNull() }
+        // A process that died while the service ran (OOM kill, native crash, ...) is classified here, on the
+        // first read of the next process; crashes and startup failures were recorded by the service itself.
+        if (!running) stopLog.resolveDirtyExit()
 
         return HalSnapshot(
             service = if (running) ServiceState.Running else ServiceState.Stopped,
@@ -86,8 +89,7 @@ class AndroidHalSource(private val context: Context) : HalSource {
             transportsOn = command.count { it.isRunning } + event.count { it.isRunning },
             transportsTotal = command.size + event.size,
             broadcastOn = broadcast?.isRunning,
-            // Only the user's own Stop is recorded today; system/error exits need the backend (improvement #2).
-            lastStop = if (!running && stop != null) LastStop(stop, prefs.getLong(KEY_STOPPED_AT, 0L)) else null,
+            lastStop = if (!running) stopLog.lastStop() else null,
         )
     }
 
@@ -120,19 +122,15 @@ class AndroidHalSource(private val context: Context) : HalSource {
     }
 
     override fun start() {
-        prefs.edit().remove(KEY_STOPPED_BY).apply()
+        stopLog.clear()
         HalServiceControl.start(context)
     }
 
     override fun stop() {
-        prefs.edit().putString(KEY_STOPPED_BY, StopReason.User.name).putLong(KEY_STOPPED_AT, System.currentTimeMillis()).apply()
-        HalServiceControl.stop(context)
+        HalServiceControl.stop(context) // records the user's stop
     }
 
     companion object {
-        private const val PREFS = "hal_ui_state"
-        private const val KEY_STOPPED_BY = "stopped_by"
-        private const val KEY_STOPPED_AT = "stopped_at"
         private const val TOKEN_REFRESH_MS = 5_000L
 
         /** "[Interface] Printer" (definer plugin name) -> "Printer"; no definer -> the id, capitalised. */

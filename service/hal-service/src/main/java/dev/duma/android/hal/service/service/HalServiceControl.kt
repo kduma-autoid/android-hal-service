@@ -20,7 +20,9 @@ object HalServiceControl {
         else context.startService(intent)
     }
 
+    /** Stops the service and records that the user asked for it (the Overview then shows a neutral "Stopped"). */
     fun stop(context: Context) {
+        ServiceStopLog.of(context).recordUserStop()
         context.stopService(Intent(context, HalService::class.java))
     }
 
