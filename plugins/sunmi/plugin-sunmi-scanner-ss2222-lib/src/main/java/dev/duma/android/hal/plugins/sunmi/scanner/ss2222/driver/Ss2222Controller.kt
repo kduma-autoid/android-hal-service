@@ -152,6 +152,12 @@ internal class Ss2222Controller(
                 // In keyboard mode the identifier would be typed out with every code.
                 val codeId = newTransport.outputMsPerByte == 0L
                 synchronized(sessionLock) { snapshots[PARAM_CODE_ID] = CODE_ID_NONE }
+                val encoding = oneByteParameter(PARAM_OUTPUT_ENCODING)
+                synchronized(sessionLock) {
+                    // As for host trigger mode: ours, if a HAL killed earlier left it behind.
+                    snapshots[PARAM_OUTPUT_ENCODING] =
+                        if (encoding == OUTPUT_ENCODING_RAW) OUTPUT_ENCODING_GBK else encoding
+                }
                 val mute = muteGoodReadBeep
                 // Handed back with the beep on, its factory setting: a 0 read now is most likely what a
                 // HAL killed earlier left behind.
@@ -163,6 +169,7 @@ internal class Ss2222Controller(
                     ).apply {
                         if (mute) put(PARAM_GOOD_READ_BEEP, 0)
                         // Off in keyboard mode also after a HAL killed in data mode.
+                        put(PARAM_OUTPUT_ENCODING, OUTPUT_ENCODING_RAW)
                         put(PARAM_CODE_ID, if (codeId) CODE_ID_AIM else CODE_ID_NONE)
                     },
                     captureSnapshots = false,
@@ -737,7 +744,7 @@ internal class Ss2222Controller(
             if (transport !== active) return
             desynchronized = true
             if (hostTrigger) restore += hostTriggerRestoreLocked()
-            for (id in listOf(PARAM_GOOD_READ_BEEP, PARAM_CODE_ID)) snapshots[id]?.let { restore[id] = it }
+            for (id in listOf(PARAM_GOOD_READ_BEEP, PARAM_CODE_ID, PARAM_OUTPUT_ENCODING)) snapshots[id]?.let { restore[id] = it }
             hostTrigger = false
             resetSessionLocked()
             setState(Ss2222Driver.State.ERROR)
@@ -874,6 +881,10 @@ internal class Ss2222Controller(
         const val TRIGGER_MODE_DEFAULT = 0x11
         const val TRIGGER_MODE_HOST = 0x08
         const val PARAM_GOOD_READ_BEEP = 0x38
+        /** 0 the code's own bytes, 1 (factory) text converted to GBK, losing what it lacks, 2 to UTF-8. */
+        const val PARAM_OUTPUT_ENCODING = 0xF206
+        const val OUTPUT_ENCODING_RAW = 0
+        const val OUTPUT_ENCODING_GBK = 1
         const val PARAM_CODE_ID = 0x2D
         const val CODE_ID_NONE = 0
         const val CODE_ID_AIM = 1

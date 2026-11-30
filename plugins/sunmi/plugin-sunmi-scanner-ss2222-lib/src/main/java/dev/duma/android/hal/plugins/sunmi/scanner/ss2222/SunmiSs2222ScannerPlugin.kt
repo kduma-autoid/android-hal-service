@@ -480,8 +480,8 @@ class SunmiSs2222ScannerPlugin internal constructor(
                     "{\"opcode\":163,\"data\":\"\"}", diagnostic = true),
             )),
             DescriptorGroup(events = listOf(
-                EventDescriptor("$ID.barcode", "Decoded barcode. format and aimId are known in data mode only. The scanner converts text to GB2312: " +
-                    "only ASCII in data is safe. rawData has the exact bytes, terminator included, without the AIM id.", ID,
+                EventDescriptor("$ID.barcode", "Decoded barcode. format and aimId are known in data mode only. data is the bytes as UTF-8; " +
+                    "rawData has the exact bytes, terminator included, without the AIM id.", ID,
                     exampleEvent = "{\"data\":\"123\",\"format\":\"CODE128\",\"rawData\":\"MTIzDQ==\",\"aimId\":\"]C0\"}"),
                 EventDescriptor("$ID.stateChanged", "Scanner lifecycle or scan session changed.", ID,
                     exampleEvent = "{\"state\":\"IDLE\"}"),

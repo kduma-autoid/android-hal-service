@@ -231,6 +231,19 @@ class Ss2222ControllerTest {
     }
 
     @Test
+    fun `codes come as their own bytes, and the conversion is handed back`() = runTest {
+        // found on connect -> handed back
+        for ((found, back) in listOf(1 to 1, 2 to 2, 0 to 1)) {
+            val fixture = fixture(this)
+            fixture.transport.parameters[0xF206] = found
+            fixture.controller.initialize(fixture.transport)
+            assertEquals(0, fixture.transport.parameters[0xF206])
+            fixture.controller.controlledClose()
+            assertEquals(back, fixture.transport.parameters[0xF206])
+        }
+    }
+
+    @Test
     fun `closing waits for keyboard output and hands the scanner back reading`() = runTest {
         val fixture = fixture(this, commandTimeoutMs = 2_000)
         fixture.transport.outputMsPerByte = 20

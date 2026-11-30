@@ -65,21 +65,27 @@ jeden komunikat.
 - Kod: surowe bajty zakończone `0D`, bez nagłówka (np. `41 51 52 7C … 0D` = `AQR|…\r`) ✔.
 - Pakiet SSI rozpoznaje się po spójności długości i sumy kontrolnej (`[0] == rozmiar − 2`, poprawny checksum) ✔.
 
-### 2.3 Kodowanie tekstu w odczycie: GB2312/GBK
+### 2.3 Kodowanie tekstu w odczycie: `F2 06`
 
-Skaner **przekodowuje zdekodowany tekst na GB2312/GBK** przed wysłaniem (sprawdzone w trybie TTDATA ✔, 20.11.2026; kanał HID i
-klawiatura najpewniej tak samo). Kod QR w trybie bajtowym z UTF-8 „Zażółć gęślą jaźń 🙂” przyszedł jako:
+Sprawdzone w TTDATA (FLEX 3, 30.11.2026), bajty kodu QR → bajty od skanera ✔:
 
-| znak | bajty od skanera |
+| `F2 06` | działanie |
 |---|---|
-| ASCII | bez zmian |
-| `ó` | `A8 AE` (GB2312) |
-| `ń` | `A8 BD` (GB2312) |
-| `ż ł ć ę ś ą ź`, emoji | `00 00` – **utracone** |
+| `00` | **bajty kodu bez zmian** |
+| `01` (fabr.) | treść UTF-8 → GBK; znaki spoza GB2312 (`ż ł ć ę ś ą ź`, emoji) przychodzą jako `00 00` i są **utracone**; inne treści bez zmian |
+| `02` | → UTF-8; treść, która nie jest UTF-8, jest traktowana jak GBK i przez to psuta (Windows-1250, bajty binarne) |
+| `03` | w próbach jak `00` |
 
-Znaki spoza GB2312 są tracone w skanerze, zanim dane dotrą do hosta, więc host nie może ich odtworzyć. Treść spoza ASCII trzeba
-przenosić w postaci ASCII, np. Base64 z UTF-8 (tak robią ramki `AQRB` w demie „Rolling QR Code”). Parametru wyboru kodowania
-wyjścia nie znaleziono.
+| treść | `00` | `01` | `02` |
+|---|---|---|---|
+| „Zażółć gęślą jaźń” w UTF-8 | bez zmian | `ó`=`A8AE`, `ń`=`A8BD`, reszta `0000` | bez zmian |
+| `Ż🙂€ń`, `中文ż` w UTF-8 | bez zmian | strata | bez zmian |
+| `中文ó` w GBK | bez zmian | bez zmian | UTF-8 |
+| „Zażółć” w Windows-1250 | bez zmian | bez zmian | błędne znaki |
+| `01 02 7F 80 FF FE 41` | bez zmian | bez zmian | zepsute |
+
+HAL ustawia `00` i przywraca zastaną wartość przy zamknięciu. Ramki `AQRB` (Base64) w demie „Rolling QR Code” pozostają dla
+skanerów, które tekst przekodowują. Trybu klawiatury nie sprawdzono.
 
 ## 3. Pakiet SSI
 
@@ -171,6 +177,9 @@ Komendy Newland (`~␁0000…;␃`, `@SCNMOD` itd.) i broadcast `Setting_cmd` ap
 | `8C` | `00` | głośność: `00` wysoka, `01` średnia, `02` niska, `03` cisza (także dla `E6`) ✔ |
 | `9F` | `01` | software handshaking ACK/NAK ¹ |
 | `F2 01` | `0E` | **tryb USB** (§1) ✔ |
+| `F2 05` | `02` | zakończenie kodu: `00` brak, `01` CR LF, `02` CR ✔ (TTDATA) |
+| `F2 06` | `01` | kodowanie tekstu w odczycie (§2.3) ✔ |
+| `F2 0E` lub `F2 0F` | `01`, `00` | ⚠ po `F2 0E=00` i `F2 0F=01` (zaraz po sobie, z przywróceniem pierwszego) skaner na ok. 0,3 s znikł z USB; wrócił sam w tym samym trybie ✔ |
 | `F2 02` | `00` | światłem steruje firmware (mruga przy odczycie); `01` = host (ustawiają je `E7`/`E8`) ✔ |
 | `F2 C9` | `8A` | lustro `F3 03` (tylko odczyt, zapis → NAK) ✔ |
 | `F3 03` | `8A` | blokada ponownego odczytu **tego samego, trzymanego** kodu w trybie `11`, ×100 ms (13,8 s). Zapis tylko `00`–`63` (0–9,9 s); `00` ≈ 0,2 s bez blokady. **Wartości fabrycznej nie da się wpisać z powrotem** – wraca tylko po odłączeniu zasilania przy zmianie tymczasowej ✔ |
@@ -241,4 +250,3 @@ opisanymi mają nieznane znaczenie; ślepe zapisy są ryzykowne (patrz `F2 01`).
 - Różnice między `0A`, `0B`, `0C`, `0D` (wszystkie dają TTDATA) oraz między `02`, `04`, `07`, `08` (wszystkie CDC).
 - Pozostałe parametry stron `F2`/`F3`/`F5`/`F6`, limity długości symbologii.
 - Skąd okres bez odczytów zaraz po przełączeniu na TTDATA (raz zaobserwowany; po komendzie SSI odczyty ruszyły).
-- Czy istnieje parametr kodowania wyjścia (np. UTF-8 zamiast GB2312, §2.3).

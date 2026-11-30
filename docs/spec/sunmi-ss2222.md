@@ -182,8 +182,9 @@ Plugin emituje `sunmi.scanner.ss2222.barcode` oraz `barcodeScanner.onScan` z tym
 ```
 
 `rawData` zawiera dokładne bajty w Base64, łącznie z terminatorem, bez identyfikatora AIM. `data` dekoduje UTF-8
-z pominięciem jednego końcowego CR; pozostałe białe znaki pozostają. Skaner przekodowuje tekst na GB2312
-([`sunmi-ss2222-protocol.md`](sunmi-ss2222-protocol.md) §2.3), więc w `data` pewne jest tylko ASCII.
+z pominięciem jednego końcowego CR; pozostałe białe znaki pozostają. HAL wyłącza konwersję tekstu
+na GBK w skanerze (`F206=00`, [`sunmi-ss2222-protocol.md`](sunmi-ss2222-protocol.md) §2.3), więc kod UTF-8 przychodzi bez strat.
+Kod w innym kodowaniu trzeba odczytać z `rawData`.
 `format` i `aimId` pochodzą z identyfikatora AIM (`2D=01`), który HAL włącza tylko w trybie danych: w trybie klawiatury
 skaner wypisywałby go przed każdym kodem, więc `format` to tam `UNKNOWN`, a `aimId` nie ma. EAN-13, UPC-A i UPC-E mają wspólne
 `]E0` i rozróżnia je długość. Składanie animowanych QR należy do klienta.
