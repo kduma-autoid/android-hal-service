@@ -20,7 +20,8 @@ Przejmuje tylko IF1 z `force=true`. IF0 pozostaje klawiaturą Androida. Zgoda US
 z urządzeniem i konkretną próbą połączenia; odmowa nie udostępnia skanera.
 
 Inicjalizacja wyłącza skanowanie (`EA`), odczytuje wersję (`A3` → `A4`) i zapewnia tymczasowo
-tryb `8A=11` oraz światło sterowane przez firmware (`F202=00`). Zachowuje beep po odczycie.
+tryb `8A=11` oraz światło sterowane przez firmware (`F202=00`). Własny beep skanera po odczycie wyłącza (`38=00`),
+jeśli pika HAL (niżej).
 Skany spoza sesji są odrzucane. `trigger` uruchamia pojedynczą sesję bez limitu oczekiwania;
 używa do tego sesji jednego kodu w skanerze (`8A=08`, `E9`, `E4`), odnawianej co 9 s (`E5`, `E4`), bo trwa
 najwyżej 9,9 s. Samo `E9`/`EA` nie wystarcza: po ACK na `EA` skaner potrafi dokończyć złapany już kadr i piknąć
@@ -40,6 +41,20 @@ oraz 1 s na wiadomość; niepełne i błędne wiadomości są odrzucane.
 Puste transfery USB (0 B), obserwowane na Flex 3 pomiędzy poprawnymi raportami, nie są fragmentami
 HID: są pomijane bez przerywania składania wiadomości.
 Reconnect wraca do bezczynności; dalej decyduje ustawienie odczytu ciągłego (niżej).
+
+## Beep z urządzenia (ustawienie)
+
+Ustawienie pluginu **„Beep from the device's speaker”** (`deviceBeep`, domyślnie **włączone**): HAL odtwarza beep
+z głośnika urządzenia (głośność multimediów) raz na każdy przyjęty kod, a skaner milczy. Beep nie jest komendą SSI,
+więc nie czeka na wypisanie kodu w trybie klawiatury i nie opóźnia odczytu ciągłego. Dźwięk i klasa `Beeper` są w module
+`plugins/common/scan-feedback-lib`, wspólnym z pluginem skanera wbudowanego.
+
+- `goodReadBeep` w `setConfig`/`getConfig` dotyczy wtedy beepu HAL (do ponownej inicjalizacji pluginu); `38` zostaje `00`.
+- `beepVolume` zapisuje `8C` i skaluje beep HAL (100%, 50%, 20%, 0% głośności multimediów).
+- Metoda `beep` gra z urządzenia: `ok` ten sam dźwięk, `error` oktawę niżej.
+- `setParams` i `rawCommand` nadal piszą wprost do skanera.
+- Przy zamknięciu i po błędzie HAL oddaje skaner z `38=01` (wartość fabryczna), także gdy zastał `00`: najpewniej zostawił
+  je wcześniej zabity HAL. Skaner wyciszony na stałe będzie więc po zamknięciu HAL pikał do odłączenia zasilania.
 
 ## Tryb danych (ustawienie)
 
@@ -104,7 +119,7 @@ Natywne nazwy mają prefiks `sunmi.scanner.ss2222.`. Wszystkie parametry są obi
 | `getDeviceInfo` | `{}` | `model`, `productId`, `hardwareVersion`, `firmwareVersion` |
 | `getConfig` | `{}` | `symbologies`, `goodReadBeep`, `beepVolume` |
 | `setConfig` | częściowa konfiguracja poniżej | `{}` po kontrolnym odczycie |
-| `beep` | `{"kind":"ok"}` lub `{"kind":"error"}` | `{}` po ACK |
+| `beep` | `{"kind":"ok"}` lub `{"kind":"error"}` | `{}` po ACK (z urządzenia: od razu) |
 | `readParam` | `{"id":138}` | `{"id":138,"value":"11"}` (hex) |
 | `setParams` | `{"parameters":[{"id":3,"value":1}]}` | `{}` |
 | `rawCommand` | `{"opcode":163,"data":""}` | odpowiedź zależna od opcode |

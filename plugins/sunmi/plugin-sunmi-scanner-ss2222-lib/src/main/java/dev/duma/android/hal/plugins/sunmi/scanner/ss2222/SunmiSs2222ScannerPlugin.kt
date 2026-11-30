@@ -17,6 +17,7 @@ import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.contract.PluginSetting
 import dev.duma.android.hal.contract.stripExperimental
+import dev.duma.android.hal.plugins.common.feedback.Beeper
 import dev.duma.android.hal.plugins.sunmi.scanner.ss2222.driver.Ss2222Driver
 import dev.duma.android.hal.plugins.sunmi.scanner.ss2222.driver.UsbMode
 import dev.duma.android.hal.plugins.sunmi.scanner.ss2222.driver.DriverException
@@ -40,9 +41,10 @@ import java.util.concurrent.atomic.AtomicLong
 /** USB Host provider for SS2222; neither the Sunmi scanner SDK nor keyboard focus is required. */
 class SunmiSs2222ScannerPlugin internal constructor(
     private val appContext: Context?,
+    private val newBeeper: (Context) -> Beeper = ::Beeper,
     private val newDriver: (Context, Ss2222Driver.Listener) -> Ss2222Driver,
 ) : BaseHalPlugin() {
-    constructor(appContext: Context? = null) : this(appContext, ::Ss2222Driver)
+    constructor(appContext: Context? = null) : this(appContext, ::Beeper, ::Ss2222Driver)
     override val pluginId = ID
     override val version = 1
     @Volatile private var callback: HalPluginEventCallback? = null
@@ -58,6 +60,12 @@ class SunmiSs2222ScannerPlugin internal constructor(
     @Volatile private var continuousEnabled = false
     /** [SETTING_DATA_MODE]: run the scanner in its TTDATA USB mode (no keyboard). On by default. */
     @Volatile private var dataModeEnabled = true
+    /** [SETTING_DEVICE_BEEP]: HAL beeps on the device's speaker and the scanner stays silent. On by default. */
+    @Volatile private var deviceBeepEnabled = true
+    /** `goodReadBeep` and `beepVolume` of setConfig, as they apply to the device's beep. */
+    @Volatile private var readBeep = true
+    @Volatile private var soundVolume = 1f
+    @Volatile private var beeper: Beeper? = null
     /** The current session was started by [resumeContinuous], not by a client. */
     @Volatile private var autoSession = false
     /** Consecutive failed automatic starts, for the retry back-off. */
@@ -87,12 +95,25 @@ class SunmiSs2222ScannerPlugin internal constructor(
                 "hands the scanner back in keyboard mode when it stops.",
             default = true,
         ),
+        PluginSetting(
+            key = SETTING_DEVICE_BEEP,
+            title = "Beep from the device's speaker",
+            description = "HAL plays the good-read beep for every code it accepts, at the media volume, and " +
+                "keeps the scanner itself silent. Turn off to let the scanner beep.",
+            default = true,
+        ),
     )
 
     override fun onSettingChanged(key: String, value: Boolean) {
         if (key == SETTING_DATA_MODE) {
             dataModeEnabled = value
             driver?.preferDataMode = value
+            return
+        }
+        if (key == SETTING_DEVICE_BEEP) {
+            deviceBeepEnabled = value
+            driver?.muteGoodReadBeep = value
+            applyScannerBeep()
             return
         }
         if (key != SETTING_DISABLE_WHEN_IDLE) return
@@ -122,6 +143,11 @@ class SunmiSs2222ScannerPlugin internal constructor(
         context = appContext?.applicationContext ?: pluginContext.applicationContext.applicationContext
         continuousEnabled = !pluginContext.getBooleanSetting(SETTING_DISABLE_WHEN_IDLE, default = true)
         dataModeEnabled = pluginContext.getBooleanSetting(SETTING_DATA_MODE, default = true)
+        deviceBeepEnabled = pluginContext.getBooleanSetting(SETTING_DEVICE_BEEP, default = true)
+        readBeep = true
+        soundVolume = 1f
+        beeper?.release()
+        beeper = newBeeper(context!!)
         autoSession = false
         autoFailures = 0
         scope?.cancel()
@@ -139,6 +165,7 @@ class SunmiSs2222ScannerPlugin internal constructor(
 
             override fun onBarcode(raw: ByteArray) {
                 if (generation.get() != epoch) return
+                if (deviceBeepEnabled && readBeep) beeper?.beep(soundVolume)
                 // The factory output has one terminal CR. Do not trim arbitrary whitespace or
                 // every trailing CR/LF: a QR's own trailing newline is part of its payload.
                 val end = if (raw.lastOrNull() == 0x0d.toByte()) raw.size - 1 else raw.size
@@ -159,6 +186,7 @@ class SunmiSs2222ScannerPlugin internal constructor(
         driver = newDriver(context!!, listener).also {
             it.keepScanningEnabled = continuousEnabled
             it.preferDataMode = dataModeEnabled
+            it.muteGoodReadBeep = deviceBeepEnabled
             it.open()
         }
     }
@@ -171,6 +199,8 @@ class SunmiSs2222ScannerPlugin internal constructor(
         val previous = driver
         driver = null
         previous?.close()
+        beeper?.release()
+        beeper = null
         callback = null
     }
 
@@ -215,15 +245,17 @@ class SunmiSs2222ScannerPlugin internal constructor(
                     config(requireDriver())
                 }
                 "setConfig" -> {
-                    val values = Ss2222Parameters.config(input)
-                    requireDriver().writeParams(values)
+                    setConfig(Ss2222Parameters.config(input), requireDriver())
                     buildJsonObject {}
                 }
                 "beep" -> {
                     Ss2222Parameters.checkKeys(input, setOf("kind"))
                     val kind = Ss2222Parameters.string(input, "kind")
                     require(kind == "ok" || kind == "error") { "kind must be ok or error" }
-                    requireDriver().beep(error = kind == "error")
+                    val active = requireDriver()
+                    if (!deviceBeepEnabled) active.beep(error = kind == "error")
+                    else if (kind == "error") beeper?.errorBeep(soundVolume)
+                    else beeper?.beep(soundVolume)
                     buildJsonObject {}
                 }
                 "readParam" -> {
@@ -295,9 +327,35 @@ class SunmiSs2222ScannerPlugin internal constructor(
             put("symbologies", buildJsonObject {
                 Ss2222Parameters.symbologies.forEach { (name, id) -> put(name, flag(id)) }
             })
-            put("goodReadBeep", flag(Ss2222Parameters.GOOD_READ_BEEP))
+            put("goodReadBeep", if (deviceBeepEnabled) JsonPrimitive(readBeep) else flag(Ss2222Parameters.GOOD_READ_BEEP))
             put("beepVolume", Ss2222Parameters.volumes.getOrNull(values.getValue(Ss2222Parameters.VOLUME))
                 ?.let(::JsonPrimitive) ?: JsonNull)
+        }
+    }
+
+    private suspend fun setConfig(values: Map<Int, Int>, active: Ss2222Driver) {
+        // The scanner's own beep stays off while HAL beeps: the switch is for HAL's.
+        val written = if (deviceBeepEnabled) values - Ss2222Parameters.GOOD_READ_BEEP else values
+        if (written.isNotEmpty()) active.writeParams(written)
+        if (!deviceBeepEnabled) return
+        values[Ss2222Parameters.GOOD_READ_BEEP]?.let { readBeep = it == 1 }
+        values[Ss2222Parameters.VOLUME]?.let { soundVolume = SOUND_VOLUMES[it] }
+    }
+
+    /** [SETTING_DEVICE_BEEP] changed: one of the two beeps, not both and not none. */
+    private fun applyScannerBeep() {
+        scope?.launch {
+            commands.withLock {
+                val active = driver ?: return@withLock
+                try {
+                    pauseAutoSession()
+                    active.writeParams(mapOf(Ss2222Parameters.GOOD_READ_BEEP to if (deviceBeepEnabled) 0 else 1))
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: DriverException) {
+                    Log.w("SS2222", "The scanner's beep changes with the next connection (${e.code})")
+                }
+            }
         }
     }
 
@@ -410,7 +468,7 @@ class SunmiSs2222ScannerPlugin internal constructor(
                     output = "{\"symbologies\":{\"EAN13\":true},\"goodReadBeep\":true,\"beepVolume\":\"high\"}"),
                 method("setConfig", "Apply temporary settings while idle; verify and roll back on failure.",
                     params = "{\"symbologies\":{\"DATA_MATRIX\":true},\"goodReadBeep\":false,\"beepVolume\":\"medium\"}"),
-                method("beep", "Play the scanner's OK or error sound (muted when volume is mute).", params = "{\"kind\":\"ok\"}"),
+                method("beep", "Play the OK or error sound, on the device's speaker or the scanner as set (muted when volume is mute).", params = "{\"kind\":\"ok\"}"),
             )),
             DescriptorGroup("SSI diagnostics", methods = listOf(
                 method("readParam", "Read one observed SSI parameter; value is hex bytes.", "{\"id\":138}", "{\"id\":138,\"value\":\"11\"}", true),
@@ -438,6 +496,9 @@ class SunmiSs2222ScannerPlugin internal constructor(
         const val ID = "sunmi.scanner.ss2222"
         private const val SETTING_DISABLE_WHEN_IDLE = "disableWhenIdle"
         private const val SETTING_DATA_MODE = "usbDataMode"
+        private const val SETTING_DEVICE_BEEP = "deviceBeep"
+        /** Media volume share for high, medium, low and mute. */
+        private val SOUND_VOLUMES = listOf(1f, 0.5f, 0.2f, 0f)
         /** Operations the controller only accepts while idle; the background session pauses for them. */
         private val IDLE_ONLY = setOf("trigger", "startContinuous", "setConfig", "setParams")
         private val ACTIVE_STATES = setOf(Ss2222Driver.State.STARTING, Ss2222Driver.State.SCANNING)

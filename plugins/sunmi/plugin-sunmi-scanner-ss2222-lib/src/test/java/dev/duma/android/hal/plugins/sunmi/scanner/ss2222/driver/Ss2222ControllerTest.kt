@@ -199,6 +199,25 @@ class Ss2222ControllerTest {
     }
 
     @Test
+    fun `a muted scanner is handed back beeping, after a close and after a failure`() = runTest {
+        for (fail in listOf(false, true)) {
+            val fixture = fixture(this, commandTimeoutMs = 50)
+            fixture.transport.parameters[0x38] = 0 // what a HAL killed earlier left behind
+            fixture.controller.muteGoodReadBeep = true
+            fixture.controller.initialize(fixture.transport)
+            assertEquals(0, fixture.transport.parameters[0x38])
+
+            if (fail) {
+                fixture.transport.suppress += SsiCodec.SCAN_ENABLE
+                assertFailsWith<DriverException> { fixture.controller.start(singleShot = false) }
+            } else {
+                fixture.controller.controlledClose()
+            }
+            assertEquals(1, fixture.transport.parameters[0x38], "failure: $fail")
+        }
+    }
+
+    @Test
     fun `closing waits for keyboard output and hands the scanner back reading`() = runTest {
         val fixture = fixture(this, commandTimeoutMs = 2_000)
         fixture.transport.outputMsPerByte = 20

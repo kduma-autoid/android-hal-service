@@ -96,6 +96,10 @@ internal class Ss2222Controller(
     @Volatile
     var keepScanningEnabled = false
 
+    /** Turn the scanner's own good-read beep off on connect, because HAL makes the sound. */
+    @Volatile
+    var muteGoodReadBeep = false
+
     /**
      * Opens [newTransport]: disables scanning, checks the revision and configures the scanner. With
      * [switchUsbModeTo], it instead switches the scanner's USB mode (`F2 01`) right after the revision
@@ -145,11 +149,15 @@ internal class Ss2222Controller(
                     snapshots[PARAM_TRIGGER_MODE] = if (leftBehind) TRIGGER_MODE_DEFAULT else triggerMode
                     snapshots[PARAM_LIGHT_MODE] = lightMode
                 }
+                val mute = muteGoodReadBeep
+                // Handed back with the beep on, its factory setting: a 0 read now is most likely what a
+                // HAL killed earlier left behind.
+                if (mute) synchronized(sessionLock) { snapshots[PARAM_GOOD_READ_BEEP] = 1 }
                 writeAndVerify(
                     linkedMapOf(
                         PARAM_TRIGGER_MODE to TRIGGER_MODE_DEFAULT,
                         PARAM_LIGHT_MODE to LIGHT_MODE_FIRMWARE,
-                    ),
+                    ).apply { if (mute) put(PARAM_GOOD_READ_BEEP, 0) },
                     captureSnapshots = false,
                 )
                 synchronized(sessionLock) {
@@ -717,11 +725,12 @@ internal class Ss2222Controller(
     }
 
     private suspend fun invalidate(active: MessageTransport, failure: DriverException) {
-        val hostRestore: Map<Int, Int>?
+        val restore = linkedMapOf<Int, Int>()
         synchronized(sessionLock) {
             if (transport !== active) return
             desynchronized = true
-            hostRestore = if (hostTrigger) hostTriggerRestoreLocked() else null
+            if (hostTrigger) restore += hostTriggerRestoreLocked()
+            snapshots[PARAM_GOOD_READ_BEEP]?.let { restore[PARAM_GOOD_READ_BEEP] = it }
             hostTrigger = false
             resetSessionLocked()
             setState(Ss2222Driver.State.ERROR)
@@ -729,10 +738,11 @@ internal class Ss2222Controller(
         events.onError(failure.code, failure.message ?: failure.code)
         withContext(NonCancellable) {
             try {
-                // In host trigger mode the scanner would not read on its own for anyone else.
-                hostRestore?.let { values ->
+                // In host trigger mode the scanner would not read on its own for anyone else, and muted it
+                // would do so silently.
+                if (restore.isNotEmpty()) {
                     withTimeout(250) {
-                        active.send(SsiCodec.encode(SsiCodec.PARAM_SEND, SsiCodec.parameterWriteData(values)))
+                        active.send(SsiCodec.encode(SsiCodec.PARAM_SEND, SsiCodec.parameterWriteData(restore)))
                     }
                 }
                 val release = if (keepScanningEnabled) SsiCodec.SCAN_ENABLE else SsiCodec.SCAN_DISABLE
@@ -856,6 +866,7 @@ internal class Ss2222Controller(
         const val UNSEEN_OUTPUT_MS = 15_000L
         const val TRIGGER_MODE_DEFAULT = 0x11
         const val TRIGGER_MODE_HOST = 0x08
+        const val PARAM_GOOD_READ_BEEP = 0x38
         /** Length of a START_DECODE session in 100 ms, 0x63 at most. */
         const val PARAM_DECODE_SESSION = 0x88
         const val DECODE_SESSION_MAX = 0x63

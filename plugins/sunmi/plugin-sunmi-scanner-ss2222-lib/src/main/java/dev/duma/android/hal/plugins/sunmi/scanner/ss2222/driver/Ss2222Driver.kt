@@ -162,6 +162,11 @@ class Ss2222Driver(
     var keepScanningEnabled: Boolean
         get() = controller.keepScanningEnabled
         set(value) { controller.keepScanningEnabled = value }
+
+    /** See [Ss2222Controller.muteGoodReadBeep]; takes effect on the next connect. */
+    var muteGoodReadBeep: Boolean
+        get() = controller.muteGoodReadBeep
+        set(value) { controller.muteGoodReadBeep = value }
     val deviceInfo: DeviceInfo? get() = deviceInfoValue
 
     private val controller = Ss2222Controller(

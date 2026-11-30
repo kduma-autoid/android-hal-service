@@ -33,6 +33,7 @@ android {
 
 dependencies {
     implementation(project(":service:hal-contract"))
+    implementation(project(":plugins:common:scan-feedback-lib"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)
