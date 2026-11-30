@@ -34,6 +34,7 @@ class GrantPermissionActivity : AppCompatActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         if (BuildConfig.GRANT_COMPOSE_UI) enableEdgeToEdge()
+        else setTheme(R.style.Theme_HALService_GrantHost_Legacy) // dims the background, Compose draws its own scrim
         super.onCreate(savedInstanceState)
         current = this
         opened = true
