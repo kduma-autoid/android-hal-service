@@ -165,7 +165,7 @@ Opcje symbologii (`getSymbologyOptions`, `setSymbologyOptions`), wartość fabry
 
 Limitów długości nie ma celowo: zapis długości ITF blokuje go do odłączenia zasilania. Opcje UPC zmieniają długość
 danych, po której rozróżniany jest `format`: z `]E0` 6–9 cyfr to UPC-E, 10–12 UPC-A, a 13 EAN-13 (także UPC-A z `country`,
-czyli jego zapis EAN-13). Cyfra kontrolna sprawdzana, ale nie wysyłana, znika z danych. Sprawdzone na FLEX 3, poza `2C`.
+czyli jego zapis EAN-13). Cyfra kontrolna sprawdzana, ale nie wysyłana, znika z danych. Sprawdzone na FLEX 3.
 
 `isBeep`/`setBeep` bez beepu z urządzenia to `38` (0/1). Głośności skanera (`8C`) plugin nie zmienia.
 Nieznane ustawienia i wartości są odrzucane przed wysłaniem USB. Nieznane wartości odczytane

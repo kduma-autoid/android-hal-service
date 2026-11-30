@@ -178,7 +178,7 @@ Komendy Newland (`~␁0000…;␃`, `@SCNMOD` itd.) i broadcast `Setting_cmd` ap
 | `30` | `00` | Code 39: wymagana cyfra kontrolna ✔ |
 | `2B` | `00` | Code 39: wysyłanie sprawdzonej cyfry kontrolnej (`]A1` z nią, `]A3` bez) ✔ |
 | `2F` / `34` | `00` | Code 11: wysyłanie cyfr kontrolnych / ile ich sprawdzać (`00` żadnej, `01` jedną, `02` dwie; kod z jedną nie czyta się przy `02`) ✔ |
-| `31` | `00` | ITF: sprawdzanie cyfry kontrolnej (`01`): `15400141288763` przychodzi jako `1540014128876` z `]I3`, bez cyfry kontrolnej; zapis `02` odczytuje się jako `01` ✔ |
+| `2C` / `31` | `00` | ITF: wysyłanie / sprawdzanie cyfry kontrolnej: `12345670` z `31=01` przychodzi jako `1234567` (`]I3`), z `2C=01` jako `12345670` (`]I1`), a `12345678` się nie czyta; zapis `31=02` odczytuje się jako `01` ✔ |
 | `37` | `00` | Codabar: usuwanie znaków startu i stopu ✔ |
 | `2D` | `00` | Transmit Code ID: `01` = AIM (`]E0`, `]Q1`, `]C0`, `]d1`, `]L2` …) ✔ |
 | `38` | `01` | beep po dobrym odczycie (`00` = cisza, światło dalej mruga, `E6` działa) ✔ |
