@@ -97,4 +97,29 @@ class HidMessageFramerTest {
 
         assertEquals(4, completed?.epoch)
     }
+
+    @Test
+    fun `a reply after a left-over fragment is not taken for the rest of it`() {
+        val ack = SsiCodec.encode(SsiCodec.ACK, source = SsiCodec.SOURCE_SCANNER)
+        val leftOver = HidReportCodec.encode(ByteArray(100) { 'A'.code.toByte() }).first()
+        val reply = HidReportCodec.encode(ack).single()
+
+        for (laterMs in listOf(100L, 1_500L)) { // within the fragment deadline, and past it
+            val assembler = HidMessageAssembler()
+            assertEquals(null, assembler.accept(leftOver, 0))
+            assertContentEquals(ack, assembler.accept(reply, laterMs))
+            // Nothing is left behind: the next message is whole.
+            val code = "CODE\r".encodeToByteArray()
+            assertContentEquals(code, assembler.accept(HidReportCodec.encode(code).single(), laterMs + 1))
+        }
+    }
+
+    @Test
+    fun `the rest of a code is still joined to its first fragment`() {
+        val code = ByteArray(100) { (it + 32).toByte() }
+        val assembler = HidMessageAssembler()
+        val (first, second) = HidReportCodec.encode(code)
+        assertEquals(null, assembler.accept(first, 0))
+        assertContentEquals(code, assembler.accept(second, 10))
+    }
 }

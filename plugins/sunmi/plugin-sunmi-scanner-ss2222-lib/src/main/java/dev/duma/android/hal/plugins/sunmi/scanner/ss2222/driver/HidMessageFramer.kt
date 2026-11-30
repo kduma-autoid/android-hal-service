@@ -42,6 +42,12 @@ internal class HidMessageAssembler(
 
     @Synchronized
     fun acceptTagged(report: ByteArray, nowMs: Long, epoch: Long): CompletedMessage? {
+        if (startedAtMs != null || discarding) {
+            ssiPacket(report)?.let { packet ->
+                reset()
+                return CompletedMessage(packet, epoch)
+            }
+        }
         val started = startedAtMs
         if (started != null && nowMs - started > fragmentDeadlineMs) {
             fail("HID fragment deadline exceeded", report)
@@ -84,6 +90,20 @@ internal class HidMessageAssembler(
         val completedEpoch = checkNotNull(startedEpoch)
         reset()
         return CompletedMessage(completed, completedEpoch)
+    }
+
+    /**
+     * [report]'s payload if it is a whole SSI packet by itself. One never continues another message, so
+     * it ends whatever was being assembled: on opening the scanner, the first fragment of a code it had
+     * begun to send before can be left over, without the rest. Joined to that, or rejected for its age,
+     * the reply to the first command was lost and connecting failed (FLEX 3).
+     */
+    private fun ssiPacket(report: ByteArray): ByteArray? {
+        if (report.size != HidReportCodec.REPORT_SIZE || report[0].toInt() != HidReportCodec.REPORT_ID) return null
+        val length = report[1].toInt() and 0xFF
+        if (length !in 1..HidReportCodec.CHUNK_SIZE || report[HidReportCodec.REPORT_SIZE - 1].toInt() != 0) return null
+        val payload = report.copyOfRange(2, 2 + length)
+        return payload.takeIf { SsiCodec.decodeOrNull(it)?.source == SsiCodec.SOURCE_SCANNER }
     }
 
     /** A positive short USB read has consumed an unknown part of the current HID message. */

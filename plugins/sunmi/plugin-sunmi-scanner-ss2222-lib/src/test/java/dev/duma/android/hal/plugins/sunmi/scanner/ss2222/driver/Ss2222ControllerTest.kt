@@ -181,7 +181,7 @@ class Ss2222ControllerTest {
 
     @Test
     fun `connecting waits for a code the scanner is still typing out`() = runTest {
-        // FLEX 3: reading on its own after Stop, it answered the first EA 8 ms after the 2 s timeout.
+        // FLEX 3: reading on its own after Stop, it answered the first EA after 6.4 s.
         val fixture = fixture(this, commandTimeoutMs = 2_000)
         fixture.transport.outputMsPerByte = 20
         fixture.transport.delayNextMs[SsiCodec.SCAN_DISABLE] = 6_500
