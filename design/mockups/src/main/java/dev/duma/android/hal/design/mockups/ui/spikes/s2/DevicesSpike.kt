@@ -93,7 +93,7 @@ private enum class SDest(val label: String, val icon: ImageVector) {
 }
 
 /** A device tile: one per interface (heuristic from the spike: the backend has no "device" entity). */
-private data class Tile(
+internal data class Tile(
     val id: String,
     val name: String,
     val icon: ImageVector,
@@ -105,7 +105,7 @@ private data class Tile(
     val summary: String,
 )
 
-private val tiles = listOf(
+internal val tiles = listOf(
     Tile("light", "Light", Icons.Outlined.Lightbulb, "Sunmi Status Light not connected", 0, Status.Error, "No provider", summary = "0 of 1 providers"),
     Tile("printer", "Printer", Icons.Outlined.Print, "Sunmi Printer", 2, Status.Ok, "Ready", summary = "3 of 5 providers"),
     Tile("barcodeScanner", "Barcode Scanner", Icons.Outlined.QrCodeScanner, "Sunmi Scanner", 0, Status.Ok, "Ready", summary = "1 of 1 provider"),
@@ -132,7 +132,7 @@ private fun ServiceStrip(modifier: Modifier = Modifier) {
 }
 
 @Composable
-private fun DeviceTile(t: Tile, selected: Boolean) {
+internal fun DeviceTile(t: Tile, selected: Boolean) {
     OutlinedCard(
         onClick = {},
         Modifier.fillMaxWidth().heightIn(min = 132.dp),

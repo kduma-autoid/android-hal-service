@@ -111,7 +111,7 @@ fun OverviewScreen(state: OverviewUiState) {
 }
 
 @Composable
-private fun StatusCard(state: OverviewUiState) {
+internal fun StatusCard(state: OverviewUiState) {
     val s = MaterialTheme.colorScheme
     val h = HalTheme.colors
     val (container, content) = when (state.service) {
