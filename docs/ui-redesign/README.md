@@ -291,9 +291,28 @@ Zasada: aplikacja działa po każdym etapie, stary i nowy UI współistnieją, a
 
 Ryzyka ogólne: Robolectric + Compose + okna overlay (testować composable, nie okno), terminale z nietypową gęstością i `fontScale` (preview z `fontScale = 1.3`), tryb kiosk blokujący systemowe ustawienia (obsłużyć `ActivityNotFoundException` komunikatem w Snackbarze). Szczegóły: sekcja 9 [specyfikacji](specyfikacja.md).
 
+## Alternatywne podejścia (spike'i)
+
+Po akceptacji kierunku głównego powstały trzy alternatywne kierunki, każdy z dwiema makietami. Szczegóły, ocena i porównanie są w [`alternatywy.md`](alternatywy.md).
+
+| Podejście | Teza | Koszt |
+|---|---|---|
+| **S1 „System settings”** | panel jako jeden przewijany ekran ustawień w stylu systemowym, bez dolnej nawigacji | S |
+| **S2 „Devices”** | obiektem głównym jest fizyczne urządzenie (drukarka, skaner, czytnik); pluginy i interfejsy to jego szczegół | M (backend nie ma encji „urządzenie”) |
+| **S3 „Control room”** | wszystko na jednym ekranie dużego terminala, w siatce kart bez nawigacji | M jako dodatek / L samodzielnie |
+
+<table><tr>
+<td><img src="img/spikes/S1-01-settings-home-phone-light.png" width="220"></td>
+<td><img src="img/spikes/S2-02-devices-supporting-pane-flex3-light.png" width="420"></td>
+<td><img src="img/spikes/S3-01-control-room-flex3-light.png" width="420"></td>
+</tr></table>
+
+Rekomendacja: zostać przy propozycji głównej i przenieść do niej trzy elementy: z S3 trzykolumnowe Overview na ekranach od 1200dp, z S2 nazwy i ikony urządzeń zamiast surowych `interfaceId`, z S1 podsumowanie stanu w każdym wierszu nawigacyjnym.
+
 ## Pełna galeria i materiały
 
 - [Pełna specyfikacja](specyfikacja.md): audyt (sekcja 2), założenia (3), architektura informacji (4), system wizualny (5), specyfikacja ekranów (6), notyfikacje (7), architektura Compose (8), plan migracji (9), lista makiet (10).
+- [Alternatywne podejścia](alternatywy.md) i makiety w [`img/spikes/`](img/spikes/).
 - [`img/proposed/`](img/proposed/): wszystkie 69 makiet; nazwy `NN-nazwa-{phone|pos|flex3}-{light|dark}.png` odpowiadają tabelom w sekcji 10 specyfikacji.
 - [`img/current/INDEX.md`](img/current/INDEX.md): opis wszystkich 94 zrzutów obecnego UI.
 - [`img/device/INDEX.md`](img/device/INDEX.md): opis zrzutów z Sunmi FLEX 3.
