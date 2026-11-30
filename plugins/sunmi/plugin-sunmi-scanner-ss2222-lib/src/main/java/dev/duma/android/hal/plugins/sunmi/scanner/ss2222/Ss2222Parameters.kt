@@ -15,7 +15,7 @@ internal object Ss2222Parameters {
         "PDF417" to 0x0F, "CODE11" to 0x0A, "GS1_DATABAR" to 0xF052,
     )
     const val GOOD_READ_BEEP = 0x38
-    val configurableIds: Set<Int> = symbologies.values.toSet() + GOOD_READ_BEEP
+    val configurableIds: Set<Int> = symbologies.values.toSet() + GOOD_READ_BEEP + Ss2222SymbologyOptions.maxValues.keys
 
     fun checkKeys(params: JsonObject, allowed: Set<String>) {
         require(params.keys.all { it in allowed }) {
@@ -66,7 +66,7 @@ internal object Ss2222Parameters {
         require(values.isNotEmpty()) { "At least one setting is required" }
         for ((id, value) in values) {
             require(id in configurableIds) { "Parameter $id is not writable" }
-            require(value in 0..1) { "Invalid value for parameter $id" }
+            require(value in 0..(Ss2222SymbologyOptions.maxValues[id] ?: 1)) { "Invalid value for parameter $id" }
         }
         return values
     }

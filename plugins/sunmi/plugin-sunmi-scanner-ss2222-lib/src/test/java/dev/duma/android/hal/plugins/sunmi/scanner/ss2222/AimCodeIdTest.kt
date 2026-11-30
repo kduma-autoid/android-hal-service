@@ -23,6 +23,11 @@ class AimCodeIdTest {
         assertEquals("UPC_A", format("]E0012345678905"))
         assertEquals("UPC_E", format("]E001234565"))
         assertEquals("EAN8", format("]E496385074"))
+        assertEquals("UPC_A", format("]E012345678905"))
+        assertEquals("UPC_E", format("]E0123456"))
+        assertEquals("UPC_E", format("]E0001234565"))
+        assertEquals("UPC_A", format("]E01234567890"))
+        assertEquals("EAN13", format("]E00012345678905"))
     }
 
     @Test

@@ -176,7 +176,10 @@ Komendy Newland (`~␁0000…;␃`, `@SCNMOD` itd.) i broadcast `Setting_cmd` ap
 | `25` | `00` | UPC-E zamieniany na UPC-A (`01`) ✔ |
 | `28` / `29` | `01` | UPC-A / UPC-E: wysyłanie cyfry kontrolnej (`00` = nie) ✔ |
 | `30` | `00` | Code 39: wymagana cyfra kontrolna ✔ |
-| `31` | `00` | ITF: sprawdzanie cyfry kontrolnej (`01`, `02`): `15400141288763` przychodzi jako `1540014128876` z `]I3`, bez cyfry kontrolnej ✔ |
+| `2B` | `00` | Code 39: wysyłanie sprawdzonej cyfry kontrolnej (`]A1` z nią, `]A3` bez) ✔ |
+| `2F` / `34` | `00` | Code 11: wysyłanie cyfr kontrolnych / ile ich sprawdzać (`00` żadnej, `01` jedną, `02` dwie; kod z jedną nie czyta się przy `02`) ✔ |
+| `31` | `00` | ITF: sprawdzanie cyfry kontrolnej (`01`): `15400141288763` przychodzi jako `1540014128876` z `]I3`, bez cyfry kontrolnej; zapis `02` odczytuje się jako `01` ✔ |
+| `37` | `00` | Codabar: usuwanie znaków startu i stopu ✔ |
 | `2D` | `00` | Transmit Code ID: `01` = AIM (`]E0`, `]Q1`, `]C0`, `]d1`, `]L2` …) ✔ |
 | `38` | `01` | beep po dobrym odczycie (`00` = cisza, światło dalej mruga, `E6` działa) ✔ |
 | `69` | `00` | prefiks (jeden bajt ASCII) ✔ |

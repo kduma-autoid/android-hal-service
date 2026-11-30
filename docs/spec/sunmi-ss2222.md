@@ -118,6 +118,8 @@ Natywne nazwy mają prefiks `sunmi.scanner.ss2222.`. Wszystkie parametry są obi
 | `getDeviceInfo` | `{}` | `model`, `productId`, `hardwareVersion`, `firmwareVersion` |
 | `getSymbologies` | `{}` | `{"EAN13":true,…}`; nieznana wartość to `null` |
 | `setSymbologies` | podzbiór poniższych kluczy | `{}` po kontrolnym odczycie; wszystkie albo żadna |
+| `getSymbologyOptions` | `{}` | opcje poniżej; nieznana wartość to `null` |
+| `setSymbologyOptions` | podzbiór, np. `{"UPC_A":{"preamble":"none"}}` | `{}` po kontrolnym odczycie; wszystkie albo żadna |
 | `isBeep` | `{}` | `{"enabled":true}` |
 | `setBeep` | `{"enabled":false}` | `{}` |
 | `beep` | `{}`, `{"kind":"ok"}` lub `{"kind":"error"}` | `{}` po ACK (z urządzenia: od razu) |
@@ -147,7 +149,25 @@ Przykład `setSymbologies`:
 | `PDF417`, `CODE11`, `GS1_DATABAR` | `0F`, `0A`, `F052` |
 
 Przełączniki przyjmują boolean. `DATA_MATRIX` dotyczy potwierdzonego kwadratowego Data Matrix.
-Nie ma osobnego przełącznika MicroPDF417. `isBeep`/`setBeep` bez beepu z urządzenia to `38` (0/1). Głośności skanera (`8C`) plugin nie zmienia.
+Nie ma osobnego przełącznika MicroPDF417. 
+Opcje symbologii (`getSymbologyOptions`, `setSymbologyOptions`), wartość fabryczna pierwsza:
+
+| Symbologia | Opcja | Wartości | Parametr SSI |
+|---|---|---|---|
+| `UPC_A`, `UPC_E` | `preamble` | `system`, `none`, `country` | `22`, `23` |
+| `UPC_A`, `UPC_E` | `transmitCheckDigit` | `true`, `false` | `28`, `29` |
+| `UPC_E` | `convertToUpcA` | `false`, `true` | `25` |
+| `CODE39` | `fullAscii`, `verifyCheckDigit`, `transmitCheckDigit` | `false`, `true` | `11`, `30`, `2B` |
+| `ITF` | `verifyCheckDigit`, `transmitCheckDigit` | `false`, `true` | `31`, `2C` |
+| `CODABAR` | `stripStartStop` | `false`, `true` | `37` |
+| `CODE11` | `checkDigits` | `none`, `one`, `two` | `34` |
+| `CODE11` | `transmitCheckDigit` | `false`, `true` | `2F` |
+
+Limitów długości nie ma celowo: zapis długości ITF blokuje go do odłączenia zasilania. Opcje UPC zmieniają długość
+danych, po której rozróżniany jest `format`: z `]E0` 6–9 cyfr to UPC-E, 10–12 UPC-A, a 13 EAN-13 (także UPC-A z `country`,
+czyli jego zapis EAN-13). Cyfra kontrolna sprawdzana, ale nie wysyłana, znika z danych. Sprawdzone na FLEX 3, poza `2C`.
+
+`isBeep`/`setBeep` bez beepu z urządzenia to `38` (0/1). Głośności skanera (`8C`) plugin nie zmienia.
 Nieznane ustawienia i wartości są odrzucane przed wysłaniem USB. Nieznane wartości odczytane
 z urządzenia mają w `getSymbologies` wartość `null`.
 
@@ -165,7 +185,7 @@ Diagnostyka czyta wyłącznie parametry z niepustą odpowiedzią w dostarczonym 
 
 - `A3`: brak danych; zwraca `{"reply":"..."}` z pełną odpowiedzią SSI.
 - `C7`: jeden identyfikator parametru, np. `"F2 02"`; wynik jak `readParam`.
-- `C6`: `"FF <id> <value> ..."`; symbologie i `38`.
+- `C6`: `"FF <id> <value> ..."`; symbologie, ich opcje i `38`.
 - `E6`: `"00"` lub `"01"`; jak `beep`.
 - `E9`, `EA`: brak danych; jak `startContinuous` i `stop`.
 

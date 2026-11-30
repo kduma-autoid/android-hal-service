@@ -25,9 +25,10 @@ internal class AimCodeId private constructor(val id: String, val format: String)
             'E' -> when {
                 modifier == '4' -> "EAN8"
                 length == 13 -> "EAN13"
-                length == 12 -> "UPC_A"
-                length in 6..8 -> "UPC_E"
-                else -> "EAN13"
+                // The UPC options add and drop digits: UPC-A 10 to 12 (13 with the country is its EAN-13), UPC-E 6 to 9.
+                length in 10..12 -> "UPC_A"
+                length in 6..9 -> "UPC_E"
+                else -> "UNKNOWN"
             }
             'F' -> "CODABAR"
             'H' -> "CODE11"

@@ -253,6 +253,15 @@ class SunmiSs2222ScannerPlugin internal constructor(
                     requireDriver().writeParams(values)
                     buildJsonObject {}
                 }
+                "getSymbologyOptions" -> {
+                    Ss2222Parameters.checkKeys(input, emptySet())
+                    symbologyOptions(requireDriver())
+                }
+                "setSymbologyOptions" -> {
+                    val values = Ss2222SymbologyOptions.parse(input)
+                    requireDriver().writeParams(values)
+                    buildJsonObject {}
+                }
                 "isBeep" -> {
                     Ss2222Parameters.checkKeys(input, emptySet())
                     val enabled = if (deviceBeepEnabled) JsonPrimitive(readBeep)
@@ -341,6 +350,12 @@ class SunmiSs2222ScannerPlugin internal constructor(
         val values = Ss2222Parameters.symbologies.mapValues { (_, id) -> flag(readByte(active, id)) }
         return JsonObject(values)
     }
+
+    private suspend fun symbologyOptions(active: Ss2222Driver): JsonObject = JsonObject(
+        Ss2222SymbologyOptions.all.mapValues { (_, options) ->
+            JsonObject(options.mapValues { (_, option) -> option.decode(readByte(active, option.id)) })
+        },
+    )
 
     private suspend fun readByte(active: Ss2222Driver, id: Int): Int {
         val bytes = active.readParam(id)
@@ -480,6 +495,10 @@ class SunmiSs2222ScannerPlugin internal constructor(
                     output = "{\"EAN13\":true,\"QR_CODE\":true,\"DATA_MATRIX\":false}"),
                 method("setSymbologies", "Enable or disable the given symbologies while idle, all or none of them; until the scanner loses power or HAL stops.",
                     params = "{\"DATA_MATRIX\":true,\"EAN13\":false}"),
+                method("getSymbologyOptions", "Read the check digit and UPC options; an unknown value is null.",
+                    output = "{\"UPC_A\":{\"preamble\":\"system\",\"transmitCheckDigit\":true},\"CODE39\":{\"fullAscii\":false,\"verifyCheckDigit\":false,\"transmitCheckDigit\":false}}"),
+                method("setSymbologyOptions", "Change the given options while idle, all or none of them; until the scanner loses power or HAL stops.",
+                    params = "{\"UPC_A\":{\"preamble\":\"none\"},\"ITF\":{\"verifyCheckDigit\":true,\"transmitCheckDigit\":true}}"),
                 method("isBeep", "Whether an accepted code beeps.", output = "{\"enabled\":true}"),
                 method("setBeep", "Beep for accepted codes or not, until the plugin restarts.", params = "{\"enabled\":false}"),
                 method("beep", "Play the OK (default) or error sound, on the device's speaker or the scanner as set.", params = "{\"kind\":\"ok\"}"),
@@ -513,7 +532,7 @@ class SunmiSs2222ScannerPlugin internal constructor(
         private const val SETTING_DATA_MODE = "usbDataMode"
         private const val SETTING_DEVICE_BEEP = "deviceBeep"
         /** Operations the controller only accepts while idle; the background session pauses for them. */
-        private val IDLE_ONLY = setOf("trigger", "startContinuous", "setSymbologies", "setParams")
+        private val IDLE_ONLY = setOf("trigger", "startContinuous", "setSymbologies", "setSymbologyOptions", "setParams")
         private val ACTIVE_STATES = setOf(Ss2222Driver.State.STARTING, Ss2222Driver.State.SCANNING)
         private val NOT_READY_CODES = setOf("invalid_state", "not_connected", "device_disconnected")
         private val READY_STATES = setOf(Ss2222Driver.State.IDLE, Ss2222Driver.State.STARTING,
