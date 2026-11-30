@@ -7,6 +7,7 @@ import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -80,5 +81,18 @@ class AccessRequestLogTest {
         }
         AccessRequestLog(broken) { now }.record(now, "app", null, null, null, AccessDecision.Denied, GrantChannel.Overlay)
         assertEquals(0, db.accessRequestDao().getAll().size)
+    }
+
+    @Test fun `client supplied strings and the permission list are bounded`() = runBlocking {
+        val huge = "y".repeat(100_000)
+        val perms = List(500) { "p$it.${huge}" }
+        log.record(now, huge, huge, huge, perms, AccessDecision.Denied, GrantChannel.Overlay)
+        val e = db.accessRequestDao().getAll().single()
+        assertEquals(AccessRequestLog.MAX_FIELD, e.clientId.length)
+        assertEquals(AccessRequestLog.MAX_FIELD, e.packageName!!.length)
+        assertEquals(AccessRequestLog.MAX_FIELD, e.origin!!.length)
+        val stored = e.permissions.split(",")
+        assertEquals(AccessRequestLog.MAX_PERMISSIONS, stored.size)
+        assertTrue(stored.all { it.length == AccessRequestLog.MAX_FIELD })
     }
 }

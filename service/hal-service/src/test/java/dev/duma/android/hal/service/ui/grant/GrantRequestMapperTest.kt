@@ -113,4 +113,14 @@ class GrantRequestMapperTest {
     @Test fun `empty request has no rows`() {
         assertTrue(GrantRequestMapper.map(input(perms = emptyList())).rows.isEmpty())
     }
+
+    @Test fun `a huge client id is shortened for display`() {
+        val huge = "x".repeat(10_000)
+        val unknown = GrantRequestMapper.map(input(pkg = null, label = null, clientId = huge))
+        assertEquals(GrantRequestMapper.MAX_DISPLAY, unknown.name.length)
+        assertTrue(unknown.name.endsWith("\u2026"))
+        val app = GrantRequestMapper.map(input(clientId = huge))
+        assertEquals(GrantRequestMapper.MAX_DISPLAY, app.clientId!!.length)
+        assertEquals("Acme Cashier", app.name)
+    }
 }

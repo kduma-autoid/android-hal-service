@@ -30,10 +30,11 @@ class AccessRequestLog(
             dao.insert(
                 AccessRequestEntity(
                     requestedAt = requestedAt,
-                    clientId = clientId,
-                    packageName = packageName,
-                    origin = origin,
-                    permissions = (requestedPermissions ?: listOf("*")).joinToString(","),
+                    clientId = clientId.take(MAX_FIELD),
+                    packageName = packageName?.take(MAX_FIELD),
+                    origin = origin?.take(MAX_FIELD),
+                    permissions = (requestedPermissions ?: listOf("*"))
+                        .take(MAX_PERMISSIONS).joinToString(",") { it.take(MAX_FIELD) },
                     decision = decision.name,
                     channel = channel.name,
                     waitedMs = (now - requestedAt).coerceAtLeast(0),
@@ -55,6 +56,10 @@ class AccessRequestLog(
     companion object {
         private const val TAG = "AccessRequestLog"
         const val MAX_ENTRIES = 50
+
+        /** The client controls these values: an unbounded row would break Room's cursor (SQLiteBlobTooBigException). */
+        const val MAX_FIELD = 256
+        const val MAX_PERMISSIONS = 50
         const val MAX_AGE_MS = 30L * 24 * 60 * 60 * 1000
     }
 }

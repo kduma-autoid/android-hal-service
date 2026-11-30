@@ -39,14 +39,16 @@ object GrantRequestMapper {
             pkg != null && label != null -> ClientKind.App
             else -> ClientKind.Unknown
         }
-        val name = if (kind == ClientKind.App) label!! else input.clientId
+        val fullName = if (kind == ClientKind.App) label!! else input.clientId
+        val clientIdLine = input.clientId.takeIf {
+            kind == ClientKind.App && it.isNotBlank() && !it.equals(fullName, ignoreCase = true) && it != pkg
+        }?.shorten()
+        // The client chooses these strings; a huge one must not blow up the dialog or the notification.
+        val name = fullName.shorten()
         val identity = when (kind) {
             ClientKind.Web -> origin
             else -> pkg
-        }
-        val clientIdLine = input.clientId.takeIf {
-            kind == ClientKind.App && it.isNotBlank() && !it.equals(name, ignoreCase = true) && it != pkg
-        }
+        }?.shorten()
 
         val rows = rows(input.requestedPermissions, input.interfaceNames)
         val risk = when {
@@ -60,6 +62,11 @@ object GrantRequestMapper {
             risk = risk, rows = rows, deadlineMs = input.deadlineMs, totalMs = input.totalMs,
         )
     }
+
+    /** Longest client supplied string shown as is. */
+    internal const val MAX_DISPLAY = 120
+
+    internal fun String.shorten(): String = if (length <= MAX_DISPLAY) this else take(MAX_DISPLAY - 1) + "\u2026"
 
     /** `http://` that is not loopback. Anything without a scheme is not judged. */
     internal fun isUnencrypted(origin: String): Boolean {
@@ -76,7 +83,7 @@ object GrantRequestMapper {
             return listOf(GrantPermissionRow(null, null, null, listOf("*"), isEverything = true))
         }
         val byInterface = LinkedHashMap<String, MutableList<String>>()
-        for (p in requested.distinct()) byInterface.getOrPut(p.substringBefore('.')) { mutableListOf() }.add(p)
+        for (p in requested.distinct().map { it.shorten() }) byInterface.getOrPut(p.substringBefore('.')) { mutableListOf() }.add(p)
         return byInterface.map { (id, perms) ->
             GrantPermissionRow(
                 interfaceId = id,

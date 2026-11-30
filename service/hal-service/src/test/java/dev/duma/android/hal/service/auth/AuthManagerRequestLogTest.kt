@@ -20,7 +20,8 @@ import kotlin.test.assertTrue
 class AuthManagerRequestLogTest {
     private class FakeDao : AccessRequestDao {
         val rows = mutableListOf<AccessRequestEntity>()
-        override suspend fun insert(entity: AccessRequestEntity): Long { rows += entity.copy(id = rows.size + 1L); return rows.size.toLong() }
+        var beforeInsert: suspend () -> Unit = {}
+        override suspend fun insert(entity: AccessRequestEntity): Long { beforeInsert(); rows += entity.copy(id = rows.size + 1L); return rows.size.toLong() }
         override fun observeAll() = MutableStateFlow(rows.toList())
         override suspend fun getAll() = rows.toList()
         override fun observeNotShownSince(since: Long) = MutableStateFlow(0)
@@ -93,6 +94,23 @@ class AuthManagerRequestLogTest {
         val job = async { manager { _, _ -> never.await() }.requestToken(request, caller) }
         job.cancelAndJoin()
         assertEquals(AccessDecision.Cancelled, dao.rows.single().decisionEnum)
+    }
+
+    @Test fun `an answer is still recorded when the client cancels right after it`() = runTest(UnconfinedTestDispatcher()) {
+        noExisting()
+        dao.beforeInsert = { kotlinx.coroutines.yield() } // a suspension point where a cancelled caller would stop
+        lateinit var job: kotlinx.coroutines.Job
+        val m = AuthManager(
+            tokenManager, verifier,
+            showGrantDialog = { _, _ -> GrantDecision.Deny },
+            requestLog = AccessRequestLog(dao) { time },
+            grantChannel = { job.cancel(); channel },
+            clock = { time },
+        )
+        job = async(start = kotlinx.coroutines.CoroutineStart.LAZY) { m.requestToken(request, caller) }
+        job.start()
+        job.join()
+        assertEquals(AccessDecision.Denied, dao.rows.single().decisionEnum)
     }
 
     @Test fun `requests answered by an existing token or a service key are not logged`() = runTest {

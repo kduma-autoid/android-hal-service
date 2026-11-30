@@ -198,15 +198,15 @@ class AuthManager(
             throw e
         }
         val channel = grantChannel()
-        log(
-            when (decision) {
-                GrantDecision.AllowPermanent -> AccessDecision.AllowedAlways
-                GrantDecision.AllowDay -> AccessDecision.AllowedToday
-                GrantDecision.Deny -> AccessDecision.Denied
-                GrantDecision.Timeout -> if (channel == GrantChannel.None) AccessDecision.NotShown else AccessDecision.TimedOut
-            },
-            channel,
-        )
+        val outcome = when (decision) {
+            GrantDecision.AllowPermanent -> AccessDecision.AllowedAlways
+            GrantDecision.AllowDay -> AccessDecision.AllowedToday
+            GrantDecision.Deny -> AccessDecision.Denied
+            GrantDecision.Timeout -> if (channel == GrantChannel.None) AccessDecision.NotShown else AccessDecision.TimedOut
+        }
+        // The client may cancel right after the person answered; the answer must still be recorded. It is one
+        // small local insert, so it is kept inline (and deterministic) rather than moved to another scope.
+        withContext(NonCancellable) { log(outcome, channel) }
         return decision
     }
 
