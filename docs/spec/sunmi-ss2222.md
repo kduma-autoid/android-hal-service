@@ -22,15 +22,14 @@ z urządzeniem i konkretną próbą połączenia; odmowa nie udostępnia skanera
 Inicjalizacja wyłącza skanowanie (`EA`), odczytuje wersję (`A3` → `A4`) i zapewnia tymczasowo
 tryb `8A=11` oraz światło sterowane przez firmware (`F202=00`). Zachowuje beep po odczycie.
 Skany spoza sesji są odrzucane. `trigger` uruchamia pojedynczą sesję bez limitu oczekiwania;
-pierwszy wynik zamyka przyjmowanie następnych i od razu powoduje `EA`. Skaner bywa, że ignoruje `EA`
-wysłane tuż po dekodowaniu (FLEX 3), więc brak ACK w 150 ms nie unieważnia sesji, tylko ponawia `EA`
-(do 5 prób); dopiero potem działa zwykły `stop` z pełnym limitem. Stała pauza przed `EA` (dawniej
-300 ms) zostawiała skaner włączony: szybko zmieniające się kody (rolling QR) czytał jeszcze 2–3 razy,
-z beepem, choć HAL przekazywał tylko pierwszy. `startContinuous` działa do
+pierwszy wynik zamyka przyjmowanie następnych i od razu powoduje jedno `EA`. W trybie klawiatury skaner
+odpowie na nie dopiero po wypisaniu kodu (12,5 ms/znak), więc przez ten czas sesja jest w `STOPPING`.
+`startContinuous` działa do
 `stop`. Kolejny start aktywnej sesji zwraca `busy`, a `stop` w bezczynności jest idempotentny.
 Odpowiedź sterująca wraca po potwierdzeniu komendy, wynik skanowania przychodzi zdarzeniem.
 
-Komendy SSI są serializowane. Termin odpowiedzi wynosi 2 s. Timeout unieważnia połączenie,
+Komendy SSI są serializowane. Termin odpowiedzi wynosi 2 s, a w trybie klawiatury dodatkowo
+20 ms na każdy bajt kodu, który skaner jeszcze wypisuje. Timeout unieważnia połączenie,
 wysyła best-effort `EA` i wymaga fizycznego odłączenia oraz ponownego podłączenia skanera.
 Spóźniony ACK nie jest odpowiedzią na następną komendę. Fragmentacja HID ma limit 16 KiB
 oraz 1 s na wiadomość; niepełne i błędne wiadomości są odrzucane.

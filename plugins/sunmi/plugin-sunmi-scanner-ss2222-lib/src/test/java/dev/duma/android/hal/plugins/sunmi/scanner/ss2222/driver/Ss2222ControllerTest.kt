@@ -7,6 +7,7 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import kotlinx.coroutines.async
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.currentTime
 import kotlinx.coroutines.test.advanceUntilIdle
@@ -58,22 +59,38 @@ class Ss2222ControllerTest {
     }
 
     @Test
-    fun `an ignored single-shot disable is retried without invalidating the session`() = runTest {
-        // FLEX 3: SCAN_DISABLE sent 5 ms after the decode got no ACK.
+    fun `a disable queued behind keyboard output is waited for, not resent`() = runTest {
+        // FLEX 3, keyboard mode: every command is answered only once the code has been typed out.
         val fixture = fixture(this, commandTimeoutMs = 2_000)
+        fixture.transport.outputMsPerByte = 20
         fixture.controller.initialize(fixture.transport)
         fixture.controller.start(singleShot = true)
         val before = fixture.transport.opcodes.size
-        fixture.transport.ignoreTimes[SsiCodec.SCAN_DISABLE] = 2
+        fixture.events.states.clear()
+        fixture.transport.delayNextMs[SsiCodec.SCAN_DISABLE] = 500 * 12L + 500
 
-        fixture.controller.onMessage(fixture.transport, "CODE\r".encodeToByteArray())
+        fixture.controller.onMessage(fixture.transport, ByteArray(500) { 'A'.code.toByte() })
         advanceUntilIdle()
 
-        assertEquals(List(3) { SsiCodec.SCAN_DISABLE }, fixture.transport.opcodes.drop(before))
-        assertEquals(Ss2222Driver.State.IDLE, fixture.controller.state)
+        assertEquals(listOf(SsiCodec.SCAN_DISABLE), fixture.transport.opcodes.drop(before))
+        assertEquals(listOf(Ss2222Driver.State.STOPPING, Ss2222Driver.State.IDLE), fixture.events.states)
         assertTrue(!fixture.transport.closed, "the session must not be invalidated")
         assertTrue(fixture.events.errors.isEmpty(), fixture.events.errors.toString())
-        assertTrue(currentTime < 1_000, "retries must not wait for the full command timeout")
+    }
+
+    @Test
+    fun `without keyboard output a missing reply still times out after the command timeout`() = runTest {
+        val fixture = fixture(this, commandTimeoutMs = 2_000)
+        fixture.controller.initialize(fixture.transport)
+        fixture.controller.start(singleShot = true)
+        fixture.transport.suppress += SsiCodec.SCAN_DISABLE
+        val started = currentTime
+
+        fixture.controller.onMessage(fixture.transport, ByteArray(500) { 'A'.code.toByte() })
+        advanceUntilIdle()
+
+        assertEquals(Ss2222Driver.State.ERROR, fixture.controller.state)
+        assertTrue(currentTime - started < 3_000)
     }
 
     @Test
@@ -435,8 +452,9 @@ class Ss2222ControllerTest {
         var deliver: (ByteArray) -> Unit = {}
         val opcodes = mutableListOf<Int>()
         val suppress = mutableSetOf<Int>()
-        /** Opcodes the scanner silently drops this many more times before answering again. */
-        val ignoreTimes = mutableMapOf<Int, Int>()
+        /** Delays the next reply to an opcode, as a scanner still typing a code out does. */
+        val delayNextMs = mutableMapOf<Int, Long>()
+        override var outputMsPerByte: Long = 0L
         var wrongReadbackFor: Int? = null
         var wrongReadbackAfterWriteFor: Int? = null
         var partialWriteThenNakFor: Int? = null
@@ -452,12 +470,7 @@ class Ss2222ControllerTest {
             opcodes += packet.opcode
             beforeReply(packet.opcode)
             if (packet.opcode in suppress) return
-            ignoreTimes[packet.opcode]?.let { left ->
-                if (left > 0) {
-                    ignoreTimes[packet.opcode] = left - 1
-                    return
-                }
-            }
+            delayNextMs.remove(packet.opcode)?.let { delay(it) }
             if (blockNext == packet.opcode) {
                 blockNext = null
                 releaseBlocked.await()

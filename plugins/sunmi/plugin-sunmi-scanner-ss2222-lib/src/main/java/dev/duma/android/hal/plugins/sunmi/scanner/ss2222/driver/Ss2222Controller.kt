@@ -20,6 +20,9 @@ internal interface MessageTransport {
 
     /** `F2 01` USB mode to switch the scanner to when HAL lets go of it, or null to leave it as is. */
     val releaseUsbMode: Int? get() = null
+
+    /** How long the scanner stays busy outputting a barcode, per byte; see [Ss2222Controller]. */
+    val outputMsPerByte: Long get() = 0L
 }
 
 internal interface ControllerEvents {
@@ -36,7 +39,7 @@ internal class Ss2222Controller(
     private val events: ControllerEvents,
     private val commandTimeoutMs: Long = 2_000,
     private val closeTimeoutMs: Long = 2_500,
-    private val singleReadAckTimeoutMs: Long = SINGLE_READ_ACK_TIMEOUT_MS,
+    private val clockMs: () -> Long = { System.nanoTime() / 1_000_000 },
 ) {
     private data class Pending(
         val opcode: Int,
@@ -61,6 +64,13 @@ internal class Ss2222Controller(
     private var closing = false
     @Volatile
     private var restoring = false
+    /**
+     * [clockMs] time until which the scanner may still be typing out the codes received so far. Until
+     * then it queues commands and answers them all once done (12.5 ms per character measured on FLEX 3),
+     * so a missing reply means "busy" and deadlines are stretched. Never resend in the meantime: ACKs
+     * carry no transaction id, and each queued duplicate leaves one behind to match a later command.
+     */
+    private var busyUntilMs = 0L
     private var singleShot = false
     private var singleAccepted = false
     @Volatile
@@ -91,6 +101,7 @@ internal class Ss2222Controller(
                 if (transport != null) throw DriverException("already_open", "Scanner is already open")
                 ++generation
                 transport = newTransport
+                busyUntilMs = 0L
                 desynchronized = false
                 closing = false
                 snapshots.clear()
@@ -326,6 +337,12 @@ internal class Ss2222Controller(
             return
         }
         events.onDiagnostic("HID data bytes=${bytes.size} state=$state")
+        // Discarded codes are typed out as well.
+        synchronized(sessionLock) {
+            if (source === transport) {
+                busyUntilMs = maxOf(busyUntilMs, clockMs()) + bytes.size * source.outputMsPerByte
+            }
+        }
         acceptBarcode(source, bytes)
     }
 
@@ -519,7 +536,7 @@ internal class Ss2222Controller(
             }
             events.onDiagnostic("USB mode -> 0x${mode.toString(16)}")
             try {
-                withTimeout(USB_MODE_ACK_TIMEOUT_MS) {
+                withTimeout(USB_MODE_ACK_TIMEOUT_MS + remainingBusyMs()) {
                     active.send(
                         SsiCodec.encode(SsiCodec.PARAM_SEND, SsiCodec.parameterWriteData(mapOf(PARAM_USB_MODE to mode))),
                     )
@@ -548,6 +565,8 @@ internal class Ss2222Controller(
         }
     }
 
+    private fun remainingBusyMs(): Long = synchronized(sessionLock) { (busyUntilMs - clockMs()).coerceAtLeast(0L) }
+
     private suspend fun commandExpectingAck(opcode: Int, data: ByteArray = ByteArray(0)) {
         val packet = command(opcode, data) { SsiCodec.isAck(it) || SsiCodec.isNak(it) }
         throwIfNak(packet, opcode)
@@ -559,8 +578,6 @@ internal class Ss2222Controller(
     private suspend fun command(
         opcode: Int,
         data: ByteArray = ByteArray(0),
-        timeoutMs: Long = commandTimeoutMs,
-        invalidateOnTimeout: Boolean = true,
         accepts: (SsiCodec.Packet) -> Boolean,
     ): SsiCodec.Packet = commandMutex.withLock {
         val active = ensureConnected()
@@ -572,6 +589,7 @@ internal class Ss2222Controller(
                 check(pending.compareAndSet(null, it)) { "Only one SSI request may be outstanding" }
             }
         }
+        val timeoutMs = commandTimeoutMs + remainingBusyMs()
         val startedAtNs = System.nanoTime()
         fun elapsedMs() = (System.nanoTime() - startedAtNs) / 1_000_000
         events.onDiagnostic("SSI tx opcode=0x${opcode.toString(16)} state=$state ${active.diagnosticState()}")
@@ -588,9 +606,6 @@ internal class Ss2222Controller(
             events.onDiagnostic(
                 "SSI timeout opcode=0x${opcode.toString(16)} elapsedMs=${elapsedMs()} ${active.diagnosticState()}",
             )
-            if (!invalidateOnTimeout) {
-                throw DriverException("ack_timeout", "No reply to SSI command 0x${opcode.toString(16)} within ${timeoutMs}ms", e)
-            }
             val failure = DriverException(
                 "command_timeout",
                 "No matching reply to SSI command 0x${opcode.toString(16)} within ${timeoutMs}ms",
@@ -669,52 +684,16 @@ internal class Ss2222Controller(
     }
 
     /**
-     * Disables the scanner as soon as the single barcode is in. Every millisecond it stays enabled it
-     * keeps decoding (and beeping): a fixed pause let it read two or three more frames of a rolling
-     * QR code. HAL discards those, but the user sees and hears them.
-     *
-     * The scanner may ignore a SCAN_DISABLE that arrives right after a decode (FLEX 3: EA sent 5 ms
-     * after the barcode got no ACK), so a missing ACK is retried quickly instead of invalidating the
-     * session; only once [SINGLE_READ_DISABLE_ATTEMPTS] short attempts failed does the regular stop,
-     * with its full timeout, take over.
+     * Disables the scanner as soon as the single barcode is in: every millisecond it stays enabled it
+     * keeps decoding (and beeping) further codes, which HAL would discard. SCAN_DISABLE is sent once.
+     * While the scanner types the code out it only queues commands, see [busyUntilMs].
      */
     private suspend fun stopAfterSingleRead() {
         events.onDiagnostic("Auto-stop after single barcode")
         try {
-            operationMutex.withLock {
-                val shouldStop = synchronized(sessionLock) {
-                    if (state != Ss2222Driver.State.SCANNING) return@withLock
-                    setState(Ss2222Driver.State.STOPPING)
-                    true
-                }
-                if (!shouldStop) return@withLock
-                for (attempt in 0 until SINGLE_READ_DISABLE_ATTEMPTS) {
-                    val packet = try {
-                        command(SsiCodec.SCAN_DISABLE, timeoutMs = singleReadAckTimeoutMs, invalidateOnTimeout = false) {
-                            SsiCodec.isAck(it) || SsiCodec.isNak(it)
-                        }
-                    } catch (e: DriverException) {
-                        if (e.code != "ack_timeout") throw e
-                        events.onDiagnostic("SCAN_DISABLE attempt ${attempt + 1} not acknowledged")
-                        null
-                    }
-                    if (packet != null && SsiCodec.isAck(packet)) {
-                        synchronized(sessionLock) {
-                            resetSessionLocked()
-                            if (state == Ss2222Driver.State.STOPPING) setState(Ss2222Driver.State.IDLE)
-                        }
-                        return@withLock
-                    }
-                    if (packet != null) break // NAK: let the regular stop report it
-                }
-                // Back to SCANNING so stopInternal() performs (and reports) the regular disable.
-                synchronized(sessionLock) {
-                    if (state == Ss2222Driver.State.STOPPING) setState(Ss2222Driver.State.SCANNING)
-                }
-                stopInternal()
-            }
+            stop()
         } catch (_: Throwable) {
-            // stopInternal()/command() already report the terminal error through ControllerEvents.
+            // stop() already reports the terminal error through ControllerEvents.
         }
     }
 
@@ -773,9 +752,6 @@ internal class Ss2222Controller(
         const val TRIGGER_MODE_DEFAULT = 0x11
         const val LIGHT_MODE_FIRMWARE = 0x00
         const val MAX_EARLY_BARCODES = 32
-        /** Short ACK wait for a single-shot SCAN_DISABLE, retried; see [stopAfterSingleRead]. */
-        const val SINGLE_READ_ACK_TIMEOUT_MS = 150L
-        const val SINGLE_READ_DISABLE_ATTEMPTS = 5
-        val NON_INVALIDATING_ERRORS = setOf("closing", "device_disconnected", "nak", "ack_timeout")
+        val NON_INVALIDATING_ERRORS = setOf("closing", "device_disconnected", "nak")
     }
 }

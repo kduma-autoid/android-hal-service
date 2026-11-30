@@ -51,6 +51,9 @@ internal class AndroidUsbMessageTransport private constructor(
     /** Leaving data mode hands the scanner back in its factory keyboard mode. */
     override val releaseUsbMode: Int? get() = if (mode == UsbMode.DATA) USB_MODE_KEYBOARD_HID else null
 
+    /** In keyboard mode the scanner types every code out before it does anything else. */
+    override val outputMsPerByte: Long get() = if (mode == UsbMode.KEYBOARD_HID) KEYBOARD_MS_PER_BYTE else 0L
+
     override suspend fun send(message: ByteArray) = withContext(Dispatchers.IO) {
         if (closed.get()) throw DriverException("device_disconnected", "USB transport is closed")
         if (mode == UsbMode.DATA) {
@@ -213,6 +216,8 @@ internal class AndroidUsbMessageTransport private constructor(
     companion object {
         /** `F2 01` value of the factory keyboard + vendor HID mode. */
         const val USB_MODE_KEYBOARD_HID = 0x0E
+        /** 12.5 ms per character measured, plus a margin. */
+        private const val KEYBOARD_MS_PER_BYTE = 20L
         /** `F2 01` value of the TTDATA mode (no keyboard, vendor bulk). */
         const val USB_MODE_DATA = 0x0C
         const val DATA_INTERFACE_ID = 0

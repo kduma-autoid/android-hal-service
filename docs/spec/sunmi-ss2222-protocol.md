@@ -125,9 +125,14 @@ Komendy Newland (`~␁0000…;␃`, `@SCNMOD` itd.) i broadcast `Setting_cmd` ap
 ### 4.1 Czasy odpowiedzi
 
 - ACK na `EA`/`E9`: 6–80 ms ✔. `REPLY_REVISION`: ok. 80 ms ✔.
-- **`EA` wysłane ok. 5 ms po dekodowaniu kodu jest ignorowane** (brak ACK, brak jakichkolwiek raportów przez 2 s) ✔ (FLEX 3,
-  pojedynczy odczyt). HAL wysyła `EA` od razu i przy braku ACK w 150 ms ponawia je (do 5 razy) bez unieważniania sesji.
-  Wcześniejsza stała pauza 300 ms pozwalała skanerowi odczytać w tym czasie 2–3 kolejne kody ✔ (CPad, rolling QR).
+- **W trybie klawiatury (`0E`) skaner kolejkuje komendy, póki wypisuje kod**, i odpowiada na wszystkie naraz po skończeniu:
+  ACK na `EA` przyszedł 1466 ms po kodzie 117-bajtowym i ok. 2617 ms po 209-bajtowym, czyli **12,5 ms/znak** ✔ (FLEX 3).
+  W TTDATA ACK na `EA` wysłane 2–4 ms po kodzie przychodzi po 3–9 ms ✔. Wcześniejszy wniosek, że skaner ignoruje `EA`
+  tuż po dekodowaniu, był błędny: to ACK nie mieścił się w limicie 2 s.
+- **Nie ponawiać komendy bez odpowiedzi:** każda zakolejkowana kopia dostaje własny ACK (6 × `EA` → 6 × ACK), a ACK nie ma
+  identyfikatora, więc nadmiarowy pasuje do następnej komendy ✔. HAL wysyła `EA` raz, od razu po kodzie, i wydłuża limit każdej
+  komendy o pozostały czas wypisywania (20 ms/bajt z zapasem; w TTDATA 0).
+- Stała pauza 300 ms przed `EA` pozwalała skanerowi odczytać w tym czasie 2–3 kolejne kody ✔ (CPad, rolling QR).
 - `F2 01`: ACK, po nim skaner znika z USB w ciągu ok. 0,15–0,3 s ✔.
 
 ## 5. Parametry
