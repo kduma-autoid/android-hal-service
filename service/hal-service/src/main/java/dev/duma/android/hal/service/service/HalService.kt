@@ -324,6 +324,7 @@ class HalService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (HalServiceLauncher.onStarted()) stopSelf()
         return START_STICKY
     }
 

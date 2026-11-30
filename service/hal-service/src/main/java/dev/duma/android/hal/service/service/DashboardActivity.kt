@@ -245,9 +245,7 @@ class DashboardActivity : AppCompatActivity() {
                 marginEnd = 8
             }
             setOnClickListener {
-                val intent = Intent(this@DashboardActivity, HalService::class.java)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
-                else startService(intent)
+                HalServiceLauncher.start(this@DashboardActivity)
                 pollServiceReady()
             }
         })
@@ -257,7 +255,7 @@ class DashboardActivity : AppCompatActivity() {
                 marginStart = 8
             }
             setOnClickListener {
-                stopService(Intent(this@DashboardActivity, HalService::class.java))
+                HalServiceLauncher.stop(this@DashboardActivity)
                 refreshCurrentTab()
             }
         })
@@ -1066,9 +1064,7 @@ class DashboardActivity : AppCompatActivity() {
 
     private fun autoStartService() {
         if (!HalService.isServiceRunning) {
-            val intent = Intent(this, HalService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
-            else startService(intent)
+            HalServiceLauncher.start(this)
             pollServiceReady()
         }
     }
@@ -1103,7 +1099,7 @@ class DashboardActivity : AppCompatActivity() {
     /** Stops the service and starts a fresh instance so config changes (e.g. bind address/port)
      *  take effect. */
     private fun restartService() {
-        stopService(Intent(this, HalService::class.java))
+        HalServiceLauncher.stop(this)
         lifecycleScope.launch {
             // Wait for the running instance to tear down before starting a fresh one.
             var waited = 0
@@ -1112,9 +1108,7 @@ class DashboardActivity : AppCompatActivity() {
                 waited += 100
             }
             delay(200)
-            val intent = Intent(this@DashboardActivity, HalService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
-            else startService(intent)
+            HalServiceLauncher.start(this@DashboardActivity)
             pollServiceReady()
         }
     }
