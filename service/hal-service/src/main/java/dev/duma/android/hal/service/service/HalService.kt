@@ -1,7 +1,5 @@
 package dev.duma.android.hal.service.service
 
-import android.app.Notification
-import android.app.NotificationChannel
 import dev.duma.android.hal.service.R
 import android.app.NotificationManager
 import android.app.Service
@@ -21,6 +19,8 @@ import dev.duma.android.hal.service.auth.DeviceKeyManager
 import dev.duma.android.hal.service.auth.GrantDecision
 import dev.duma.android.hal.service.auth.GrantOverlayDialog
 import dev.duma.android.hal.service.auth.GrantPermissionActivity
+import dev.duma.android.hal.service.ui.grant.GrantRequestInputFactory
+import dev.duma.android.hal.service.ui.grant.GrantRequestMapper
 import dev.duma.android.hal.service.auth.TokenDatabase
 import dev.duma.android.hal.service.auth.TokenDao
 import dev.duma.android.hal.service.auth.TokenManager
@@ -52,10 +52,7 @@ class HalService : Service() {
 
     companion object {
         private const val TAG = "HalService"
-        private const val CHANNEL_ID = "hal_service"
-        private const val NOTIFICATION_ID = 1
-        private const val GRANT_CHANNEL_ID = "hal_grant_requests"
-        private const val GRANT_NOTIFICATION_ID = 2
+        private const val GRANT_NOTIFICATION_ID = HalNotifications.GRANT_NOTIFICATION_ID
         /** How long a permission dialog waits for an answer. Clients wait a bit longer for the token. */
         const val GRANT_DIALOG_TIMEOUT_MS = 60_000L
         const val PORT = 8400
@@ -130,6 +127,7 @@ class HalService : Service() {
             Log.i(TAG, "Grant dialog requested for clientId=${request.clientId}")
             val deferred = CompletableDeferred<GrantDecision>()
             var dismiss: () -> Unit = {}
+            var usedNotification = false
             val deadline = System.currentTimeMillis() + GRANT_DIALOG_TIMEOUT_MS
 
             if (Settings.canDrawOverlays(serviceContext)) {
@@ -154,17 +152,29 @@ class HalService : Service() {
                     putExtra(GrantPermissionActivity.EXTRA_REQUESTED_PERMISSIONS, request.requestedPermissions?.toTypedArray())
                     putExtra(GrantPermissionActivity.EXTRA_DEADLINE, deadline)
                 }
-                showGrantNotification(activityIntent, request.clientId)
+                val uiState = GrantRequestMapper.map(
+                    GrantRequestInputFactory.create(
+                        serviceContext, request.clientId, callerContext.packageName, callerContext.origin,
+                        request.requestedPermissions, deadline,
+                    )
+                )
+                getSystemService(NotificationManager::class.java).notify(
+                    GRANT_NOTIFICATION_ID, HalNotifications.grantRequest(serviceContext, activityIntent, uiState, deadline)
+                )
                 dismiss = {
                     GrantPermissionActivity.dismissPending()
                     getSystemService(NotificationManager::class.java).cancel(GRANT_NOTIFICATION_ID)
                 }
+                usedNotification = true
             }
 
             try {
                 kotlinx.coroutines.withTimeoutOrNull(GRANT_DIALOG_TIMEOUT_MS) { deferred.await() }
                     ?: GrantDecision.Timeout.also { Log.i(TAG, "Grant dialog timed out") }
             } finally {
+                // Answered through the dialog, the notification's own button or not at all: the
+                // notification has served its purpose in every case.
+                if (usedNotification) getSystemService(NotificationManager::class.java).cancel(GRANT_NOTIFICATION_ID)
                 // Unanswered — timed out, or the requesting client went away (its request was
                 // cancelled): don't leave a dialog behind that no longer leads anywhere.
                 if (!deferred.isCompleted) {
@@ -332,7 +342,7 @@ class HalService : Service() {
         Companion.isServiceRunning = true
 
         // 19. Foreground notification
-        startForegroundNotification()
+        startForegroundNotification(bindHost, bindPort)
 
         Log.i(TAG, "HAL Service started successfully")
     }
@@ -369,72 +379,8 @@ class HalService : Service() {
         super.onDestroy()
     }
 
-    private fun startForegroundNotification() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "HAL Service",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "HAL Service is running"
-            }
-            val notificationManager = getSystemService(NotificationManager::class.java)
-            notificationManager.createNotificationChannel(channel)
-        }
-
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
-            .setContentTitle("HAL Service")
-            .setContentText("Hardware Abstraction Layer is running")
-            .setSmallIcon(android.R.drawable.ic_menu_manage)
-            .setOngoing(true)
-            .build()
-
-        startForeground(NOTIFICATION_ID, notification)
-    }
-
-    // Notification.Builder / setPriority are used directly (pre-O compat); the channel importance
-    // drives priority on O+. Suppress the framework deprecation warnings for this compat path.
-    @Suppress("DEPRECATION")
-    private fun showGrantNotification(activityIntent: Intent, clientId: String) {
-        val notificationManager = getSystemService(NotificationManager::class.java)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val grantChannel = NotificationChannel(
-                GRANT_CHANNEL_ID,
-                "Permission Requests",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Notifications for hardware access permission requests"
-            }
-            notificationManager.createNotificationChannel(grantChannel)
-        }
-
-        val pendingIntent = android.app.PendingIntent.getActivity(
-            this, System.currentTimeMillis().toInt(),
-            activityIntent,
-            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
-        )
-
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, GRANT_CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
-            .setContentTitle("Permission Request")
-            .setContentText("\"$clientId\" is requesting hardware access. Tap to respond.")
-            .setSmallIcon(android.R.drawable.ic_dialog_alert)
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-            .setPriority(Notification.PRIORITY_HIGH)
-            .build()
-
-        notificationManager.notify(GRANT_NOTIFICATION_ID, notification)
+    private fun startForegroundNotification(host: String, port: Int) {
+        startForeground(HalNotifications.SERVICE_NOTIFICATION_ID, HalNotifications.foreground(this, host, port))
     }
 
     private fun tryRegisterPlugin(className: String) {

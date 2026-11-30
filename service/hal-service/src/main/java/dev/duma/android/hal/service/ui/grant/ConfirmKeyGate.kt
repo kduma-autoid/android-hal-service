@@ -44,6 +44,10 @@ class ConfirmKeyGate(private val dwellMs: Long = DWELL_MS) {
         }
     }
 
+    /** For platform dialogs: `dialog.setOnKeyListener(gate::onDialogKey)`; true = swallowed. */
+    fun onDialogKey(event: KeyEvent): Boolean =
+        consume(event.keyCode, event.action == KeyEvent.ACTION_DOWN, event.repeatCount > 0, event.eventTime)
+
     companion object {
         /** A human who just tabbed to a button needs longer than this to press Enter on purpose; a scanner needs far less. */
         const val DWELL_MS = 400L

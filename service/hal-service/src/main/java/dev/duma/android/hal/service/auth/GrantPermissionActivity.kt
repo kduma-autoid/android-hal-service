@@ -9,6 +9,7 @@ import androidx.appcompat.app.AppCompatActivity
 import dev.duma.android.hal.service.BuildConfig
 import dev.duma.android.hal.service.R
 import dev.duma.android.hal.service.service.HalService
+import dev.duma.android.hal.service.ui.grant.ConfirmKeyGate
 import dev.duma.android.hal.service.ui.grant.GrantLegacyText
 import dev.duma.android.hal.service.ui.grant.GrantRequestContent
 import dev.duma.android.hal.service.ui.grant.GrantRequestInputFactory
@@ -77,6 +78,12 @@ class GrantPermissionActivity : AppCompatActivity() {
             }
             .setCancelable(false)
             .show()
+
+        val gate = ConfirmKeyGate()
+        dialog.setOnKeyListener { _, keyCode, event ->
+            // Back is handled by the activity's callback; everything else goes through the scanner gate.
+            keyCode != android.view.KeyEvent.KEYCODE_BACK && gate.onDialogKey(event)
+        }
 
         if (hasDeadline) {
             dialog.getButton(AlertDialog.BUTTON_NEGATIVE)?.let { deny ->

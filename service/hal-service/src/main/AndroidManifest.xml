@@ -99,6 +99,11 @@
             </intent-filter>
         </receiver>
 
+        <!-- "Don't allow" button of the access request notification. -->
+        <receiver
+            android:name=".auth.GrantActionReceiver"
+            android:exported="false" />
+
         <!-- Restarts the service after an app update (unless the user stopped it). Spike #12 verifies the FGS start. -->
         <receiver
             android:name=".service.PackageReplacedReceiver"
