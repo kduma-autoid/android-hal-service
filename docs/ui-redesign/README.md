@@ -4,6 +4,8 @@ Ten katalog zawiera przegląd obecnego interfejsu aplikacji HAL Service (Android
 
 **Dlaczego.** Obecny UI to programowo budowane widoki (Views) w motywie Material 2 (`Theme.MaterialComponents`) z paletą z szablonu Android Studio (fiolet `#6200EE`, teal `#03DAC5`), niezwiązaną z indygo marki. Kolory statusów są zahardkodowane (zielony, czerwony, szary z alfą 50%), więc w ciemnym motywie część tekstów ma kontrast poniżej 3:1, a stan bywa przekazywany wyłącznie kolorem. Nawigacja to modalna szuflada z siedmioma pozycjami bez ikon, ekrany nie adaptują się do szerokich terminali POS (na 1280dp przyciski mają ok. 600dp), a unieważnienie tokenu jest możliwe tylko gestem swipe. Dialog zgody, czyli najczęstsza interakcja człowieka z aplikacją, ma dwie niespójne wersje (overlay zawsze w jasnym motywie frameworka, Activity w motywie aplikacji), a „Deny” potrafi wypaść między dwiema opcjami zgody.
 
+**Status.** Właściciel wybrał **koncepcję A („Main v2”)**; jest ona częścią [specyfikacji](specyfikacja.md) (zmiany oznaczone **[v2/A]**) i makiety V2A są w tym README aktualną propozycją. Rozstrzygnięte do tej pory: zakładki zostają (jedna długa lista jako ekran startowy odrzucona), wiersze „Needs attention” to same linki ze strzałką (chevron) bez przycisków akcji, a długiej listy w stylu S1 nie wprowadzamy. Otwarte pozostaje m.in. pytanie, czy tabela czasowników („Used for printing”…) ma nadpisywać ogólny szablon tekstu na ekranie providerów (sekcja 6.6).
+
 **Co zawiera PR.**
 
 | Plik / katalog | Zawartość |
@@ -12,7 +14,10 @@ Ten katalog zawiera przegląd obecnego interfejsu aplikacji HAL Service (Android
 | [`specyfikacja.md`](specyfikacja.md) | pełna specyfikacja (audyt, architektura informacji, system wizualny, specyfikacja ekranów, plan migracji, lista makiet) |
 | [`img/current/`](img/current/INDEX.md) | 94 zrzuty obecnego UI (Roborazzi, fałszywe dane) |
 | [`img/proposed/`](img/proposed/) | 69 makiet proponowanego UI |
+| [`img/v2/`](img/v2/) | makiety koncepcji A (aktualne) i B |
+| [`img/spikes/`](img/spikes/) | makiety trzech alternatywnych podejść |
 | [`img/device/`](img/device/INDEX.md) | zrzuty z prawdziwego Sunmi FLEX 3 |
+| [`koncepcje-v2.md`](koncepcje-v2.md), [`alternatywy.md`](alternatywy.md) | opis koncepcji v2 oraz alternatywnych podejść |
 
 ## Jak powstał przegląd
 
@@ -74,11 +79,11 @@ Po lewej obecny UI (zrzuty z Roborazzi lub z urządzenia), po prawej propozycja.
 
 ### Overview (dawniej Dashboard)
 
-Jedna karta statusu z jedną akcją zależną od stanu (Start albo Stop), adresy z kopiowaniem i lista „Needs attention”. Po zatrzymaniu serwisu nieaktualne adresy znikają, a stan „setup needed” prowadzi prosto do naprawy.
+Jedna karta statusu z jedną akcją zależną od stanu (Start albo Stop), adresy z kopiowaniem i lista „Needs attention”. Po zatrzymaniu serwisu nieaktualne adresy znikają. Wiersze „Needs attention” są linkami ze strzałką do ekranu, na którym problem się naprawia. Aktualna wersja to makieta V2A; zatrzymany stan pochodzi z wcześniejszej makiety (bez zmian w tej części).
 
 <table>
-<tr><th colspan="2">Przed (obecne UI)</th><th colspan="3">Po (propozycja)</th></tr>
-<tr><td align="center" valign="top"><img src="img/current/01-dashboard-running-phone-light.png" width="200"><br><sub>Dashboard, działa</sub></td><td align="center" valign="top"><img src="img/current/03-dashboard-stopped-phone-light.png" width="200"><br><sub>Dashboard po Stop: nadal pokazuje adres</sub></td><td align="center" valign="top"><img src="img/proposed/01-overview-running-phone-light.png" width="200"><br><sub>Overview, działa</sub></td><td align="center" valign="top"><img src="img/proposed/02-overview-stopped-phone-light.png" width="200"><br><sub>Overview, zatrzymany</sub></td><td align="center" valign="top"><img src="img/proposed/03-overview-setup-needed-phone-light.png" width="200"><br><sub>Overview, do naprawy</sub></td></tr>
+<tr><th colspan="2">Przed (obecne UI)</th><th colspan="2">Po (propozycja, koncepcja A)</th></tr>
+<tr><td align="center" valign="top"><img src="img/current/01-dashboard-running-phone-light.png" width="200"><br><sub>Dashboard, działa</sub></td><td align="center" valign="top"><img src="img/current/03-dashboard-stopped-phone-light.png" width="200"><br><sub>Dashboard po Stop: nadal pokazuje adres</sub></td><td align="center" valign="top"><img src="img/v2/V2A-01-overview-phone-light.png" width="220"><br><sub>Overview, działa (koncepcja A)</sub></td><td align="center" valign="top"><img src="img/proposed/02-overview-stopped-phone-light.png" width="200"><br><sub>Overview, zatrzymany (starsza makieta)</sub></td></tr>
 </table>
 
 ### Overview w ciemnym motywie
@@ -86,8 +91,8 @@ Jedna karta statusu z jedną akcją zależną od stanu (Start albo Stop), adresy
 Obecny dark mode ma toolbar `#BB86FC` z białym tytułem (kontrast ok. 2,6:1) i statusy w zahardkodowanych kolorach. Nowy motyw generuje light i dark z tego samego źródła.
 
 <table>
-<tr><th colspan="2">Przed (obecne UI)</th><th colspan="2">Po (propozycja)</th></tr>
-<tr><td align="center" valign="top"><img src="img/current/01-dashboard-running-phone-dark.png" width="240"><br><sub>Dashboard, dark</sub></td><td align="center" valign="top"><img src="img/current/07-plugins-collapsed-phone-dark.png" width="240"><br><sub>Plugins, dark</sub></td><td align="center" valign="top"><img src="img/proposed/01-overview-running-phone-dark.png" width="240"><br><sub>Overview, dark</sub></td><td align="center" valign="top"><img src="img/proposed/08-plugins-phone-dark.png" width="240"><br><sub>Plugins, dark</sub></td></tr>
+<tr><th colspan="2">Przed (obecne UI)</th><th colspan="2">Po (propozycja, koncepcja A)</th></tr>
+<tr><td align="center" valign="top"><img src="img/current/01-dashboard-running-phone-dark.png" width="240"><br><sub>Dashboard, dark</sub></td><td align="center" valign="top"><img src="img/current/07-plugins-collapsed-phone-dark.png" width="240"><br><sub>Plugins, dark</sub></td><td align="center" valign="top"><img src="img/v2/V2A-05-overview-flex3-dark.png" width="420"><br><sub>Overview, dark, FLEX 3 (koncepcja A)</sub></td><td align="center" valign="top"><img src="img/proposed/08-plugins-phone-dark.png" width="200"><br><sub>Plugins, dark</sub></td></tr>
 </table>
 
 ### Lista pluginów
@@ -128,11 +133,11 @@ Overview w light i dark oraz zakładka Methods (chipy grup i filtr metod); po le
 
 ### Szczegóły interfejsu i kolejność providerów
 
-Edytowalna kolejność providerów jest dziś na samym dole, pod pięcioma blokami JSON. W propozycji zakładka Providers jest pierwsza, a niedostępne providery mają wyłączone kontrolki.
+Edytowalna kolejność providerów jest dziś na samym dole, pod pięcioma blokami JSON. W propozycji (koncepcja A) zakładka Providers jest pierwsza, tytuł ma ikonę urządzenia, tekst opisuje zadanie („Apps that use Printer…”, „Preferred order”), a niedostępne providery mają wyłączone kontrolki.
 
 <table>
-<tr><th colspan="2">Przed (obecne UI)</th><th colspan="2">Po (propozycja)</th></tr>
-<tr><td align="center" valign="top"><img src="img/current/22-interface-detail-printer-implementors-phone-light.png" width="240"><br><sub>Interface detail, dziś</sub></td><td align="center" valign="top"><img src="img/device/11b-interface-detail-barcodescanner-implementors.png" width="240"><br><sub>FLEX 3: implementors (na dole dokumentu)</sub></td><td align="center" valign="top"><img src="img/proposed/14-interface-providers-printer-phone-light.png" width="240"><br><sub>Providers, light</sub></td><td align="center" valign="top"><img src="img/proposed/14-interface-providers-printer-phone-dark.png" width="240"><br><sub>Providers, dark</sub></td></tr>
+<tr><th colspan="2">Przed (obecne UI)</th><th colspan="2">Po (propozycja, koncepcja A)</th></tr>
+<tr><td align="center" valign="top"><img src="img/current/22-interface-detail-printer-implementors-phone-light.png" width="240"><br><sub>Interface detail, dziś</sub></td><td align="center" valign="top"><img src="img/device/11b-interface-detail-barcodescanner-implementors.png" width="240"><br><sub>FLEX 3: implementors (na dole dokumentu)</sub></td><td align="center" valign="top"><img src="img/v2/V2A-04-interface-providers-phone-light.png" width="220"><br><sub>Providers (koncepcja A)</sub></td><td align="center" valign="top"><img src="img/proposed/14-interface-providers-printer-phone-dark.png" width="200"><br><sub>Providers, dark (starsza makieta)</sub></td></tr>
 </table>
 
 ### Tokeny i unieważnianie
@@ -204,11 +209,11 @@ POS jest urządzeniem docelowym, więc to tu różnica jest największa. Zrzuty 
 
 ### Overview: FLEX 3 vs propozycja
 
-Na realnym urządzeniu taskbar Sunmi zasłania dół treści, a przyciski rozciągają się na całą szerokość. Propozycja ma rail, max-width 840dp i dolny inset.
+Na realnym urządzeniu taskbar Sunmi zasłania dół treści, a przyciski rozciągają się na całą szerokość. Propozycja (koncepcja A) ma rail, trzy kolumny od 1200dp, status i Stop w app barze oraz dolny inset.
 
 <table>
 <tr><td align="center"><img src="img/device/00-launch.png" width="640"><br><sub>FLEX 3: obecny Dashboard</sub></td></tr>
-<tr><td align="center"><img src="img/proposed/01-overview-running-flex3-light.png" width="640"><br><sub>Propozycja, render 1506×847dp</sub></td></tr>
+<tr><td align="center"><img src="img/v2/V2A-02-overview-flex3-light.png" width="640"><br><sub>Propozycja (koncepcja A), render 1506×847dp: Overview w 3 kolumnach</sub></td></tr>
 </table>
 
 ### Lista pluginów i szczegóły (list-detail)
@@ -227,7 +232,7 @@ Providery z priorytetami i przełącznikami w panelu po prawej.
 
 <table>
 <tr><td align="center"><img src="img/device/11b-interface-detail-barcodescanner-implementors.png" width="640"><br><sub>FLEX 3: obecne implementors</sub></td></tr>
-<tr><td align="center"><img src="img/proposed/14-interface-providers-printer-flex3-light.png" width="640"><br><sub>Propozycja, 1506×847dp</sub></td></tr>
+<tr><td align="center"><img src="img/v2/V2A-03-hardware-interfaces-flex3-light.png" width="640"><br><sub>Propozycja (koncepcja A), 1506×847dp: Hardware list-detail, Printer / Providers</sub></td></tr>
 </table>
 
 ### Pozostałe makiety POS (1280×800dp)
@@ -291,13 +296,23 @@ Zasada: aplikacja działa po każdym etapie, stary i nowy UI współistnieją, a
 
 Ryzyka ogólne: Robolectric + Compose + okna overlay (testować composable, nie okno), terminale z nietypową gęstością i `fontScale` (preview z `fontScale = 1.3`), tryb kiosk blokujący systemowe ustawienia (obsłużyć `ActivityNotFoundException` komunikatem w Snackbarze). Szczegóły: sekcja 9 [specyfikacji](specyfikacja.md).
 
-## Koncepcje v2 (po feedbacku)
+## Dalsze usprawnienia (po wyborze A)
 
-Na podstawie feedbacku (zakładki zostają, w „Needs attention” same strzałki) powstały dwie koncepcje, które wdrażają rekomendacje z alternatyw: **A „Main v2”** (zachowawcza, rekomendowana) i **B „Devices”** (Hardware z zakładkami „Devices | Plugins”, kafelki urządzeń, liczniki problemów na pasku nawigacji). Szczegóły i porównanie są w [`koncepcje-v2.md`](koncepcje-v2.md).
+Dwanaście kolejnych propozycji z priorytetami, kosztem i informacją, czy wymagają zmian w backendzie, jest w [`usprawnienia.md`](usprawnienia.md). Top 3: **raport diagnostyczny** do skopiowania lub udostępnienia (P1, S, bez backendu), **polski w dialogu zgody i powiadomieniach** (P1, S), stany **„Stopped unexpectedly”** i **„Restricted”** dla zablokowanych ustawień w trybie kiosk (P1, S–M).
 
 <table><tr>
-<td><img src="img/v2/V2A-02-overview-flex3-light.png" width="420"><br>A: Overview na FLEX 3</td>
-<td><img src="img/v2/V2B-03-hardware-devices-flex3-light.png" width="420"><br>B: Hardware → Devices na FLEX 3</td>
+<td><img src="img/improvements/I-01-diagnostics-report-phone-light.png" width="200"></td>
+<td><img src="img/improvements/I-02-overview-stopped-unexpectedly-phone-light.png" width="200"></td>
+<td><img src="img/improvements/I-03-grant-request-pl-phone-light.png" width="200"></td>
+</tr></table>
+
+## Koncepcje v2 (po feedbacku): wybrano A
+
+Na podstawie feedbacku (zakładki zostają, w „Needs attention” same strzałki) powstały dwie koncepcje, które wdrażają rekomendacje z alternatyw: **A „Main v2”** (zachowawcza, **wybrana przez właściciela**) i **B „Devices”** (Hardware z zakładkami „Devices | Plugins”, kafelki urządzeń, liczniki problemów na pasku nawigacji). **Koncepcja A została wybrana i jest częścią specyfikacji**; B pozostaje jako opisana alternatywa. Szczegóły i porównanie są w [`koncepcje-v2.md`](koncepcje-v2.md).
+
+<table><tr>
+<td><img src="img/v2/V2A-02-overview-flex3-light.png" width="420"><br>A (wybrana): Overview na FLEX 3</td>
+<td><img src="img/v2/V2B-03-hardware-devices-flex3-light.png" width="420"><br>B (nie wybrana): Hardware → Devices na FLEX 3</td>
 </tr></table>
 
 ## Alternatywne podejścia (spike'i)
@@ -321,6 +336,7 @@ Rekomendacja: zostać przy propozycji głównej i przenieść do niej trzy eleme
 ## Pełna galeria i materiały
 
 - [Pełna specyfikacja](specyfikacja.md): audyt (sekcja 2), założenia (3), architektura informacji (4), system wizualny (5), specyfikacja ekranów (6), notyfikacje (7), architektura Compose (8), plan migracji (9), lista makiet (10).
+- [Dalsze usprawnienia](usprawnienia.md) i makiety w [`img/improvements/`](img/improvements/).
 - [Koncepcje v2](koncepcje-v2.md) i makiety w [`img/v2/`](img/v2/).
 - [Alternatywne podejścia](alternatywy.md) i makiety w [`img/spikes/`](img/spikes/).
 - [`img/proposed/`](img/proposed/): wszystkie 69 makiet; nazwy `NN-nazwa-{phone|pos|flex3}-{light|dark}.png` odpowiadają tabelom w sekcji 10 specyfikacji.
