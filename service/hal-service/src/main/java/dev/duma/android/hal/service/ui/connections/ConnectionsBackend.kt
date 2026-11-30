@@ -53,6 +53,12 @@ interface ConnectionsBackend {
 
     fun saveServer(customPort: Boolean, port: Int?, lan: Boolean)
 
+    /**
+     * Whether [port] can be bound on the address the server would use ([lan]: all interfaces, else localhost).
+     * The port the running service holds counts as free: it is released by the restart that applies the change.
+     */
+    fun isPortAvailable(port: Int, lan: Boolean): Boolean
+
     /** Restarts the service so saved server settings apply. Returns when the new instance has been started. */
     suspend fun restart()
 }

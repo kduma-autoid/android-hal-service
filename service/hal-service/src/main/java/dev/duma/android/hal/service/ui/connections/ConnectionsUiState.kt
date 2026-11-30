@@ -86,6 +86,8 @@ data class ServerSettingsUiState(
     /** Differs from what is saved. */
     val dirty: Boolean = false,
     val saving: Boolean = false,
+    /** Saving was refused because another app already listens on the chosen port. */
+    val portBusy: Boolean = false,
 ) {
     val canSave: Boolean get() = dirty && !portError && !saving
 }

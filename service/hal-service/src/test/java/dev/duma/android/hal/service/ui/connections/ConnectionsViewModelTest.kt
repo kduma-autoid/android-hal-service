@@ -164,6 +164,29 @@ class ConnectionsViewModelTest {
         assertEquals(listOf("save false null true", "restart"), backend.calls)
     }
 
+    @Test fun `a port that is already taken is refused instead of saved`() = runTest(dispatcher) {
+        val vm = vm()
+        vm.openServerSettings()
+        runCurrent()
+        backend.busyPorts = setOf(9000)
+        vm.setCustomPort(true)
+        runCurrent()
+        vm.setPortText("9000")
+        runCurrent()
+        vm.saveServer()
+        runCurrent()
+        assertTrue(vm.server.value.portBusy)
+        assertFalse(vm.server.value.saving)
+        assertTrue(backend.calls.isEmpty())
+        // Editing the port clears the error and a free port saves.
+        vm.setPortText("9001")
+        runCurrent()
+        assertFalse(vm.server.value.portBusy)
+        vm.saveServer()
+        runCurrent()
+        assertEquals(listOf("save true 9001 false", "restart"), backend.calls)
+    }
+
     @Test fun `a failed save reports it and does not restart`() = runTest(dispatcher) {
         val vm = vm()
         val messages = mutableListOf<ConnectionsMessage>()

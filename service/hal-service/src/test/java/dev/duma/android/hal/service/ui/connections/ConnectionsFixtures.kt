@@ -15,6 +15,7 @@ class FakeConnectionsBackend : ConnectionsBackend {
     override var development = true
     var failWrites = false
     var failSave = false
+    var busyPorts = setOf<Int>()
     val calls = mutableListOf<String>()
 
     override fun readTransports() = transports
@@ -42,6 +43,8 @@ class FakeConnectionsBackend : ConnectionsBackend {
         if (failSave) error("nope")
         server = ServerFacts(customPort, port ?: server.port, lan)
     }
+
+    override fun isPortAvailable(port: Int, lan: Boolean) = port !in busyPorts
 
     override suspend fun restart() { calls += "restart" }
 

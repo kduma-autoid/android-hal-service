@@ -206,9 +206,13 @@ fun ServerSettingsScreen(
                         label = { Text(stringResource(R.string.conn_srv_port)) },
                         enabled = f.customPort,
                         singleLine = true,
-                        isError = state.portError,
+                        isError = state.portError || state.portBusy,
                         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                        supportingText = if (state.portError) ({ Text(stringResource(R.string.conn_srv_port_error)) }) else null,
+                        supportingText = when {
+                            state.portError -> ({ Text(stringResource(R.string.conn_srv_port_error)) })
+                            state.portBusy -> ({ Text(stringResource(R.string.conn_srv_port_busy)) })
+                            else -> null
+                        },
                         modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp),
                     )
                     ListItem(

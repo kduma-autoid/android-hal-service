@@ -1,6 +1,7 @@
 package dev.duma.android.hal.service.ui.connections
 
 import androidx.lifecycle.ViewModel
+import dev.duma.android.hal.service.config.ServerConfig
 import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
@@ -80,23 +81,25 @@ class ConnectionsViewModel(
     private var saved = ServerFacts(false, 8400, false)
     private val form = MutableStateFlow(ServerForm(false, "8400", false))
     private val saving = MutableStateFlow(false)
+    private val portBusy = MutableStateFlow(false)
 
-    val server: StateFlow<ServerSettingsUiState> = combine(form, saving) { f, s -> ConnectionsMapper.serverState(f, saved, s) }
+    val server: StateFlow<ServerSettingsUiState> = combine(form, saving, portBusy) { f, s, busy -> ConnectionsMapper.serverState(f, saved, s, busy) }
         .stateIn(viewModelScope, SharingStarted.Eagerly, ServerSettingsUiState())
 
     /** Loads the saved settings into the form; call when the Server settings screen opens. */
     fun openServerSettings() {
         saved = backend.readServer()
         saving.value = false
+        portBusy.value = false
         form.value = ConnectionsMapper.form(saved)
     }
 
-    fun setCustomPort(on: Boolean) = form.update { it.copy(customPort = on) }
+    fun setCustomPort(on: Boolean) { portBusy.value = false; form.update { it.copy(customPort = on) } }
 
     /** Keeps digits only and at most five of them. */
-    fun setPortText(text: String) = form.update { it.copy(portText = text.filter { c -> c in '0'..'9' }.take(5)) }
+    fun setPortText(text: String) { portBusy.value = false; form.update { it.copy(portText = text.filter { c -> c in '0'..'9' }.take(5)) } }
 
-    fun setLan(on: Boolean) = form.update { it.copy(lan = on) }
+    fun setLan(on: Boolean) { portBusy.value = false; form.update { it.copy(lan = on) } }
 
     /** Saves the form and restarts the server so it applies. Does nothing while the form is invalid or unchanged. */
     fun saveServer() {
@@ -106,6 +109,13 @@ class ConnectionsViewModel(
         val port = ConnectionsMapper.parsePort(f.portText)
         saving.value = true
         viewModelScope.launch(io) {
+            // A port that is taken would make the server fail to start after the restart: refuse it here.
+            val effective = if (f.customPort) port else ServerConfig.DEFAULT_PORT
+            if (effective != null && !backend.isPortAvailable(effective, f.lan)) {
+                saving.value = false
+                portBusy.value = true
+                return@launch
+            }
             try {
                 backend.saveServer(f.customPort, port, f.lan)
             } catch (_: Exception) {

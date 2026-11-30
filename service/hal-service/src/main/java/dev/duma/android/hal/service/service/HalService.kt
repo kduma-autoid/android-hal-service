@@ -28,7 +28,6 @@ import dev.duma.android.hal.service.config.BroadcastConfig
 import dev.duma.android.hal.service.config.SuperPermissionConfig
 import dev.duma.android.hal.service.auth.AccessRequestLog
 import dev.duma.android.hal.service.auth.GrantChannel
-import androidx.core.app.NotificationManagerCompat
 import dev.duma.android.hal.service.config.ExperimentalConfig
 import dev.duma.android.hal.service.config.InterfacePreferenceConfig
 import dev.duma.android.hal.service.config.ServerConfig
@@ -93,6 +92,9 @@ class HalService : Service() {
     private lateinit var ktorServerManager: KtorServerManager
     private var aidlBinder: IBinder? = null
     private lateinit var stopLog: ServiceStopLog
+
+    /** onCreate gave up (the server could not bind): the service is stopping itself and must not be restarted. */
+    private var startupFailed = false
 
     override fun onCreate() {
         super.onCreate()
@@ -193,7 +195,7 @@ class HalService : Service() {
                 when {
                     Settings.canDrawOverlays(serviceContext) -> GrantChannel.Overlay
                     GrantPermissionActivity.opened -> GrantChannel.Activity
-                    !NotificationManagerCompat.from(serviceContext).areNotificationsEnabled() -> GrantChannel.None
+                    HalNotifications.grantNotificationsBlocked(serviceContext) -> GrantChannel.None
                     else -> GrantChannel.Notification
                 }
             }
@@ -305,11 +307,18 @@ class HalService : Service() {
             try {
                 ktorServerManager.start(bindPort, bindHost)
             } catch (e: Exception) {
-                // Typically a BindException (port taken). Record why, then fail as before: the service
-                // must not pretend to run, and the foreground contract is already broken at this point.
+                // Typically a BindException (port taken). Rethrowing would kill the process and START_STICKY
+                // would then restart it into the same failure, over and over. Record why (the Overview shows
+                // it as "Stopped unexpectedly"), satisfy the foreground contract of the startForegroundService
+                // call that created us (else Android throws a different crash), and stop ourselves cleanly.
+                // isServiceRunning stays false; onDestroy tears down what was initialised so far.
                 Log.e(TAG, "Ktor server failed to start on $bindHost:$bindPort", e)
                 stopLog.recordStartupFailure(e)
-                throw e
+                startupFailed = true
+                runCatching { startForegroundNotification(bindHost, bindPort) }
+                    .onFailure { Log.w(TAG, "Could not enter the foreground after the failed start", it) }
+                stopSelf()
+                return
             }
             Log.i(TAG, "Ktor server started on $bindHost:$bindPort")
         } else {
@@ -371,7 +380,7 @@ class HalService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
-        return START_STICKY
+        return if (startupFailed) START_NOT_STICKY else START_STICKY
     }
 
     override fun onDestroy() {
@@ -384,11 +393,12 @@ class HalService : Service() {
         Companion.experimentalConfig = null
         Companion.interfacePreferenceConfig = null
         Companion.serverConfig = null
-        transportRegistry.stopAll()
-        ktorServerManager.stop()
-        pluginRegistry.disconnectAll(this)
+        // onCreate may have given up part way (failed bind), so some of these were never assigned.
+        if (::transportRegistry.isInitialized) transportRegistry.stopAll()
+        if (::ktorServerManager.isInitialized) ktorServerManager.stop()
+        if (::pluginRegistry.isInitialized) pluginRegistry.disconnectAll(this)
         scope.cancel()
-        stopLog.markStoppedCleanly()
+        if (::stopLog.isInitialized) stopLog.markStoppedCleanly()
         super.onDestroy()
     }
 

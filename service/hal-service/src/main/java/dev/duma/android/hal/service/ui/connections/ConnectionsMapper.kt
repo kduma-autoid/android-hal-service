@@ -63,11 +63,11 @@ object ConnectionsMapper {
 
     fun form(facts: ServerFacts) = ServerForm(facts.customPort, facts.port.toString(), facts.lan)
 
-    fun serverState(form: ServerForm, saved: ServerFacts, saving: Boolean = false): ServerSettingsUiState {
+    fun serverState(form: ServerForm, saved: ServerFacts, saving: Boolean = false, portBusy: Boolean = false): ServerSettingsUiState {
         val port = parsePort(form.portText)
         val portError = form.customPort && port == null
         val dirty = form.customPort != saved.customPort || form.lan != saved.lan ||
             (form.customPort && port != saved.port)
-        return ServerSettingsUiState(form, portError, dirty, saving)
+        return ServerSettingsUiState(form, portError, dirty, saving, portBusy)
     }
 }

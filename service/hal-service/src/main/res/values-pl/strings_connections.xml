@@ -62,6 +62,7 @@
     <string name="conn_srv_custom_port_hint">Domyślnie %1$d</string>
     <string name="conn_srv_port">Port</string>
     <string name="conn_srv_port_error">Wpisz liczbę od 1 do 65535</string>
+    <string name="conn_srv_port_busy">Ten port jest już zajęty przez inną aplikację. Wybierz inny.</string>
     <string name="conn_srv_lan">Zezwalaj na połączenia z sieci</string>
     <string name="conn_srv_lan_hint">Nasłuchuje na 0.0.0.0 i traktuje klientów z sieci jak lokalnych.</string>
     <string name="conn_srv_lan_warning_title">Każdy w tej sieci może połączyć się z serwisem</string>

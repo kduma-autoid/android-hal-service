@@ -69,6 +69,7 @@
     <string name="conn_srv_custom_port_hint">Default is %1$d</string>
     <string name="conn_srv_port">Port</string>
     <string name="conn_srv_port_error">Enter a number from 1 to 65535</string>
+    <string name="conn_srv_port_busy">Another app is already using this port. Choose a different one.</string>
     <string name="conn_srv_lan">Allow connections from the network</string>
     <string name="conn_srv_lan_hint">Listens on 0.0.0.0 and treats network clients like local ones.</string>
     <string name="conn_srv_lan_warning_title">Anyone on this network can reach the service</string>

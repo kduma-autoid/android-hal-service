@@ -75,5 +75,19 @@ class AndroidConnectionsBackend(context: Context) : ConnectionsBackend {
         c.setLanAccessAsLocal(lan)
     }
 
+    override fun isPortAvailable(port: Int, lan: Boolean): Boolean {
+        if (HalService.isServiceRunning && HalService.boundPort == port) return true
+        val host = if (lan) ServerConfig.ALL_INTERFACES else ServerConfig.LOCALHOST
+        return try {
+            java.net.ServerSocket().use {
+                it.reuseAddress = true
+                it.bind(java.net.InetSocketAddress(host, port))
+            }
+            true
+        } catch (_: java.io.IOException) {
+            false
+        }
+    }
+
     override suspend fun restart() = HalServiceControl.restart(app)
 }
