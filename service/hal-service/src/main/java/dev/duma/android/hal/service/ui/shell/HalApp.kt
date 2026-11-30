@@ -26,6 +26,23 @@ import dev.duma.android.hal.service.ui.components.LocalShowMessage
 import dev.duma.android.hal.contract.KeyboardFilter
 import dev.duma.android.hal.service.config.PluginSettingsConfig
 import dev.duma.android.hal.service.service.HalService
+import dev.duma.android.hal.service.ui.access.AccessBackend
+import dev.duma.android.hal.service.ui.access.AccessDetailHost
+import dev.duma.android.hal.service.ui.access.AccessDialogs
+import dev.duma.android.hal.service.ui.access.AccessListHost
+import dev.duma.android.hal.service.ui.access.AccessMessages
+import dev.duma.android.hal.service.ui.access.AccessViewModel
+import dev.duma.android.hal.service.ui.access.AndroidAccessBackend
+import dev.duma.android.hal.service.ui.connections.AndroidConnectionsBackend
+import dev.duma.android.hal.service.ui.connections.BroadcastEventsHost
+import dev.duma.android.hal.service.ui.connections.ConnectionsBackend
+import dev.duma.android.hal.service.ui.connections.ConnectionsListHost
+import dev.duma.android.hal.service.ui.connections.ConnectionsMessages
+import dev.duma.android.hal.service.ui.connections.ConnectionsViewModel
+import dev.duma.android.hal.service.ui.connections.ServerSettingsHost
+import dev.duma.android.hal.service.ui.state.ServiceState
+import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.map
 import dev.duma.android.hal.service.ui.hardware.HardwareBackend
 import dev.duma.android.hal.service.ui.hardware.HardwareDetailHost
 import dev.duma.android.hal.service.ui.hardware.HardwareListHost
@@ -66,6 +83,8 @@ private class HalViewModelFactory(
     private val repository: HalStateRepository,
     private val about: AboutInfo,
     private val hardware: HardwareBackend,
+    private val connections: ConnectionsBackend,
+    private val access: AccessBackend,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T = when (modelClass) {
@@ -73,6 +92,12 @@ private class HalViewModelFactory(
         OverviewViewModel::class.java -> OverviewViewModel(repository)
         SettingsViewModel::class.java -> SettingsViewModel(repository, about)
         HardwareViewModel::class.java -> HardwareViewModel(hardware, onChanged = repository::refresh)
+        ConnectionsViewModel::class.java -> ConnectionsViewModel(connections, onChanged = repository::refresh)
+        AccessViewModel::class.java -> AccessViewModel(
+            access,
+            serviceRunning = repository.snapshot.map { it.service == ServiceState.Running }.distinctUntilChanged(),
+            onChanged = repository::refresh,
+        )
         DiagnosticsViewModel::class.java -> DiagnosticsViewModel(repository, about, DeviceInfo(Build.VERSION.RELEASE, Build.VERSION.SDK_INT, Build.MODEL))
         else -> error("Unknown ViewModel $modelClass")
     } as T
@@ -94,12 +119,14 @@ fun HalApp() {
             namer = ResourceInterfaceNamer(app),
         )
     }
-    val factory = remember { HalViewModelFactory(repository, about, hardwareBackend) }
+    val factory = remember { HalViewModelFactory(repository, about, hardwareBackend, AndroidConnectionsBackend(context), AndroidAccessBackend(context)) }
     val shellVm: ShellViewModel = viewModel(factory = factory)
     val overviewVm: OverviewViewModel = viewModel(factory = factory)
     val settingsVm: SettingsViewModel = viewModel(factory = factory)
     val diagnosticsVm: DiagnosticsViewModel = viewModel(factory = factory)
     val hardwareVm: HardwareViewModel = viewModel(factory = factory)
+    val connectionsVm: ConnectionsViewModel = viewModel(factory = factory)
+    val accessVm: AccessViewModel = viewModel(factory = factory)
     val wide = windowWidthDp() >= ListDetailBreakpoint
 
     val shell by shellVm.uiState.collectAsStateWithLifecycle()
@@ -137,6 +164,13 @@ fun HalApp() {
                 nav.push(Screen.Settings, SetupRow.KeyboardFilter)
             }
         }
+        val openWebDemo = {
+            val ok = SystemSettingsLauncher.launch(context, Intent(Intent.ACTION_VIEW, "https://hal.duma.dev/".toUri()))
+            if (!ok) showMessage(context.getString(R.string.settings_no_browser))
+        }
+        val openDeviceSetup = { nav.push(Screen.Settings, SetupRow.Overlay) }
+        ConnectionsMessages(connectionsVm, nav, showMessage)
+        AccessMessages(accessVm, nav, wide, showMessage)
         when {
             onboarding -> {
                 val finish = { OnboardingPrefs.markDone(context); onboarding = false }
@@ -147,10 +181,7 @@ fun HalApp() {
                 callbacks = SettingsCallbacks(
                     onBack = { nav.back() },
                     onSetup = setupActions,
-                    onOpenWebDemo = {
-                        val ok = SystemSettingsLauncher.launch(context, Intent(Intent.ACTION_VIEW, "https://hal.duma.dev/".toUri()))
-                        if (!ok) showMessage(context.getString(R.string.settings_no_browser))
-                    },
+                    onOpenWebDemo = openWebDemo,
                     onOpenDiagnostics = { nav.push(Screen.Diagnostics) },
                     onHowTo = { helpRow = it.name },
                     onDismissHelp = { helpRow = null },
@@ -167,6 +198,11 @@ fun HalApp() {
                 val state by diagnosticsVm.uiState.collectAsStateWithLifecycle()
                 DiagnosticsScreen(state, DiagnosticsCallbacks(onBack = { nav.back() }, onShare = { shareText(context, it) }))
             }
+            nav.top == Screen.BroadcastEvents -> BroadcastEventsHost(nav, connectionsVm, shell, shellCallbacks, snackbar, onStart = shellVm::start)
+            nav.top == Screen.ServerSettings -> ServerSettingsHost(nav, connectionsVm, shell, shellCallbacks, snackbar)
+            nav.destination == MainDestination.Access && !wide && nav.accessOpened != null -> AccessDetailHost(
+                nav, accessVm, shell, shellCallbacks, snackbar, onStart = shellVm::start, onOpenDeviceSetup = openDeviceSetup,
+            )
             nav.destination == MainDestination.Hardware && !wide && nav.hardwareTop != null -> HardwareDetailHost(
                 nav, hardwareVm, shell, shellCallbacks, snackbar, onStart = shellVm::start, onKeyboardSettings = openKeyboardSettings,
             )
@@ -186,10 +222,14 @@ fun HalApp() {
                         )
                     }
                     MainDestination.Hardware -> HardwareListHost(nav, hardwareVm, padding, onStart = shellVm::start, onKeyboardSettings = openKeyboardSettings)
-                    else -> ComingSoonScreen(nav.destination, padding)
+                    MainDestination.Connections -> ConnectionsListHost(nav, connectionsVm, padding, onStart = shellVm::start, onOpenWebDemo = openWebDemo)
+                    MainDestination.Access -> AccessListHost(
+                        nav, accessVm, padding, wide, showMessage, onStart = shellVm::start, onOpenDeviceSetup = openDeviceSetup,
+                    )
                 }
             }
         }
+        AccessDialogs(accessVm)
         if (shell.stopDialogVisible) StopServiceDialog(onConfirm = shellVm::confirmStop, onDismiss = shellVm::dismissStop)
     }
 }

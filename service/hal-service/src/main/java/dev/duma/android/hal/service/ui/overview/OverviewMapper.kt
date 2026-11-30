@@ -1,5 +1,7 @@
 package dev.duma.android.hal.service.ui.overview
 
+import dev.duma.android.hal.service.ui.access.AccessTab
+import dev.duma.android.hal.service.ui.access.RequestFilter
 import dev.duma.android.hal.service.ui.hardware.HardwareRef
 import dev.duma.android.hal.service.ui.hardware.HardwareTab
 import dev.duma.android.hal.service.ui.shell.MainDestination
@@ -57,6 +59,10 @@ object OverviewMapper {
                 ),
             )
         }
+        // Requests that never reached a person: only worth a row while the cause (no overlay) still stands.
+        if (s.requestsNotShown > 0 && !d.overlayGranted) {
+            add(AttentionItem(AttentionKind.RequestsNotShown, NavTarget.Access(AccessTab.Requests, RequestFilter.NotShown), args = listOf(s.requestsNotShown.toString())))
+        }
         if (s.service == ServiceState.Running) {
             interfaceRows(s.interfaces).filter { it.ready == 0 }.forEach {
                 add(
@@ -68,7 +74,7 @@ object OverviewMapper {
                 )
             }
             if (s.boundToAllInterfaces) {
-                add(AttentionItem(AttentionKind.LanReachable, NavTarget.Destination(MainDestination.Connections)))
+                add(AttentionItem(AttentionKind.LanReachable, NavTarget.ServerSettings))
             }
         }
     }

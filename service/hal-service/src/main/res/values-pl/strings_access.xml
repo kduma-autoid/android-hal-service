@@ -1,0 +1,157 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="access_title">Dostęp</string>
+    <string name="access_tab_tokens">Tokeny %1$d</string>
+    <string name="access_tab_tokens_plain">Tokeny</string>
+    <string name="access_tab_signin">Logowanie</string>
+    <string name="access_tab_requests">Prośby</string>
+
+    <string name="access_full_access">Pełny dostęp</string>
+    <string name="access_service_only">Tylko metody serwisowe</string>
+    <plurals name="access_permissions_count">
+        <item quantity="one">%d uprawnienie</item>
+        <item quantity="few">%d uprawnienia</item>
+        <item quantity="many">%d uprawnień</item>
+        <item quantity="other">%d uprawnienia</item>
+    </plurals>
+    <string name="access_never_expires">Bezterminowy</string>
+    <string name="access_expires_in">Wygasa za %1$s</string>
+    <plurals name="access_dur_minutes">
+        <item quantity="one">%d min</item>
+        <item quantity="few">%d min</item>
+        <item quantity="many">%d min</item>
+        <item quantity="other">%d min</item>
+    </plurals>
+    <plurals name="access_dur_hours">
+        <item quantity="one">%d godz.</item>
+        <item quantity="few">%d godz.</item>
+        <item quantity="many">%d godz.</item>
+        <item quantity="other">%d godz.</item>
+    </plurals>
+    <plurals name="access_dur_days">
+        <item quantity="one">%d dzień</item>
+        <item quantity="few">%d dni</item>
+        <item quantity="many">%d dni</item>
+        <item quantity="other">%d dnia</item>
+    </plurals>
+    <string name="access_type_android">Aplikacja na Androida</string>
+    <string name="access_type_web">Aplikacja webowa</string>
+    <string name="access_type_service">Usługa</string>
+    <string name="access_tokens_empty_title">Brak aktywnych tokenów</string>
+    <string name="access_tokens_empty_body">Aplikacje pojawią się tutaj po przyznaniu im dostępu.</string>
+    <string name="access_tokens_stopped_body">Uruchom serwis, aby zobaczyć tokeny dostępu.</string>
+    <string name="access_tokens_select_title">Wybierz token</string>
+    <string name="access_tokens_select_body">Wybierz token, aby zobaczyć, do kogo należy.</string>
+    <string name="access_open_token">Pokaż szczegóły</string>
+
+    <string name="access_token_title">Token</string>
+    <string name="access_full_title">Pełny dostęp</string>
+    <string name="access_full_body">Ten klient może wywołać każdą metodę oprócz metod super i eksperymentalnych.</string>
+    <string name="access_section_client">Klient</string>
+    <string name="access_field_type">Typ</string>
+    <string name="access_field_package">Pakiet</string>
+    <string name="access_field_origin">Origin</string>
+    <string name="access_field_certificate">Certyfikat podpisu</string>
+    <string name="access_section_permissions">Uprawnienia</string>
+    <string name="access_perm_everything">Wszystko</string>
+    <string name="access_perm_everything_body">Cały sprzęt i wszystkie metody (*)</string>
+    <string name="access_perm_service_title">Tylko metody serwisowe</string>
+    <string name="access_perm_service_body">Może wywoływać tylko system.*.</string>
+    <string name="access_perm_all_methods">Wszystkie metody</string>
+    <string name="access_section_grant">Przyznanie</string>
+    <string name="access_field_granted">Przyznano</string>
+    <string name="access_field_expires">Wygasa</string>
+    <string name="access_field_token">Token</string>
+    <string name="access_never">Nigdy</string>
+    <string name="access_expires_relative">%1$s (za %2$s)</string>
+    <string name="access_by_person">przez osobę przy urządzeniu</string>
+    <string name="access_by_service_key">kluczem serwisowym %1$s</string>
+    <string name="access_by_service_key_plain">kluczem serwisowym</string>
+    <string name="access_by_device_key">kluczem urządzenia</string>
+    <string name="access_by_device_key_subject">kluczem urządzenia %1$s</string>
+    <string name="access_by_other">przez: %1$s</string>
+    <string name="access_token_gone_title">Nie znaleziono tokenu</string>
+    <string name="access_token_gone_body">Mógł zostać cofnięty albo wygasnąć.</string>
+    <string name="access_back_to_tokens">Wróć do tokenów</string>
+
+    <string name="access_revoke">Cofnij dostęp</string>
+    <string name="access_revoke_short">Cofnij</string>
+    <string name="access_revoke_title">Cofnąć dostęp aplikacji %1$s?</string>
+    <string name="access_revoke_body">Straci od razu dostęp do sprzętu i będzie musiała poprosić ponownie.</string>
+    <string name="access_revoked">Cofnięto dostęp: %1$s</string>
+    <string name="access_revoke_failed">Nie udało się cofnąć dostępu: %1$s. Spróbuj ponownie.</string>
+
+    <string name="access_si_requests">Prośby o dostęp</string>
+    <string name="access_si_super_title">Zezwalaj na uprawnienia super w prośbach</string>
+    <string name="access_si_super_body">Pozwala osobie przy urządzeniu zatwierdzać wrażliwe metody. Gdy wyłączone, mogą je przyznać tylko klucze serwisowe.</string>
+    <string name="access_si_super_dialog_title">Zezwolić na uprawnienia super w prośbach?</string>
+    <string name="access_si_super_dialog_body">Osoby korzystające z urządzenia będą mogły zatwierdzać dostęp do wrażliwych metod, np. surowych poleceń drukarki albo zapisu kart.</string>
+    <string name="access_si_super_allow">Zezwól</string>
+    <string name="access_si_device_key">Klucz urządzenia</string>
+    <string name="access_si_device_key_title">Logowanie kluczem urządzenia</string>
+    <string name="access_si_device_key_body">Aplikacje mogą uzyskać token za pomocą JWT podpisanego kluczem tego urządzenia (HS256).</string>
+    <string name="access_si_key_label">Klucz urządzenia</string>
+    <string name="access_si_key_show">Pokaż klucz</string>
+    <string name="access_si_key_hide">Ukryj klucz</string>
+    <string name="access_si_key_copy">Kopiuj klucz</string>
+    <string name="access_si_key_masked">Ukryty klucz</string>
+    <string name="access_si_key_note">Unikalny dla tego urządzenia. Każdy, kto go zna, może sam przyznać sobie dostęp — udostępniaj go tylko zaufanym aplikacjom.</string>
+    <string name="access_si_key_copied">Skopiowano klucz urządzenia</string>
+
+    <string name="access_rq_filter_all">Wszystkie %1$d</string>
+    <string name="access_rq_filter_allowed">Zezwolone %1$d</string>
+    <string name="access_rq_filter_denied">Odrzucone %1$d</string>
+    <string name="access_rq_filter_timed_out">Bez odpowiedzi %1$d</string>
+    <string name="access_rq_filter_not_shown">Niepokazane %1$d</string>
+    <string name="access_rq_today">Dzisiaj</string>
+    <string name="access_rq_yesterday">Wczoraj</string>
+    <string name="access_rq_allowed_always">Zezwolono zawsze</string>
+    <string name="access_rq_allowed_today">Zezwolono na dziś</string>
+    <string name="access_rq_denied">Odrzucono</string>
+    <string name="access_rq_timed_out">Upłynął czas</string>
+    <string name="access_rq_cancelled">Anulowano — aplikacja przestała czekać</string>
+    <string name="access_rq_not_shown">Niepokazane — brak uprawnienia do wyświetlania</string>
+    <string name="access_rq_empty_title">Brak próśb o dostęp</string>
+    <string name="access_rq_empty_body">Tutaj pojawią się prośby, które wymagały odpowiedzi osoby przy urządzeniu.</string>
+    <string name="access_rq_filter_empty">Żadna prośba nie pasuje do filtra</string>
+    <string name="access_rq_show_all">Pokaż wszystkie</string>
+    <string name="access_rq_retention">Przechowuje ostatnie %1$d próśb z ostatnich %2$d dni.</string>
+    <string name="access_rq_select_title">Wybierz prośbę</string>
+    <string name="access_rq_select_body">Wybierz prośbę, aby zobaczyć, co się stało.</string>
+    <string name="access_rq_detail_title">Prośba o dostęp</string>
+    <string name="access_rq_gone_title">Nie znaleziono prośby</string>
+    <string name="access_rq_gone_body">Mogła zostać usunięta, aby historia była krótka.</string>
+    <string name="access_back_to_requests">Wróć do próśb</string>
+    <string name="access_rq_field_client_id">ID klienta</string>
+    <string name="access_rq_field_result">Wynik</string>
+    <string name="access_rq_field_time">Czas</string>
+    <string name="access_rq_field_shown">Wyświetlono jako</string>
+    <string name="access_rq_field_wait">Czekała</string>
+    <string name="access_rq_section_outcome">Przebieg</string>
+    <string name="access_rq_section_asked">Zażądano</string>
+    <plurals name="access_rq_seconds">
+        <item quantity="one">%d sekundę</item>
+        <item quantity="few">%d sekundy</item>
+        <item quantity="many">%d sekund</item>
+        <item quantity="other">%d sekundy</item>
+    </plurals>
+    <string name="access_rq_channel_overlay">Okno nad innymi aplikacjami</string>
+    <string name="access_rq_channel_activity">Okno otwarte z powiadomienia</string>
+    <string name="access_rq_channel_notification">Powiadomienie (nikt go nie otworzył)</string>
+    <string name="access_rq_channel_none">Nie dało się pokazać</string>
+    <string name="access_rq_why_timed_out">Nikt nie odpowiedział na czas. Aplikacja dostała błąd przekroczenia czasu.</string>
+    <string name="access_rq_why_cancelled">Aplikacja przestała czekać, zanim ktokolwiek odpowiedział.</string>
+    <string name="access_rq_why_not_shown_title">Nie dało się pokazać okna</string>
+    <string name="access_rq_why_not_shown_body">Zezwól na wyświetlanie nad innymi aplikacjami albo na powiadomienia, aby prośby docierały do osoby przy urządzeniu.</string>
+    <string name="access_rq_open_setup">Otwórz konfigurację urządzenia</string>
+
+    <plurals name="attention_requests_title">
+        <item quantity="one">%d prośba o dostęp nie została pokazana</item>
+        <item quantity="few">%d prośby o dostęp nie zostały pokazane</item>
+        <item quantity="many">%d próśb o dostęp nie zostało pokazanych</item>
+        <item quantity="other">%d prośby o dostęp nie zostało pokazanych</item>
+    </plurals>
+    <string name="attention_requests_body">Serwis nie mógł pokazać okna, więc aplikacja dostała przekroczenie czasu.</string>
+    <string name="attention_target_requests">Prośby o dostęp</string>
+    <string name="attention_target_server_settings">Ustawienia serwera</string>
+</resources>

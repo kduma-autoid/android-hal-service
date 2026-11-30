@@ -5,14 +5,14 @@ import dev.duma.android.hal.service.ui.shell.NavTarget
 /** Service state as the Overview shows it. [StoppedUnexpectedly] is [dev.duma.android.hal.service.ui.state.ServiceState.Stopped] with a non-user [LastStopUi]. */
 enum class OverviewService { Running, Stopped, Starting, Failed, StoppedUnexpectedly }
 
-enum class AttentionKind { NotificationsOff, OverlayOff, KeyboardFilterOff, InterfaceNoProvider, LanReachable }
+enum class AttentionKind { NotificationsOff, OverlayOff, KeyboardFilterOff, InterfaceNoProvider, LanReachable, RequestsNotShown }
 
 /**
  * One "Needs attention" row; a chevron-only link to [target]. Texts are chosen by the screen from
  * [kind] and [args] so the mapping stays testable without Android resources.
  *
  * Args: KeyboardFilterOff = first plugin name; InterfaceNoProvider = interface name, broken provider
- * name or "", interface id.
+ * name or "", interface id; RequestsNotShown = the count.
  */
 data class AttentionItem(
     val kind: AttentionKind,

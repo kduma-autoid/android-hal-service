@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import dev.duma.android.hal.contract.KeyboardFilter
+import dev.duma.android.hal.service.auth.TokenDatabase
 import dev.duma.android.hal.contract.isInterfaceDefinerOnly
 import dev.duma.android.hal.service.service.HalService
 import dev.duma.android.hal.service.service.HalServiceControl
@@ -27,6 +28,8 @@ class AndroidHalSource(private val context: Context) : HalSource {
     /** Tokens are read from Room, which is heavier than the statics, so they are refreshed less often. */
     private var tokensAt = 0L
     private var tokenCounts = 0 to 0
+    private var notShownAt = 0L
+    private var notShown = 0
 
     override suspend fun read(): HalSnapshot {
         val running = HalService.isServiceRunning
@@ -94,6 +97,7 @@ class AndroidHalSource(private val context: Context) : HalSource {
             transportsTotal = command.size + event.size,
             broadcastOn = broadcast?.isRunning,
             lastStop = if (!running) stopLog.lastStop() else null,
+            requestsNotShown = readNotShown(),
         )
     }
 
@@ -125,6 +129,20 @@ class AndroidHalSource(private val context: Context) : HalSource {
         return tokenCounts
     }
 
+    /** Requests of the last 24 h that no one could see (improvement #11); same refresh rate as the token counts. */
+    private suspend fun readNotShown(): Int {
+        val now = System.currentTimeMillis()
+        if (now - notShownAt > TOKEN_REFRESH_MS) {
+            notShown = try {
+                TokenDatabase.get(context).accessRequestDao().countNotShownSince(now - NOT_SHOWN_WINDOW_MS)
+            } catch (_: Exception) {
+                notShown
+            }
+            notShownAt = now
+        }
+        return notShown
+    }
+
     override fun start() {
         stopLog.clear()
         HalServiceControl.start(context)
@@ -136,6 +154,7 @@ class AndroidHalSource(private val context: Context) : HalSource {
 
     companion object {
         private const val TOKEN_REFRESH_MS = 5_000L
+        private const val NOT_SHOWN_WINDOW_MS = 24L * 60 * 60 * 1000
 
         /** "[Interface] Printer" (definer plugin name) -> "Printer"; no definer -> the id, capitalised. */
         internal fun interfaceDisplayName(interfaceId: String, definerName: String?): String =

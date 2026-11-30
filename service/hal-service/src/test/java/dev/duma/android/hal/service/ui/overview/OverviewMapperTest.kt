@@ -77,10 +77,10 @@ class OverviewMapperTest {
         assertEquals(NavTarget.Hardware(HardwareTab.Interfaces, HardwareRef.Interface("light")), item.target)
     }
 
-    @Test fun `LAN bind adds a row that links to Connections`() {
+    @Test fun `LAN bind adds a row that links to Server settings`() {
         val item = OverviewMapper.attention(PreviewHalState.lan).last()
         assertEquals(AttentionKind.LanReachable, item.kind)
-        assertEquals(NavTarget.Destination(MainDestination.Connections), item.target)
+        assertEquals(NavTarget.ServerSettings, item.target)
     }
 
     @Test fun `rows are ordered by weight`() {

@@ -334,6 +334,8 @@ private fun AttentionCard(items: List<AttentionItem>, callbacks: OverviewCallbac
                         is NavTarget.Destination ->
                             if ((item.target as NavTarget.Destination).destination == MainDestination.Connections) R.string.attention_target_connections
                             else R.string.attention_target_hardware
+                        NavTarget.ServerSettings -> R.string.attention_target_server_settings
+                        is NavTarget.Access -> R.string.attention_target_requests
                     },
                 )
                 LinkRow(
@@ -359,6 +361,10 @@ private fun attentionTexts(item: AttentionItem): Pair<String, String> = when (it
         if (item.args[1].isEmpty()) stringResource(R.string.attention_interface_body_none, item.args[2])
         else stringResource(R.string.attention_interface_body, item.args[1], item.args[2])
     AttentionKind.LanReachable -> stringResource(R.string.attention_lan_title) to stringResource(R.string.attention_lan_body)
+    AttentionKind.RequestsNotShown -> {
+        val n = item.args[0].toInt()
+        pluralStringResource(R.plurals.attention_requests_title, n, n) to stringResource(R.string.attention_requests_body)
+    }
 }
 
 @Composable

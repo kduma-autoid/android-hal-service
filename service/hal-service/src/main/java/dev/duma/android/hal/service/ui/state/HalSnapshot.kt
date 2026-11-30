@@ -60,6 +60,8 @@ data class HalSnapshot(
     /** Null when there is no broadcast transport. */
     val broadcastOn: Boolean? = null,
     val lastStop: LastStop? = null,
+    /** Access requests of the last 24 hours that nobody could see (improvement #11). */
+    val requestsNotShown: Int = 0,
 ) {
     val boundToAllInterfaces: Boolean get() = host == ALL_INTERFACES
 

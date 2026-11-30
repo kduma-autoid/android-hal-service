@@ -1,0 +1,155 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Access: tabs, tokens, sign-in, request history (ui/access) -->
+    <string name="access_title">Access</string>
+    <string name="access_tab_tokens">Tokens %1$d</string>
+    <string name="access_tab_tokens_plain">Tokens</string>
+    <string name="access_tab_signin">Sign-in</string>
+    <string name="access_tab_requests">Requests</string>
+
+    <!-- Tokens: list -->
+    <string name="access_full_access">Full access</string>
+    <string name="access_service_only">Service methods only</string>
+    <plurals name="access_permissions_count">
+        <item quantity="one">%d permission</item>
+        <item quantity="other">%d permissions</item>
+    </plurals>
+    <string name="access_never_expires">Never expires</string>
+    <string name="access_expires_in">Expires in %1$s</string>
+    <string name="access_join">%1$s · %2$s</string>
+    <plurals name="access_dur_minutes">
+        <item quantity="one">%d min</item>
+        <item quantity="other">%d min</item>
+    </plurals>
+    <plurals name="access_dur_hours">
+        <item quantity="one">%d h</item>
+        <item quantity="other">%d h</item>
+    </plurals>
+    <plurals name="access_dur_days">
+        <item quantity="one">%d day</item>
+        <item quantity="other">%d days</item>
+    </plurals>
+    <string name="access_type_android">Android app</string>
+    <string name="access_type_web">Web app</string>
+    <string name="access_type_service">Service</string>
+    <string name="access_tokens_empty_title">No active tokens</string>
+    <string name="access_tokens_empty_body">Apps appear here after they are granted access.</string>
+    <string name="access_tokens_stopped_body">Start the service to see access tokens.</string>
+    <string name="access_tokens_select_title">Select a token</string>
+    <string name="access_tokens_select_body">Choose a token to see who it belongs to.</string>
+    <string name="access_open_token">Show details</string>
+
+    <!-- Tokens: detail -->
+    <string name="access_token_title">Token</string>
+    <string name="access_full_title">Full access</string>
+    <string name="access_full_body">This client can call every method except super and experimental ones.</string>
+    <string name="access_section_client">Client</string>
+    <string name="access_field_type">Type</string>
+    <string name="access_field_package">Package</string>
+    <string name="access_field_origin">Origin</string>
+    <string name="access_field_certificate">Signing certificate</string>
+    <string name="access_section_permissions">Permissions</string>
+    <string name="access_perm_everything">Everything</string>
+    <string name="access_perm_everything_body">All hardware and methods (*)</string>
+    <string name="access_perm_service_title">Service methods only</string>
+    <string name="access_perm_service_body">Can call system.* only.</string>
+    <string name="access_perm_all_methods">All methods</string>
+    <string name="access_section_grant">Grant</string>
+    <string name="access_field_granted">Granted</string>
+    <string name="access_field_expires">Expires</string>
+    <string name="access_field_token">Token</string>
+    <string name="access_never">Never</string>
+    <string name="access_expires_relative">%1$s (in %2$s)</string>
+    <string name="access_granted_value">%1$s · %2$s</string>
+    <string name="access_by_person">by a person on this device</string>
+    <string name="access_by_service_key">by service key %1$s</string>
+    <string name="access_by_service_key_plain">by service key</string>
+    <string name="access_by_device_key">by device key</string>
+    <string name="access_by_device_key_subject">by device key %1$s</string>
+    <string name="access_by_other">by %1$s</string>
+    <string name="access_token_gone_title">Token not found</string>
+    <string name="access_token_gone_body">It may have been revoked or may have expired.</string>
+    <string name="access_back_to_tokens">Back to tokens</string>
+
+    <!-- Revoke -->
+    <string name="access_revoke">Revoke access</string>
+    <string name="access_revoke_short">Revoke</string>
+    <string name="access_revoke_title">Revoke access for %1$s?</string>
+    <string name="access_revoke_body">It will lose access to hardware right away and will have to ask again.</string>
+    <string name="access_revoked">Access revoked for %1$s</string>
+    <string name="access_revoke_failed">Couldn\'t revoke access for %1$s. Try again.</string>
+
+    <!-- Sign-in -->
+    <string name="access_si_requests">Access requests</string>
+    <string name="access_si_super_title">Allow super permissions in requests</string>
+    <string name="access_si_super_body">Lets a person on this device approve sensitive methods. When off, only a service key can grant them.</string>
+    <string name="access_si_super_dialog_title">Allow super permissions in requests?</string>
+    <string name="access_si_super_dialog_body">People using this device will be able to approve access to sensitive methods, such as raw printer commands or writing cards.</string>
+    <string name="access_si_super_allow">Allow</string>
+    <string name="access_si_device_key">Device key</string>
+    <string name="access_si_device_key_title">Sign in with device key</string>
+    <string name="access_si_device_key_body">Apps can get a token with a JWT signed by this device\'s key (HS256).</string>
+    <string name="access_si_key_label">Device key</string>
+    <string name="access_si_key_show">Show key</string>
+    <string name="access_si_key_hide">Hide key</string>
+    <string name="access_si_key_copy">Copy key</string>
+    <string name="access_si_key_masked">Hidden key</string>
+    <string name="access_si_key_note">Unique to this device. Anyone with this key can grant themselves access — share it only with apps you trust.</string>
+    <string name="access_si_key_copied">Device key copied</string>
+
+    <!-- Requests -->
+    <string name="access_rq_filter_all">All %1$d</string>
+    <string name="access_rq_filter_allowed">Allowed %1$d</string>
+    <string name="access_rq_filter_denied">Denied %1$d</string>
+    <string name="access_rq_filter_timed_out">Timed out %1$d</string>
+    <string name="access_rq_filter_not_shown">Not shown %1$d</string>
+    <string name="access_rq_today">Today</string>
+    <string name="access_rq_yesterday">Yesterday</string>
+    <string name="access_rq_allowed_always">Always allowed</string>
+    <string name="access_rq_allowed_today">Allowed for today</string>
+    <string name="access_rq_denied">Denied</string>
+    <string name="access_rq_timed_out">Timed out</string>
+    <string name="access_rq_cancelled">Cancelled — the app gave up</string>
+    <string name="access_rq_not_shown">Not shown — no permission to display</string>
+    <string name="access_rq_row_meta">%1$s · %2$s</string>
+    <string name="access_rq_empty_title">No access requests yet</string>
+    <string name="access_rq_empty_body">Requests that needed a person\'s answer are listed here.</string>
+    <string name="access_rq_filter_empty">No requests match this filter</string>
+    <string name="access_rq_show_all">Show all</string>
+    <string name="access_rq_retention">Keeps the last %1$d requests from the past %2$d days.</string>
+    <string name="access_rq_select_title">Select a request</string>
+    <string name="access_rq_select_body">Choose a request to see what happened.</string>
+    <string name="access_rq_detail_title">Access request</string>
+    <string name="access_rq_gone_title">Request not found</string>
+    <string name="access_rq_gone_body">It may have been removed to keep the history short.</string>
+    <string name="access_back_to_requests">Back to requests</string>
+    <string name="access_rq_field_client_id">Client ID</string>
+    <string name="access_rq_field_result">Result</string>
+    <string name="access_rq_field_time">Time</string>
+    <string name="access_rq_field_shown">Shown as</string>
+    <string name="access_rq_field_wait">Waited</string>
+    <string name="access_rq_section_outcome">Outcome</string>
+    <string name="access_rq_section_asked">Asked for</string>
+    <plurals name="access_rq_seconds">
+        <item quantity="one">%d second</item>
+        <item quantity="other">%d seconds</item>
+    </plurals>
+    <string name="access_rq_channel_overlay">Dialog over other apps</string>
+    <string name="access_rq_channel_activity">Dialog opened from the notification</string>
+    <string name="access_rq_channel_notification">Notification (nobody opened it)</string>
+    <string name="access_rq_channel_none">Could not be shown</string>
+    <string name="access_rq_why_timed_out">Nobody answered in time. The app got a timeout error.</string>
+    <string name="access_rq_why_cancelled">The app stopped waiting before anybody answered.</string>
+    <string name="access_rq_why_not_shown_title">The dialog could not be shown</string>
+    <string name="access_rq_why_not_shown_body">Allow display over other apps, or notifications, so access requests reach a person.</string>
+    <string name="access_rq_open_setup">Open device setup</string>
+
+    <!-- Overview: needs attention -->
+    <plurals name="attention_requests_title">
+        <item quantity="one">%d access request was not shown</item>
+        <item quantity="other">%d access requests were not shown</item>
+    </plurals>
+    <string name="attention_requests_body">HAL Service could not show the dialog, so the app got a timeout.</string>
+    <string name="attention_target_requests">Access requests</string>
+    <string name="attention_target_server_settings">Server settings</string>
+</resources>

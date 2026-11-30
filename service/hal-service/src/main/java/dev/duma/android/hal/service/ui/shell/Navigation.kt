@@ -4,6 +4,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
+import dev.duma.android.hal.service.ui.access.AccessRef
+import dev.duma.android.hal.service.ui.access.AccessTab
+import dev.duma.android.hal.service.ui.access.RequestFilter
 import dev.duma.android.hal.service.ui.hardware.HardwareRef
 import dev.duma.android.hal.service.ui.hardware.HardwareTab
 import dev.duma.android.hal.service.ui.state.SetupRow
@@ -19,12 +22,18 @@ sealed interface NavTarget {
     /** Hardware on [tab], opening [ref] when given (an interface or plugin detail page). */
     data class Hardware(val tab: HardwareTab, val ref: HardwareRef? = null) : NavTarget
 
+    /** Connections -> Server settings (development builds). */
+    data object ServerSettings : NavTarget
+
+    /** Access on [tab]; for Requests, with [filter] applied. */
+    data class Access(val tab: AccessTab, val filter: RequestFilter = RequestFilter.All) : NavTarget
+
     /** Settings -> Device setup, with [row] scrolled into view and highlighted. */
     data class DeviceSetup(val row: SetupRow) : NavTarget
 }
 
 /** Screens pushed over the main destinations. */
-enum class Screen { Settings, Diagnostics }
+enum class Screen { Settings, Diagnostics, BroadcastEvents, ServerSettings }
 
 /**
  * Simple state-based navigation: the selected main destination plus a back stack of pushed screens.
@@ -36,6 +45,9 @@ class AppNavState(
     highlight: SetupRow? = null,
     hardwareTab: HardwareTab = HardwareTab.Plugins,
     hardwareStack: List<HardwareRef> = emptyList(),
+    accessTab: AccessTab = AccessTab.Tokens,
+    accessOpened: AccessRef? = null,
+    requestFilter: RequestFilter = RequestFilter.All,
 ) {
     var destination by mutableStateOf(destination)
         private set
@@ -53,6 +65,18 @@ class AppNavState(
      * Narrow windows show the last one full screen; wide windows show it in the detail pane.
      */
     var hardwareStack by mutableStateOf(hardwareStack)
+        private set
+
+    /** Tokens, Sign-in or Requests of the Access destination. */
+    var accessTab by mutableStateOf(accessTab)
+        private set
+
+    /** The token or request whose detail was opened; narrow windows show it full screen, wide ones in the pane. */
+    var accessOpened by mutableStateOf(accessOpened)
+        private set
+
+    /** Decision filter of the Requests tab. */
+    var requestFilter by mutableStateOf(requestFilter)
         private set
 
     val hardwareTop: HardwareRef? get() = hardwareStack.lastOrNull()
@@ -87,6 +111,24 @@ class AppNavState(
         hardwareStack = hardwareStack + ref
     }
 
+    fun selectAccessTab(tab: AccessTab) {
+        accessTab = tab
+        accessOpened = null
+    }
+
+    fun showAccess(ref: AccessRef) {
+        accessTab = ref.tab
+        accessOpened = ref
+    }
+
+    fun closeAccess() {
+        accessOpened = null
+    }
+
+    fun filterRequests(filter: RequestFilter) {
+        requestFilter = filter
+    }
+
     fun open(target: NavTarget) = when (target) {
         is NavTarget.Destination -> select(target.destination)
         is NavTarget.Hardware -> {
@@ -95,6 +137,15 @@ class AppNavState(
             target.ref?.let(::showHardware) ?: Unit
         }
         is NavTarget.DeviceSetup -> push(Screen.Settings, target.row)
+        NavTarget.ServerSettings -> {
+            select(MainDestination.Connections)
+            push(Screen.ServerSettings)
+        }
+        is NavTarget.Access -> {
+            select(MainDestination.Access)
+            selectAccessTab(target.tab)
+            if (target.tab == AccessTab.Requests) filterRequests(target.filter) else Unit
+        }
     }
 
     /** Pops one pushed screen; false when already at a main destination (let the system handle back). */
@@ -110,12 +161,18 @@ class AppNavState(
      * goes back to the list; on a wide one the page is a pane, so only a page reached by a link pops.
      */
     fun canGoBack(wide: Boolean): Boolean =
-        stack.isNotEmpty() || (stack.isEmpty() && destination == MainDestination.Hardware && hardwareStack.size > (if (wide) 1 else 0))
+        stack.isNotEmpty() ||
+            (destination == MainDestination.Hardware && hardwareStack.size > (if (wide) 1 else 0)) ||
+            (destination == MainDestination.Access && !wide && accessOpened != null)
 
     /** Back for [canGoBack]; false when the system should handle it. */
     fun goBack(wide: Boolean): Boolean {
         if (back()) return true
         if (!canGoBack(wide)) return false
+        if (destination == MainDestination.Access) {
+            accessOpened = null
+            return true
+        }
         hardwareStack = hardwareStack.dropLast(1)
         hardwareStack.lastOrNull()?.let { hardwareTab = it.tab }
         return true
@@ -123,19 +180,25 @@ class AppNavState(
 
     companion object {
         val Saver = listSaver<AppNavState, String>(
-            // destination, highlight, hardware tab, hardware stack size, hardware stack..., then the screen stack
+            // destination, highlight, hardware tab, hardware stack size, access tab, opened access page, request filter,
+            // hardware stack..., then the screen stack
             save = {
-                listOf(it.destination.name, it.highlight?.name.orEmpty(), it.hardwareTab.name, it.hardwareStack.size.toString()) +
-                    it.hardwareStack.map(HardwareRef::encode) + it.stack.map(Screen::name)
+                listOf(
+                    it.destination.name, it.highlight?.name.orEmpty(), it.hardwareTab.name, it.hardwareStack.size.toString(),
+                    it.accessTab.name, it.accessOpened?.encode().orEmpty(), it.requestFilter.name,
+                ) + it.hardwareStack.map(HardwareRef::encode) + it.stack.map(Screen::name)
             },
             restore = { l ->
                 val n = l[3].toInt()
                 AppNavState(
                     MainDestination.valueOf(l[0]),
-                    l.drop(4 + n).map(Screen::valueOf),
+                    l.drop(7 + n).map(Screen::valueOf),
                     l[1].takeIf { it.isNotEmpty() }?.let(SetupRow::valueOf),
                     HardwareTab.valueOf(l[2]),
-                    l.subList(4, 4 + n).mapNotNull(HardwareRef::decode),
+                    l.subList(7, 7 + n).mapNotNull(HardwareRef::decode),
+                    AccessTab.valueOf(l[4]),
+                    l[5].takeIf { it.isNotEmpty() }?.let(AccessRef::decode),
+                    RequestFilter.valueOf(l[6]),
                 )
             },
         )
