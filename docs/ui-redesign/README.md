@@ -1,0 +1,301 @@
+# Propozycja redesignu interfejsu HAL Service (Material 3)
+
+Ten katalog zawiera przegląd obecnego interfejsu aplikacji HAL Service (Android) i propozycję jego przeprojektowania w Material 3 / Jetpack Compose. **Ten PR nie zmienia kodu aplikacji**: zawiera wyłącznie dokumentację i obrazy. Ma posłużyć do decyzji, czy i w jakim zakresie wdrażać zmiany.
+
+**Dlaczego.** Obecny UI to programowo budowane widoki (Views) w motywie Material 2 (`Theme.MaterialComponents`) z paletą z szablonu Android Studio (fiolet `#6200EE`, teal `#03DAC5`), niezwiązaną z indygo marki. Kolory statusów są zahardkodowane (zielony, czerwony, szary z alfą 50%), więc w ciemnym motywie część tekstów ma kontrast poniżej 3:1, a stan bywa przekazywany wyłącznie kolorem. Nawigacja to modalna szuflada z siedmioma pozycjami bez ikon, ekrany nie adaptują się do szerokich terminali POS (na 1280dp przyciski mają ok. 600dp), a unieważnienie tokenu jest możliwe tylko gestem swipe. Dialog zgody, czyli najczęstsza interakcja człowieka z aplikacją, ma dwie niespójne wersje (overlay zawsze w jasnym motywie frameworka, Activity w motywie aplikacji), a „Deny” potrafi wypaść między dwiema opcjami zgody.
+
+**Co zawiera PR.**
+
+| Plik / katalog | Zawartość |
+|---|---|
+| [`README.md`](README.md) | ten dokument: streszczenie, galeria „przed i po”, założenia do potwierdzenia, plan migracji |
+| [`specyfikacja.md`](specyfikacja.md) | pełna specyfikacja (audyt, architektura informacji, system wizualny, specyfikacja ekranów, plan migracji, lista makiet) |
+| [`img/current/`](img/current/INDEX.md) | 94 zrzuty obecnego UI (Roborazzi, fałszywe dane) |
+| [`img/proposed/`](img/proposed/) | 69 makiet proponowanego UI |
+| [`img/device/`](img/device/INDEX.md) | zrzuty z prawdziwego Sunmi FLEX 3 |
+
+## Jak powstał przegląd
+
+Przegląd wykonano wspólnie z modelem projektowym (Claude Fable) w roli recenzenta UX/UI, na podstawie briefu produktu, kodu aplikacji i trzech źródeł obrazów:
+
+1. **Zrzuty obecnego UI** wyrenderowane w Robolectric/Roborazzi na fałszywych danych (telefon 411×891dp i POS 1280×800dp, motyw jasny i ciemny; 31 ekranów i stanów). Nie zawierają paska statusu ani insetów systemowych.
+2. **Zrzuty z prawdziwego urządzenia**: Sunmi FLEX 3 (Android 13, 1920×1080 px, ok. 1506×847dp), z realnymi pluginami i danymi. Ujawniły problemy niewidoczne w symulacji, np. taskbar Sunmi zasłaniający dół treści i realne identyfikatory dłuższe niż w fałszywych danych.
+3. **Makiety proponowanego UI** zbudowane jako ekrany Compose Material 3 i wyrenderowane na JVM na tych samych fałszywych danych co obecne zrzuty, więc porównanie jest 1:1. Makiety nie są kodem produkcyjnym.
+
+Priorytety w audycie: **P1** blokuje zadanie lub jest błędem dostępności/bezpieczeństwa, **P2** wyraźnie utrudnia, **P3** to kosmetyka. Heksy kolorów oznaczone „≈” w specyfikacji są przybliżone i przy wdrożeniu trzeba je wygenerować narzędziem (Material Theme Builder lub `material-color-utilities`).
+
+## Najważniejsze zmiany
+
+1. **Cztery destynacje zamiast siedmiu sekcji szuflady**: Overview, Hardware, Connections, Access w `NavigationSuiteScaffold` (bottom bar na telefonie, rail na szerokich ekranach). Settings jako akcja w top app barze.
+2. **Overview odpowiada na „czy działa i co wymaga uwagi”**: jedna karta statusu z jednym przyciskiem zależnym od stanu, adresy z kopiowaniem, lista „Needs attention”. Po zatrzymaniu serwisu adresy znikają.
+3. **Dialog zgody jako jeden komponent Compose** dla overlay i Activity: czytelna tożsamość klienta, ostrzeżenie dla `*`, pasek upływu czasu, kolejność „Allow for today → Always allow → Don't allow” (najwęższa zgoda pierwsza), odmowa zawsze ostatnia.
+4. **Statusy jako role semantyczne** (`ok / warning / error / neutral`): tonal container, ikona i tekst, bez rozróżniania samym kolorem i alfą.
+5. **Motyw M3 z seeda marki `#4C5CF5`**, light i dark z jednego źródła, dynamic color wyłączony.
+6. **List-detail na szerokich ekranach** (POS, FLEX 3): lista po lewej, szczegóły po prawej, max-width treści 840dp.
+7. **Szczegóły pluginu i interfejsu w zakładkach**: to, co się konfiguruje (Overview, Providers), jest pierwsze; dokumentacja API to zwijane karty metod.
+8. **Tokeny z jawną akcją Revoke**; swipe tylko jako skrót, dialog opisuje skutek, `*` to „Full access”.
+9. **Onboarding uprawnień** zamiast wyrzucania do ustawień systemowych: kroki z wyjaśnieniem, po co, do pominięcia, dostępne później w Settings.
+10. **Powiadomienia**: monochromatyczny znak marki, przejście do aplikacji, akcja Stop; powiadomienie o prośbie z odliczaniem oraz akcjami Review i Deny.
+
+Dodatkowo: `Snackbar` zamiast `Toast`, wszystkie stringi w zasobach z `plurals` (koniec z „1 methods”), edge-to-edge, device key domyślnie zamaskowany, oznaczenie wariantu DEV w UI.
+
+## Nowa architektura informacji
+
+| Stara sekcja | Nowe miejsce |
+|---|---|
+| Dashboard: status, Start/Stop, adresy | Overview (karta statusu, karta Endpoints) |
+| Dashboard: lista REST | Connections → „HTTP REST” → bottom sheet „HTTP endpoints” |
+| Dashboard: Server (development) | Connections → Server settings (tylko DEV) |
+| Transports, Broadcasts | Connections (sekcje Commands / Events) → Broadcast events |
+| Plugins, Interfaces | Hardware (zakładki Plugins \| Interfaces) → szczegóły |
+| Tokens | Access → Tokens |
+| Security: Super Permissions, Device Key | Access → Sign-in |
+| Security: uprawnienia Androida (overlay, powiadomienia) | Settings → Device setup, skrót w „Needs attention”, onboarding |
+| Drawer: Open Web Demo, wersja | Settings (Open web demo, About) |
+
+Cztery cele mieszczą się w dolnym pasku z etykietami na 360dp i odpowiadają czterem pytaniom użytkownika: czy działa, jaki sprzęt jest obsługiwany, którędy łączą się klienci i kto ma dostęp. Pełne drzewo ekranów i przepływy najważniejszych zadań są w sekcjach 4.3 i 4.4 [specyfikacji](specyfikacja.md).
+
+## System wizualny
+
+**Kolor.** Schemat powstaje z seeda `#4C5CF5` stylem **TonalSpot** (`material-kolor`), ale role `primary*` są nadpisane dokładnymi wartościami marki. Sam TonalSpot obcina chromę primary i daje szaro-fioletowe indygo, a style `Fidelity`/`Content` dają zbyt nasycone kontenery, które kłócą się z kolorami statusów. **Dynamic color jest wyłączony**: marka ma być rozpoznawalna niezależnie od tapety, dialog zgody powinien wyglądać zawsze tak samo (rozpoznawalność to element bezpieczeństwa), testy screenshotowe są stabilne, a na Androidzie poniżej 12 dynamic color i tak nie istnieje. **Statusy** (`ok`, `warning`, `error`, `neutral`) to semantyczne role w light i dark, zawsze z ikoną i tekstem. Chip DEV używa żółci marki. Typografia, kształty, siatka i komponenty wspólne są opisane w sekcji 5 specyfikacji.
+
+<table>
+<tr><th>Light</th><th>Dark</th><th>Statusy i etykiety (dark)</th></tr>
+<tr>
+<td align="center"><img src="img/proposed/01-overview-running-phone-light.png" width="240"></td>
+<td align="center"><img src="img/proposed/01-overview-running-phone-dark.png" width="240"></td>
+<td align="center"><img src="img/proposed/08-plugins-phone-dark.png" width="240"></td>
+</tr>
+</table>
+
+## Przed i po
+
+Po lewej obecny UI (zrzuty z Roborazzi lub z urządzenia), po prawej propozycja. Wszystkie obrazy to małe podglądy; po kliknięciu otwiera się pełny rozmiar.
+
+### Overview (dawniej Dashboard)
+
+Jedna karta statusu z jedną akcją zależną od stanu (Start albo Stop), adresy z kopiowaniem i lista „Needs attention”. Po zatrzymaniu serwisu nieaktualne adresy znikają, a stan „setup needed” prowadzi prosto do naprawy.
+
+<table>
+<tr><th colspan="2">Przed (obecne UI)</th><th colspan="3">Po (propozycja)</th></tr>
+<tr><td align="center" valign="top"><img src="img/current/01-dashboard-running-phone-light.png" width="200"><br><sub>Dashboard, działa</sub></td><td align="center" valign="top"><img src="img/current/03-dashboard-stopped-phone-light.png" width="200"><br><sub>Dashboard po Stop: nadal pokazuje adres</sub></td><td align="center" valign="top"><img src="img/proposed/01-overview-running-phone-light.png" width="200"><br><sub>Overview, działa</sub></td><td align="center" valign="top"><img src="img/proposed/02-overview-stopped-phone-light.png" width="200"><br><sub>Overview, zatrzymany</sub></td><td align="center" valign="top"><img src="img/proposed/03-overview-setup-needed-phone-light.png" width="200"><br><sub>Overview, do naprawy</sub></td></tr>
+</table>
+
+### Overview w ciemnym motywie
+
+Obecny dark mode ma toolbar `#BB86FC` z białym tytułem (kontrast ok. 2,6:1) i statusy w zahardkodowanych kolorach. Nowy motyw generuje light i dark z tego samego źródła.
+
+<table>
+<tr><th colspan="2">Przed (obecne UI)</th><th colspan="2">Po (propozycja)</th></tr>
+<tr><td align="center" valign="top"><img src="img/current/01-dashboard-running-phone-dark.png" width="240"><br><sub>Dashboard, dark</sub></td><td align="center" valign="top"><img src="img/current/07-plugins-collapsed-phone-dark.png" width="240"><br><sub>Plugins, dark</sub></td><td align="center" valign="top"><img src="img/proposed/01-overview-running-phone-dark.png" width="240"><br><sub>Overview, dark</sub></td><td align="center" valign="top"><img src="img/proposed/08-plugins-phone-dark.png" width="240"><br><sub>Plugins, dark</sub></td></tr>
+</table>
+
+### Lista pluginów
+
+Wiersze 1–3 liniowe ze statusem jako etykieta z ikoną (nie sam kolor), filtr chipami (All / Issues…) i zerowe liczniki pomijane. Diagnostyka dawniej schowana za przyciskiem jest teraz na wierzchu.
+
+<table>
+<tr><th colspan="2">Przed (obecne UI)</th><th colspan="2">Po (propozycja)</th></tr>
+<tr><td align="center" valign="top"><img src="img/current/07-plugins-collapsed-phone-light.png" width="240"><br><sub>Plugins, zwinięte</sub></td><td align="center" valign="top"><img src="img/current/08-plugins-expanded-phone-light.png" width="240"><br><sub>Plugins, rozwinięte</sub></td><td align="center" valign="top"><img src="img/proposed/08-plugins-phone-light.png" width="240"><br><sub>Hardware → Plugins</sub></td><td align="center" valign="top"><img src="img/proposed/39-plugins-filter-issues-phone-light.png" width="240"><br><sub>Filtr Issues</sub></td></tr>
+</table>
+
+### Szczegóły pluginu: Sunmi Printer
+
+Jeden przewijany dokument (ok. 7700 px) zamieniony na zakładki Overview / Methods / Events / Interfaces; ustawienia na początku, API jako zwijane karty metod.
+
+<table>
+<tr><th colspan="1">Przed (obecne UI)</th><th colspan="3">Po (propozycja)</th></tr>
+<tr><td align="center" valign="top"><img src="img/current/15-plugin-detail-settings-methods-events-phone-light.png" width="220"><br><sub>Plugin detail, dziś</sub></td><td align="center" valign="top"><img src="img/proposed/10-plugin-overview-printer-phone-light.png" width="220"><br><sub>Zakładka Overview</sub></td><td align="center" valign="top"><img src="img/proposed/11-plugin-methods-printer-phone-light.png" width="220"><br><sub>Zakładka Methods</sub></td><td align="center" valign="top"><img src="img/proposed/10c-plugin-interfaces-phone-light.png" width="220"><br><sub>Zakładka Interfaces</sub></td></tr>
+</table>
+
+### Plugin SS2222 USB Scanner: najtrudniejszy realny przypadek
+
+Filtr klawiatury, opt-in experimental, dwa długie opisy ustawień i 11 metod w grupach. Wyżej realny ekran z FLEX 3 (opisy na całą szerokość, przycisk ok. 1450dp), niżej propozycja w rozmiarze FLEX 3 (max-width, karta filtra zwinięta do jednego wiersza).
+
+<table>
+<tr><td align="center"><img src="img/device/14-plugin-detail-settings.png" width="640"><br><sub>FLEX 3: obecny ekran</sub></td></tr>
+<tr><td align="center"><img src="img/proposed/10a-plugin-overview-ss2222-flex3-light.png" width="640"><br><sub>Propozycja, render 1506×847dp</sub></td></tr>
+</table>
+
+### SS2222 na telefonie
+
+Overview w light i dark oraz zakładka Methods (chipy grup i filtr metod); po lewej obecny ekran pluginu z filtrem klawiatury.
+
+<table>
+<tr><th colspan="1">Przed (obecne UI)</th><th colspan="3">Po (propozycja)</th></tr>
+<tr><td align="center" valign="top"><img src="img/current/16-plugin-detail-keyboard-filter-external-phone-light.png" width="200"><br><sub>Obecny plugin z filtrem klawiatury</sub></td><td align="center" valign="top"><img src="img/proposed/10a-plugin-overview-ss2222-phone-light.png" width="200"><br><sub>SS2222, Overview</sub></td><td align="center" valign="top"><img src="img/proposed/10a-plugin-overview-ss2222-phone-dark.png" width="200"><br><sub>SS2222, dark</sub></td><td align="center" valign="top"><img src="img/proposed/10b-plugin-methods-ss2222-phone-light.png" width="200"><br><sub>SS2222, Methods</sub></td></tr>
+</table>
+
+### Szczegóły interfejsu i kolejność providerów
+
+Edytowalna kolejność providerów jest dziś na samym dole, pod pięcioma blokami JSON. W propozycji zakładka Providers jest pierwsza, a niedostępne providery mają wyłączone kontrolki.
+
+<table>
+<tr><th colspan="2">Przed (obecne UI)</th><th colspan="2">Po (propozycja)</th></tr>
+<tr><td align="center" valign="top"><img src="img/current/22-interface-detail-printer-implementors-phone-light.png" width="240"><br><sub>Interface detail, dziś</sub></td><td align="center" valign="top"><img src="img/device/11b-interface-detail-barcodescanner-implementors.png" width="240"><br><sub>FLEX 3: implementors (na dole dokumentu)</sub></td><td align="center" valign="top"><img src="img/proposed/14-interface-providers-printer-phone-light.png" width="240"><br><sub>Providers, light</sub></td><td align="center" valign="top"><img src="img/proposed/14-interface-providers-printer-phone-dark.png" width="240"><br><sub>Providers, dark</sub></td></tr>
+</table>
+
+### Tokeny i unieważnianie
+
+Jawny przycisk Revoke access (swipe zostaje jako skrót), `*` oznaczone jako „Full access”, dialog mówi, co się stanie.
+
+<table>
+<tr><th colspan="2">Przed (obecne UI)</th><th colspan="3">Po (propozycja)</th></tr>
+<tr><td align="center" valign="top"><img src="img/current/11-tokens-list-phone-light.png" width="200"><br><sub>Tokens, dziś</sub></td><td align="center" valign="top"><img src="img/current/12-tokens-revoke-dialog-phone-light.png" width="200"><br><sub>Dialog revoke, dziś</sub></td><td align="center" valign="top"><img src="img/proposed/15-tokens-phone-light.png" width="200"><br><sub>Access → Tokens</sub></td><td align="center" valign="top"><img src="img/proposed/16-token-detail-full-access-phone-light.png" width="200"><br><sub>Token detail</sub></td><td align="center" valign="top"><img src="img/proposed/18-revoke-dialog-phone-light.png" width="200"><br><sub>Dialog revoke</sub></td></tr>
+</table>
+
+### Security → Sign-in i Settings
+
+Device key domyślnie zamaskowany; uprawnienia Androida przeniesione do Settings → Device setup z wyjaśnieniem, po co są.
+
+<table>
+<tr><th colspan="2">Przed (obecne UI)</th><th colspan="3">Po (propozycja)</th></tr>
+<tr><td align="center" valign="top"><img src="img/current/14-security-granted-phone-light.png" width="200"><br><sub>Security, dziś</sub></td><td align="center" valign="top"><img src="img/current/13-security-not-granted-phone-light.png" width="200"><br><sub>Security, bez uprawnień</sub></td><td align="center" valign="top"><img src="img/proposed/21-signin-key-hidden-phone-light.png" width="200"><br><sub>Access → Sign-in</sub></td><td align="center" valign="top"><img src="img/proposed/35-signin-key-shown-phone-light.png" width="200"><br><sub>Klucz odsłonięty</sub></td><td align="center" valign="top"><img src="img/proposed/23-settings-phone-light.png" width="200"><br><sub>Settings</sub></td></tr>
+</table>
+
+### Dialog zgody (Grant request)
+
+Najwęższa zgoda pierwsza („Allow for today”), odmowa zawsze ostatnia, czytelna tożsamość klienta, pasek upływu czasu zamiast licznika w etykiecie, ostrzeżenie dla `*`. Ten sam komponent w overlay i w Activity.
+
+<table>
+<tr><th colspan="2">Przed (obecne UI)</th><th colspan="2">Po (propozycja)</th></tr>
+<tr><td align="center" valign="top"><img src="img/current/25-grant-dialog-package-phone-light.png" width="240"><br><sub>Obecny dialog (Activity)</sub></td><td align="center" valign="top"><img src="img/device/13-grant-dialog-overlay.png" width="240"><br><sub>FLEX 3: overlay</sub></td><td align="center" valign="top"><img src="img/proposed/04-grant-request-app-phone-light.png" width="240"><br><sub>Zwykła aplikacja</sub></td><td align="center" valign="top"><img src="img/proposed/05-grant-request-full-access-phone-light.png" width="240"><br><sub>Full access (`*`)</sub></td></tr>
+</table>
+
+### Dialog zgody: ciemny motyw i nieznana aplikacja
+
+Overlay jest dziś zawsze jasny. W propozycji jest spójny z motywem.
+
+<table>
+<tr><th colspan="1">Przed (obecne UI)</th><th colspan="3">Po (propozycja)</th></tr>
+<tr><td align="center" valign="top"><img src="img/current/28-grant-overlay-dialog-phone-dark.png" width="220"><br><sub>Overlay, dziś</sub></td><td align="center" valign="top"><img src="img/proposed/07-grant-request-overlay-phone-dark.png" width="220"><br><sub>Overlay, dark</sub></td><td align="center" valign="top"><img src="img/proposed/06-grant-request-unknown-app-phone-light.png" width="220"><br><sub>Unknown app</sub></td><td align="center" valign="top"><img src="img/proposed/04-grant-request-app-phone-dark.png" width="220"><br><sub>Zwykła aplikacja, dark</sub></td></tr>
+</table>
+
+### Connections (Transports i Broadcasts)
+
+Transporty, eventy broadcast i ustawienia serwera w jednym miejscu. Wyłączony transport blokuje listę eventów (główny przełącznik).
+
+<table>
+<tr><th colspan="2">Przed (obecne UI)</th><th colspan="3">Po (propozycja)</th></tr>
+<tr><td align="center" valign="top"><img src="img/current/05-transports-phone-light.png" width="200"><br><sub>Transports, dziś</sub></td><td align="center" valign="top"><img src="img/current/06-broadcasts-phone-light.png" width="200"><br><sub>Broadcasts, dziś</sub></td><td align="center" valign="top"><img src="img/proposed/19-connections-phone-light.png" width="200"><br><sub>Connections</sub></td><td align="center" valign="top"><img src="img/proposed/20-broadcast-events-phone-light.png" width="200"><br><sub>Broadcast events (off)</sub></td><td align="center" valign="top"><img src="img/proposed/33-broadcast-events-on-phone-light.png" width="200"><br><sub>Broadcast events (on)</sub></td></tr>
+</table>
+
+### Onboarding uprawnień (nowy ekran)
+
+Dziś brak: aplikacja wyrzuca do ustawień systemowych. Nowy ekran wyjaśnia po co każde uprawnienie i można go pominąć.
+
+<table>
+<tr><th colspan="1">Przed (obecne UI)</th><th colspan="2">Po (propozycja)</th></tr>
+<tr><td align="center" valign="top"><img src="img/current/13-security-not-granted-phone-light.png" width="240"><br><sub>Najbliższy dzisiejszy odpowiednik</sub></td><td align="center" valign="top"><img src="img/proposed/22-onboarding-phone-light.png" width="240"><br><sub>Onboarding, light</sub></td><td align="center" valign="top"><img src="img/proposed/22-onboarding-phone-dark.png" width="240"><br><sub>Onboarding, dark</sub></td></tr>
+</table>
+
+### Stany puste i błędy
+
+Ikona, tytuł, opis i akcja zamiast szarego tekstu w rogu.
+
+<table>
+<tr><th colspan="2">Przed (obecne UI)</th><th colspan="3">Po (propozycja)</th></tr>
+<tr><td align="center" valign="top"><img src="img/current/10-tokens-empty-phone-light.png" width="200"><br><sub>Tokens, pusto</sub></td><td align="center" valign="top"><img src="img/current/03b-transports-service-not-running-phone-light.png" width="200"><br><sub>Service not running</sub></td><td align="center" valign="top"><img src="img/proposed/25-tokens-empty-phone-light.png" width="200"><br><sub>Tokens, pusto</sub></td><td align="center" valign="top"><img src="img/proposed/24-service-stopped-hardware-phone-light.png" width="200"><br><sub>Hardware, serwis zatrzymany</sub></td><td align="center" valign="top"><img src="img/proposed/30-plugin-unsupported-phone-light.png" width="200"><br><sub>Plugin unsupported</sub></td></tr>
+</table>
+
+## POS i Sunmi FLEX 3
+
+POS jest urządzeniem docelowym, więc to tu różnica jest największa. Zrzuty z urządzenia (obecny UI) zestawiono z makietami w rozmiarze FLEX 3 (1506×847dp, sufiks `flex3`) oraz w bazowym rozmiarze POS 1280×800dp (sufiks `pos`), który jest dolną granicą szerokich terminali.
+
+### Overview: FLEX 3 vs propozycja
+
+Na realnym urządzeniu taskbar Sunmi zasłania dół treści, a przyciski rozciągają się na całą szerokość. Propozycja ma rail, max-width 840dp i dolny inset.
+
+<table>
+<tr><td align="center"><img src="img/device/00-launch.png" width="640"><br><sub>FLEX 3: obecny Dashboard</sub></td></tr>
+<tr><td align="center"><img src="img/proposed/01-overview-running-flex3-light.png" width="640"><br><sub>Propozycja, render 1506×847dp</sub></td></tr>
+</table>
+
+### Lista pluginów i szczegóły (list-detail)
+
+Dziś lista na pełną szerokość, a szczegóły to osobna Activity. W propozycji lista jest po lewej, szczegóły po prawej.
+
+<table>
+<tr><td align="center"><img src="img/device/04-plugins.png" width="640"><br><sub>FLEX 3: obecna lista pluginów</sub></td></tr>
+<tr><td align="center"><img src="img/device/10-plugin-detail-printer.png" width="640"><br><sub>FLEX 3: obecne szczegóły Sunmi Printer</sub></td></tr>
+<tr><td align="center"><img src="img/proposed/09-plugins-detail-flex3-light.png" width="640"><br><sub>Propozycja, 1506×847dp</sub></td></tr>
+</table>
+
+### Interfejsy i providerzy
+
+Providery z priorytetami i przełącznikami w panelu po prawej.
+
+<table>
+<tr><td align="center"><img src="img/device/11b-interface-detail-barcodescanner-implementors.png" width="640"><br><sub>FLEX 3: obecne implementors</sub></td></tr>
+<tr><td align="center"><img src="img/proposed/14-interface-providers-printer-flex3-light.png" width="640"><br><sub>Propozycja, 1506×847dp</sub></td></tr>
+</table>
+
+### Pozostałe makiety POS (1280×800dp)
+
+Dialog zgody, tokeny z panelem szczegółów, Connections, onboarding i ciemny list-detail.
+
+<table>
+<tr><td align="center"><img src="img/proposed/04-grant-request-app-pos-light.png" width="640"><br><sub>Dialog zgody</sub></td></tr>
+<tr><td align="center"><img src="img/proposed/17-tokens-detail-pos-light.png" width="640"><br><sub>Access: lista + szczegóły</sub></td></tr>
+<tr><td align="center"><img src="img/proposed/19-connections-pos-light.png" width="640"><br><sub>Connections</sub></td></tr>
+<tr><td align="center"><img src="img/proposed/22-onboarding-pos-light.png" width="640"><br><sub>Onboarding</sub></td></tr>
+<tr><td align="center"><img src="img/proposed/09-plugins-detail-pos-dark.png" width="640"><br><sub>Hardware, dark</sub></td></tr>
+</table>
+
+## Założenia do potwierdzenia przez właściciela
+
+Specyfikacja przyjmuje poniższe założenia (pełna lista w sekcji 3). Do świadomej decyzji:
+
+- **Device key domyślnie zamaskowany** (Show / Copy, schowek z flagą sensitive). To zmiana zachowania, więc wymaga wzmianki w release notes, żeby nie zepsuć procedur wdrożeniowych. Rotacja klucza to propozycja (B). Wykorzystanie `FLAG_SECURE` przy odsłoniętym kluczu jest do decyzji.
+- **Kolejność akcji w dialogu zgody**: „Allow for today” pierwsze, odmowa ostatnia. To świadome odejście od kolejności systemowego dialogu Androida (zasada najmniejszych uprawnień).
+- **Opóźnienie przycisków zgody 800 ms** po pokazaniu dialogu (ochrona przed przypadkowym tapnięciem).
+- **Akcja Stop w powiadomieniu bez potwierdzenia**; alternatywa: akcja Open zamiast Stop w buildzie stable. Sam Stop w aplikacji wymaga potwierdzenia, Start nie.
+- **Narzędzie dla deweloperów i serwisantów**: pierwsza warstwa w języku ludzkim, surowe id i JSON zawsze dostępne jako treść drugorzędna. Nic nie jest usuwane.
+- **Język**: UI po angielsku, wszystkie stringi w zasobach; `values-pl` w drugim kroku, zaczynając od dialogu zgody i powiadomień (to jedyne treści widziane przez kasjera; rynek wdrożeń polski, założenie).
+- **Ukrywanie pluginów**: z listy znikają tylko „czyste” definery interfejsów (są w Interfaces); plugin z odrzuconym kontraktem zostaje na liście.
+- **Filtrowanie listy pluginów chipami** traktowane jako część rdzenia (A), bo to tylko prezentacja istniejących danych.
+- **Dostępność**: cel WCAG 2.1 AA (kontrast 4,5:1, cele 48dp, alternatywy dla gestów, brak informacji samym kolorem).
+- **Kiosk, landscape, D-pad**: landscape 1280×800dp pierwszoplanowo, fokus tylko w zakresie domyślnym dla komponentów M3.
+- **Dynamic color wyłączony** i chip DEV w żółci marki.
+- Rdzeń (A) nie wymaga nowego backendu poza reaktywną warstwą stanu, akcją Stop i Deny z powiadomienia.
+
+## Propozycje poza rdzeniem (B)
+
+Tylko jeśli właściciel je zaakceptuje; część wymaga zmian backendu. Makiet tych propozycji nie dołączono do `img/proposed/`, opisano je w sekcji 10.4 specyfikacji:
+
+- tester metod („Try it”) w karcie metody, tylko DEV, z wewnętrznym wywołaniem z pominięciem tokenu,
+- log aktywności (ostatnie wywołania i prośby),
+- „Revoke all” i grupowanie tokenów po kliencie,
+- wyszukiwarka pluginów i metod (sensowna od ok. 20 pluginów),
+- rotacja device key z potwierdzeniem,
+- drag-and-drop providerów jako dodatek do strzałek,
+- powiadomienie „Request expired” i lista nieodebranych próśb,
+- „More time” przy aktywnych usługach dostępności (limit 60 s),
+- QR z adresem LAN na Overview,
+- lista aktywnych sesji WebSocket w Connections.
+
+## Plan migracji
+
+Zasada: aplikacja działa po każdym etapie, stary i nowy UI współistnieją, a każdy etap to osobny PR ze zrzutami before/after.
+
+| Etap | Zakres | Uwagi |
+|---|---|---|
+| 0. Fundament | Compose + M3 w Gradle, `HalTheme`, komponenty wspólne, `PreviewData`, harness Roborazzi dla Compose. Szybka wygrana bez Compose: motyw XML starych Activity na `Theme.Material3.DayNight.NoActionBar` z paletą indygo (naprawia kolory i kontrast w dark). | APK większy o ok. 2–3 MB po R8; sprawdzić 4 warianty buildu; zrzuty obecnego harnessu jako regresja |
+| 1. Dialog zgody i powiadomienia | `GrantRequestContent`, Compose w `GrantPermissionActivity` i overlay, `NotificationCompat`, ikona `ic_stat_hal`, akcje | Największy zysk bezpieczeństwa, kod izolowany; overlay `ComposeView` na Android 7–9/Sunmi testować na urządzeniu; flaga do szybkiego wyłączenia |
+| 2. Warstwa stanu i szkielet | `HalStateRepository`, `MainActivity` z `NavigationSuiteScaffold`, Overview, onboarding, Settings | Stary `DashboardActivity` zostaje launcherem; nie zmieniać nazwy komponentu launchera (skróty na terminalach), docelowo alias o starej nazwie |
+| 3. Connections | Transporty, Broadcast events, Server settings (DEV), HTTP sheet | Proste listy, weryfikują wzorce komponentów |
+| 4. Hardware | Listy, list-detail, Plugin detail, Interface detail | Największy ekran; testy mapperów deskryptorów; wydajność długich JSON w `LazyColumn` |
+| 5. Access | Tokens (DAO → `Flow`), Token detail, revoke, Sign-in | Maskowanie klucza wymaga komunikatu w release notes |
+| 6. Przełączenie i sprzątanie | `MainActivity` domyślna we wszystkich wariantach, usunięcie starych Activity, `values-pl` dla zgody i powiadomień | Trampoliny dla zewnętrznych intencji na jedno wydanie |
+| 7. (opcjonalnie) Backend reaktywny | `HalService` publikuje `StateFlow` | Poza zakresem UI |
+
+Ryzyka ogólne: Robolectric + Compose + okna overlay (testować composable, nie okno), terminale z nietypową gęstością i `fontScale` (preview z `fontScale = 1.3`), tryb kiosk blokujący systemowe ustawienia (obsłużyć `ActivityNotFoundException` komunikatem w Snackbarze). Szczegóły: sekcja 9 [specyfikacji](specyfikacja.md).
+
+## Pełna galeria i materiały
+
+- [Pełna specyfikacja](specyfikacja.md): audyt (sekcja 2), założenia (3), architektura informacji (4), system wizualny (5), specyfikacja ekranów (6), notyfikacje (7), architektura Compose (8), plan migracji (9), lista makiet (10).
+- [`img/proposed/`](img/proposed/): wszystkie 69 makiet; nazwy `NN-nazwa-{phone|pos|flex3}-{light|dark}.png` odpowiadają tabelom w sekcji 10 specyfikacji.
+- [`img/current/INDEX.md`](img/current/INDEX.md): opis wszystkich 94 zrzutów obecnego UI.
+- [`img/device/INDEX.md`](img/device/INDEX.md): opis zrzutów z Sunmi FLEX 3.
+
+**Kod źródłowy makiet i harness.** Moduł Compose z makietami (`design/mockups`) oraz harness do zrzutów (Roborazzi) istnieją na lokalnych gałęziach `claude/ui-redesign-mockups-p1` i `claude/ui-screenshot-harness`. **Nie są częścią tego PR.**
