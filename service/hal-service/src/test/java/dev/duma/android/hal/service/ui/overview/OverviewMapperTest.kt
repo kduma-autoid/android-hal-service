@@ -1,6 +1,8 @@
 package dev.duma.android.hal.service.ui.overview
 
 import dev.duma.android.hal.service.ui.preview.PreviewHalState
+import dev.duma.android.hal.service.ui.hardware.HardwareRef
+import dev.duma.android.hal.service.ui.hardware.HardwareTab
 import dev.duma.android.hal.service.ui.shell.MainDestination
 import dev.duma.android.hal.service.ui.shell.NavTarget
 import dev.duma.android.hal.service.ui.state.DeviceSetup
@@ -69,10 +71,10 @@ class OverviewMapperTest {
         assertEquals(0, OverviewMapper.attention(s).first { it.kind == AttentionKind.KeyboardFilterOff }.extraCount)
     }
 
-    @Test fun `an interface without working provider links to Hardware and names the broken provider`() {
+    @Test fun `an interface without working provider links to its interface page and names the broken provider`() {
         val item = OverviewMapper.attention(PreviewHalState.running).first { it.kind == AttentionKind.InterfaceNoProvider }
         assertEquals(listOf("Light", "Sunmi Status Light", "light"), item.args)
-        assertEquals(NavTarget.Destination(MainDestination.Hardware), item.target)
+        assertEquals(NavTarget.Hardware(HardwareTab.Interfaces, HardwareRef.Interface("light")), item.target)
     }
 
     @Test fun `LAN bind adds a row that links to Connections`() {

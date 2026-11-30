@@ -73,6 +73,8 @@ import dev.duma.android.hal.service.ui.components.rememberCopyWithMessage
 import dev.duma.android.hal.service.ui.shell.Breakpoints
 import dev.duma.android.hal.service.ui.shell.LocalComfortable
 import dev.duma.android.hal.service.ui.shell.MainDestination
+import dev.duma.android.hal.service.ui.hardware.HardwareRef
+import dev.duma.android.hal.service.ui.hardware.HardwareTab
 import dev.duma.android.hal.service.ui.shell.NavTarget
 import dev.duma.android.hal.service.ui.shell.windowWidthDp
 import dev.duma.android.hal.service.ui.theme.HalTheme
@@ -328,6 +330,7 @@ private fun AttentionCard(items: List<AttentionItem>, callbacks: OverviewCallbac
                 val target = stringResource(
                     when (item.target) {
                         is NavTarget.DeviceSetup -> R.string.attention_target_device_setup
+                        is NavTarget.Hardware -> R.string.attention_target_hardware
                         is NavTarget.Destination ->
                             if ((item.target as NavTarget.Destination).destination == MainDestination.Connections) R.string.attention_target_connections
                             else R.string.attention_target_hardware
@@ -417,13 +420,16 @@ private fun SubLabel(text: String) =
 
 @Composable
 private fun SummaryCard(summary: SummaryUi, callbacks: OverviewCallbacks, includeInterfaces: Boolean, modifier: Modifier = Modifier) {
-    val hardware = NavTarget.Destination(MainDestination.Hardware)
     OutlinedCard(modifier.fillMaxWidth()) {
         Column {
-            SummaryRow(Icons.Outlined.Memory, R.string.summary_plugins, pluginsText(summary.plugins)) { callbacks.onNavigate(hardware) }
+            SummaryRow(Icons.Outlined.Memory, R.string.summary_plugins, pluginsText(summary.plugins)) {
+                callbacks.onNavigate(NavTarget.Hardware(HardwareTab.Plugins))
+            }
             if (includeInterfaces) {
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                SummaryRow(Icons.Outlined.Schema, R.string.summary_interfaces, interfacesText(summary)) { callbacks.onNavigate(hardware) }
+                SummaryRow(Icons.Outlined.Schema, R.string.summary_interfaces, interfacesText(summary)) {
+                    callbacks.onNavigate(NavTarget.Hardware(HardwareTab.Interfaces))
+                }
             }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             SummaryRow(Icons.Outlined.Key, R.string.summary_access, accessText(summary)) {
@@ -483,7 +489,6 @@ private fun connectionsText(s: SummaryUi): String {
 
 @Composable
 private fun InterfacesCard(rows: List<InterfaceRowUi>, callbacks: OverviewCallbacks, modifier: Modifier = Modifier) {
-    val hardware = NavTarget.Destination(MainDestination.Hardware)
     OutlinedCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(bottom = 4.dp)) {
             Row(Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -491,7 +496,7 @@ private fun InterfacesCard(rows: List<InterfaceRowUi>, callbacks: OverviewCallba
                     stringResource(R.string.interfaces_title), Modifier.weight(1f),
                     style = MaterialTheme.typography.titleSmall, color = MaterialTheme.colorScheme.primary,
                 )
-                TextButton(onClick = { callbacks.onNavigate(hardware) }, modifier = Modifier.heightIn(min = 48.dp)) {
+                TextButton(onClick = { callbacks.onNavigate(NavTarget.Hardware(HardwareTab.Interfaces)) }, modifier = Modifier.heightIn(min = 48.dp)) {
                     Text(stringResource(R.string.interfaces_see_all))
                 }
             }
@@ -504,7 +509,9 @@ private fun InterfacesCard(rows: List<InterfaceRowUi>, callbacks: OverviewCallba
                 ListItem(
                     modifier = Modifier
                         .defaultMinSize(minHeight = if (LocalComfortable.current) 72.dp else 56.dp)
-                        .clickable(onClickLabel = stringResource(R.string.attention_open, row.name)) { callbacks.onNavigate(hardware) },
+                        .clickable(onClickLabel = stringResource(R.string.attention_open, row.name)) {
+                            callbacks.onNavigate(NavTarget.Hardware(HardwareTab.Interfaces, HardwareRef.Interface(row.id)))
+                        },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     leadingContent = { IconCircle(deviceIcon(row.id)) },
                     headlineContent = { Text(row.name, maxLines = 1) },

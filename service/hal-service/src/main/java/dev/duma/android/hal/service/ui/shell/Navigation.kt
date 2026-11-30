@@ -4,6 +4,8 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.listSaver
 import androidx.compose.runtime.setValue
+import dev.duma.android.hal.service.ui.hardware.HardwareRef
+import dev.duma.android.hal.service.ui.hardware.HardwareTab
 import dev.duma.android.hal.service.ui.state.SetupRow
 
 /** The four top-level destinations (spec 4.1). Settings is not one of them. */
@@ -13,6 +15,9 @@ enum class MainDestination { Overview, Hardware, Connections, Access }
 sealed interface NavTarget {
     /** Switch the bar/rail to a main destination (not a push). */
     data class Destination(val destination: MainDestination) : NavTarget
+
+    /** Hardware on [tab], opening [ref] when given (an interface or plugin detail page). */
+    data class Hardware(val tab: HardwareTab, val ref: HardwareRef? = null) : NavTarget
 
     /** Settings -> Device setup, with [row] scrolled into view and highlighted. */
     data class DeviceSetup(val row: SetupRow) : NavTarget
@@ -29,6 +34,8 @@ class AppNavState(
     destination: MainDestination = MainDestination.Overview,
     stack: List<Screen> = emptyList(),
     highlight: SetupRow? = null,
+    hardwareTab: HardwareTab = HardwareTab.Plugins,
+    hardwareStack: List<HardwareRef> = emptyList(),
 ) {
     var destination by mutableStateOf(destination)
         private set
@@ -36,6 +43,19 @@ class AppNavState(
         private set
     var highlight by mutableStateOf(highlight)
         private set
+
+    /** Plugins or Interfaces list of the Hardware destination. */
+    var hardwareTab by mutableStateOf(hardwareTab)
+        private set
+
+    /**
+     * Detail pages opened in Hardware, oldest first (links between an interface and its plugins push).
+     * Narrow windows show the last one full screen; wide windows show it in the detail pane.
+     */
+    var hardwareStack by mutableStateOf(hardwareStack)
+        private set
+
+    val hardwareTop: HardwareRef? get() = hardwareStack.lastOrNull()
 
     val top: Screen? get() = stack.lastOrNull()
 
@@ -49,8 +69,31 @@ class AppNavState(
         this.highlight = highlight
     }
 
+    fun selectHardwareTab(tab: HardwareTab) {
+        hardwareTab = tab
+        hardwareStack = emptyList()
+    }
+
+    /** A list row was picked: it replaces whatever detail was open. */
+    fun showHardware(ref: HardwareRef) {
+        hardwareTab = ref.tab
+        hardwareStack = listOf(ref)
+    }
+
+    /** A link inside a detail page: keeps the page it came from for Back. */
+    fun pushHardware(ref: HardwareRef) {
+        if (hardwareTop == ref) return
+        hardwareTab = ref.tab
+        hardwareStack = hardwareStack + ref
+    }
+
     fun open(target: NavTarget) = when (target) {
         is NavTarget.Destination -> select(target.destination)
+        is NavTarget.Hardware -> {
+            select(MainDestination.Hardware)
+            selectHardwareTab(target.tab)
+            target.ref?.let(::showHardware) ?: Unit
+        }
         is NavTarget.DeviceSetup -> push(Screen.Settings, target.row)
     }
 
@@ -62,14 +105,37 @@ class AppNavState(
         return true
     }
 
+    /**
+     * Whether Back is ours: a pushed screen, or a Hardware detail page. On a narrow window the first page
+     * goes back to the list; on a wide one the page is a pane, so only a page reached by a link pops.
+     */
+    fun canGoBack(wide: Boolean): Boolean =
+        stack.isNotEmpty() || (stack.isEmpty() && destination == MainDestination.Hardware && hardwareStack.size > (if (wide) 1 else 0))
+
+    /** Back for [canGoBack]; false when the system should handle it. */
+    fun goBack(wide: Boolean): Boolean {
+        if (back()) return true
+        if (!canGoBack(wide)) return false
+        hardwareStack = hardwareStack.dropLast(1)
+        hardwareStack.lastOrNull()?.let { hardwareTab = it.tab }
+        return true
+    }
+
     companion object {
         val Saver = listSaver<AppNavState, String>(
-            save = { listOf(it.destination.name, it.highlight?.name.orEmpty()) + it.stack.map(Screen::name) },
+            // destination, highlight, hardware tab, hardware stack size, hardware stack..., then the screen stack
+            save = {
+                listOf(it.destination.name, it.highlight?.name.orEmpty(), it.hardwareTab.name, it.hardwareStack.size.toString()) +
+                    it.hardwareStack.map(HardwareRef::encode) + it.stack.map(Screen::name)
+            },
             restore = { l ->
+                val n = l[3].toInt()
                 AppNavState(
                     MainDestination.valueOf(l[0]),
-                    l.drop(2).map(Screen::valueOf),
+                    l.drop(4 + n).map(Screen::valueOf),
                     l[1].takeIf { it.isNotEmpty() }?.let(SetupRow::valueOf),
+                    HardwareTab.valueOf(l[2]),
+                    l.subList(4, 4 + n).mapNotNull(HardwareRef::decode),
                 )
             },
         )

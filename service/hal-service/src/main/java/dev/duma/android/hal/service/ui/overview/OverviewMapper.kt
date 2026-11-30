@@ -1,5 +1,7 @@
 package dev.duma.android.hal.service.ui.overview
 
+import dev.duma.android.hal.service.ui.hardware.HardwareRef
+import dev.duma.android.hal.service.ui.hardware.HardwareTab
 import dev.duma.android.hal.service.ui.shell.MainDestination
 import dev.duma.android.hal.service.ui.shell.NavTarget
 import dev.duma.android.hal.service.ui.state.HalSnapshot
@@ -60,8 +62,7 @@ object OverviewMapper {
                 add(
                     AttentionItem(
                         AttentionKind.InterfaceNoProvider,
-                        // Hardware > Interfaces > <interface> arrives with the Hardware stage; the destination is the target for now.
-                        NavTarget.Destination(MainDestination.Hardware),
+                        NavTarget.Hardware(HardwareTab.Interfaces, HardwareRef.Interface(it.id)),
                         args = listOf(it.name, it.brokenProviderName.orEmpty(), it.id),
                     ),
                 )
