@@ -114,7 +114,7 @@ Natywne nazwy mają prefiks `sunmi.scanner.ss2222.`. Wszystkie parametry są obi
 | `trigger` | `{}` | `{}` po ACK, potem jeden wynik |
 | `stop` | `{}` | `{}` po ACK lub od razu w bezczynności |
 | `startContinuous` | `{}` | `{}` po ACK, kolejne wyniki |
-| `getStatus` | `{}` | `state`, `available`, `keyboardFilterEnabled`, `continuous`, `usbMode`, `device` |
+| `getStatus` | `{}` | `state`, `available`, `keyboardFilterEnabled`, `continuous`, `deviceBeep`, `usbMode`, `device` |
 | `getDeviceInfo` | `{}` | `model`, `productId`, `hardwareVersion`, `firmwareVersion` |
 | `getSymbologies` | `{}` | `{"EAN13":true,…}`; nieznana wartość to `null` |
 | `setSymbologies` | podzbiór poniższych kluczy | `{}` po kontrolnym odczycie; wszystkie albo żadna |

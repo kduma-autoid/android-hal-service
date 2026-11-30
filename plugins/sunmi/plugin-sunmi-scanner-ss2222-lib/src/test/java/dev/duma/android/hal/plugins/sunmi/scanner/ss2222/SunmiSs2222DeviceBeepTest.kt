@@ -86,6 +86,15 @@ class SunmiSs2222DeviceBeepTest {
     }
 
     @Test
+    fun statusTellsWhatBeeps() = runTest {
+        for (deviceBeep in listOf(true, false)) {
+            initialize(deviceBeep)
+            val status = (plugin.execute("sunmi.scanner.ss2222.getStatus", "{}") as CommandResult.Success).body!!
+            assertTrue(status, """"deviceBeep":$deviceBeep""" in status)
+        }
+    }
+
+    @Test
     fun disposeReleasesTheSound() {
         initialize(deviceBeep = true)
         plugin.dispose()

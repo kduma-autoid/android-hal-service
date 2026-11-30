@@ -319,6 +319,7 @@ class SunmiSs2222ScannerPlugin internal constructor(
         put("available", active?.state in READY_STATES)
         put("keyboardFilterEnabled", context?.let(KeyboardFilter::isEnabled) ?: false)
         put("continuous", continuousEnabled)
+        put("deviceBeep", deviceBeepEnabled)
         put("usbMode", when (active?.usbMode) {
             UsbMode.DATA -> JsonPrimitive("data")
             UsbMode.KEYBOARD_HID -> JsonPrimitive("keyboard")
@@ -469,8 +470,8 @@ class SunmiSs2222ScannerPlugin internal constructor(
                 method("trigger", "Wait for one barcode until decoded or stopped."),
                 method("stop", "Stop scanning; already idle is a successful no-op."),
                 method("startContinuous", "Read successive barcodes until stop."),
-                method("getStatus", "Session state, keyboard filter setting (enabled does not prove effective filtering) and whether continuous reading is on.",
-                    output = "{\"state\":\"SCANNING\",\"available\":true,\"keyboardFilterEnabled\":false,\"continuous\":true,\"usbMode\":\"data\"}"),
+                method("getStatus", "Session state, keyboard filter setting (enabled does not prove effective filtering), whether continuous reading is on and whether the device, not the scanner, beeps.",
+                    output = "{\"state\":\"SCANNING\",\"available\":true,\"keyboardFilterEnabled\":false,\"continuous\":true,\"deviceBeep\":true,\"usbMode\":\"data\"}"),
                 method("getDeviceInfo", "Read SS2222 product, hardware and firmware information.",
                     output = "{\"model\":\"SS2222\",\"hardwareVersion\":\"V3.0.A\",\"firmwareVersion\":\"2.4.94\"}"),
             )),
