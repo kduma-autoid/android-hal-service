@@ -174,6 +174,25 @@ class Ss2222ControllerTest {
     }
 
     @Test
+    fun `connecting waits for a code the scanner is still typing out`() = runTest {
+        // FLEX 3: reading on its own after Stop, it answered the first EA 8 ms after the 2 s timeout.
+        val fixture = fixture(this, commandTimeoutMs = 2_000)
+        fixture.transport.outputMsPerByte = 20
+        fixture.transport.delayNextMs[SsiCodec.SCAN_DISABLE] = 6_500
+
+        fixture.controller.initialize(fixture.transport)
+
+        assertEquals(Ss2222Driver.State.IDLE, fixture.controller.state)
+        assertTrue(fixture.events.errors.isEmpty(), fixture.events.errors.toString())
+
+        // Only that first command gets the extra time.
+        fixture.transport.suppress += SsiCodec.SCAN_ENABLE
+        val before = currentTime
+        assertFailsWith<DriverException> { fixture.controller.start(singleShot = false) }
+        assertTrue(currentTime - before < 3_000)
+    }
+
+    @Test
     fun `closing waits for keyboard output and hands the scanner back reading`() = runTest {
         val fixture = fixture(this, commandTimeoutMs = 2_000)
         fixture.transport.outputMsPerByte = 20

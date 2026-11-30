@@ -110,7 +110,8 @@ internal class Ss2222Controller(
                 if (transport != null) throw DriverException("already_open", "Scanner is already open")
                 ++generation
                 transport = newTransport
-                busyUntilMs = 0L
+                // Until now the scanner read on its own: it may be typing out a code this driver never saw.
+                busyUntilMs = if (newTransport.outputMsPerByte > 0) clockMs() + UNSEEN_OUTPUT_MS else 0L
                 desynchronized = false
                 closing = false
                 snapshots.clear()
@@ -122,6 +123,7 @@ internal class Ss2222Controller(
 
             try {
                 commandExpectingAck(SsiCodec.SCAN_DISABLE)
+                synchronized(sessionLock) { busyUntilMs = 0L } // it answered, so it is done typing
                 val revision = queryRevisionInternal()
                 synchronized(sessionLock) {
                     checkGenerationLocked(myGeneration, newTransport)
@@ -846,6 +848,8 @@ internal class Ss2222Controller(
         /** `F2 01`: the scanner's USB mode (0E keyboard + HID, 0C data/TTDATA, …). */
         const val PARAM_USB_MODE = 0xF201
         const val USB_MODE_ACK_TIMEOUT_MS = 1_000L
+        /** Enough for a code of over 1000 characters. */
+        const val UNSEEN_OUTPUT_MS = 15_000L
         const val TRIGGER_MODE_DEFAULT = 0x11
         const val TRIGGER_MODE_HOST = 0x08
         /** Length of a START_DECODE session in 100 ms, 0x63 at most. */

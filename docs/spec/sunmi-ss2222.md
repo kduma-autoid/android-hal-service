@@ -32,7 +32,8 @@ odpowie na nie dopiero po wypisaniu kodu (12,5 ms/znak), więc przez ten czas se
 Odpowiedź sterująca wraca po potwierdzeniu komendy, wynik skanowania przychodzi zdarzeniem.
 
 Komendy SSI są serializowane. Termin odpowiedzi wynosi 2 s, a w trybie klawiatury dodatkowo
-20 ms na każdy bajt kodu, który skaner jeszcze wypisuje. Timeout unieważnia połączenie,
+20 ms na każdy bajt kodu, który skaner jeszcze wypisuje. Pierwsze `EA` po podłączeniu ma w trybie klawiatury
+17 s, bo skaner mógł sam przeczytać i właśnie wypisywać kod, którego sterownik nie widział. Timeout unieważnia połączenie,
 wysyła best-effort `EA` i wymaga fizycznego odłączenia oraz ponownego podłączenia skanera.
 Spóźniony ACK nie jest odpowiedzią na następną komendę. Fragmentacja HID ma limit 16 KiB
 oraz 1 s na wiadomość; niepełne i błędne wiadomości są odrzucane.
