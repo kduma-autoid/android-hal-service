@@ -40,4 +40,17 @@ class HalNotificationsTest {
         assertTrue(n.timeoutAfter in 1..60_000)
         assertNotNull(n.publicVersion)
     }
+
+    @Test fun `a blocked grant channel counts as notifications disabled`() {
+        assertEquals(false, HalNotifications.grantNotificationsBlocked(context))
+        HalNotifications.createChannels(context)
+        assertEquals(false, HalNotifications.grantNotificationsBlocked(context))
+
+        val nm = context.getSystemService(android.app.NotificationManager::class.java)
+        nm.deleteNotificationChannel(HalNotifications.GRANT_CHANNEL_ID)
+        nm.createNotificationChannel(
+            android.app.NotificationChannel(HalNotifications.GRANT_CHANNEL_ID, "Grant", android.app.NotificationManager.IMPORTANCE_NONE),
+        )
+        assertTrue(HalNotifications.grantNotificationsBlocked(context))
+    }
 }

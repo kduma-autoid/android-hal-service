@@ -42,6 +42,17 @@ object HalNotifications {
     }
 
     /**
+     * True when the grant request notification cannot be seen: notifications are off for the app, or the user
+     * blocked just the `hal_grant_requests` channel (API 26+).
+     */
+    fun grantNotificationsBlocked(context: Context): Boolean {
+        val nm = androidx.core.app.NotificationManagerCompat.from(context)
+        if (!nm.areNotificationsEnabled()) return true
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return false
+        return nm.getNotificationChannel(GRANT_CHANNEL_ID)?.importance == NotificationManager.IMPORTANCE_NONE
+    }
+
+    /**
      * Foreground notification. Tapping it opens the app: the new [MainActivity] in development builds (where it
      * is reachable), the classic [DashboardActivity] launcher in stable builds. "Stop" goes to the running
      * service as [HalService.ACTION_STOP] (spike #12 verifies this from the notification on Android 12+).
