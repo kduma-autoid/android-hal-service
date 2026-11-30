@@ -85,7 +85,12 @@ Sprawdzone w TTDATA (FLEX 3, 30.11.2026), bajty kodu QR → bajty od skanera ✔
 | `01 02 7F 80 FF FE 41` | bez zmian | bez zmian | zepsute |
 
 HAL ustawia `00` i przywraca zastaną wartość przy zamknięciu. Ramki `AQRB` (Base64) w demie „Rolling QR Code” pozostają dla
-skanerów, które tekst przekodowują. Trybu klawiatury nie sprawdzono.
+skanerów, które tekst przekodowują. W trybie klawiatury (kanał IF1)
+wynik dla `00` jest taki sam ✔; co skaner wypisuje wtedy jako klawiatura, nie sprawdzono.
+
+**Dane binarne:** kod QR w trybie bajtowym z bajtami `00`–`FF` przyszedł bez zmian w obu trybach, podobnie kody z zerami na
+początku i końcu oraz zakończone CR/LF ✔. Skaner dokleja na końcu jeden CR (`F2 05`). Kody, które z CR i `]Q1` mają na USB
+64, 128 i 512 B (wielokrotność pakietu), też przychodzą w całości ✔.
 
 ## 3. Pakiet SSI
 
@@ -165,7 +170,13 @@ Komendy Newland (`~␁0000…;␃`, `@SCNMOD` itd.) i broadcast `Setting_cmd` ap
 | `03` / `08` / `F0 25` | `01` | EAN-13 / Code 128 / QR – **jedyne fabrycznie włączone** symbologie ✔ |
 | `00` `01` `02` `04` `06` `07` `0A` `0E` `0F` `F0 24` `F0 52` | `00` | Code 39, UPC-A, UPC-E, EAN-8, I2of5, Codabar, Code 11, GS1-128, PDF417 (+MicroPDF417), Data Matrix (tylko kwadratowy), GS1 DataBar – czytają po włączeniu ✔ |
 | `09`, `0B` | `00` | Code 93, MSI – **nie czytają nawet po włączeniu** ✔; Aztec nie ma parametru (`F1 3E`) |
-| `12`–`1F` | różne | długości min/max symbologii (Zebra) ¹ |
+| `12`–`1F` | różne | długości min/max symbologii (Zebra) ¹. `12`/`13` Code 39: kod 6 znaków przestaje się czytać po `12`=`01`, `06`, `08` (przy `13=00`) i po `13=01`; `13=06`, `08` i więcej nie przeszkadza; przywrócenie `00` przywraca odczyt ✔. **Pułapka `17` (ITF):** po zapisie `17=08` ITF przestał się czytać i przywrócenie `00` nie pomogło, pomogło przepięcie ✔ |
+| `11` | `00` | Code 39 Full ASCII (`]A4`) ✔ |
+| `22` / `23` | `01` | UPC-A / UPC-E: `00` bez cyfry systemu, `01` z nią, `02` z krajem i systemem (`00…`) ✔ |
+| `25` | `00` | UPC-E zamieniany na UPC-A (`01`) ✔ |
+| `28` / `29` | `01` | UPC-A / UPC-E: wysyłanie cyfry kontrolnej (`00` = nie) ✔ |
+| `30` | `00` | Code 39: wymagana cyfra kontrolna ✔ |
+| `31` | `00` | ITF: sprawdzanie cyfry kontrolnej (`01`, `02`): `15400141288763` przychodzi jako `1540014128876` z `]I3`, bez cyfry kontrolnej ✔ |
 | `2D` | `00` | Transmit Code ID: `01` = AIM (`]E0`, `]Q1`, `]C0`, `]d1`, `]L2` …) ✔ |
 | `38` | `01` | beep po dobrym odczycie (`00` = cisza, światło dalej mruga, `E6` działa) ✔ |
 | `69` | `00` | prefiks (jeden bajt ASCII) ✔ |
