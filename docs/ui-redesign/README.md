@@ -298,12 +298,16 @@ Ryzyka ogólne: Robolectric + Compose + okna overlay (testować composable, nie 
 
 ## Dalsze usprawnienia (po wyborze A)
 
-Dwanaście kolejnych propozycji z priorytetami, kosztem i informacją, czy wymagają zmian w backendzie, jest w [`usprawnienia.md`](usprawnienia.md). Top 3: **raport diagnostyczny** do skopiowania lub udostępnienia (P1, S, bez backendu), **polski w dialogu zgody i powiadomieniach** (P1, S), stany **„Stopped unexpectedly”** i **„Restricted”** dla zablokowanych ustawień w trybie kiosk (P1, S–M).
+Kolejne propozycje z priorytetami, kosztem, decyzjami właściciela i kolejnością wdrożenia są w [`usprawnienia.md`](usprawnienia.md).
+
+- **Przyjęte:** raport diagnostyczny, „Stopped unexpectedly”, dialog zgody i powiadomienia w kilku językach (EN, PL, DE, ES, FR, PT-BR; tłumaczenia poza EN/PL do weryfikacji przez native speakerów), większe pola dotyku, fokus klawiatury i D-pad (skaner z Enterem nie zatwierdza dialogu), stan aplikacji-pluginów, kafel Quick Settings (głównie „Tap to start” dla zatrzymanego serwisu) i skróty, **widżet na ekran główny** (Glance, 2 rozmiary), dialog zgody zawsze na ekranie operatora, historia próśb o dostęp.
+- **Oczekuje:** stan „Restricted” dla zablokowanych ustawień (kiosk). **Opcjonalne:** „Copy as curl/JS”. **Odłożone:** testowanie urządzenia z panelu (na razie wystarcza web demo).
 
 <table><tr>
-<td><img src="img/improvements/I-01-diagnostics-report-phone-light.png" width="200"></td>
 <td><img src="img/improvements/I-02-overview-stopped-unexpectedly-phone-light.png" width="200"></td>
 <td><img src="img/improvements/I-03-grant-request-pl-phone-light.png" width="200"></td>
+<td><img src="img/improvements/I-06-widget-small-states-phone-light.png" width="200"></td>
+<td><img src="img/improvements/I-05-quick-settings-tile-phone-dark.png" width="200"></td>
 </tr></table>
 
 ## Koncepcje v2 (po feedbacku): wybrano A
