@@ -23,6 +23,16 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.duma.android.hal.service.BuildConfig
 import dev.duma.android.hal.service.R
 import dev.duma.android.hal.service.ui.components.LocalShowMessage
+import dev.duma.android.hal.contract.KeyboardFilter
+import dev.duma.android.hal.service.config.PluginSettingsConfig
+import dev.duma.android.hal.service.service.HalService
+import dev.duma.android.hal.service.ui.hardware.HardwareBackend
+import dev.duma.android.hal.service.ui.hardware.HardwareDetailHost
+import dev.duma.android.hal.service.ui.hardware.HardwareListHost
+import dev.duma.android.hal.service.ui.hardware.HardwareMapper
+import dev.duma.android.hal.service.ui.hardware.HardwareViewModel
+import dev.duma.android.hal.service.ui.hardware.ListDetailBreakpoint
+import dev.duma.android.hal.service.ui.hardware.ResourceInterfaceNamer
 import dev.duma.android.hal.service.ui.diagnostics.DeviceInfo
 import dev.duma.android.hal.service.ui.diagnostics.DiagnosticsCallbacks
 import dev.duma.android.hal.service.ui.diagnostics.DiagnosticsScreen
@@ -55,12 +65,14 @@ internal fun aboutInfo(context: Context): AboutInfo {
 private class HalViewModelFactory(
     private val repository: HalStateRepository,
     private val about: AboutInfo,
+    private val hardware: HardwareBackend,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T = when (modelClass) {
         ShellViewModel::class.java -> ShellViewModel(repository)
         OverviewViewModel::class.java -> OverviewViewModel(repository)
         SettingsViewModel::class.java -> SettingsViewModel(repository, about)
+        HardwareViewModel::class.java -> HardwareViewModel(hardware, onChanged = repository::refresh)
         DiagnosticsViewModel::class.java -> DiagnosticsViewModel(repository, about, DeviceInfo(Build.VERSION.RELEASE, Build.VERSION.SDK_INT, Build.MODEL))
         else -> error("Unknown ViewModel $modelClass")
     } as T
@@ -72,11 +84,23 @@ fun HalApp() {
     val context = LocalContext.current
     val repository = remember { HalStateRepository.get(context) }
     val about = remember { aboutInfo(context) }
-    val factory = remember { HalViewModelFactory(repository, about) }
+    val hardwareBackend = remember {
+        val app = context.applicationContext
+        HardwareMapper(
+            registry = { HalService.pluginRegistry },
+            experimental = { HalService.experimentalConfig },
+            settings = PluginSettingsConfig(app),
+            keyboardFilterEnabled = { KeyboardFilter.isEnabled(app) },
+            namer = ResourceInterfaceNamer(app),
+        )
+    }
+    val factory = remember { HalViewModelFactory(repository, about, hardwareBackend) }
     val shellVm: ShellViewModel = viewModel(factory = factory)
     val overviewVm: OverviewViewModel = viewModel(factory = factory)
     val settingsVm: SettingsViewModel = viewModel(factory = factory)
     val diagnosticsVm: DiagnosticsViewModel = viewModel(factory = factory)
+    val hardwareVm: HardwareViewModel = viewModel(factory = factory)
+    val wide = windowWidthDp() >= ListDetailBreakpoint
 
     val shell by shellVm.uiState.collectAsStateWithLifecycle()
     val nav = rememberSaveable(saver = AppNavState.Saver) { AppNavState() }
@@ -92,7 +116,7 @@ fun HalApp() {
         shellVm.refresh()
         onPauseOrDispose {}
     }
-    BackHandler(enabled = nav.stack.isNotEmpty()) { nav.back() }
+    BackHandler(enabled = nav.canGoBack(wide)) { nav.goBack(wide) }
 
     val shellCallbacks = ShellCallbacks(
         onStart = shellVm::start,
@@ -104,6 +128,15 @@ fun HalApp() {
     CompositionLocalProvider(LocalShowMessage provides showMessage) {
         val setupActions = rememberDeviceSetupActions(onRestricted = settingsVm::markRestricted, onResult = settingsVm::refresh)
         val settings by settingsVm.uiState.collectAsStateWithLifecycle()
+        // The Keyboard filter card of a plugin: open Android's accessibility settings; when that is refused (kiosk/MDM)
+        // fall back to Settings -> Device setup, which explains how to get past the restriction.
+        val openKeyboardSettings = {
+            if (!SystemSettingsLauncher.accessibility(context)) {
+                settingsVm.markRestricted(SetupRow.KeyboardFilter)
+                showMessage(context.getString(R.string.settings_cant_open))
+                nav.push(Screen.Settings, SetupRow.KeyboardFilter)
+            }
+        }
         when {
             onboarding -> {
                 val finish = { OnboardingPrefs.markDone(context); onboarding = false }
@@ -134,6 +167,9 @@ fun HalApp() {
                 val state by diagnosticsVm.uiState.collectAsStateWithLifecycle()
                 DiagnosticsScreen(state, DiagnosticsCallbacks(onBack = { nav.back() }, onShare = { shareText(context, it) }))
             }
+            nav.destination == MainDestination.Hardware && !wide && nav.hardwareTop != null -> HardwareDetailHost(
+                nav, hardwareVm, shell, shellCallbacks, snackbar, onStart = shellVm::start, onKeyboardSettings = openKeyboardSettings,
+            )
             else -> HalMainScaffold(nav.destination, shell, shellCallbacks, snackbarHostState = snackbar) { padding ->
                 when (nav.destination) {
                     MainDestination.Overview -> {
@@ -149,6 +185,7 @@ fun HalApp() {
                             padding,
                         )
                     }
+                    MainDestination.Hardware -> HardwareListHost(nav, hardwareVm, padding, onStart = shellVm::start, onKeyboardSettings = openKeyboardSettings)
                     else -> ComingSoonScreen(nav.destination, padding)
                 }
             }

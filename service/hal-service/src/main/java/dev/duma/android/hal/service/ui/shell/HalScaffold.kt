@@ -176,11 +176,14 @@ fun HalTopBar(
     callbacks: ShellCallbacks,
     showDev: Boolean = false,
     back: (() -> Unit)? = null,
+    /** Small decorative icon before the title (interface detail shows its device). */
+    titleIcon: ImageVector? = null,
 ) {
     val wide = windowWidthDp() >= Breakpoints.AppBarStatus
     TopAppBar(
         title = {
             Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (titleIcon != null) Icon(titleIcon, null, Modifier.size(24.dp))
                 Text(title, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
                 if (showDev) DevBadge()
             }
