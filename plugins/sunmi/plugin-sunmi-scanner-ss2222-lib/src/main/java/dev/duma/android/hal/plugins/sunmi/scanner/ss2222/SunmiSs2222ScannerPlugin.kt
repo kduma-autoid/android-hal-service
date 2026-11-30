@@ -230,7 +230,8 @@ class SunmiSs2222ScannerPlugin internal constructor(
                     Ss2222Parameters.checkKeys(input, emptySet())
                     autoSession = false
                     requireDriver().start(singleShot = operation == "trigger")
-                    buildJsonObject { put("status", "scanning") }
+                    // What the interface's contract promises; it says nothing a client could use.
+                    buildJsonObject { if (method == "barcodeScanner.trigger") put("status", "scanning") }
                 }
                 "stop" -> {
                     Ss2222Parameters.checkKeys(input, emptySet())
@@ -375,7 +376,7 @@ class SunmiSs2222ScannerPlugin internal constructor(
             0xC7 -> parameter(active, op.parameter!!)
             0xC6 -> { active.writeParams(op.writes); buildJsonObject {} }
             0xE6 -> { active.beep(op.beepError); buildJsonObject {} }
-            0xE9 -> { active.start(singleShot = false); buildJsonObject { put("status", "scanning") } }
+            0xE9 -> { active.start(singleShot = false); buildJsonObject {} }
             0xEA -> { active.stop(); buildJsonObject {} }
             else -> error("Validated opcode was not handled")
         }
@@ -456,9 +457,9 @@ class SunmiSs2222ScannerPlugin internal constructor(
         interfaces = listOf(InterfaceBinding("barcodeScanner", priority = 110)),
         groups = listOf(
             DescriptorGroup("Scanning", methods = listOf(
-                method("trigger", "Wait for one barcode until decoded or stopped.", output = "{\"status\":\"scanning\"}"),
+                method("trigger", "Wait for one barcode until decoded or stopped."),
                 method("stop", "Stop scanning; already idle is a successful no-op."),
-                method("startContinuous", "Read successive barcodes until stop.", output = "{\"status\":\"scanning\"}"),
+                method("startContinuous", "Read successive barcodes until stop."),
                 method("getStatus", "Session state, keyboard filter setting (enabled does not prove effective filtering) and whether continuous reading is on.",
                     output = "{\"state\":\"SCANNING\",\"available\":true,\"keyboardFilterEnabled\":false,\"continuous\":true,\"usbMode\":\"data\"}"),
                 method("getDeviceInfo", "Read SS2222 product, hardware and firmware information.",

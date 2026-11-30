@@ -111,9 +111,9 @@ Natywne nazwy mają prefiks `sunmi.scanner.ss2222.`. Wszystkie parametry są obi
 
 | Metoda | Parametry | Wynik |
 |---|---|---|
-| `trigger` | `{}` | `{"status":"scanning"}` po ACK, potem jeden wynik |
+| `trigger` | `{}` | `{}` po ACK, potem jeden wynik |
 | `stop` | `{}` | `{}` po ACK lub od razu w bezczynności |
-| `startContinuous` | `{}` | `{"status":"scanning"}` po ACK, kolejne wyniki |
+| `startContinuous` | `{}` | `{}` po ACK, kolejne wyniki |
 | `getStatus` | `{}` | `state`, `available`, `keyboardFilterEnabled`, `continuous`, `usbMode`, `device` |
 | `getDeviceInfo` | `{}` | `model`, `productId`, `hardwareVersion`, `firmwareVersion` |
 | `getConfig` | `{}` | `symbologies`, `goodReadBeep` |
@@ -123,7 +123,8 @@ Natywne nazwy mają prefiks `sunmi.scanner.ss2222.`. Wszystkie parametry są obi
 | `setParams` | `{"parameters":[{"id":3,"value":1}]}` | `{}` |
 | `rawCommand` | `{"opcode":163,"data":""}` | odpowiedź zależna od opcode |
 
-`barcodeScanner.trigger/stop` są odpowiednikami natywnych metod. Diagnostyka
+`barcodeScanner.trigger/stop` są odpowiednikami natywnych metod; `barcodeScanner.trigger` zwraca `{"status":"scanning"}`,
+bo tak mówi kontrakt interfejsu. Diagnostyka
 `readParam/setParams/rawCommand` istnieje tylko w `development`, wymaga włączonych metod
 eksperymentalnych i uprawnienia `super`. Wywołanie AAR bezpośrednio omija autoryzację hosta;
 aplikacja osadzająca bibliotekę odpowiada za kontrolę dostępu do jej API.

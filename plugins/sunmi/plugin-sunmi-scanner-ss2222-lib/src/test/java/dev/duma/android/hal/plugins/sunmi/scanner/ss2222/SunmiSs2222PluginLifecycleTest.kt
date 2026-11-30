@@ -95,6 +95,14 @@ class SunmiSs2222PluginLifecycleTest {
         assertEquals("UNKNOWN", body.getValue("format").jsonPrimitive.content)
     }
 
+    @Test fun onlyTheInterfaceTriggerReportsAStatus() = runTest {
+        plugin.initialize(pluginContext())
+        fun body(result: CommandResult) = (result as CommandResult.Success).body
+        assertEquals("{}", body(plugin.execute("sunmi.scanner.ss2222.trigger", "{}")))
+        assertEquals("{}", body(plugin.execute("sunmi.scanner.ss2222.startContinuous", "{}")))
+        assertEquals("""{"status":"scanning"}""", body(plugin.execute("barcodeScanner.trigger", "{}")))
+    }
+
     @Test fun errorTypesTellAClientWhatToDo() = runTest {
         plugin.initialize(pluginContext())
         for ((code, type) in listOf(
