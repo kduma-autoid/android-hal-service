@@ -14,7 +14,6 @@
 
 <img src="img/improvements/I-04-device-setup-restricted-flex3-light.png" width="640"><br>Zablokowane ustawienia (kiosk), FLEX 3
 
-
 Dwanaście propozycji wykraczających poza [`specyfikacja.md`](specyfikacja.md) w wersji z rundy 5. Żadna nie zmienia przyjętej struktury (4 destynacje, zakładki, „Needs attention" z chevronami). Dowody pochodzą z kodu (`HalService.kt`, `BootReceiver.kt`, `PluginRegistry.kt`, `AndroidManifest.xml`, `res/`), z briefu i ze zrzutów FLEX 3 ([`img/device/`](img/device/INDEX.md)). Fake dane jak w 10.1 propozycji głównej.
 
 Priorytety: **P1** — warto zrobić razem z migracją, **P2** — w kolejnym wydaniu, **P3** — gdy będzie czas. Koszt: S / M / L. „Backend" = zmiana poza warstwą UI (serwis, rejestr, kontrakt pluginów).
@@ -26,7 +25,7 @@ Priorytety: **P1** — warto zrobić razem z migracją, **P2** — w kolejnym wy
 | 1 | Raport diagnostyczny do skopiowania / udostępnienia | P1 | S | nie | PRZYJĘTE |
 | 2 | „Zatrzymany nieoczekiwanie" — rozróżnienie przyczyn zatrzymania | P1 | S–M | mały (zapis przyczyny) | PRZYJĘTE |
 | 3 | Polski w dialogu zgody i powiadomieniach + język per aplikacja | P1 | S | nie | PRZYJĘTE |
-| 4 | Tryb kiosk / ustawienia zablokowane — stan „nie da się otworzyć" | P1 | S | nie | OCZEKUJE na decyzję |
+| 4 | Tryb kiosk / ustawienia zablokowane — stan „nie da się otworzyć" | P1 | S | nie | PRZYJĘTE (runda 7) |
 | 5 | Gęstość dotykowa na terminalach (rękawiczki) | P2 | S | nie | PRZYJĘTE |
 | 6 | Fokus klawiatury / D-pad i skaner „piszący" w polach | P2 | S | nie | PRZYJĘTE |
 | 7 | Stan aplikacji-pluginów (bundle): wykryty, łączenie, błąd | P2 | M | średni | PRZYJĘTE |
@@ -224,7 +223,10 @@ Wiersz „Light has no working provider" nie występuje — przy zatrzymanym ser
 | `notif_service_title` | HAL Service is running | HAL Service działa | HAL Service läuft | HAL Service está en ejecución | HAL Service est en cours d'exécution | HAL Service está em execução |
 | `notif_grant_title` | %1$s wants to use hardware | %1$s chce korzystać ze sprzętu | %1$s möchte die Hardware nutzen | %1$s quiere usar el hardware | %1$s souhaite utiliser le matériel | %1$s quer usar o hardware |
 | `notif_grant_text` | Tap to review. Denies automatically in 60 s. | Dotknij, aby sprawdzić. Automatyczna odmowa za 60 s. | Zum Prüfen tippen. Wird in 60 s automatisch abgelehnt. | Toca para revisar. Se denegará automáticamente en 60 s. | Appuyez pour vérifier. Refus automatique dans 60 s. | Toque para rever. Será negado automaticamente em 60 s. |
+| `state_crashed` (kafel i widżet; krótka forma zamiast „Stopped unexpectedly") | Crashed | Awaria | Abgestürzt | Fallo | Plantage | Falhou |
 | `notif_action_review` / `tile_tap_to_start` | Review / Tap to start | Sprawdź / Dotknij, aby uruchomić | Prüfen / Zum Starten tippen | Revisar / Toca para iniciar | Vérifier / Appuyez pour démarrer | Rever / Toque para iniciar |
+
+**Długość „Crashed · Tap to start"** (podtytuł kafla; w widżecie 2×1 te dwa człony są w osobnych liniach): EN 22 znaki, ES „Fallo · Toca para iniciar" 25, PT „Falhou · Toque para iniciar" 27, PL „Awaria · Dotknij, aby uruchomić" 31, FR „Plantage · Appuyez pour démarrer" 32, DE „Abgestürzt · Zum Starten tippen" 31. W kaflu system ucina podtytuł wielokropkiem, więc człon stanu jest pierwszy — ucięcie zjada wezwanie do działania, nie informację. W widżecie 2×1 druga linia ma ok. 104dp (ok. 17–18 znaków przy 12sp): „Tap to start" i „Toca para iniciar" mieszczą się; „Zum Starten tippen" (18), „Toque para iniciar" (18), „Appuyez pour démarrer" (21) i „Dotknij, aby uruchomić" (22) są na granicy lub ponad — dlatego druga linia ma `maxLines = 2`, a skrót awaryjny to samo „Start" / „Starten" / „Démarrer" / „Iniciar" / „Uruchom" (`widget_start_short`), używany, gdy tekst się nie mieści. Do sprawdzenia makietą w DE i FR.
 
 Makieta `I-03` zostaje w wersji polskiej; dodatkowa kontrola długości: wariant niemiecki (najdłuższe etykiety) przy `fontScale` 1,3.
 
@@ -286,7 +288,7 @@ Pozostałe stringi PL do `values-pl`: baner `*` — „Prośba o pełny dostęp"
 
 ## 4. Tryb kiosk / zablokowane ustawienia — P1, S, bez backendu
 
-**Decyzja właściciela (runda 6): OCZEKUJE na decyzję.** brak decyzji
+**Decyzja właściciela (runda 7): PRZYJĘTE.** „Jeśli nie jest kosztowne, możemy to też zrobić." Koszt S; wchodzi do przyrostu 1.
 
 **Problem.** Trzy kroki konfiguracji prowadzą do ustawień systemu (`ACTION_MANAGE_OVERLAY_PERMISSION`, ustawienia powiadomień, `ACTION_ACCESSIBILITY_SETTINGS`). Terminale Sunmi bywają w trybie kiosk / pod MDM (brief §2; flavour `sunmiDevelopment` ma pluginy TMS i kiosk), gdzie te ekrany są zablokowane albo intent kończy się `ActivityNotFoundException`. Dziś aplikacja wywołuje `startActivity` bez obsługi błędu (`PluginDetailActivity.kt` 398). Propozycja główna przewiduje tylko Snackbar „Couldn't open Android settings" — to informuje o porażce, ale nie mówi, co zrobić.
 
@@ -404,13 +406,13 @@ ModalBottomSheet (szerokość max 640dp, wyśrodkowany)
 | Stan serwisu | Stan kafla | Podtytuł | Tap |
 |---|---|---|---|
 | Zatrzymany (przez użytkownika, system, po aktualizacji aplikacji) | `STATE_INACTIVE` | „Tap to start" | **uruchamia serwis bez otwierania aplikacji** (`startForegroundService`), kafel przechodzi w „Starting…" |
-| Zatrzymany nieoczekiwanie (#2) | `STATE_INACTIVE` | „Stopped unexpectedly · Tap to start" | jak wyżej |
+| Zatrzymany nieoczekiwanie (#2) | `STATE_INACTIVE` | „Crashed · Tap to start" | jak wyżej |
 | Uruchamianie | `STATE_UNAVAILABLE` | „Starting…" | — |
 | Działa | `STATE_ACTIVE` | „Running · 8400" | **otwiera Overview** (zwija panel) |
 
 **Decyzja: tap przy działającym serwisie otwiera aplikację, nie zatrzymuje.** Kafel włącz/wyłącz sugerowałby przełącznik, ale zatrzymanie odcina sprzęt wszystkim aplikacjom na działającym terminalu i w panelu wymaga potwierdzenia — przypadkowe dotknięcie w szufladzie nie może tego robić. Zatrzymanie zostaje w aplikacji i w akcji powiadomienia. Długie przytrzymanie = Overview (standard systemu).
 
-**Po aktualizacji aplikacji** proces jest ubijany i `START_STICKY` nie wznawia serwisu, a `BootReceiver` reaguje tylko na `BOOT_COMPLETED`. Rekomendacja (mały backend): dodać odbiornik `ACTION_MY_PACKAGE_REPLACED`, który startuje serwis tak jak po restarcie — wtedy kafel „Tap to start" jest zabezpieczeniem, a nie jedyną drogą. Kafel odświeża się przez `TileService.requestListeningState()` wywoływane przy każdej zmianie stanu serwisu oraz w `onStartListening()` (odczyt stanu z prefs z #2), więc pokazuje prawdę także wtedy, gdy proces został ubity.
+**Po aktualizacji aplikacji** proces jest ubijany i `START_STICKY` nie wznawia serwisu, a `BootReceiver` reaguje tylko na `BOOT_COMPLETED`. **Autostart po aktualizacji — decyzja właściciela (runda 7): PRZYJĘTE** („Dobry pomysł."). Odbiornik `ACTION_MY_PACKAGE_REPLACED` startuje serwis tak jak `BootReceiver` po restarcie i odświeża kafel oraz widżety — wtedy „Tap to start" jest zabezpieczeniem, a nie jedyną drogą. Mały backend; wdrażane razem z #2. Kafel odświeża się przez `TileService.requestListeningState()` wywoływane przy każdej zmianie stanu serwisu oraz w `onStartListening()` (odczyt stanu z prefs z #2), więc pokazuje prawdę także wtedy, gdy proces został ubity.
 
 Do weryfikacji na urządzeniach: start usługi pierwszoplanowej z `TileService.onClick()` na Androidzie 12+ (ograniczenia startu FGS z tła) — jeśli system odmówi, fallback: `startActivityAndCollapse()` do przezroczystej Activity, która startuje serwis i się zamyka. (b) Skróty statyczne ikony launchera: „Tokens", „Device setup", „Diagnostics report". Widżet ekranu głównego: patrz #13 (pierwotnie go odrzuciłem — błędnie; właściciel potwierdził, że na ekranie głównym terminali można dodawać widżety).
 
@@ -435,7 +437,7 @@ Box(fillMaxSize, background #000000)
    ├ Text(labelMedium, onSurfaceVariant) "Illustration — not an app screen"
    └ pod spodem, po odstępie 24dp, dwa warianty obok siebie z podpisami:
         "Running" — tło primary (#BAC3FF), "HAL Service", "Running · 8400"
-        "After a crash" — tło #2A2A2E, "HAL Service", "Stopped unexpectedly · Tap to start"
+        "After a crash" — tło #2A2A2E, "HAL Service", "Crashed · Tap to start"
 ```
 
 ```
@@ -455,7 +457,7 @@ Box(fillMaxSize, background #000000)
 │ ╭━━━━━━━━━━━━╮╭────────────╮ │
 │ ┃ [H] HAL    ┃│ [H] HAL    │ │
 │ ┃ Service    ┃│ Service    │ │
-│ ┃ Running·84…┃│ Stopped un…│ │
+│ ┃ Running·84…┃│ Crashed · …│ │
 │ ╰━━━━━━━━━━━━╯╰────────────╯ │
 └──────────────────────────────┘
 ```
@@ -524,11 +526,11 @@ Box(fillMaxSize, background #000000)
 
 **Problem.** Stan serwisu widać dziś tylko w aplikacji i w powiadomieniu. Na terminalu, którego ekran główny jest stale widoczny między transakcjami, zatrzymany serwis powinien być widoczny bez żadnej akcji.
 
-**Propozycja.** Jeden widżet w Jetpack Glance (`GlanceAppWidget`), dwa układy wybierane rozmiarem.
+**Propozycja.** Jeden widżet w Jetpack Glance (`GlanceAppWidget`), **trzy układy** wybierane rozmiarem: 1×1 (dodany w rundzie 7 na prośbę właściciela), 2×1 i średni.
 
 **Technika i wytyczne Androida dla widżetów:**
-- `SizeMode.Responsive(setOf(SMALL = DpSize(110.dp, 40.dp), MEDIUM = DpSize(250.dp, 110.dp)))` — układ dobierany do faktycznego rozmiaru; użytkownik może zmieniać rozmiar (`resizeMode="horizontal|vertical"`).
-- `appwidget-provider`: `targetCellWidth/Height` 2×1 (domyślny), `minWidth 110dp`, `minHeight 40dp`, `maxResizeWidth 360dp`, `maxResizeHeight 180dp`, `widgetCategory="home_screen"`, `description`, **`previewLayout`** (statyczny XML z przykładowym stanem „Running" do pickera na Androidzie 12+) i `previewImage` dla starszych.
+- `SizeMode.Responsive(setOf(TINY = DpSize(40.dp, 40.dp), SMALL = DpSize(110.dp, 40.dp), MEDIUM = DpSize(250.dp, 110.dp)))` — układ dobierany do faktycznego rozmiaru; użytkownik może zmieniać rozmiar (`resizeMode="horizontal|vertical"`).
+- `appwidget-provider`: `targetCellWidth/Height` 2×1 (domyślny), `minWidth 110dp`, `minHeight 40dp`, `minResizeWidth 40dp` (pozwala zwęzić do 1×1), `maxResizeWidth 360dp`, `maxResizeHeight 180dp`, `widgetCategory="home_screen"`, `description`, **`previewLayout`** (statyczny XML z przykładowym stanem „Running" do pickera na Androidzie 12+) i `previewImage` dla starszych.
 - Kształt: tło `GlanceModifier.background(GlanceTheme.colors.widgetBackground).cornerRadius(android.R.dimen.system_app_widget_background_radius)` (Android 12+; starsze — 16dp), padding 12–16dp, wewnętrzne elementy z mniejszym promieniem (`system_app_widget_inner_radius`).
 - Kolory: `GlanceTheme(colors = ColorProviders(light = HalLightScheme, dark = HalDarkScheme))` — **stały schemat marki, bez dynamic color**, z tych samych powodów co w aplikacji; widżet przełącza jasny/ciemny z systemem. Statusy: te same role co `StatusLabel` (ikona + tekst + kontener tonalny).
 - Typografia Glance: `TextStyle` 14sp/12sp; adres w `FontFamily.Monospace`.
@@ -542,14 +544,26 @@ Box(fillMaxSize, background #000000)
 | Running | ikona `check_circle` + „HAL Service" / „Running" | nagłówek: znak marki + „HAL Service" + etykieta „Running"; `127.0.0.1:8400` (mono); przycisk „Open" |
 | Running + needs attention | jak wyżej + „· 2 to check" i ikona `warning` zamiast `check_circle` | jak Running + wiersz `warning` „2 things need attention" |
 | Stopped | ikona `stop_circle` + „Stopped" / **„Tap to start"** | etykieta „Stopped", „Apps can't reach hardware.", przycisk filled „Start service" |
-| Stopped unexpectedly (#2) | ikona `error`, kontener `errorContainer`, „Stopped unexpectedly" / „Tap to start" | kontener `errorContainer`, „Stopped unexpectedly · 08:52", przycisk „Start service" |
+| Stopped unexpectedly (#2) | ikona `error`, kontener `errorContainer`, linia 1 „Crashed" / linia 2 „Tap to start" (krótka forma uzgodniona w rundzie 7) | kontener `errorContainer`, „Stopped unexpectedly · 08:52", przycisk „Start service" |
 | Starting | „Starting…" (bez akcji) | „Starting…" + `LinearProgressIndicator` |
+
+**Układ 1×1 (runda 7).** Sama ikona: kafel marki 40dp (gradient, znak H) z **plakietką stanu** 18dp w prawym dolnym rogu, z białą obwódką 2dp. Stan rozróżnia **kształt i symbol plakietki**, kolor jest dodatkiem:
+
+| Stan | Kształt plakietki | Symbol | Kolor | Etykieta (gdy jest miejsce) | Tap |
+|---|---|---|---|---|---|
+| Running | koło | ✓ (`check`) | `success` | „Running" | otwiera Overview |
+| Needs attention | trójkąt | ! | `warning` | „Check" | otwiera Overview |
+| Stopped | kwadrat zaokrąglony | ▶ (`play_arrow`) | `surfaceContainerHighest` / `onSurface` | „Start" | **uruchamia serwis** |
+| Crashed | ośmiokąt | ✕ (`close`) | `error` | „Crashed" | **uruchamia serwis** |
+| Starting | koło | … (trzy kropki) | neutralny | „Starting" | — |
+
+W stanie Stopped/Crashed kafel marki jest dodatkowo wyszarzony (desaturacja, alfa 60%) — trzeci, niezależny sygnał. Symbol ▶ w stanie Stopped mówi, co zrobi dotknięcie. Etykieta: launchery zwykle nie podpisują widżetów, więc etykietę rysuje sam widżet pod ikoną (`labelSmall` 11sp, jedna linia) tylko wtedy, gdy przydzielona wysokość ≥ 64dp; inaczej jest sama ikona z plakietką, a tekst stanu trafia do `contentDescription` („HAL Service, stopped. Tap to start."). Zachowanie tapnięcia identyczne z kaflem Quick Settings.
 
 **Co robi tap:**
 
 | Element | Running | Stopped / Stopped unexpectedly |
 |---|---|---|
-| Mały widżet (cały) | otwiera Overview | **uruchamia serwis** bez otwierania aplikacji |
+| 1×1 i 2×1 (cały widżet) | otwiera Overview | **uruchamia serwis** bez otwierania aplikacji |
 | Średni: tło / nagłówek | otwiera Overview | otwiera Overview |
 | Średni: wiersz „N things need attention" | otwiera Overview (karta Needs attention) | — |
 | Średni: przycisk | „Open" → Overview | „Start service" → uruchamia serwis |
@@ -561,6 +575,22 @@ Zatrzymania z widżetu nie ma — z tych samych powodów co w kaflu (wymaga potw
 
 **Luka, o której trzeba wiedzieć:** gdy proces zostanie ubity bez `onDestroy` (crash natywny, „Force stop", aktualizacja aplikacji), nikt nie wyśle aktualizacji i widżet zostanie na „Running". Zabezpieczenia: (1) odbiornik `MY_PACKAGE_REPLACED` (z #8) odświeża widżet i startuje serwis; (2) przy starcie procesu aplikacji — porównanie zapisanego stanu z faktycznym i `updateAll`; (3) zapasowo `WorkManager` co 15–30 min sprawdzający, czy serwis żyje (heartbeat w prefs), który przestawia widżet na „Stopped unexpectedly". Po „Force stop" system i tak blokuje odbiorniki i workery aż do ręcznego uruchomienia — tego stanu widżet nie pokaże poprawnie; to ograniczenie platformy.
 
+**Force stop — analiza (runda 7).** Pytanie właściciela: czy da się coś zrobić, czy trzeba to zaakceptować. Odpowiedź w trzech częściach; elementy oznaczone „do spike'a" to moje rozumienie platformy, nie fakty sprawdzone na urządzeniu.
+
+*Co się dzieje.* „Force stop" przenosi pakiet w stan *stopped*: system ubija procesy, usuwa alarmy i zadania, nie dostarcza broadcastów (w tym `BOOT_COMPLETED` i `updatePeriodMillis`/`onUpdate` widżetu) i — według mojej wiedzy — anuluje `PendingIntent`-y aplikacji. Stan mija dopiero po jawnym uruchomieniu aplikacji przez użytkownika. Ostatnie `RemoteViews` zostają w launcherze, więc widżet dalej pokazuje „Running".
+
+*Tropy koordynatora:*
+- **(a) Wskaźnik nieświeżości bez naszego procesu — wykonalne, z ograniczeniami.** `Chronometer` jest dozwolony w `RemoteViews` i tyka w procesie launchera, więc liczy także po ubiciu aplikacji. W Glance da się go osadzić przez `AndroidRemoteViews` (do spike'a: czy `setChronometer` z bazą i formatem działa w tym opakowaniu i czy `SizeMode.Responsive` tego nie psuje). Serwis, póki żyje, co 5 min przestawia bazę (`updateAll` — tanio, bo i tak jest usługą pierwszoplanową). Ograniczenia: `Chronometer` pokazuje tylko rosnący czas w formacie `MM:SS`/`H:MM:SS` z otaczającym tekstem („Checked %s ago"); **nie potrafi** sam zmienić koloru, ukryć się, gdy stan jest świeży, ani przełączyć widżetu na „Stopped" po przekroczeniu progu. Użytkownik musi sam zinterpretować „Checked 47:12 ago". Mieści się tylko w układzie średnim; w 2×1 jako sama liczba, w 1×1 wcale.
+- **(b) Tap po force stop — raczej nie zadziała.** Jeśli system anuluje `PendingIntent`-y przy force stop, dotknięcie widżetu nic nie zrobi aż do ręcznego uruchomienia aplikacji. Na Androidzie 15+ — według mojej wiedzy — system sam wyszarza widżety zatrzymanej aplikacji, a dotknięcie uruchamia aplikację; to rozwiązałoby problem bez naszego udziału na nowych urządzeniach. Oba punkty do spike'a (Android 13 na FLEX 3 i emulator 15).
+- **(c)** `onUpdate`/`updatePeriodMillis`/WorkManager nie uruchomią się w stanie *stopped* — potwierdzam, nic tu nie pomoże.
+- **(d)** Przy następnym uruchomieniu aplikacji `updateAll` + start serwisu natychmiast naprawiają stan — do zrobienia zawsze (`Application.onCreate`).
+
+*Wniosek.*
+- **Da się załagodzić** wszystko poza force stop: awaria serwisu, ubicie przez system, aktualizacja aplikacji, restart urządzenia — proces może wtedy wstać sam (`START_STICKY`, `MY_PACKAGE_REPLACED`, `BOOT_COMPLETED`, heartbeat w WorkManagerze) i poprawić widżet oraz kafel.
+- **Trzeba zaakceptować**: po force stop na Androidzie < 15 widżet 1×1 i 2×1 pokaże nieaktualne „Running", a dotknięcie może nie działać, dopóki ktoś nie otworzy aplikacji. To świadoma akcja z ustawień systemu (nie zdarza się samoistnie), a po niej i tak nie działa nic — także powiadomienie znika, co jest widocznym sygnałem.
+- **Częściowa łagoda**: w układzie średnim linia „Checked mm:ss ago" na `Chronometer` — pokazuje wiek informacji; wdrażać tylko, jeśli spike potwierdzi (a). Kafel Quick Settings jest pod tym względem lepszy od widżetu: system odpytuje `onStartListening()` przy otwarciu panelu… o ile pakiet nie jest w stanie *stopped* (do spike'a).
+- **Do spike'a**: (1) czy `PendingIntent` widżetu przeżywa force stop na Androidzie 13; (2) zachowanie widżetu po force stop na Androidzie 15; (3) `Chronometer` przez `AndroidRemoteViews` w Glance; (4) czy kafel odświeża się po force stop.
+
 **Backend.** Mały: wywołania `updateAll` w `HalService`, prefs z #2, heartbeat. Do weryfikacji na urządzeniach: start usługi pierwszoplanowej z kliknięcia widżetu (`actionStartService(isForegroundService = true)`) na Androidzie 12+; fallback jak w kaflu — przezroczysta Activity.
 
 **Korzyść.** Zatrzymany serwis widać na ekranie głównym terminala i da się go wznowić jednym dotknięciem, bez otwierania panelu.
@@ -571,50 +601,50 @@ Wszystkie trzy to statyczne composable'e Compose imitujące widżet Glance na tl
 
 #### [`I-06-widget-small-states-phone-light.png`](img/improvements/I-06-widget-small-states-phone-light.png)
 
-Trzy małe widżety (każdy 180×72dp, czyli ok. 2×1) jeden pod drugim, z podpisem stanu po lewej nad każdym:
+Cztery wiersze — po jednym na stan; w każdym po lewej podpis stanu, potem widżet **1×1** (72×72dp) i obok **2×1** (180×72dp). Nazwa pliku bez zmian (re-render).
 
 ```
-Column(padding 24dp, spacedBy 24dp)
-├ Text(labelMedium) "Running"
-├ SmallWidget: Row(padding 12dp, spacedBy 12dp)
-│     Box(40dp, circle, successContainer) { Icon(check_circle, onSuccessContainer) }
-│     Column { Text "HAL Service" (14sp, medium) ; Text "Running" (12sp, onSurfaceVariant) }
-├ Text(labelMedium) "Stopped"
-├ SmallWidget: Box(40dp, circle, surfaceContainerHighest) { Icon(stop_circle) }
-│     Column { "HAL Service" ; Text "Stopped · Tap to start" (12sp, primary) }
-├ Text(labelMedium) "Stopped unexpectedly"
-├ SmallWidget(color = errorContainer): Box(40dp, circle, error) { Icon(error, onError) }
-│     Column { "HAL Service" ; Text "Stopped unexpectedly · Tap to start" (12sp, onErrorContainer, max 2 linie) }
-├ Text(labelMedium) "Needs attention"
-└ SmallWidget: Box(40dp, circle, warningContainer) { Icon(warning, onWarningContainer) }
-      Column { "HAL Service" ; Text "Running · 2 to check" }
+Column(padding 24dp, spacedBy 20dp)
+├ Row(nagłówki kolumn, labelMedium): "" · "1×1" · "2×1"
+├ StateRow("Running")
+│     Tiny:  Box(72dp, shape 20dp, surfaceContainerLow) { BrandTile(40dp) + Badge(circle, success, check) ; Text "Running" (11sp) }
+│     Small: Row(padding 12dp) { Box(40dp, circle, successContainer){Icon(check_circle)} ; Column{ "HAL Service" (14sp) ; "Running" (12sp) } }
+├ StateRow("Needs attention")
+│     Tiny:  BrandTile + Badge(triangle, warning, "!") ; "Check"
+│     Small: Box(circle, warningContainer){Icon(warning)} ; "HAL Service" ; "Running · 2 to check"
+├ StateRow("Stopped")
+│     Tiny:  BrandTile(desaturated, alpha 0.6) + Badge(rounded square, surfaceContainerHighest, play_arrow) ; "Start"
+│     Small: Box(circle, surfaceContainerHighest){Icon(stop_circle)} ; "Stopped" ; Text "Tap to start" (12sp, primary)
+└ StateRow("Crashed")
+      Tiny:  BrandTile(desaturated) + Badge(octagon, error, close) ; "Crashed"
+      Small(color = errorContainer): Box(circle, error){Icon(error, onError)} ; "Crashed" ; Text "Tap to start" (12sp, onErrorContainer)
 ```
 
-Cztery stany zamiast trzech — „Needs attention" dodany, bo to osobny wygląd; jeśli ma być dokładnie trzy, pominąć „Running".
+W stanach Stopped i Crashed pierwsza linia 2×1 to nazwa stanu (zamiast „HAL Service" — markę niesie tło i kontekst), druga to wezwanie „Tap to start"; dzięki temu oba człony mieszczą się bez ucinania.
 
 ```
 ┌──────────────────────────────┐
-│  Running                     │
-│  ╭──────────────────╮        │
-│  │ (✔) HAL Service  │        │
-│  │     Running      │        │
-│  ╰──────────────────╯        │
-│  Stopped                     │
-│  ╭──────────────────╮        │
-│  │ (■) HAL Service  │        │
-│  │     Stopped · Tap│        │
-│  │     to start     │        │
-│  ╰──────────────────╯        │
-│  Stopped unexpectedly        │
-│  ╭──────────────────╮        │
-│  │ (⛔) HAL Service  │        │
-│  │     Stopped unex…│        │
-│  ╰──────────────────╯        │
-│  Needs attention             │
-│  ╭──────────────────╮        │
-│  │ (⚠) HAL Service  │        │
-│  │     Running · 2 …│        │
-│  ╰──────────────────╯        │
+│              1×1    2×1      │
+│ Running     ╭───╮ ╭─────────╮│
+│             │[H]│ │(✔) HAL  ││
+│             │ ●✓│ │ Service ││
+│             ╰───╯ │ Running ││
+│                   ╰─────────╯│
+│ Needs       ╭───╮ ╭─────────╮│
+│ attention   │[H]│ │(⚠) HAL  ││
+│             │ ▲!│ │ Running ││
+│             ╰───╯ │ · 2 to… ││
+│                   ╰─────────╯│
+│ Stopped     ╭───╮ ╭─────────╮│
+│             │[h]│ │(■) Stop-││
+│             │ ■▶│ │ ped     ││
+│             ╰───╯ │ Tap to… ││
+│                   ╰─────────╯│
+│ Crashed     ╭───╮ ╭━━━━━━━━━╮│
+│             │[h]│ ┃(⛔) Cra-┃│
+│             │ ⬣✕│ ┃ shed    ┃│
+│             ╰───╯ ┃ Tap to… ┃│
+│                   ╰━━━━━━━━━╯│
 │ Illustration — not an app s… │
 └──────────────────────────────┘
 ```
@@ -703,7 +733,7 @@ Column(padding 24dp, spacedBy 24dp)
 | [`I-03-grant-request-pl-phone-light.png`](img/improvements/I-03-grant-request-pl-phone-light.png) | 3 | dialog na przyciemnionym tle, jak `04-…` |
 | [`I-04-device-setup-restricted-flex3-light.png`](img/improvements/I-04-device-setup-restricted-flex3-light.png) | 4 | Settings 1506×847dp z otwartym bottom sheet |
 | [`I-05-quick-settings-tile-phone-dark.png`](img/improvements/I-05-quick-settings-tile-phone-dark.png) | 8 | **ilustracja** imitująca panel systemowy; stan główny „Tap to start" |
-| [`I-06-widget-small-states-phone-light.png`](img/improvements/I-06-widget-small-states-phone-light.png) | 13 | **ilustracja**: mały widżet w 4 stanach |
+| [`I-06-widget-small-states-phone-light.png`](img/improvements/I-06-widget-small-states-phone-light.png) | 13 | **ilustracja**: widżety 1×1 i 2×1 obok siebie w 4 stanach (re-render w rundzie 7) |
 | [`I-07-widget-medium-flex3-light.png`](img/improvements/I-07-widget-medium-flex3-light.png) | 13 | **ilustracja**: średni widżet na ekranie głównym terminala |
 | [`I-08-widget-medium-phone-dark.png`](img/improvements/I-08-widget-medium-phone-dark.png) | 13 | **ilustracja**: średni widżet, Stopped unexpectedly i Stopped |
 
@@ -717,16 +747,19 @@ Column(padding 24dp, spacedBy 24dp)
 
 Zależności: #2 (zapis przyczyny zatrzymania) jest źródłem stanu dla kafla (#8) i widżetu (#13); tłumaczenia (#3) obejmują teksty kafla i widżetu, więc ich stringi muszą istnieć przed tłumaczeniem; #7 i #11 wymagają zmian w rejestrze i bazie, więc idą osobno; #1 korzysta z danych #7, ale działa i bez nich.
 
+**Przyrost 0 — spike techniczny** (sekcja „Spike techniczny przed wdrożeniem" niżej): weryfikacja założeń na FLEX 3, telefonie i emulatorach; po nim korekta tego planu. Decyzja właściciela (runda 7): „Przy planowaniu wdrożenia trzeba będzie zrobić spike i dopasować plany do tego, jak rzeczy faktycznie działają."
+
 **Przyrost 1 — razem z migracją dialogu zgody i Overview (bez backendu lub z minimalnym):**
-1. #2 Stopped unexpectedly — prefs `stoppedBy`/`stoppedAt`, karta na Overview, odbiornik `MY_PACKAGE_REPLACED`.
+1. #2 Stopped unexpectedly — prefs `stoppedBy`/`stoppedAt`, karta na Overview, odbiornik `MY_PACKAGE_REPLACED` (autostart po aktualizacji — przyjęty w rundzie 7).
 2. #6 Fokus klawiatury / skaner + Enter — część implementacji dialogu zgody.
 3. #10 Dialog na ekranie operatora — część implementacji okna overlay; test na urządzeniu z drugim ekranem.
 4. #5 Gęstość dotykowa — parametr motywu, najtaniej wprowadzić od początku.
 5. #3 Języki — infrastruktura (`locales_config`, wszystkie stringi w zasobach) + EN i PL; pozostałe języki po weryfikacji tłumaczeń.
+5a. #4 Stan „Restricted" w Device setup (przyjęty w rundzie 7) — razem z ekranem Settings.
 
 **Przyrost 2 — powierzchnie systemowe i wsparcie:**
 6. #8 Kafel Quick Settings + skróty — po #2.
-7. #13 Widżet (Glance) — po #2; mały układ najpierw, średni potem.
+7. #13 Widżet (Glance) — po #2; 1×1 i 2×1 najpierw, średni potem; linia „Checked … ago" tylko jeśli spike potwierdzi `Chronometer`.
 8. #1 Raport diagnostyczny.
 9. #3 cd. — DE, ES, FR, PT po przeglądzie native speakerów, już z tekstami kafla i widżetu.
 
@@ -734,4 +767,38 @@ Zależności: #2 (zapis przyczyny zatrzymania) jest źródłem stanu dla kafla (
 10. #7 Stan aplikacji-pluginów — rejestr wystawia wykryte pakiety i błąd bindowania; raport (#1) dostaje sekcję `pluginApps`.
 11. #11 Historia próśb o dostęp — tabela Room, zakładka „Requests", wiersz w Needs attention.
 
-Poza kolejką: #4 (oczekuje na decyzję; jeśli przyjęte — przyrost 1, razem z Device setup), #9 (opcjonalne, przy okazji ekranu Methods, jeśli kształt żądania z `docs/spec` jest prosty), #12 (odłożone).
+Poza kolejką: #9 (opcjonalne, przy okazji ekranu Methods, jeśli kształt żądania z `docs/spec` jest prosty), #12 (odłożone).
+
+## Spike techniczny przed wdrożeniem (przyrost 0)
+
+Wszystkie założenia z [`specyfikacja.md`](specyfikacja.md) (P), [`koncepcje-v2.md`](koncepcje-v2.md) (V) i tego pliku (I), których nie sprawdziłem na urządzeniu ani w kodzie. Urządzenia: **FLEX 3** (Sunmi, Android 13), **telefon** (dowolny Android 14–15), **emulator** (API 24/26 dla dolnej granicy, API 35 dla nowych ograniczeń). Każdy eksperyment to osobna, jednorazowa gałąź lub aplikacja testowa — nie kod produkcyjny.
+
+| # | Założenie (źródło) | Minimalny eksperyment | Urządzenie | Jeśli fałszywe | Blokuje |
+|---|---|---|---|---|---|
+| 1 | `ComposeView` działa w oknie `TYPE_APPLICATION_OVERLAY` z własnymi ownerami lifecycle/saved-state (P 7.3) | Serwis dodaje do `WindowManager` `ComposeView` z przyciskiem i licznikiem; obrót, tryb nocny, 10× pokaż/ukryj | FLEX 3, emulator API 24 i 35 | Plan B: `AlertDialog` z motywem M3 i `setView(ComposeView)`; plan C: layout w Views | Dialog zgody (etap 1 migracji) |
+| 2 | Okno overlay pokazuje się w trybie kiosk / lock task; Activity z powiadomienia też (P 7.3) | Włączyć lock task dla innej aplikacji, wywołać prośbę o dostęp obiema ścieżkami | FLEX 3 | Tylko jedna ścieżka działa → zmiana kolejności fallbacku; żadna → prośby w kiosku wymagają service key | Dialog zgody |
+| 3 | Kontekst serwisu zna bieżący tryb nocny i język; `createConfigurationContext` wystarcza (P 7.3, I #3) | Zmienić motyw i język systemu przy działającym serwisie, pokazać overlay | FLEX 3, telefon | Odczyt `uiMode`/locale z `Resources.getSystem()` przy każdym pokazaniu albo restart serwisu po zmianie konfiguracji | Dialog zgody, #3 |
+| 4 | Okno overlay dostaje zdarzenia klawiszy ze skanera-klawiatury; Enter może aktywować przycisk w fokusie (I #6) | Overlay z trzema przyciskami, skan kodu SS2222 w trybie klawiatury, log `dispatchKeyEvent` | FLEX 3 + SS2222 | Jeśli klawisze nie docierają — ryzyka nie ma, #6 ogranicza się do panelu; jeśli docierają — brak fokusu domyślnego jest obowiązkowy | #6 |
+| 5 | `filterTouchesWhenObscured` nie blokuje dotyku we własnym oknie overlay, a blokuje przy obcej nakładce (P 7.3) | Overlay + druga aplikacja z nakładką (np. bąbelek czatu) | telefon | Zrezygnować z flagi, zostawić samo opóźnienie 800 ms | Dialog zgody |
+| 6 | Dialog zgody da się wymusić na `DEFAULT_DISPLAY`, gdy podłączony jest ekran klienta (I #10) | Urządzenie z drugim ekranem i aplikacją z `Presentation`; wywołać overlay i Activity | terminal Sunmi z ekranem klienta. **Sprawdzone 2026-11-30 na FLEX 3:** Android widzi tylko jeden ekran (`displayId 0`); ekran klienta Sunmi USB jest sterowany przez SDK, nie jako `Display`, więc na tym urządzeniu dialog nie trafi na ekran klienta. Do sprawdzenia na modelach z ekranem klienta jako `Display` (np. D3 Pro, T3) | `createDisplayContext` + `setLaunchDisplayId`; jeśli się nie da — ostrzeżenie w dokumentacji wdrożeniowej | #10 |
+| 7 | Taskbar Sunmi zgłasza się jako inset (`navigationBars` / `tappableElement` / `safeDrawing`) (P 5.4) | Ekran Compose edge-to-edge wypisujący wartości wszystkich typów insetów | FLEX 3 | Stały dolny odstęp 64dp we flavourze `sunmi` | Cały nowy UI na terminalach |
+| 8 | Biblioteki adaptacyjne M3 (`NavigationSuiteScaffold`, `ListDetailPaneScaffold`) działają na `minSdk 24` i dobierają rail / dwa panele przy 1280dp i 1506dp (P 6, V) | Szkielet z 4 destynacjami i list-detail; sprawdzić klasę okna i układ | FLEX 3, emulator API 24, tablet 1280×800 | Próg i układ ustawiane ręcznie (`BoxWithConstraints`), jak w makietach | Szkielet nawigacji (etap 2) |
+| 9 | Polling statyków `HalService` co 1 s przy widocznym UI jest tani i wystarcza do reaktywności (P 8) | Profil CPU/baterii przez 10 min na Overview; czas reakcji UI na start/stop | FLEX 3 | Wcześniejsze przejście na `StateFlow` w serwisie (etap 7 → etap 2) | Warstwa stanu |
+| 10 | `activity-alias` o starej nazwie komponentu zachowuje skróty launchera po zmianie Activity (P 9) | Przypiąć ikonę, zaktualizować build z aliasem, sprawdzić skrót | FLEX 3, telefon | Zostawić klasę `DashboardActivity` jako trampolinę | Przełączenie na nowy UI (etap 6) |
+| 11 | Powiadomienie o prośbie: odliczanie chronometrem, `setTimeoutAfter`, akcja „Don't allow" przez receiver, heads-up (P 7.1) | Wysłać takie powiadomienie, zmierzyć zachowanie po 60 s i po akcji | FLEX 3, emulator API 24 | Bez chronometru (statyczny tekst) lub bez akcji Deny | Powiadomienia (etap 1) |
+| 12 | Akcja „Stop" z powiadomienia i start z odbiornika `MY_PACKAGE_REPLACED` są dozwolone (start/stop FGS z tła) (P 7.1, I #8) | Zaktualizować APK przez `adb install -r`; sprawdzić, czy receiver startuje serwis | FLEX 3, emulator API 35 | Po aktualizacji tylko powiadomienie „Tap to start" / kafel | #8 (autostart), #2 |
+| 13 | `START_STICKY` faktycznie wznawia serwis po ubiciu procesu na Sunmi (agresywne zarządzanie pamięcią?) (I #2) | `adb shell am kill` / `kill -9` procesu; czas do restartu, stan prefs | FLEX 3 | Heartbeat w WorkManagerze staje się głównym mechanizmem wykrywania; komunikat „Stopped unexpectedly" częstszy | #2, #13 |
+| 14 | Start usługi pierwszoplanowej z `TileService.onClick()` na Androidzie 12+ (I #8) | Kafel testowy wywołujący `startForegroundService` przy ubitym procesie | FLEX 3, emulator API 35 | Fallback: `startActivityAndCollapse()` do przezroczystej Activity startującej serwis | #8 |
+| 15 | Panel Quick Settings i edycja kafli są dostępne na terminalach Sunmi; kafel odświeża się po force stop (I #8, #13) | Dodać kafel na FLEX 3; force stop; otworzyć panel | FLEX 3 | Kafel tylko dla telefonów; na terminalach liczy się widżet | #8 |
+| 16 | Start usługi pierwszoplanowej z kliknięcia widżetu Glance (`actionStartService(isForegroundService = true)`) na Androidzie 12+ (I #13) | Widżet testowy z jednym przyciskiem przy ubitym procesie | FLEX 3, emulator API 35 | Fallback jak w #14 (przezroczysta Activity) | #13 |
+| 17 | `PendingIntent` widżetu po force stop: przeżywa czy jest anulowany (Android 13); zachowanie widżetu po force stop na Androidzie 15 (I #13) | Force stop z ustawień, dotknąć widżetu; powtórzyć na API 35 | FLEX 3, emulator API 35 | Akceptujemy martwy widżet do ręcznego uruchomienia aplikacji; ewentualnie wskaźnik z #18 | #13 (zakres łagodzenia) |
+| 18 | `Chronometer` przez `AndroidRemoteViews` w Glance, z bazą odświeżaną co 5 min, liczy dalej po ubiciu procesu (I #13) | Widżet Glance z `AndroidRemoteViews(Chronometer)`; ubić proces, obserwować 15 min | telefon, FLEX 3 | Bez linii „Checked … ago"; ewentualnie widżet w `RemoteViews` zamiast Glance | #13 (średni układ) |
+| 19 | Launcher FLEX 3 przyjmuje widżety 1×1, 2×1 i 4×2 oraz pozwala zmieniać rozmiar; rozmiar komórki (I #13) | Dodać widżet testowy z `SizeMode.Responsive`, odczytać przydzielone rozmiary | FLEX 3 | Dopasować progi rozmiarów; jeśli 1×1 niedostępne — tylko 2×1 i średni | #13 |
+| 20 | Wykrycie „ustawienia zablokowane": `ActivityNotFoundException` lub powrót bez zmiany stanu w kiosku/MDM (I #4) | Wywołać trzy intencje ustawień w lock task i pod profilem zarządzanym | FLEX 3 | Stan „Restricted" tylko po wyjątku; bez heurystyki „dwie próby" | #4 |
+| 21 | Komendy `appops set … SYSTEM_ALERT_WINDOW allow`, `pm grant … POST_NOTIFICATIONS` i włączenie usługi dostępności przez `settings put secure` działają na Sunmi (I #4) | Wykonać przez `adb` na czystym urządzeniu, sprawdzić stan w aplikacji | FLEX 3 | Instrukcja w arkuszu wskazuje tylko administratora/MDM, bez komend | #4 (treść pomocy) |
+| 22 | Język per aplikacja na Androidzie < 13 (`AppCompatDelegate.setApplicationLocales`) działa z `ComponentActivity` i z oknem overlay serwisu (I #3) | Ustawić język aplikacji inny niż systemowy na API 26–32; pokazać Activity i overlay | emulator API 26, 31 | Na < 13 wyłącznie język systemu; wybór języka tylko na 13+ | #3 (zakres) |
+| 23 | Schowek z `EXTRA_IS_SENSITIVE` i `FLAG_SECURE` przy odsłoniętym device key zachowują się zgodnie z oczekiwaniem (P 6.8) | Skopiować klucz, sprawdzić podgląd schowka i zrzut ekranu | telefon API 33+, FLEX 3 | Bez `FLAG_SECURE`; tylko maskowanie | Access → Sign-in |
+| 24 | Rejestr pluginów może wystawić listę wykrytych pakietów i ostatni błąd bindowania bez przebudowy (I #7) | Analiza `PluginRegistry.discoverExternal` + prototyp pola stanu | kod, telefon z jednym bundlem | #7 rośnie z M do L albo ogranicza się do „zainstalowany, ale brak pluginu" | #7 |
+| 25 | Kształt żądania HTTP dla „Copy as curl/JS" jest prosty i stały (I #9) | Porównać `docs/spec` z działającym serwerem (`curl` na `/api/execute`) | telefon lub emulator | #9 odpada (było opcjonalne) | #9 |
+
+Kolejność w spike'u: najpierw 1, 2, 7, 8 (blokują etapy 1–2 migracji), potem 12–19 (kafel i widżet), na końcu reszta. Wynik spike'a: tabela „potwierdzone / obalone / plan zastępczy" i poprawiona kolejność wdrożenia.

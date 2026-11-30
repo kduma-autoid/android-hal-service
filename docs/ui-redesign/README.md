@@ -300,8 +300,8 @@ Ryzyka ogólne: Robolectric + Compose + okna overlay (testować composable, nie 
 
 Kolejne propozycje z priorytetami, kosztem, decyzjami właściciela i kolejnością wdrożenia są w [`usprawnienia.md`](usprawnienia.md).
 
-- **Przyjęte:** raport diagnostyczny, „Stopped unexpectedly”, dialog zgody i powiadomienia w kilku językach (EN, PL, DE, ES, FR, PT-BR; tłumaczenia poza EN/PL do weryfikacji przez native speakerów), większe pola dotyku, fokus klawiatury i D-pad (skaner z Enterem nie zatwierdza dialogu), stan aplikacji-pluginów, kafel Quick Settings (głównie „Tap to start” dla zatrzymanego serwisu) i skróty, **widżet na ekran główny** (Glance, 2 rozmiary), dialog zgody zawsze na ekranie operatora, historia próśb o dostęp.
-- **Oczekuje:** stan „Restricted” dla zablokowanych ustawień (kiosk). **Opcjonalne:** „Copy as curl/JS”. **Odłożone:** testowanie urządzenia z panelu (na razie wystarcza web demo).
+- **Przyjęte:** raport diagnostyczny, „Stopped unexpectedly”, dialog zgody i powiadomienia w kilku językach (EN, PL, DE, ES, FR, PT-BR; tłumaczenia poza EN/PL do weryfikacji przez native speakerów), większe pola dotyku, fokus klawiatury i D-pad (skaner z Enterem nie zatwierdza dialogu), stan aplikacji-pluginów, kafel Quick Settings (głównie „Tap to start” dla zatrzymanego serwisu) i skróty, **widżet na ekran główny** (Glance, 1×1, 2×1 i 4×2), restart serwisu po aktualizacji aplikacji, tryb kiosk („Restricted”), dialog zgody zawsze na ekranie operatora, historia próśb o dostęp.
+- **Przed wdrożeniem:** spike techniczny (przyrost 0) weryfikujący 25 niesprawdzonych założeń, opisany w [`usprawnienia.md`](usprawnienia.md). **Opcjonalne:** „Copy as curl/JS”. **Odłożone:** testowanie urządzenia z panelu (na razie wystarcza web demo).
 
 <table><tr>
 <td><img src="img/improvements/I-02-overview-stopped-unexpectedly-phone-light.png" width="200"></td>
