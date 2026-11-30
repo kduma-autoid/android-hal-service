@@ -89,4 +89,6 @@ include(":plugins:sunmi:printerx:plugin-sunmi-drawer-lib")
 include(":plugins:sunmi:printerx:plugin-sunmi-lcd-lib")
 include(":plugins:sunmi:printerx:plugin-sunmi-printerx-bundle")
 
+include(":design:mockups")
+
 include(":vendor")
