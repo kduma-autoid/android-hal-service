@@ -400,19 +400,16 @@ class DashboardActivity : AppCompatActivity() {
 
                 row.addView(statusBadge(transport.isRunning))
 
-                if (transport.transportId == "intent") {
-                    try {
-                        val cls = Class.forName("dev.duma.android.hal.transport.intent.IntentTransport")
-                        val companion = cls.getDeclaredField("Companion").get(null)
-                        val getter = companion.javaClass.getMethod("getIsTransportEnabled")
-                        val setter = companion.javaClass.getMethod("setIsTransportEnabled", Boolean::class.java)
-
+                if (transport.transportId == TransportControls.INTENT_ID) {
+                    TransportControls.isIntentEnabled()?.let { enabled ->
                         @Suppress("UseSwitchCompatOrMaterialCode")
                         row.addView(Switch(this).apply {
-                            isChecked = getter.invoke(companion) as Boolean
-                            setOnCheckedChangeListener { _, isChecked -> setter.invoke(companion, isChecked) }
+                            isChecked = enabled
+                            setOnCheckedChangeListener { _, isChecked ->
+                                try { TransportControls.setIntentEnabled(isChecked) } catch (_: Exception) { }
+                            }
                         })
-                    } catch (_: Exception) { }
+                    }
                 }
 
                 layout.addView(row)
@@ -961,14 +958,14 @@ class DashboardActivity : AppCompatActivity() {
 
         // Super permissions
         layout.addView(sectionHeader("Super Permissions"))
-        val superPrefs = getSharedPreferences("hal_super", MODE_PRIVATE)
+        val superPermissions = dev.duma.android.hal.service.config.SuperPermissionConfig(this)
         @Suppress("UseSwitchCompatOrMaterialCode")
         layout.addView(Switch(this).apply {
             text = "Allow super permissions via user dialog"
             textSize = 14f
-            isChecked = superPrefs.getBoolean("allow_super_via_dialog", false)
+            isChecked = superPermissions.isAllowedViaDialog()
             setOnCheckedChangeListener { _, isChecked ->
-                superPrefs.edit().putBoolean("allow_super_via_dialog", isChecked).apply()
+                superPermissions.setAllowedViaDialog(isChecked)
             }
         })
         layout.addView(TextView(this).apply {
@@ -1088,16 +1085,8 @@ class DashboardActivity : AppCompatActivity() {
     /** Stops the service and starts a fresh instance so config changes (e.g. bind address/port)
      *  take effect. */
     private fun restartService() {
-        HalServiceControl.stop(this)
         lifecycleScope.launch {
-            // Wait for the running instance to tear down before starting a fresh one.
-            var waited = 0
-            while (HalService.isServiceRunning && waited < 3000) {
-                delay(100)
-                waited += 100
-            }
-            delay(200)
-            HalServiceControl.start(this@DashboardActivity)
+            HalServiceControl.restart(this@DashboardActivity)
             pollServiceReady()
         }
     }

@@ -8,7 +8,6 @@ import android.os.Build
 import android.os.IBinder
 import android.util.Log
 import androidx.core.content.pm.PackageInfoCompat
-import androidx.room.Room
 import com.nimbusds.jose.crypto.MACVerifier
 import com.nimbusds.jose.crypto.RSASSAVerifier
 import com.nimbusds.jose.jwk.RSAKey
@@ -26,6 +25,10 @@ import dev.duma.android.hal.service.auth.TokenDao
 import dev.duma.android.hal.service.auth.TokenManager
 import dev.duma.android.hal.service.BuildConfig
 import dev.duma.android.hal.service.config.BroadcastConfig
+import dev.duma.android.hal.service.config.SuperPermissionConfig
+import dev.duma.android.hal.service.auth.AccessRequestLog
+import dev.duma.android.hal.service.auth.GrantChannel
+import androidx.core.app.NotificationManagerCompat
 import dev.duma.android.hal.service.config.ExperimentalConfig
 import dev.duma.android.hal.service.config.InterfacePreferenceConfig
 import dev.duma.android.hal.service.config.ServerConfig
@@ -103,8 +106,8 @@ class HalService : Service() {
         ServiceStopLog.installCrashRecorder(this)
 
         // 1. Room database
-        val db = Room.databaseBuilder(applicationContext, TokenDatabase::class.java, "hal-tokens")
-            .build()
+        // One instance per process, shared with the UI (Room's change flows only see writes of the same instance).
+        val db = TokenDatabase.get(applicationContext)
 
         // 2. Auth
         val tokenManager = TokenManager(db.tokenDao())
@@ -116,7 +119,7 @@ class HalService : Service() {
         )
         deviceKeyManager.getOrCreateSecret()
         val serviceContext = this
-        val superPrefs = getSharedPreferences("hal_super", MODE_PRIVATE)
+        val superPermissions = SuperPermissionConfig(applicationContext)
         val authManager = AuthManager(
             tokenManager, verifier,
             deviceKeyVerifier = {
@@ -144,6 +147,7 @@ class HalService : Service() {
                 // Fallback: notification with PendingIntent to Activity
                 Log.i(TAG, "No overlay permission, using notification fallback")
                 GrantPermissionActivity.pendingResult = deferred
+                GrantPermissionActivity.opened = false
                 val activityIntent = Intent(serviceContext, GrantPermissionActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
                     putExtra(GrantPermissionActivity.EXTRA_CLIENT_ID, request.clientId)
@@ -183,7 +187,16 @@ class HalService : Service() {
                 }
             }
         },
-            isSuperViaDialogAllowed = { superPrefs.getBoolean("allow_super_via_dialog", false) }
+            isSuperViaDialogAllowed = { superPermissions.isAllowedViaDialog() },
+            requestLog = AccessRequestLog(db.accessRequestDao()),
+            grantChannel = {
+                when {
+                    Settings.canDrawOverlays(serviceContext) -> GrantChannel.Overlay
+                    GrantPermissionActivity.opened -> GrantChannel.Activity
+                    !NotificationManagerCompat.from(serviceContext).areNotificationsEnabled() -> GrantChannel.None
+                    else -> GrantChannel.Notification
+                }
+            }
         )
 
         // 3. EventBus

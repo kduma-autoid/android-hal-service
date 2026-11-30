@@ -36,6 +36,7 @@ class GrantPermissionActivity : AppCompatActivity() {
         if (BuildConfig.GRANT_COMPOSE_UI) enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         current = this
+        opened = true
 
         val deadline = intent.getLongExtra(EXTRA_DEADLINE, 0L).takeIf { it > 0 }
             ?: (System.currentTimeMillis() + HalService.GRANT_DIALOG_TIMEOUT_MS)
@@ -120,6 +121,9 @@ class GrantPermissionActivity : AppCompatActivity() {
         const val EXTRA_DEADLINE = "deadline"
 
         var pendingResult: CompletableDeferred<GrantDecision>? = null
+
+        /** The dialog activity was shown for the pending request (the notification was tapped). Read for the request log. */
+        @Volatile var opened: Boolean = false
 
         /** The dialog activity on screen, so an unanswered request can close it. Main thread only. */
         private var current: GrantPermissionActivity? = null

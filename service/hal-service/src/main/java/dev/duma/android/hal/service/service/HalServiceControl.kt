@@ -3,6 +3,7 @@ package dev.duma.android.hal.service.service
 import android.content.Context
 import android.content.Intent
 import android.os.Build
+import kotlinx.coroutines.delay
 import java.net.NetworkInterface
 import java.net.Inet4Address
 import java.util.Collections
@@ -24,6 +25,21 @@ object HalServiceControl {
     fun stop(context: Context) {
         ServiceStopLog.of(context).recordUserStop()
         context.stopService(Intent(context, HalService::class.java))
+    }
+
+    /**
+     * Stops the service and starts a fresh instance, so configuration read once at start (bind address,
+     * port) takes effect. Waits up to 3 s for the old instance to tear down.
+     */
+    suspend fun restart(context: Context) {
+        stop(context)
+        var waited = 0
+        while (HalService.isServiceRunning && waited < 3000) {
+            delay(100)
+            waited += 100
+        }
+        delay(200)
+        start(context)
     }
 
     /**

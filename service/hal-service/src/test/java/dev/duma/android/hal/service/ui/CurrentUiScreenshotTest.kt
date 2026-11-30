@@ -201,6 +201,7 @@ class CurrentUiScreenshotTest {
     private class FakeTokenDao(private var tokens: List<TokenEntity>) : TokenDao {
         override suspend fun getByToken(token: String) = tokens.firstOrNull { it.token == token }
         override suspend fun getAll() = tokens
+        override fun observeAll() = kotlinx.coroutines.flow.flowOf(tokens)
         override suspend fun insert(entity: TokenEntity): Long { tokens = tokens + entity; return entity.id }
         override suspend fun deleteByToken(token: String) { tokens = tokens.filterNot { it.token == token } }
         override suspend fun deleteByClientId(clientId: String) { tokens = tokens.filterNot { it.clientId == clientId } }

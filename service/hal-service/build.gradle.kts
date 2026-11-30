@@ -89,6 +89,14 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
+
+    // Exported Room schemas (schemas/) are the baseline of the migration test. Unit tests see the merged assets
+    // of the app variant, so the schemas go into the debug assets (never into a release build).
+    sourceSets.getByName("debug").assets.directories.add("$projectDir/schemas")
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 // AGP generates dependency configurations per flavour and per build type, but NOT for
