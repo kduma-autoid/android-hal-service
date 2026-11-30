@@ -57,6 +57,7 @@ fun captureMockup(
     device: MockDevice,
     dark: Boolean,
     fontScale: Float = 1f,
+    outDir: String = MOCKUP_OUT_DIR,
     content: @Composable () -> Unit,
 ) {
     RuntimeEnvironment.setQualifiers(device.qualifiers(dark))
@@ -67,9 +68,9 @@ fun captureMockup(
         } } }
     }
     rule.waitForIdle()
-    File(MOCKUP_OUT_DIR).mkdirs()
+    File(outDir).mkdirs()
     rule.onRoot().captureRoboImage(
-        "$MOCKUP_OUT_DIR/$name-${device.id}-${if (dark) "dark" else "light"}.png",
+        "$outDir/$name-${device.id}-${if (dark) "dark" else "light"}.png",
     )
     scenario.close()
 }

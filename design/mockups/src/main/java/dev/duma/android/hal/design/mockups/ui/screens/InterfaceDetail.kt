@@ -145,7 +145,7 @@ fun InterfaceDetailBody(state: InterfaceDetailState, modifier: Modifier = Modifi
 }
 
 @Composable
-private fun ProviderRow(p: Provider, first: Boolean, last: Boolean) {
+internal fun ProviderRow(p: Provider, first: Boolean, last: Boolean) {
     val unsupported = p.state == ProviderState.NotSupported
     ListItem(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),

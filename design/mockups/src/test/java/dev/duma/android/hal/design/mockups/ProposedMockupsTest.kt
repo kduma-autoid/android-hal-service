@@ -22,7 +22,7 @@ class ProposedMockupsTest {
     private fun shot(
         name: String, device: MockDevice, dark: Boolean, fontScale: Float = 1f,
         content: @androidx.compose.runtime.Composable () -> Unit,
-    ) = captureMockup(rule, name, device, dark, fontScale, content)
+    ) = captureMockup(rule, name, device, dark, fontScale, content = content)
 
     private val P = MockDevice.Phone
     private val PT = MockDevice.PhoneTall
