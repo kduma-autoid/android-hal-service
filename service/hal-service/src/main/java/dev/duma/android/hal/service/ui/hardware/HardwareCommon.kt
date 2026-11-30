@@ -45,6 +45,8 @@ data class HardwareCallbacks(
     val onPluginSetting: (pluginId: String, key: String, value: Boolean) -> Unit = { _, _, _ -> },
     val onExperimental: (pluginId: String, enabled: Boolean) -> Unit = { _, _ -> },
     val onKeyboardSettings: () -> Unit = {},
+    /** Open the system "App info" page of a plugin app. */
+    val onOpenAppInfo: (packageName: String) -> Unit = {},
     val onProviderEnabled: (interfaceId: String, pluginId: String, enabled: Boolean) -> Unit = { _, _, _ -> },
     val onMove: (interfaceId: String, pluginId: String, delta: Int) -> Unit = { _, _, _ -> },
 )

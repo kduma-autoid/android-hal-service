@@ -178,4 +178,28 @@
     <string name="hw_provider_open_plugin">Open plugin</string>
     <string name="hw_no_providers_title">No providers</string>
     <string name="hw_no_providers_body">No installed plugin implements %1$s. Calls to %1$s.* will fail.</string>
+
+    <!-- Plugin apps: installed bundle apps and how binding to them went -->
+    <string name="hw_apps_header">Plugin apps · %1$d</string>
+    <string name="hw_app_state_detected">Detected</string>
+    <string name="hw_app_state_connecting">Connecting…</string>
+    <string name="hw_app_state_disconnected">Disconnected</string>
+    <string name="hw_app_state_failed">Couldn\'t connect</string>
+    <string name="hw_app_state_no_plugin">No plugin</string>
+    <plurals name="hw_app_state_connected">
+        <item quantity="one">Connected · %d plugin</item>
+        <item quantity="other">Connected · %d plugins</item>
+    </plurals>
+    <string name="hw_app_error_bind_refused">Android refused to bind the app\'s plugin service. Check that the app is enabled and its service is exported.</string>
+    <string name="hw_app_error_bind_denied">Not allowed to bind the app\'s plugin service.</string>
+    <string name="hw_app_error_null_binding">The app\'s plugin service did not answer.</string>
+    <string name="hw_app_error_binding_died">The connection to the app was lost (it was updated, disabled or stopped).</string>
+    <string name="hw_app_error_not_kept">Connected, but no plugin was kept: its id is taken, it has no methods or events, or it is not supported here.</string>
+    <string name="hw_app_no_plugin_body">The app declares a plugin service without a plugin id, so nothing was connected.</string>
+    <string name="hw_app_disconnected_body">The app\'s process stopped. HAL Service reconnects when Android restarts it.</string>
+    <string name="hw_app_detected_body">Found. Not connected yet.</string>
+    <string name="hw_app_meta">Version %1$s</string>
+    <string name="hw_open_app_info">Open app info</string>
+    <string name="hw_about_app_status">App connection</string>
+    <string name="hw_about_last_connected">Last connected %1$s</string>
 </resources>

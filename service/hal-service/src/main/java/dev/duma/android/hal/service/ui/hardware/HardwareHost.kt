@@ -8,11 +8,21 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dev.duma.android.hal.service.ui.shell.AppNavState
 import dev.duma.android.hal.service.ui.shell.ShellCallbacks
 import dev.duma.android.hal.service.ui.shell.ShellUiState
 import dev.duma.android.hal.service.ui.shell.windowWidthDp
+
+/** The system App info page of [packageName]; nothing happens when the device has no such screen. */
+private fun openAppInfo(context: android.content.Context, packageName: String) {
+    val intent = android.content.Intent(
+        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+        android.net.Uri.fromParts("package", packageName, null),
+    ).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)
+    try { context.startActivity(intent) } catch (_: android.content.ActivityNotFoundException) { }
+}
 
 @Composable
 private fun rememberHardwareCallbacks(
@@ -23,6 +33,7 @@ private fun rememberHardwareCallbacks(
 ): HardwareCallbacks {
     val start = rememberUpdatedState(onStart)
     val keyboard = rememberUpdatedState(onKeyboardSettings)
+    val context = LocalContext.current
     return remember(nav, vm) {
         HardwareCallbacks(
             onSelectTab = nav::selectHardwareTab,
@@ -34,6 +45,7 @@ private fun rememberHardwareCallbacks(
             onPluginSetting = vm::setPluginSetting,
             onExperimental = vm::setExperimental,
             onKeyboardSettings = { keyboard.value() },
+            onOpenAppInfo = { pkg -> openAppInfo(context, pkg) },
             onProviderEnabled = vm::setProviderEnabled,
             onMove = vm::moveProvider,
         )

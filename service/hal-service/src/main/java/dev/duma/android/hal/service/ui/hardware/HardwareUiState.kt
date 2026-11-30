@@ -1,5 +1,6 @@
 package dev.duma.android.hal.service.ui.hardware
 
+import dev.duma.android.hal.service.plugin.BundleErrorKind
 import dev.duma.android.hal.service.ui.components.EventDocUi
 import dev.duma.android.hal.service.ui.components.MethodDocUi
 
@@ -62,9 +63,40 @@ val PluginStatus.isIssue: Boolean
 
 data class PluginSection(val group: PluginGroup, val items: List<PluginListItem>)
 
-data class PluginListUi(val items: List<PluginListItem> = emptyList()) {
+/**
+ * State of an installed plugin bundle app, by precedence when an app has several services:
+ * Failed > Disconnected > Connecting > NoPlugin > Detected > Connected.
+ */
+enum class BundleAppState { Failed, Disconnected, Connecting, NoPlugin, Detected, Connected }
+
+val BundleAppState.isIssue: Boolean
+    get() = this == BundleAppState.Failed || this == BundleAppState.Disconnected || this == BundleAppState.NoPlugin
+
+/** One installed app that offers plugin services (the "Plugin apps" section of the plugin list). */
+data class BundleAppUi(
+    val packageName: String,
+    /** Application label; the package name when the label is unknown. */
+    val name: String,
+    val versionName: String?,
+    val state: BundleAppState,
+    /** Services currently connected (plugins the app serves). */
+    val connectedPlugins: Int,
+    val error: BundleErrorKind? = null,
+    /** Short system message that came with [error] (a security denial), if any. */
+    val errorDetail: String? = null,
+    val lastConnectedAtMillis: Long? = null,
+)
+
+data class PluginListUi(val items: List<PluginListItem> = emptyList(), val apps: List<BundleAppUi> = emptyList()) {
     val active get() = items.count { it.status == PluginStatus.Active }
-    val issues get() = items.count { it.status.isIssue }
+    val issues get() = items.count { it.status.isIssue } + apps.count { it.state.isIssue }
+
+    /** Apps shown under [filter]: all of them in All, the ones with a problem in Issues, none otherwise. */
+    fun appsFor(filter: PluginFilter): List<BundleAppUi> = when (filter) {
+        PluginFilter.All -> apps
+        PluginFilter.Issues -> apps.filter { it.state.isIssue }
+        else -> emptyList()
+    }
     val experimental get() = items.count { it.status.group == PluginGroup.Experimental }
 
     fun count(filter: PluginFilter) = when (filter) {
@@ -167,6 +199,8 @@ data class PluginDetailUi(
     val events: List<EventItem>,
     val provides: List<ProvidedInterfaceUi>,
     val defines: List<DefinedInterfaceUi>,
+    /** The app that serves an external plugin, when the registry tracked its binding. */
+    val bundle: BundleAppUi? = null,
 ) {
     val interfaceCount get() = provides.size + defines.size
     val methodGroups get() = methods.map { it.doc.group }.filter { it.isNotEmpty() }.distinct()

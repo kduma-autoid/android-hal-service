@@ -189,6 +189,17 @@ private fun PluginOverview(ui: PluginDetailUi, callbacks: HardwareCallbacks, mod
                 }
             }
         }
+        ui.bundle?.let { app ->
+            item(key = "bundle") {
+                LabeledValue(stringResource(R.string.hw_about_app_status)) {
+                    BundleAppStatusLabel(app, Modifier.padding(top = 4.dp))
+                    bundleExplanation(app)?.let { Text(it, style = MaterialTheme.typography.bodyMedium) }
+                    app.lastConnectedAtMillis?.let {
+                        Text(lastConnectedText(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
         if (ui.capabilities.isNotEmpty()) {
             item(key = "caps") {
                 LabeledValue(stringResource(R.string.hw_about_capabilities)) {

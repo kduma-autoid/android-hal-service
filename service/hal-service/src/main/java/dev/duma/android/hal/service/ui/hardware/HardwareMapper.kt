@@ -9,6 +9,8 @@ import dev.duma.android.hal.contract.allMethods
 import dev.duma.android.hal.contract.isInterfaceDefinerOnly
 import dev.duma.android.hal.service.config.ExperimentalConfig
 import dev.duma.android.hal.service.config.PluginSettingsConfig
+import dev.duma.android.hal.service.plugin.BundleBindState
+import dev.duma.android.hal.service.plugin.BundleRecord
 import dev.duma.android.hal.service.plugin.PluginRegistry
 import dev.duma.android.hal.service.ui.components.EventDocUi
 import dev.duma.android.hal.service.ui.components.MethodDocUi
@@ -65,7 +67,7 @@ class HardwareMapper(
                 defaultProviderName = impls.firstOrNull { it.isDefault }?.let { facts.nameOf(it.pluginId) },
             )
         }.sortedWith(compareBy({ it.ready > 0 }, { it.name.lowercase() }))
-        return HardwareListsUi(PluginListUi(plugins), InterfaceListUi(interfaces))
+        return HardwareListsUi(PluginListUi(plugins, bundleApps(reg.bundleStates.snapshot())), InterfaceListUi(interfaces))
     }
 
     // ------------------------------------------------------------------ plugin detail
@@ -148,6 +150,7 @@ class HardwareMapper(
                 events = allEvents.map { (group, e) -> eventItem(e, group, d.experimental, id) },
                 provides = provides,
                 defines = defines,
+                bundle = info?.packageName?.let { pkg -> bundleApps(reg.bundleStates.snapshot()).find { it.packageName == pkg } },
             ),
         )
     }
@@ -268,6 +271,33 @@ class HardwareMapper(
         )
 
     companion object {
+        /** Groups per-service records into one row per app; the worst service decides the app's state and error. */
+        fun bundleApps(records: List<BundleRecord>): List<BundleAppUi> =
+            records.groupBy { it.packageName }.map { (pkg, rs) ->
+                val states = rs.map { it.state.toApp() }
+                val state = states.minBy { it.ordinal }
+                val failing = rs.filter { it.state.toApp() == state }.firstNotNullOfOrNull { it.lastError }
+                BundleAppUi(
+                    packageName = pkg,
+                    name = rs.firstNotNullOfOrNull { it.appLabel?.takeIf { l -> l.isNotBlank() } } ?: pkg,
+                    versionName = rs.firstNotNullOfOrNull { it.versionName },
+                    state = state,
+                    connectedPlugins = rs.count { it.state == BundleBindState.Connected },
+                    error = failing?.kind.takeIf { state == BundleAppState.Failed },
+                    errorDetail = failing?.detail.takeIf { state == BundleAppState.Failed },
+                    lastConnectedAtMillis = rs.mapNotNull { it.lastConnectedAtMillis }.maxOrNull(),
+                )
+            }.sortedWith(compareBy({ !it.state.isIssue }, { it.name.lowercase() }))
+
+        private fun BundleBindState.toApp() = when (this) {
+            BundleBindState.Failed -> BundleAppState.Failed
+            BundleBindState.Disconnected -> BundleAppState.Disconnected
+            BundleBindState.Connecting -> BundleAppState.Connecting
+            BundleBindState.NoPlugin -> BundleAppState.NoPlugin
+            BundleBindState.Detected -> BundleAppState.Detected
+            BundleBindState.Connected -> BundleAppState.Connected
+        }
+
         /** `sunmi.printer.print` under `sunmi.printer` -> `print`. A name outside the prefix stays whole. */
         fun relativeName(name: String, prefix: String): String =
             if (name.length > prefix.length + 1 && name.startsWith("$prefix.")) name.substring(prefix.length + 1) else name

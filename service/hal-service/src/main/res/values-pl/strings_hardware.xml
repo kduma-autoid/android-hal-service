@@ -167,4 +167,30 @@
     <string name="hw_provider_open_plugin">Otwórz plugin</string>
     <string name="hw_no_providers_title">Brak dostawców</string>
     <string name="hw_no_providers_body">Żaden zainstalowany plugin nie implementuje %1$s. Wywołania %1$s.* zakończą się błędem.</string>
+
+    <!-- Aplikacje z pluginami -->
+    <string name="hw_apps_header">Aplikacje z pluginami · %1$d</string>
+    <string name="hw_app_state_detected">Wykryta</string>
+    <string name="hw_app_state_connecting">Łączenie…</string>
+    <string name="hw_app_state_disconnected">Rozłączona</string>
+    <string name="hw_app_state_failed">Nie udało się połączyć</string>
+    <string name="hw_app_state_no_plugin">Brak pluginu</string>
+    <plurals name="hw_app_state_connected">
+        <item quantity="one">Połączona · %d plugin</item>
+        <item quantity="few">Połączona · %d pluginy</item>
+        <item quantity="many">Połączona · %d pluginów</item>
+        <item quantity="other">Połączona · %d pluginy</item>
+    </plurals>
+    <string name="hw_app_error_bind_refused">Android odmówił powiązania z usługą pluginu aplikacji. Sprawdź, czy aplikacja jest włączona, a jej usługa udostępniona.</string>
+    <string name="hw_app_error_bind_denied">Brak zgody na powiązanie z usługą pluginu aplikacji.</string>
+    <string name="hw_app_error_null_binding">Usługa pluginu aplikacji nie odpowiedziała.</string>
+    <string name="hw_app_error_binding_died">Utracono połączenie z aplikacją (została zaktualizowana, wyłączona lub zatrzymana).</string>
+    <string name="hw_app_error_not_kept">Połączono, ale żaden plugin nie został zachowany: jego identyfikator jest zajęty, nie ma metod ani zdarzeń albo nie jest tu obsługiwany.</string>
+    <string name="hw_app_no_plugin_body">Aplikacja deklaruje usługę pluginu bez identyfikatora pluginu, więc nic nie zostało połączone.</string>
+    <string name="hw_app_disconnected_body">Proces aplikacji się zatrzymał. HAL Service połączy się ponownie, gdy Android go uruchomi.</string>
+    <string name="hw_app_detected_body">Znaleziona. Jeszcze niepołączona.</string>
+    <string name="hw_app_meta">Wersja %1$s</string>
+    <string name="hw_open_app_info">Otwórz informacje o aplikacji</string>
+    <string name="hw_about_app_status">Połączenie z aplikacją</string>
+    <string name="hw_about_last_connected">Ostatnio połączono %1$s</string>
 </resources>

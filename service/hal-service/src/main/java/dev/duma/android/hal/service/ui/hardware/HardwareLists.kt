@@ -119,16 +119,17 @@ private fun PluginList(
     callbacks: HardwareCallbacks,
     inset: Boolean,
 ) {
-    if (plugins.items.isEmpty()) {
+    if (plugins.items.isEmpty() && plugins.apps.isEmpty()) {
         Box(Modifier.fillMaxSize(), Alignment.Center) {
             EmptyState(Icons.Outlined.Memory, stringResource(R.string.hw_plugins_empty_title), stringResource(R.string.hw_plugins_empty_body))
         }
         return
     }
     val sections = plugins.sections(filter)
+    val apps = plugins.appsFor(filter)
     LazyColumn(Modifier.fillMaxSize(), contentPadding = listBottomPadding) {
         item(key = "chips") { PluginFilterChips(plugins, filter, onFilter) }
-        if (sections.isEmpty()) {
+        if (sections.isEmpty() && apps.isEmpty()) {
             item(key = "none") {
                 EmptyState(
                     Icons.Outlined.Memory, stringResource(R.string.hw_plugins_filter_empty), "",
@@ -143,6 +144,10 @@ private fun PluginList(
                     callbacks.onOpen(HardwareRef.Plugin(item.id))
                 }
             }
+        }
+        if (apps.isNotEmpty()) {
+            item(key = "apps-h") { SectionHeader(stringResource(R.string.hw_apps_header, apps.size), top = 16.dp) }
+            items(apps, key = { "app-" + it.packageName }) { app -> BundleAppRow(app, inset, callbacks.onOpenAppInfo) }
         }
     }
 }
@@ -186,7 +191,7 @@ private fun PluginFilterChips(plugins: PluginListUi, filter: PluginFilter, onFil
 }
 
 @Composable
-private fun rowModifier(selected: Boolean, inset: Boolean): Modifier {
+internal fun rowModifier(selected: Boolean, inset: Boolean): Modifier {
     val comfortable = LocalComfortable.current
     return Modifier
         .then(if (inset) Modifier.padding(horizontal = 8.dp).clip(MaterialTheme.shapes.large) else Modifier)

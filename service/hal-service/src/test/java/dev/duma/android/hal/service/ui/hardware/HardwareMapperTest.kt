@@ -496,4 +496,71 @@ class HardwareMapperTest {
         assertEquals("sunmi.printer", HardwareMapper.relativeName("sunmi.printer", "sunmi.printer"))
         assertEquals("sunmi.printerx.go", HardwareMapper.relativeName("sunmi.printerx.go", "sunmi.printer"))
     }
+
+    // ------------------------------------------------------------------ plugin apps (bundle state)
+
+    private fun comp(pkg: String, svc: String = "Svc") = android.content.ComponentName(pkg, "$pkg.$svc")
+
+    @Test fun `apps are grouped per package with the worst state and the error that caused it`() {
+        val t = hw.registry.bundleStates
+        t.discovered(comp("com.ok"), "ok.a", "Ok App", "3.1")
+        t.connected(comp("com.ok"))
+        t.discovered(comp("com.mixed", "A"), "m.a", null, null)
+        t.connected(comp("com.mixed", "A"))
+        t.discovered(comp("com.mixed", "B"), "m.b", null, null)
+        t.failed(comp("com.mixed", "B"), dev.duma.android.hal.service.plugin.BundleErrorKind.NullBinding)
+        t.discovered(comp("com.wait"), "w", "Wait", null)
+        t.connecting(comp("com.wait"))
+        t.discovered(comp("com.none"), null, "Empty", null)
+
+        val apps = hw.lists().plugins.apps
+        // Problems first, then by name; a connecting app is not a problem.
+        assertEquals(listOf("com.mixed", "com.none", "com.ok", "com.wait"), apps.map { it.packageName })
+        val mixed = apps.first { it.packageName == "com.mixed" }
+        assertEquals(BundleAppState.Failed, mixed.state)
+        assertEquals(dev.duma.android.hal.service.plugin.BundleErrorKind.NullBinding, mixed.error)
+        assertEquals("com.mixed", mixed.name) // no label known
+        assertEquals(1, mixed.connectedPlugins)
+        val ok = apps.first { it.packageName == "com.ok" }
+        assertEquals(BundleAppState.Connected, ok.state)
+        assertEquals("Ok App", ok.name)
+        assertEquals("3.1", ok.versionName)
+        assertNull(ok.error)
+        assertEquals(BundleAppState.Connecting, apps.first { it.packageName == "com.wait" }.state)
+        assertEquals(BundleAppState.NoPlugin, apps.first { it.packageName == "com.none" }.state)
+    }
+
+    @Test fun `the Issues filter counts and shows apps with a problem`() {
+        hw.builtIn(ss2222())
+        val t = hw.registry.bundleStates
+        t.discovered(comp("com.ok"), "ok", "Ok", null); t.connected(comp("com.ok"))
+        t.discovered(comp("com.bad"), "bad", "Bad", null)
+        t.failed(comp("com.bad"), dev.duma.android.hal.service.plugin.BundleErrorKind.BindRefused)
+        t.discovered(comp("com.gone"), "gone", "Gone", null); t.connected(comp("com.gone")); t.disconnected(comp("com.gone"))
+
+        val plugins = hw.lists().plugins
+        assertEquals(2, plugins.issues)
+        assertEquals(listOf("com.bad", "com.gone"), plugins.appsFor(PluginFilter.Issues).map { it.packageName })
+        assertEquals(3, plugins.appsFor(PluginFilter.All).size)
+        assertTrue(plugins.appsFor(PluginFilter.Active).isEmpty())
+        assertTrue(plugins.appsFor(PluginFilter.Experimental).isEmpty())
+    }
+
+    @Test fun `an external plugin detail carries its app, a built-in does not`() {
+        hw.builtIn(ss2222())
+        hw.external(FakePlugin("vendor.dev", "Vendor Dev", groups = listOf(DescriptorGroup(methods = listOf(method("vendor.dev.x"))))), "com.vendor")
+        hw.registry.bundleStates.discovered(comp("com.vendor"), "vendor.dev", "Vendor", "7")
+        hw.registry.bundleStates.connected(comp("com.vendor"))
+
+        val ext = hw.plugin("vendor.dev").bundle!!
+        assertEquals("Vendor", ext.name)
+        assertEquals(BundleAppState.Connected, ext.state)
+        assertNotNull(ext.lastConnectedAtMillis)
+        assertNull(hw.plugin("sunmi.scanner.ss2222").bundle)
+    }
+
+    @Test fun `no tracked apps leaves the lists as before`() {
+        hw.builtIn(ss2222())
+        assertTrue(hw.lists().plugins.apps.isEmpty())
+    }
 }
