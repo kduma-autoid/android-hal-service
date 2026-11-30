@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="notif_channel_service_name">Service status</string>
+    <string name="notif_channel_service_desc">Shows that HAL Service is running</string>
+    <string name="notif_channel_grant_name">Access requests</string>
+    <string name="notif_channel_grant_desc">Apps asking to use hardware</string>
+    <string name="notif_service_title">HAL Service is running</string>
+    <string name="notif_service_text_local">Listening on %1$s</string>
+    <string name="notif_service_text_lan">Reachable from the network on port %1$d</string>
+    <string name="notif_action_stop">Stop</string>
+    <string name="notif_grant_title">%1$s wants to use hardware</string>
+    <string name="notif_grant_text">Tap to review. Denies automatically in %1$d s.</string>
+    <string name="notif_action_review">Review</string>
+    <string name="notif_public_title">An app wants to use hardware</string>
+</resources>

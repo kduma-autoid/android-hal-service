@@ -28,6 +28,8 @@ import java.io.File
 enum class ScreenshotDevice(val id: String, private val size: String, private val orientation: String, private val density: String) {
     /** Typical phone, 411x891dp at xxhdpi. */
     Phone("phone", "w411dp-h891dp", "port", "xxhdpi"),
+    /** Phone turned sideways: a short (< 480dp) window. */
+    PhoneLandscape("phone-land", "w891dp-h411dp", "land", "xxhdpi"),
     /** Tall phone window, renders a whole scrolling list. */
     PhoneTall("phone-tall", "w411dp-h2400dp", "port", "xxhdpi"),
     /** POS terminal, 1280x800dp at mdpi. */
@@ -36,7 +38,8 @@ enum class ScreenshotDevice(val id: String, private val size: String, private va
     Flex3("flex3", "w1506dp-h847dp", "land", "204dpi");
 
     /** Qualifiers in the order Android requires: size, orientation, night mode, density. */
-    fun qualifiers(dark: Boolean) = "$size-$orientation-${if (dark) "night" else "notnight"}-$density"
+    fun qualifiers(dark: Boolean, locale: String? = null) =
+        (if (locale != null) "$locale-" else "") + "$size-$orientation-${if (dark) "night" else "notnight"}-$density"
 }
 
 /**
@@ -62,9 +65,11 @@ abstract class ComposeScreenshotTest(private val subdir: String = "compose") {
         device: ScreenshotDevice = ScreenshotDevice.Phone,
         dark: Boolean = false,
         fontScale: Float = 1f,
+        /** Resource locale qualifier (`pl`, `de`, `b+pt+BR`); the PNG name gets it as a suffix. */
+        locale: String? = null,
         content: @Composable () -> Unit,
     ) {
-        RuntimeEnvironment.setQualifiers(device.qualifiers(dark))
+        RuntimeEnvironment.setQualifiers(device.qualifiers(dark, locale))
         val scenario = ActivityScenario.launch(ComponentActivity::class.java)
         scenario.onActivity { activity ->
             activity.setContent {
@@ -80,7 +85,7 @@ abstract class ComposeScreenshotTest(private val subdir: String = "compose") {
             }
         }
         rule.waitForIdle()
-        val file = File(ScreenshotConfig.dir(subdir), "$name-${device.id}-${if (dark) "dark" else "light"}.png")
+        val file = File(ScreenshotConfig.dir(subdir), "$name${if (locale != null) "-" + locale.replace("+", "") else ""}-${device.id}-${if (dark) "dark" else "light"}.png")
         rule.onRoot().captureRoboImage(file.path)
         scenario.close()
     }

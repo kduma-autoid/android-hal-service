@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DRAFT — needs native-speaker review (fable-improvements.md #3). -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="notif_channel_service_name">Dienststatus</string>
+    <string name="notif_channel_service_desc">Zeigt an, dass HAL Service läuft</string>
+    <string name="notif_channel_grant_name">Zugriffsanfragen</string>
+    <string name="notif_channel_grant_desc">Apps, die die Hardware nutzen möchten</string>
+    <string name="notif_service_title">HAL Service läuft</string>
+    <string name="notif_service_text_local">Lauscht auf %1$s</string>
+    <string name="notif_service_text_lan">Im Netzwerk über Port %1$d erreichbar</string>
+    <string name="notif_action_stop">Beenden</string>
+    <string name="notif_grant_title">%1$s möchte die Hardware nutzen</string>
+    <string name="notif_grant_text">Zum Prüfen tippen. Wird in %1$d s automatisch abgelehnt.</string>
+    <string name="notif_action_review">Prüfen</string>
+    <string name="notif_public_title">Eine App möchte die Hardware nutzen</string>
+</resources>

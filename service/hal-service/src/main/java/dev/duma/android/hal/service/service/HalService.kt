@@ -57,7 +57,7 @@ class HalService : Service() {
         private const val GRANT_CHANNEL_ID = "hal_grant_requests"
         private const val GRANT_NOTIFICATION_ID = 2
         /** How long a permission dialog waits for an answer. Clients wait a bit longer for the token. */
-        private const val GRANT_DIALOG_TIMEOUT_MS = 60_000L
+        const val GRANT_DIALOG_TIMEOUT_MS = 60_000L
         const val PORT = 8400
 
         /** Intent action (sent by the notification's Stop button) that stops the service as the user's choice. */

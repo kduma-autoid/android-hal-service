@@ -25,6 +25,10 @@ android {
         // Development builds (see product flavors) flip this on to expose the configurable
         // listen address/port. Production builds keep the service bound to localhost.
         buildConfigField("boolean", "DEVELOPMENT", "false")
+
+        // The grant dialog's Activity host renders the Compose GrantRequestContent instead of the former
+        // AlertDialog. On in development builds, off in stable until it has been checked on devices.
+        buildConfigField("boolean", "GRANT_COMPOSE_UI", "false")
     }
 
     buildFeatures {
@@ -65,6 +69,7 @@ android {
             // Full build: every plugin and method, including experimental, plus the
             // development-only options (configurable listen address/port).
             buildConfigField("boolean", "DEVELOPMENT", "true")
+            buildConfigField("boolean", "GRANT_COMPOSE_UI", "true")
         }
     }
 

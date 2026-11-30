@@ -24,6 +24,18 @@
         <item name="android:backgroundDimEnabled">true</item>
     </style>
 
+    <!-- Host of the grant dialog: a full-screen, see-through window. Compose draws the scrim and the card
+         itself (the platform dialog theme above would shrink the window to a dialog). -->
+    <style name="Theme.HALService.GrantHost" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="android:windowIsTranslucent">true</item>
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:windowNoTitle">true</item>
+        <item name="android:windowContentOverlay">@null</item>
+        <item name="android:backgroundDimEnabled">false</item>
+        <item name="android:statusBarColor">@android:color/transparent</item>
+        <item name="android:navigationBarColor">@android:color/transparent</item>
+    </style>
+
     <!-- White-on-brand app bar: makes the hamburger/back icons and overflow light in both modes. -->
     <style name="ThemeOverlay.HALService.Toolbar" parent="ThemeOverlay.Material3.Dark" />
 </resources>
