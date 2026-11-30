@@ -198,6 +198,8 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.junit.vintage.engine)
     testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.junit)
+    testImplementation(libs.roborazzi)
     testImplementation(libs.androidx.room.testing)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
@@ -205,4 +207,7 @@ dependencies {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // UI screenshot harness (CurrentUiScreenshotTest): always write PNGs, never compare.
+    systemProperty("roborazzi.test.record", "true")
+    maxHeapSize = "3g"
 }
