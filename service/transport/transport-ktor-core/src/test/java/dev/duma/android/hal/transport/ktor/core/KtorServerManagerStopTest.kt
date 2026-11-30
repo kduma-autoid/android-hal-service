@@ -15,6 +15,7 @@ import kotlinx.coroutines.delay
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Before
 import org.junit.Test
 
 /** [KtorServerManager.stop] runs on Android's main thread: it must be quick whatever the clients do. */
@@ -24,10 +25,22 @@ class KtorServerManagerStopTest {
     private val release = CountDownLatch(1)
     private val manager = newManager()
 
+    private val uncaught = java.util.concurrent.CopyOnWriteArrayList<Throwable>()
+    private val previousHandler = Thread.getDefaultUncaughtExceptionHandler()
+
+    /** An uncaught exception only prints a line on the JVM, but kills the process on Android. */
+    @Before
+    fun recordUncaught() {
+        Thread.setDefaultUncaughtExceptionHandler { _, e -> uncaught += e }
+    }
+
     @After
     fun tearDown() {
         release.countDown()
         manager.stop()
+        Thread.sleep(4_000) // a shutdown may still be finishing in the background
+        Thread.setDefaultUncaughtExceptionHandler(previousHandler)
+        uncaught.firstOrNull()?.let { throw AssertionError("${uncaught.size} uncaught exception(s)", it) }
     }
 
     @Test
@@ -71,11 +84,15 @@ class KtorServerManagerStopTest {
 
     @Test
     fun `the port can be bound again at once, repeatedly`() {
-        repeat(5) {
+        val clients = mutableListOf<Socket>()
+        repeat(30) {
             val next = newManager()
             next.start(port, HOST)
-            openWebSocket().use { assertQuick { next.stop() } }
+            val client = openWebSocket() // stays connected across the stop
+            clients += client
+            assertQuick { next.stop() }
         }
+        clients.forEach { client -> client.use { assertDisconnected(it) } }
     }
 
     private fun newManager() = KtorServerManager().apply {
@@ -98,7 +115,7 @@ class KtorServerManagerStopTest {
     }
 
     private fun request(path: String, headers: String = "") = Socket(HOST, port).apply {
-        soTimeout = 5_000
+        soTimeout = 8_000
         getOutputStream().write("GET $path HTTP/1.1\r\nHost: $HOST\r\n$headers\r\n".toByteArray())
     }
 

@@ -7,7 +7,11 @@ import io.ktor.server.engine.*
 import io.ktor.server.netty.*
 import io.ktor.server.plugins.contentnegotiation.*
 import io.ktor.server.plugins.cors.routing.*
+import java.net.BindException
 import kotlin.concurrent.thread
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
 
 /**
  * Response header naming the interface provider that handled a call. Shared so the transport that
@@ -24,6 +28,9 @@ const val HAL_PROVIDER_HEADER = "X-Hal-Provider"
  */
 class KtorServerManager {
     private var server: ApplicationEngine? = null
+
+    /** Parent of every call of [server]. Not its application's job: calls are not children of that. */
+    private var calls: Job? = null
     private val modules = mutableListOf<Application.() -> Unit>()
     private var started = false
 
@@ -48,7 +55,24 @@ class KtorServerManager {
      */
     fun start(port: Int, host: String = "0.0.0.0") {
         check(!started) { "Server already started" }
-        server = embeddedServer(Netty, host = host, port = port) {
+        var attempt = 1
+        while (true) {
+            try {
+                val job = SupervisorJob()
+                server = createServer(port, host, job).start(wait = false)
+                calls = job
+                break
+            } catch (e: BindException) {
+                // A server stopped a moment ago may still be closing its socket, see [stop].
+                if (attempt++ == BIND_ATTEMPTS) throw e
+                Thread.sleep(BIND_RETRY_MS)
+            }
+        }
+        started = true
+    }
+
+    private fun createServer(port: Int, host: String, parent: Job): ApplicationEngine =
+        CoroutineScope(parent).embeddedServer(Netty, host = host, port = port) {
             install(ContentNegotiation) { json() }
             install(CORS) {
                 anyHost()
@@ -62,38 +86,35 @@ class KtorServerManager {
                 exposeHeader(HAL_PROVIDER_HEADER)
             }
             modules.forEach { it(this) }
-        }.start(wait = false)
-        started = true
-    }
+        }
 
     /**
-     * Stops the Ktor server and disconnects its clients. Called on the main thread when the service
-     * is destroyed, so it must be quick.
+     * Stops the Ktor server without waiting for it. Called on the main thread when the service is
+     * destroyed: running calls are cancelled and the listening socket closes right away, the rest
+     * finishes in the background (connections drop after about 1 s). Waiting would freeze the UI for over 2 s, because Ktor's grace
+     * period is Netty's *quiet* period, which each event loop group sits out in full even when idle.
      *
-     * Ktor's grace period is Netty's *quiet* period: each event loop group sits it out in full even
-     * with nothing left to do, so 1000 ms froze the UI for over 2 s on every stop. There is nothing
-     * to be graceful about: the plugins that would finish a request are disposed right after this.
-     *
-     * Ktor's own timeout does not cover a handler blocking its thread, so the wait is bounded here;
-     * the rest of the shutdown then finishes in the background. The port is free either way.
+     * The calls (an open WebSocket is one) are cancelled first and the grace period kept, so that
+     * their coroutines finish while the event loops still run. One that resumes on a terminated loop
+     * fails with an uncaught RejectedExecutionException, which kills the process.
      */
     fun stop() {
-        server?.let { stopping ->
-            val worker = thread(name = "hal-ktor-stop", isDaemon = true) {
-                try {
-                    stopping.stop(gracePeriodMillis = 0, timeoutMillis = STOP_TIMEOUT_MS)
-                } catch (e: Exception) {
-                    stopping.environment.log.warn("Server did not stop cleanly", e)
-                }
-            }
-            worker.join(STOP_TIMEOUT_MS)
-        }
+        val stopping = server ?: return
         server = null
         started = false
+        calls?.cancel()
+        calls = null
+        thread(name = "hal-ktor-stop", isDaemon = true) {
+            try {
+                stopping.stop(gracePeriodMillis = 1000, timeoutMillis = 2000)
+            } catch (e: Exception) {
+                stopping.environment.log.warn("Server did not stop cleanly", e)
+            }
+        }
     }
 
     private companion object {
-        /** Longest the caller of [stop] waits. */
-        const val STOP_TIMEOUT_MS = 250L
+        const val BIND_ATTEMPTS = 20
+        const val BIND_RETRY_MS = 50L
     }
 }
