@@ -174,6 +174,9 @@ class DashboardActivity : AppCompatActivity() {
         }
 
         drawerLayout = DrawerLayout(this).apply {
+            // It holds the focus, in touch mode too. A key press (a scanner typing) would draw the focus
+            // highlight over the whole screen, and touching it does not take that away again.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) defaultFocusHighlightEnabled = false
             addView(mainContent)
             addView(navigationView)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
