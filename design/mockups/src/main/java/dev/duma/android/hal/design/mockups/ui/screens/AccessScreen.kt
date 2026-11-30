@@ -3,6 +3,7 @@
 package dev.duma.android.hal.design.mockups.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -49,6 +50,7 @@ import dev.duma.android.hal.design.mockups.fake.FakeData
 import dev.duma.android.hal.design.mockups.fake.Token
 import dev.duma.android.hal.design.mockups.ui.components.Banner
 import dev.duma.android.hal.design.mockups.ui.components.CenteredColumn
+import dev.duma.android.hal.design.mockups.ui.components.DetailPaneFrame
 import dev.duma.android.hal.design.mockups.ui.components.CopyableRow
 import dev.duma.android.hal.design.mockups.ui.components.EmptyState
 import dev.duma.android.hal.design.mockups.ui.components.HalNavFrame
@@ -62,6 +64,7 @@ import dev.duma.android.hal.design.mockups.ui.components.Status
 import dev.duma.android.hal.design.mockups.ui.components.StatusLabel
 import dev.duma.android.hal.design.mockups.ui.components.isExpanded
 import dev.duma.android.hal.design.mockups.ui.components.plural
+import dev.duma.android.hal.design.mockups.ui.theme.HalTheme
 import dev.duma.android.hal.design.mockups.ui.theme.HalType
 
 enum class AccessTab { Tokens, SignIn }
@@ -84,7 +87,7 @@ fun AccessScreen(state: AccessUiState) {
                 list = { AccessPane(state, selectedIndex = state.selected) },
                 detail = {
                     val t = state.selected?.let { state.tokens[it] }
-                    if (t != null) TokenDetailBody(t, Modifier.fillMaxSize(), paneTitle = true)
+                    if (t != null) DetailPaneFrame { TokenDetailBody(t, Modifier.fillMaxSize(), paneTitle = true) }
                     else EmptyState(Icons.Outlined.Key, "Select a token", "Choose a token to see who it belongs to.")
                 },
             )
@@ -97,8 +100,14 @@ private fun AccessPane(state: AccessUiState, selectedIndex: Int?) {
     Scaffold(topBar = { HalTopBar("Access", settings = true) }, containerColor = MaterialTheme.colorScheme.surface) { pad ->
         Column(Modifier.padding(pad)) {
             PrimaryTabRow(selectedTabIndex = state.tab.ordinal, containerColor = MaterialTheme.colorScheme.surface) {
-                Tab(selected = state.tab == AccessTab.Tokens, onClick = {}, text = { Text("Tokens") })
-                Tab(selected = state.tab == AccessTab.SignIn, onClick = {}, text = { Text("Sign-in") })
+                Tab(
+                    selected = state.tab == AccessTab.Tokens, onClick = {}, text = { Text("Tokens") },
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Tab(
+                    selected = state.tab == AccessTab.SignIn, onClick = {}, text = { Text("Sign-in") },
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             when {
                 state.tab == AccessTab.SignIn -> SignInContent(state.signIn, Modifier.weight(1f))
@@ -121,7 +130,7 @@ private fun Token.typeIcon() = when (type) {
 }
 
 private fun Token.summary() = when {
-    fullAccess -> "Full access · Never expires"
+    fullAccess -> "Never expires"
     serviceOnly -> "Service methods only · Expires $expiresIn"
     else -> plural(permissions.size, "permission") + " · Expires $expiresIn"
 }
@@ -155,7 +164,7 @@ fun TokenDetailScreen(t: Token) {
 
 @Composable
 fun TokenDetailBody(t: Token, modifier: Modifier = Modifier, paneTitle: Boolean = false) {
-    CenteredColumn(720.dp, modifier) {
+    Box(modifier) {
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 24.dp)) {
             if (paneTitle) item {
                 Row(Modifier.padding(16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
@@ -212,9 +221,9 @@ private fun LazyListScope.permissionRows(t: Token) {
         t.fullAccess -> item {
             ListItem(
                 colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                leadingContent = { Icon(Icons.Outlined.AllInclusive, null, tint = MaterialTheme.colorScheme.error) },
+                leadingContent = { Icon(Icons.Outlined.AllInclusive, null, tint = HalTheme.colors.warning) },
                 headlineContent = { Text("Everything") },
-                supportingContent = { Text("All hardware and methods (*)", style = HalType.monoSmall) },
+                supportingContent = { Text("All hardware and methods (*)") },
             )
         }
         t.permissions.isEmpty() -> item {

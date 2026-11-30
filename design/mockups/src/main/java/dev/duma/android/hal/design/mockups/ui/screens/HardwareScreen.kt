@@ -40,6 +40,7 @@ import dev.duma.android.hal.design.mockups.fake.FakeData
 import dev.duma.android.hal.design.mockups.fake.InterfaceInfo
 import dev.duma.android.hal.design.mockups.fake.Plugin
 import dev.duma.android.hal.design.mockups.fake.PluginState
+import dev.duma.android.hal.design.mockups.ui.components.DetailPaneFrame
 import dev.duma.android.hal.design.mockups.ui.components.EmptyState
 import dev.duma.android.hal.design.mockups.ui.components.HalNavFrame
 import dev.duma.android.hal.design.mockups.ui.components.HalTopBar
@@ -63,6 +64,8 @@ data class HardwareUiState(
     val running: Boolean = true,
     val selectedPlugin: PluginDetailState? = null,
     val selectedInterface: InterfaceDetailState? = null,
+    /** First visible item of the list (to scroll a selected row into view in the still). */
+    val listFirstIndex: Int = 0,
 )
 
 private fun Plugin.isIssue() = state == PluginState.NotConnected || state == PluginState.NotSupported
@@ -77,9 +80,9 @@ fun HardwareScreen(state: HardwareUiState) {
                 detail = {
                     when {
                         state.tab == HwTab.Plugins && state.selectedPlugin != null ->
-                            PluginDetailBody(state.selectedPlugin, Modifier.fillMaxSize(), paneTitle = true)
+                            DetailPaneFrame { PluginDetailBody(state.selectedPlugin, Modifier.fillMaxSize(), paneTitle = true) }
                         state.tab == HwTab.Interfaces && state.selectedInterface != null ->
-                            InterfaceDetailBody(state.selectedInterface, Modifier.fillMaxSize(), paneTitle = true)
+                            DetailPaneFrame { InterfaceDetailBody(state.selectedInterface, Modifier.fillMaxSize(), paneTitle = true) }
                         else -> EmptyState(Icons.Outlined.Memory, "Select a plugin", "Choose an item to see its details.")
                     }
                 },
@@ -93,12 +96,21 @@ fun HardwareListPane(state: HardwareUiState, selectedId: String?) {
     Scaffold(topBar = { HalTopBar("Hardware", settings = true) }, containerColor = MaterialTheme.colorScheme.surface) { pad ->
         Column(Modifier.padding(pad)) {
             PrimaryTabRow(selectedTabIndex = state.tab.ordinal, containerColor = MaterialTheme.colorScheme.surface) {
-                Tab(selected = state.tab == HwTab.Plugins, onClick = {}, text = { Text("Plugins") })
-                Tab(selected = state.tab == HwTab.Interfaces, onClick = {}, text = { Text("Interfaces") })
+                Tab(
+                    selected = state.tab == HwTab.Plugins, onClick = {}, text = { Text("Plugins") },
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Tab(
+                    selected = state.tab == HwTab.Interfaces, onClick = {}, text = { Text("Interfaces") },
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
             if (!state.running) {
                 ServiceStoppedState(modifier = Modifier.weight(1f))
-            } else LazyColumn(Modifier.weight(1f).fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp)) {
+            } else LazyColumn(
+                Modifier.weight(1f).fillMaxSize(), contentPadding = PaddingValues(bottom = 8.dp),
+                state = androidx.compose.foundation.lazy.rememberLazyListState(initialFirstVisibleItemIndex = state.listFirstIndex),
+            ) {
                 if (state.tab == HwTab.Plugins) pluginItems(state.filter, selectedId) else interfaceItems(selectedId)
             }
         }
@@ -155,20 +167,25 @@ private fun PluginRow(p: Plugin, selected: Boolean) {
         },
         headlineContent = { Text(p.name) },
         supportingContent = {
-            Column {
+            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 Text(p.id, style = HalType.monoSmall)
-                Text("v${p.version} · ${p.sourceLabel} · ${plural(p.methods, "method")}, ${plural(p.events, "event")}")
-            }
-        },
-        trailingContent = {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                if (p.keyboardRules.isNotEmpty()) Icon(Icons.Outlined.Keyboard, "Keyboard filter is off", tint = dev.duma.android.hal.design.mockups.ui.theme.HalTheme.colors.warning)
-                when (p.state) {
-                    PluginState.Active -> {}
-                    PluginState.Experimental -> StatusLabel(Status.Warning, "Experimental", Icons.Outlined.Science)
-                    PluginState.ExperimentalOff -> StatusLabel(Status.Warning, "Experimental · off", Icons.Outlined.Science)
-                    PluginState.NotConnected -> StatusLabel(Status.Neutral, "Not connected", Icons.Outlined.UsbOff)
-                    PluginState.NotSupported -> StatusLabel(Status.Error, "Not supported", Icons.Outlined.Block)
+                val counts = listOfNotNull(
+                    p.methods.takeIf { it > 0 }?.let { plural(it, "method") },
+                    p.events.takeIf { it > 0 }?.let { plural(it, "event") },
+                )
+                Text(("v${p.version} · ${p.sourceLabel}" + if (counts.isEmpty()) "" else " · " + counts.joinToString(", ")))
+                val filterOff = p.keyboardRules.isNotEmpty() && !p.keyboardFilterOn
+                if (filterOff || p.state != PluginState.Active) {
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+                        if (filterOff) StatusLabel(Status.Warning, "Filter off", Icons.Outlined.Keyboard)
+                        when (p.state) {
+                            PluginState.Active -> {}
+                            PluginState.Experimental -> StatusLabel(Status.Warning, "Experimental", Icons.Outlined.Science)
+                            PluginState.ExperimentalOff -> StatusLabel(Status.Warning, "Experimental · off", Icons.Outlined.Science)
+                            PluginState.NotConnected -> StatusLabel(Status.Neutral, "Not connected", Icons.Outlined.UsbOff)
+                            PluginState.NotSupported -> StatusLabel(Status.Error, "Not supported", Icons.Outlined.Block)
+                        }
+                    }
                 }
             }
         },
@@ -191,7 +208,7 @@ private fun LazyListScope.interfaceItems(selectedId: String?) {
                     Column {
                         Text(i.id, style = HalType.monoSmall)
                         Text(
-                            (i.defaultProvider?.let { "Default: $it · " } ?: "") + "${i.ready} of ${i.total} providers ready",
+                            (i.defaultProvider?.let { "Default: $it · " } ?: "") + "${i.ready} of ${if (i.total == 1) "1 provider" else "${i.total} providers"} ready",
                         )
                     }
                 },

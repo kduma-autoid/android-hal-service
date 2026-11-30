@@ -45,6 +45,7 @@ import dev.duma.android.hal.design.mockups.ui.components.HalTopBar
 import dev.duma.android.hal.design.mockups.ui.components.SectionHeader
 import dev.duma.android.hal.design.mockups.ui.components.Status
 import dev.duma.android.hal.design.mockups.ui.components.StatusLabel
+import dev.duma.android.hal.design.mockups.ui.components.isExpanded
 
 data class DeviceSetupState(val notifications: Boolean, val overlay: Boolean, val keyboardFilter: Boolean)
 
@@ -60,15 +61,23 @@ private fun SetupRow(
     action: String,
     tonal: Boolean = true,
 ) {
+    val wide = isExpanded()
+    val button = @Composable {
+        if (tonal) FilledTonalButton(onClick = {}) { Text(action) } else OutlinedButton(onClick = {}) { Text(action) }
+    }
     ListItem(
         colors = ListItemDefaults.colors(containerColor = clear),
         leadingContent = { Icon(icon, null) },
         headlineContent = { Text(title) },
-        supportingContent = { Text(body) },
+        supportingContent = {
+            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(body)
+                // compact: the action goes under the supporting text so the text keeps the full width
+                if (!granted && !wide) button()
+            }
+        },
         trailingContent = {
-            if (granted) StatusLabel(Status.Ok, okText)
-            else if (tonal) FilledTonalButton(onClick = {}) { Text(action) }
-            else OutlinedButton(onClick = {}) { Text(action) }
+            if (granted) StatusLabel(Status.Ok, okText) else if (wide) button()
         },
     )
 }

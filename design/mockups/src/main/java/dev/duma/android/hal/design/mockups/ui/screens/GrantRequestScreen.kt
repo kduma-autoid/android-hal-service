@@ -47,6 +47,7 @@ import dev.duma.android.hal.design.mockups.ui.components.IconCircle
 import dev.duma.android.hal.design.mockups.ui.components.ScrimOverlay
 import dev.duma.android.hal.design.mockups.ui.components.Status
 import dev.duma.android.hal.design.mockups.ui.components.StatusLabel
+import dev.duma.android.hal.design.mockups.ui.theme.HalTheme
 import dev.duma.android.hal.design.mockups.ui.theme.HalType
 
 internal fun permissionInfo(p: String): Pair<String, ImageVector> = when {
@@ -86,10 +87,9 @@ fun GrantRequestContent(req: GrantRequest) {
                     "Allow ${req.clientName} to use hardware?",
                     style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center,
                 )
-                if (unknown) StatusLabel(Status.Error, "Unknown app")
                 Text(req.identity, style = HalType.monoBody, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center)
                 when {
-                    full -> Banner(Status.Error, "Full access requested", "This app could use every device connected to this terminal.")
+                    full -> Banner(Status.Warning, "Full access requested", "This app could use every device connected to this terminal.")
                     unknown -> Banner(Status.Error, "Unknown app", "HAL Service can't verify which app is asking.")
                 }
                 Column(Modifier.fillMaxWidth()) {
@@ -100,7 +100,7 @@ fun GrantRequestContent(req: GrantRequest) {
                             colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                             modifier = Modifier.padding(0.dp),
                             leadingContent = {
-                                Icon(icon, null, tint = if (full) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant)
+                                Icon(icon, null, tint = if (full) HalTheme.colors.warning else MaterialTheme.colorScheme.onSurfaceVariant)
                             },
                             headlineContent = { Text(name) },
                             supportingContent = {

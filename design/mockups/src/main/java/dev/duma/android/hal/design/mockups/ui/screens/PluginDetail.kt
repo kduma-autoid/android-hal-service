@@ -1,17 +1,24 @@
-@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@file:OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class, ExperimentalFoundationApi::class)
 
 package dev.duma.android.hal.design.mockups.ui.screens
 
+import androidx.compose.foundation.ExperimentalFoundationApi
+import androidx.compose.foundation.background
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.lazy.LazyListScope
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Block
 import androidx.compose.material.icons.outlined.ChevronRight
@@ -20,6 +27,7 @@ import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.Schema
 import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material.icons.outlined.UsbOff
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,8 +38,9 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedCard
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -46,7 +55,6 @@ import dev.duma.android.hal.design.mockups.fake.Plugin
 import dev.duma.android.hal.design.mockups.fake.PluginState
 import dev.duma.android.hal.design.mockups.fake.Source
 import dev.duma.android.hal.design.mockups.ui.components.Banner
-import dev.duma.android.hal.design.mockups.ui.components.CenteredColumn
 import dev.duma.android.hal.design.mockups.ui.components.CopyableRow
 import dev.duma.android.hal.design.mockups.ui.components.EmptyState
 import dev.duma.android.hal.design.mockups.ui.components.EventCard
@@ -54,11 +62,9 @@ import dev.duma.android.hal.design.mockups.ui.components.HalTopBar
 import dev.duma.android.hal.design.mockups.ui.components.LabeledValue
 import dev.duma.android.hal.design.mockups.ui.components.MethodCard
 import dev.duma.android.hal.design.mockups.ui.components.SectionHeader
-import dev.duma.android.hal.design.mockups.ui.components.ServiceStoppedState
 import dev.duma.android.hal.design.mockups.ui.components.Status
 import dev.duma.android.hal.design.mockups.ui.components.StatusLabel
 import dev.duma.android.hal.design.mockups.ui.components.plural
-import dev.duma.android.hal.design.mockups.ui.theme.HalTheme
 import dev.duma.android.hal.design.mockups.ui.theme.HalType
 
 enum class PluginTab(val label: String) { Overview("Overview"), Methods("Methods"), Events("Events"), Interfaces("Interfaces") }
@@ -67,8 +73,9 @@ data class PluginDetailState(
     val pluginId: String?,
     val tab: PluginTab = PluginTab.Overview,
     val expanded: Set<String> = emptySet(),
-    val keyboardFilterOn: Boolean = false,
     val notFound: Boolean = false,
+    /** Selected group chip on the Methods tab (null = All). */
+    val group: String? = null,
 )
 
 /** Phone: full-screen plugin detail (no bottom navigation, back arrow). */
@@ -89,6 +96,7 @@ fun PluginDetailBody(state: PluginDetailState, modifier: Modifier = Modifier, pa
         return
     }
     val p = FakeData.plugin(state.pluginId)
+    val fullyExperimental = p.state == PluginState.Experimental || p.state == PluginState.ExperimentalOff
     Column(modifier) {
         Column(Modifier.padding(start = 16.dp, end = 16.dp, top = if (paneTitle) 16.dp else 0.dp, bottom = 8.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
             if (paneTitle) Text(p.name, style = MaterialTheme.typography.headlineSmall)
@@ -97,31 +105,40 @@ fun PluginDetailBody(state: PluginDetailState, modifier: Modifier = Modifier, pa
                 Text("v${p.version} · ${p.sourceLabel}", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
             if (p.state == PluginState.Active) StatusLabel(Status.Ok, "Active", modifier = Modifier.padding(top = 4.dp))
+            if (fullyExperimental) StatusLabel(Status.Warning, "Experimental", Icons.Outlined.Science, modifier = Modifier.padding(top = 4.dp))
         }
+        val ifaceCount = (if (p.providesInterface != null) 1 else 0) + p.contractIgnored.size
         val tabs = buildList {
             add(PluginTab.Overview to "Overview")
             if (p.methods > 0) add(PluginTab.Methods to "Methods ${p.methods}")
             if (p.events > 0) add(PluginTab.Events to "Events ${p.events}")
-            if (p.providesInterface != null) add(PluginTab.Interfaces to "Interfaces 1")
+            if (ifaceCount > 0) add(PluginTab.Interfaces to "Interfaces $ifaceCount")
         }
-        SecondaryTabRow(selectedTabIndex = tabs.indexOfFirst { it.first == state.tab }.coerceAtLeast(0), containerColor = MaterialTheme.colorScheme.surface) {
-            tabs.forEach { (t, label) -> Tab(selected = t == state.tab, onClick = {}, text = { Text(label, maxLines = 1) }) }
+        SecondaryScrollableTabRow(
+            selectedTabIndex = tabs.indexOfFirst { it.first == state.tab }.coerceAtLeast(0),
+            containerColor = MaterialTheme.colorScheme.surface,
+            edgePadding = 16.dp,
+        ) {
+            tabs.forEach { (t, label) ->
+                Tab(
+                    selected = t == state.tab, onClick = {}, text = { Text(label, maxLines = 1) },
+                    unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
         }
-        CenteredColumn(840.dp, Modifier.weight(1f)) {
-            LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                when (state.tab) {
-                    PluginTab.Overview -> overview(p, state)
-                    PluginTab.Methods -> methods(p, state)
-                    PluginTab.Events -> events(p, state)
-                    PluginTab.Interfaces -> interfaces(p)
-                }
+        LazyColumn(Modifier.weight(1f).fillMaxSize(), contentPadding = PaddingValues(top = 12.dp, bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            when (state.tab) {
+                PluginTab.Overview -> overview(p, fullyExperimental)
+                PluginTab.Methods -> methods(p, state)
+                PluginTab.Events -> events(p, state)
+                PluginTab.Interfaces -> interfaces(p)
             }
         }
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.overview(p: Plugin, state: PluginDetailState) {
-    val fullyExperimental = p.state == PluginState.Experimental || p.state == PluginState.ExperimentalOff
+private fun LazyListScope.overview(p: Plugin, fullyExperimental: Boolean) {
+    // 1. status banner
     if (p.state == PluginState.NotConnected) item {
         Banner(Status.Neutral, "Hardware not connected", "This plugin starts working when its device is attached.", Modifier.padding(horizontal = 16.dp), icon = Icons.Outlined.UsbOff)
     }
@@ -133,9 +150,31 @@ private fun androidx.compose.foundation.lazy.LazyListScope.overview(p: Plugin, s
         )
     }
     if (fullyExperimental) item {
-        Banner(Status.Warning, "Experimental plugin", "Its methods may change or fail. They are off until you turn them on.", Modifier.padding(horizontal = 16.dp), icon = Icons.Outlined.Science)
+        Banner(
+            Status.Warning, "Experimental plugin",
+            if (p.experimentalOptIn) "Its methods may change or fail. You turned them on for this device."
+            else "Its methods may change or fail. They are off until you turn them on.",
+            Modifier.padding(horizontal = 16.dp), icon = Icons.Outlined.Science,
+        )
     }
-    if (p.keyboardRules.isNotEmpty()) item { KeyboardFilterCard(p, state.keyboardFilterOn) }
+    // 2. settings (they are the point of the visit, so above the system cards)
+    if (p.settings.isNotEmpty()) {
+        item { SectionHeader("Settings", top = 0.dp) }
+        p.settings.forEach { s ->
+            item {
+                ListItem(
+                    modifier = Modifier.widthIn(max = 720.dp + 16.dp),
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    headlineContent = { Text(s.title) },
+                    supportingContent = s.description?.let { d -> { Text(d) } },
+                    trailingContent = { Switch(checked = s.on, onCheckedChange = null) },
+                )
+            }
+        }
+    }
+    // 3. keyboard filter
+    if (p.keyboardRules.isNotEmpty()) item { KeyboardFilterCard(p) }
+    // 4. experimental opt-in
     val expN = p.experimentalMethods + p.experimentalEvents
     if (expN > 0) item {
         ListItem(
@@ -154,18 +193,7 @@ private fun androidx.compose.foundation.lazy.LazyListScope.overview(p: Plugin, s
             trailingContent = { Switch(checked = p.experimentalOptIn, onCheckedChange = null) },
         )
     }
-    if (p.settings.isNotEmpty()) {
-        item { SectionHeader("Settings", top = 12.dp) }
-        items(p.settings.size) { i ->
-            val s = p.settings[i]
-            ListItem(
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                headlineContent = { Text(s.title) },
-                supportingContent = s.description?.let { d -> { Text(d) } },
-                trailingContent = { Switch(checked = s.on, onCheckedChange = null) },
-            )
-        }
-    }
+    // 5. about
     item { SectionHeader("About", top = 12.dp) }
     item {
         LabeledValue("Source") {
@@ -173,7 +201,8 @@ private fun androidx.compose.foundation.lazy.LazyListScope.overview(p: Plugin, s
             (p.source as? Source.External)?.let { Text(it.pkg, style = HalType.monoSmall, color = MaterialTheme.colorScheme.onSurfaceVariant) }
         }
     }
-    if (p.capabilities.isNotEmpty()) item {
+    // capabilities that only repeat the plugin id are noise (real Sunmi plugins)
+    if (p.capabilities.isNotEmpty() && p.capabilities != listOf(p.id)) item {
         LabeledValue("Capabilities") {
             FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 p.capabilities.forEach { StatusLabel(Status.Info, it, null) }
@@ -183,75 +212,150 @@ private fun androidx.compose.foundation.lazy.LazyListScope.overview(p: Plugin, s
 }
 
 @Composable
-private fun KeyboardFilterCard(p: Plugin, on: Boolean) {
+private fun KeyboardFilterCard(p: Plugin) {
     OutlinedCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
-        Column(Modifier.padding(bottom = 16.dp)) {
-            ListItem(
-                colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                leadingContent = { Icon(Icons.Outlined.Keyboard, null) },
-                headlineContent = { Text("Keyboard filter") },
-                supportingContent = { Text("Stops this device from typing into other apps.") },
-                trailingContent = { if (on) StatusLabel(Status.Ok, "On") else StatusLabel(Status.Warning, "Off") },
+        if (p.keyboardFilterOn) {
+            // collapsed: nothing needs doing
+            Column(Modifier.padding(bottom = 4.dp)) {
+                ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = { Icon(Icons.Outlined.Keyboard, null) },
+                    headlineContent = { Text("Keyboard filter") },
+                    supportingContent = { Text(p.keyboardRules.joinToString(" · "), style = HalType.monoSmall) },
+                    trailingContent = { StatusLabel(Status.Ok, "On") },
+                )
+                TextButton(onClick = {}, Modifier.padding(start = 8.dp)) { Text("Accessibility settings") }
+            }
+        } else {
+            Column(Modifier.padding(bottom = 16.dp)) {
+                ListItem(
+                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                    leadingContent = { Icon(Icons.Outlined.Keyboard, null) },
+                    headlineContent = { Text("Keyboard filter") },
+                    supportingContent = { Text("Stops this device from typing into other apps.") },
+                    trailingContent = { StatusLabel(Status.Warning, "Off") },
+                )
+                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                    Column {
+                        Text("Matches", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        Text(p.keyboardRules.joinToString(" · "), style = HalType.monoBody)
+                    }
+                    FilledTonalButton(onClick = {}) {
+                        Icon(Icons.Outlined.OpenInNew, null, Modifier.padding(end = 8.dp))
+                        Text("Open accessibility settings")
+                    }
+                    Text(
+                        "Shows the Android setting only. Test with the device to confirm.",
+                        style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+            }
+        }
+    }
+}
+
+private fun LazyListScope.methods(p: Plugin, state: PluginDetailState) {
+    val many = p.methodDocs.size >= 10
+    val groups = p.methodDocs.map { it.group }.distinct()
+    val permissions = p.methodDocs.map { it.permission }.distinct()
+    if (permissions.size == 1) item { CopyableRow("Permission for all methods", permissions.first()) }
+    if (groups.size >= 2 && many) item {
+        Row(
+            Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 16.dp),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            FilterChip(selected = state.group == null, onClick = {}, label = { Text("All ${p.methodDocs.size}") })
+            groups.forEach { g ->
+                FilterChip(selected = state.group == g, onClick = {}, label = { Text("$g ${p.methodDocs.count { it.group == g }}") })
+            }
+        }
+    }
+    if (many) item {
+        OutlinedTextField(
+            value = "", onValueChange = {}, singleLine = true,
+            placeholder = { Text("Filter methods") },
+            leadingIcon = { Icon(Icons.Outlined.Search, null) },
+            modifier = Modifier.padding(horizontal = 16.dp).fillMaxWidth(),
+        )
+    }
+    if (!many) item {
+        Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+            if (p.experimentalMethods > 0) FilterChip(
+                selected = true, onClick = {}, label = { Text("Experimental ${p.experimentalMethods}") },
+                leadingIcon = { Icon(Icons.Outlined.Science, null) },
             )
-            Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Column {
-                    Text("Matches", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    Text(p.keyboardRules.joinToString(" · "), style = HalType.monoBody)
-                }
-                if (!on) FilledTonalButton(onClick = {}) {
-                    Icon(Icons.Outlined.OpenInNew, null, Modifier.padding(end = 8.dp).then(Modifier))
-                    Text("Open accessibility settings")
-                }
-                Text(
-                    "Shows the Android setting only. Test with the device to confirm.",
-                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
+            Spacer(Modifier.weight(1f))
+            TextButton(onClick = {}) { Text("Expand all") }
+        }
+    }
+    p.methodDocs.filter { state.group == null || it.group == state.group }.groupBy { it.group }.forEach { (group, docs) ->
+        stickyHeader {
+            Column(Modifier.fillMaxWidth().background(MaterialTheme.colorScheme.surface)) { SectionHeader(group, top = 4.dp) }
+        }
+        docs.forEach { m ->
+            item {
+                MethodCard(
+                    m, m.id in state.expanded, Modifier.padding(horizontal = 16.dp),
+                    hidePermission = permissions.size == 1, title = m.id.removePrefix(p.id + "."),
                 )
             }
         }
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.methods(p: Plugin, state: PluginDetailState) {
-    if (p.experimentalMethods > 0) item {
-        Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(selected = true, onClick = {}, label = { Text("Experimental ${p.experimentalMethods}") }, leadingIcon = { Icon(Icons.Outlined.Science, null, Modifier.padding(0.dp)) })
-            androidx.compose.foundation.layout.Spacer(Modifier.weight(1f))
-            TextButton(onClick = {}) { Text("Expand all") }
-        }
-    } else item {
-        Row(Modifier.padding(horizontal = 16.dp).fillMaxWidth(), horizontalArrangement = Arrangement.End) { TextButton(onClick = {}) { Text("Expand all") } }
-    }
-    p.methodDocs.groupBy { it.group }.forEach { (group, docs) ->
-        item { SectionHeader(group, top = 4.dp) }
-        docs.forEach { m -> item { MethodCard(m, m.id in state.expanded, Modifier.padding(horizontal = 16.dp)) } }
+private fun LazyListScope.events(p: Plugin, state: PluginDetailState) {
+    p.eventDocs.forEach { e ->
+        item { EventCard(e, e.id in state.expanded, Modifier.padding(horizontal = 16.dp), title = e.id.removePrefix(p.id + ".")) }
     }
 }
 
-private fun androidx.compose.foundation.lazy.LazyListScope.events(p: Plugin, state: PluginDetailState) {
-    p.eventDocs.forEach { e -> item { EventCard(e, e.id in state.expanded, Modifier.padding(horizontal = 16.dp)) } }
-}
-
-private fun androidx.compose.foundation.lazy.LazyListScope.interfaces(p: Plugin) {
-    item { SectionHeader("Provides", top = 8.dp) }
-    item {
-        OutlinedCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
-            Column(Modifier.padding(bottom = 16.dp)) {
-                val iface = FakeData.interfaces.first { it.id == p.providesInterface }
-                ListItem(
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = { Icon(Icons.Outlined.Schema, null) },
-                    headlineContent = { Text(iface.name) },
-                    supportingContent = { Row { Text(iface.id, style = HalType.monoSmall); Text(" · v${iface.version} · priority 100") } },
-                    trailingContent = { Icon(Icons.Outlined.ChevronRight, null) },
-                )
-                Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Advertised features", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                        listOf("escpos", "tspl", "image", "cut").forEach { StatusLabel(Status.Info, it, null) }
+private fun LazyListScope.interfaces(p: Plugin) {
+    if (p.providesInterface != null) {
+        item { SectionHeader("Provides", top = 0.dp) }
+        item {
+            OutlinedCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
+                Column(Modifier.padding(bottom = 16.dp)) {
+                    val iface = FakeData.interfaces.first { it.id == p.providesInterface }
+                    ListItem(
+                        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+                        leadingContent = { Icon(Icons.Outlined.Schema, null) },
+                        headlineContent = { Text(iface.name) },
+                        supportingContent = { Row { Text(iface.id, style = HalType.monoSmall); Text(" · v${iface.version} · priority 100") } },
+                        trailingContent = { Icon(Icons.Outlined.ChevronRight, null) },
+                    )
+                    Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        val features = if (iface.id == "printer") listOf("escpos", "tspl", "image", "cut") else iface.features
+                        if (features.isNotEmpty()) {
+                            Text("Advertised features", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                                features.forEach { StatusLabel(Status.Info, it, null) }
+                            }
+                        }
+                        if (iface.id == "printer") {
+                            Text("Supports 4 of 5 methods", style = MaterialTheme.typography.bodyMedium)
+                            Text("Not supported: printer.printZpl (needs zpl)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
                     }
-                    if (iface.id == "printer") {
-                        Text("Supports 4 of 5 methods", style = MaterialTheme.typography.bodyMedium)
-                        Text("Not supported: printer.printZpl (needs zpl)", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+            }
+        }
+    }
+    if (p.contractIgnored.isNotEmpty()) {
+        item { SectionHeader("Defines", top = 12.dp) }
+        p.contractIgnored.forEach { (id, holder) ->
+            item {
+                OutlinedCard(Modifier.padding(horizontal = 16.dp).fillMaxWidth()) {
+                    Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                            Icon(Icons.Outlined.Schema, null)
+                            Column(Modifier.weight(1f)) {
+                                Text(FakeData.interfaces.firstOrNull { it.id == id }?.name ?: id, style = MaterialTheme.typography.bodyLarge)
+                                Text(id, style = HalType.monoSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            StatusLabel(Status.Warning, "Contract ignored")
+                        }
+                        Text("$id is already defined by $holder.", style = MaterialTheme.typography.bodyMedium)
+                        TextButton(onClick = {}) { Text("Open $holder") }
                     }
                 }
             }

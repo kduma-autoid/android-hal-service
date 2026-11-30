@@ -12,6 +12,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Dashboard
@@ -127,9 +128,9 @@ fun ScrimOverlay(scrim: Color = Color.Black.copy(alpha = 0.32f), content: @Compo
 @Composable
 fun ListDetailRow(list: @Composable () -> Unit, detail: @Composable () -> Unit) {
     Row(Modifier.fillMaxSize()) {
-        Box(Modifier.width(360.dp).fillMaxHeight()) { list() }
+        Surface(Modifier.width(360.dp).fillMaxHeight(), color = MaterialTheme.colorScheme.surface) { list() }
         Box(Modifier.width(1.dp).fillMaxHeight().background(MaterialTheme.colorScheme.outlineVariant))
-        Box(Modifier.weight(1f).fillMaxHeight()) { detail() }
+        Surface(Modifier.weight(1f).fillMaxHeight(), color = MaterialTheme.colorScheme.surface) { detail() }
     }
 }
 
@@ -137,4 +138,15 @@ fun ListDetailRow(list: @Composable () -> Unit, detail: @Composable () -> Unit) 
 @Composable
 fun PageSurface(content: @Composable () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) { content() }
+}
+
+/**
+ * Detail pane rule (spec 5.4): content left-aligned with max width 840dp. Inner content keeps its 16dp margin,
+ * so an 8dp start padding puts header, tabs and content on one 24dp left edge.
+ */
+@Composable
+fun DetailPaneFrame(content: @Composable () -> Unit) {
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.widthIn(max = 840.dp).fillMaxHeight().padding(start = 8.dp)) { content() }
+    }
 }

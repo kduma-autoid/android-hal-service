@@ -6,6 +6,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.ui.platform.LocalDensity
@@ -30,7 +31,11 @@ enum class MockDevice(
     Phone("phone", "w411dp-h891dp", "port", "xxhdpi", true),
     /** Same phone, tall window: renders a whole scrolling list ("-full" mockups). */
     PhoneTall("phone", "w411dp-h2400dp", "port", "xxhdpi", true),
-    Pos("pos", "w1280dp-h800dp", "land", "mdpi", false);
+    /** Phone, 1200dp tall: for screens whose interesting part is below the 891dp fold (10b). */
+    PhoneMid("phone", "w411dp-h1250dp", "port", "xxhdpi", true),
+    Pos("pos", "w1280dp-h800dp", "land", "mdpi", false),
+    /** Sunmi FLEX 3: 1920x1080 px at 204 dpi = 1506x847 dp landscape. */
+    Flex3("flex3", "w1506dp-h847dp", "land", "204dpi", false);
 
     /** Qualifiers in Android's required order: size, orientation, night mode, density. */
     fun qualifiers(dark: Boolean) = "$size-$orientation-${if (dark) "night" else "notnight"}-$density"
@@ -57,7 +62,9 @@ fun captureMockup(
     RuntimeEnvironment.setQualifiers(device.qualifiers(dark))
     val scenario = ActivityScenario.launch(ComponentActivity::class.java)
     scenario.onActivity { a ->
-        a.setContent { HalTheme(darkTheme = dark) { CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) { Box(Modifier.fillMaxSize().background(MaterialTheme.colorScheme.surface)) { content() } } } }
+        a.setContent { HalTheme(darkTheme = dark) { CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
+            Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface, contentColor = MaterialTheme.colorScheme.onSurface) { content() }
+        } } }
     }
     rule.waitForIdle()
     File(MOCKUP_OUT_DIR).mkdirs()

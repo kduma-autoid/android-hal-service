@@ -46,10 +46,12 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import dev.duma.android.hal.design.mockups.fake.AttentionItem
 import dev.duma.android.hal.design.mockups.fake.FakeData
+import dev.duma.android.hal.design.mockups.fake.PluginState
 import dev.duma.android.hal.design.mockups.ui.components.Banner
 import dev.duma.android.hal.design.mockups.ui.components.CenteredColumn
 import dev.duma.android.hal.design.mockups.ui.components.CopyableRow
 import dev.duma.android.hal.design.mockups.ui.components.HalNavFrame
+import dev.duma.android.hal.design.mockups.ui.components.IndeterminateStill
 import dev.duma.android.hal.design.mockups.ui.components.HalTopBar
 import dev.duma.android.hal.design.mockups.ui.components.NavDest
 import dev.duma.android.hal.design.mockups.ui.components.SectionHeader
@@ -139,10 +141,14 @@ private fun StatusCard(state: OverviewUiState) {
                     } else Text(text, style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            if (state.service == ServiceState.Starting) LinearProgressIndicator(Modifier.fillMaxWidth())
+            if (state.service == ServiceState.Starting) IndeterminateStill()
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
                 when (state.service) {
-                    ServiceState.Running -> OutlinedButton(onClick = {}) {
+                    ServiceState.Running -> OutlinedButton(
+                        onClick = {},
+                        colors = androidx.compose.material3.ButtonDefaults.outlinedButtonColors(contentColor = content),
+                        border = androidx.compose.foundation.BorderStroke(1.dp, content),
+                    ) {
                         Icon(Icons.Outlined.Stop, null, Modifier.size(18.dp)); Text("Stop", Modifier.padding(start = 8.dp))
                     }
                     ServiceState.Stopped -> Button(onClick = {}) {
@@ -168,8 +174,7 @@ private fun AttentionCard(items: List<AttentionItem>) {
                     headlineContent = { Text(a.title) },
                     supportingContent = { Text(a.body) },
                     trailingContent = {
-                        if (a.action != null) TextButton(onClick = {}) { Text(a.action) }
-                        else Icon(Icons.Outlined.ChevronRight, null)
+                        Icon(Icons.Outlined.ChevronRight, null)
                     },
                 )
             }
@@ -183,15 +188,13 @@ private fun EndpointsCard(lan: Boolean) {
         Column(Modifier.padding(bottom = 4.dp)) {
             SectionHeader("Connect", top = 16.dp)
             if (lan) {
-                Banner(
-                    Status.Warning, "Reachable from the network", "Any device on this network can connect.",
-                    Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
-                )
-                CopyableRow("WebSocket (this device)", "ws://localhost:8400/ws")
-                CopyableRow("HTTP API (this device)", "http://localhost:8400/api")
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                CopyableRow("WebSocket (network)", "ws://${FakeData.LAN_ADDRESS}:8400/ws")
-                CopyableRow("HTTP API (network)", "http://${FakeData.LAN_ADDRESS}:8400/api")
+                SubLabel("This device")
+                CopyableRow("WebSocket", "ws://localhost:8400/ws")
+                CopyableRow("HTTP API", "http://localhost:8400/api")
+                HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+                SubLabel("On the network")
+                CopyableRow("WebSocket", "ws://${FakeData.LAN_ADDRESS}:8400/ws")
+                CopyableRow("HTTP API", "http://${FakeData.LAN_ADDRESS}:8400/api")
             } else {
                 CopyableRow("WebSocket", FakeData.WS_URL)
                 HorizontalDivider(Modifier.padding(horizontal = 16.dp))
@@ -202,10 +205,17 @@ private fun EndpointsCard(lan: Boolean) {
 }
 
 @Composable
+private fun SubLabel(text: String) =
+    Text(text, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+@Composable
 private fun SummaryCard() {
     OutlinedCard(Modifier.fillMaxWidth()) {
         Column {
-            summaryRow(Icons.Outlined.Memory, "Plugins", "10 active · 2 experimental · 2 not connected · 2 not supported")
+            summaryRow(Icons.Outlined.Memory, "Plugins", FakeData.plugins.let { l ->
+                "${l.count { it.state == PluginState.Active }} active · ${l.count { it.state == PluginState.Experimental || it.state == PluginState.ExperimentalOff }} experimental · " +
+                    "${l.count { it.state == PluginState.NotConnected }} not connected · ${l.count { it.state == PluginState.NotSupported }} not supported"
+            })
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             summaryRow(Icons.Outlined.Schema, "Interfaces", "6 interfaces · 1 without a provider")
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))

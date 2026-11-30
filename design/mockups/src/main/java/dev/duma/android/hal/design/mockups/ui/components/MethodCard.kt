@@ -58,13 +58,16 @@ private fun DocCard(
 }
 
 @Composable
-fun MethodCard(m: MethodDoc, expanded: Boolean, modifier: Modifier = Modifier, hidePermission: Boolean = false) {
-    DocCard(m.id, m.description, expanded, modifier, labels = {
+fun MethodCard(
+    m: MethodDoc, expanded: Boolean, modifier: Modifier = Modifier, hidePermission: Boolean = false, title: String = m.id,
+) {
+    DocCard(title, m.description, expanded, modifier, labels = {
         if (m.isSuper) StatusLabel(Status.Info, "Super", Icons.Outlined.AdminPanelSettings)
         if (m.experimental) StatusLabel(Status.Warning, "Experimental", Icons.Outlined.Science)
         if (m.needs != null) StatusLabel(Status.Neutral, "Needs: ${m.needs}", null)
     }) {
         Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (title != m.id) CopyableRow("Method", m.id)
             if (!hidePermission) CopyableRow("Permission", m.permission)
             if (m.params == "{}") Text("No parameters", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             else CodeBlock("Parameters", m.params)
@@ -75,8 +78,13 @@ fun MethodCard(m: MethodDoc, expanded: Boolean, modifier: Modifier = Modifier, h
 }
 
 @Composable
-fun EventCard(e: EventDoc, expanded: Boolean, modifier: Modifier = Modifier) {
-    DocCard(e.id, e.description, expanded, modifier, labels = {
+fun EventCard(e: EventDoc, expanded: Boolean, modifier: Modifier = Modifier, title: String = e.id) {
+    DocCard(title, e.description, expanded, modifier, labels = {
         if (e.experimental) StatusLabel(Status.Warning, "Experimental", Icons.Outlined.Science)
-    }) { CodeBlock("Example payload", e.payload) }
+    }) {
+        Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            if (title != e.id) CopyableRow("Event", e.id)
+            CodeBlock("Example payload", e.payload)
+        }
+    }
 }

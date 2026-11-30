@@ -3,6 +3,7 @@
 package dev.duma.android.hal.design.mockups.ui.screens
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -25,7 +26,7 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.SecondaryTabRow
+import androidx.compose.material3.SecondaryScrollableTabRow
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Tab
 import androidx.compose.material3.Text
@@ -39,7 +40,7 @@ import dev.duma.android.hal.design.mockups.fake.FakeData
 import dev.duma.android.hal.design.mockups.fake.Provider
 import dev.duma.android.hal.design.mockups.fake.ProviderState
 import dev.duma.android.hal.design.mockups.fake.Source
-import dev.duma.android.hal.design.mockups.ui.components.CenteredColumn
+import dev.duma.android.hal.design.mockups.ui.components.isExpanded
 import dev.duma.android.hal.design.mockups.ui.components.CopyableRow
 import dev.duma.android.hal.design.mockups.ui.components.EmptyState
 import dev.duma.android.hal.design.mockups.ui.components.HalTopBar
@@ -98,11 +99,19 @@ fun InterfaceDetailBody(state: InterfaceDetailState, modifier: Modifier = Modifi
                 TextButton(onClick = {}, contentPadding = PaddingValues(horizontal = 4.dp)) { Text("interface.${iface.id}", style = HalType.monoBody) }
             }
         }
-        SecondaryTabRow(selectedTabIndex = state.tab.ordinal, containerColor = MaterialTheme.colorScheme.surface) {
-            Tab(selected = state.tab == IfaceTab.Providers, onClick = {}, text = { Text("Providers ${providers.size}") })
-            Tab(selected = state.tab == IfaceTab.Methods, onClick = {}, text = { Text("Methods ${iface.methods}") })
+        SecondaryScrollableTabRow(
+            selectedTabIndex = state.tab.ordinal, containerColor = MaterialTheme.colorScheme.surface, edgePadding = 16.dp,
+        ) {
+            Tab(
+                selected = state.tab == IfaceTab.Providers, onClick = {}, text = { Text("Providers ${providers.size}") },
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            Tab(
+                selected = state.tab == IfaceTab.Methods, onClick = {}, text = { Text("Methods ${iface.methods}") },
+                unselectedContentColor = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
         }
-        CenteredColumn(720.dp, Modifier.weight(1f)) {
+        Box(Modifier.weight(1f)) {
             LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (state.tab == IfaceTab.Providers) {
                     item {
@@ -141,10 +150,10 @@ private fun ProviderRow(p: Provider, first: Boolean, last: Boolean) {
     ListItem(
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         leadingContent = if (unsupported) null else ({
-            Row {
-                IconButton(onClick = {}, enabled = !first) { Icon(Icons.Outlined.ArrowUpward, "Move ${p.name} up") }
-                IconButton(onClick = {}, enabled = !last) { Icon(Icons.Outlined.ArrowDownward, "Move ${p.name} down") }
-            }
+            val up = @Composable { IconButton(onClick = {}, enabled = !first) { Icon(Icons.Outlined.ArrowUpward, "Move ${p.name} up") } }
+            val down = @Composable { IconButton(onClick = {}, enabled = !last) { Icon(Icons.Outlined.ArrowDownward, "Move ${p.name} down") } }
+            // compact: stacked vertically (frees width for the name); expanded: side by side
+            if (isExpanded()) Row { up(); down() } else Column { up(); down() }
         }),
         overlineContent = if (p.isDefault) ({ StatusLabel(Status.Info, "Default", Icons.Outlined.Star, primary = true) }) else null,
         headlineContent = { Text(p.name) },

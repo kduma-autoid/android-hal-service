@@ -138,4 +138,24 @@ class ProposedMockupsTest {
         HardwareScreen(HardwareUiState(selectedPlugin = printerMethods))
     }
     @Test fun m41_overview_fontscale_phone_light() = shot("41-overview-fontscale", P, false, fontScale = 1.3f) { OverviewScreen(running) }
+
+    // ---- Round 2: SS2222, interfaces tab, FLEX 3
+    private val ss = PluginDetailState("sunmi.scanner.ss2222")
+    private val hwSs = HardwareUiState(selectedPlugin = ss, listFirstIndex = 5)
+    @Test fun m10a_plugin_overview_ss2222_phone_light() = shot("10a-plugin-overview-ss2222", P, false) { PluginDetailScreen(ss) }
+    @Test fun m10a_plugin_overview_ss2222_phone_dark() = shot("10a-plugin-overview-ss2222", P, true) { PluginDetailScreen(ss) }
+    @Test fun m10a_plugin_overview_ss2222_pos_light() = shot("10a-plugin-overview-ss2222", POS, false) { HardwareScreen(hwSs) }
+    @Test fun m10b_plugin_methods_ss2222_phone_light() = shot("10b-plugin-methods-ss2222", MockDevice.PhoneMid, false) {
+        PluginDetailScreen(PluginDetailState("sunmi.scanner.ss2222", PluginTab.Methods, expanded = setOf("sunmi.scanner.ss2222.getStatus")))
+    }
+    @Test fun m10c_plugin_interfaces_phone_light() = shot("10c-plugin-interfaces", P, false) {
+        PluginDetailScreen(PluginDetailState("sunmi.printer", PluginTab.Interfaces))
+    }
+    private val FLEX = MockDevice.Flex3
+    @Test fun flex3_01_overview_running() = shot("01-overview-running", FLEX, false) { OverviewScreen(running) }
+    @Test fun flex3_09_plugins_detail() = shot("09-plugins-detail", FLEX, false) { HardwareScreen(hwPrinter) }
+    @Test fun flex3_10a_plugin_overview_ss2222() = shot("10a-plugin-overview-ss2222", FLEX, false) { HardwareScreen(hwSs) }
+    @Test fun flex3_14_interface_providers_printer() = shot("14-interface-providers-printer", FLEX, false) {
+        HardwareScreen(HardwareUiState(tab = HwTab.Interfaces, selectedInterface = ifacePrinter))
+    }
 }

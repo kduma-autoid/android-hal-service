@@ -41,6 +41,9 @@ data class Plugin(
     val experimentalOptIn: Boolean = false,
     val providesInterface: String? = null,
     val interfaceSummary: String? = null,
+    val keyboardFilterOn: Boolean = false,
+    /** Contracts this plugin defines but another plugin holds: (interface id, holder plugin name). */
+    val contractIgnored: List<Pair<String, String>> = emptyList(),
 ) {
     val isExternal get() = source is Source.External
     val sourceLabel get() = if (isExternal) "External" else "Built-in"

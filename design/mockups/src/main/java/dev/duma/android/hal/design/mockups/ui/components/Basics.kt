@@ -9,6 +9,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
@@ -154,7 +156,7 @@ fun CodeBlock(label: String, code: String, modifier: Modifier = Modifier) {
                 IconButton(onClick = {}) { Icon(Icons.Outlined.ContentCopy, "Copy $label", Modifier.size(20.dp)) }
             }
             Text(
-                code,
+                prettyJson(code),
                 Modifier.padding(end = 8.dp),
                 style = HalType.monoSmall.copy(fontSize = 13.sp, lineHeight = 18.sp),
                 color = MaterialTheme.colorScheme.onSurface,
@@ -169,7 +171,7 @@ fun CopyableRow(label: String, value: String, modifier: Modifier = Modifier, mon
         modifier = modifier,
         colors = ListItemDefaults.colors(containerColor = Color.Transparent),
         overlineContent = { Text(label) },
-        headlineContent = { Text(value, style = if (mono) HalType.monoBody else MaterialTheme.typography.bodyLarge) },
+        headlineContent = { Text(value, style = if (!mono) MaterialTheme.typography.bodyLarge else if (value.length > 26) HalType.monoSmall else HalType.monoBody) },
         trailingContent = {
             IconButton(onClick = {}) { Icon(Icons.Outlined.ContentCopy, "Copy $label") }
         },
@@ -281,5 +283,27 @@ fun LabeledValue(label: String, modifier: Modifier = Modifier, content: @Composa
     Column(modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 6.dp), verticalArrangement = Arrangement.spacedBy(2.dp)) {
         Text(label, style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         content()
+    }
+}
+
+/** Pretty-prints JSON with a 2-space indent (like the app's `JSONObject.toString(2)`); falls back to the raw text. */
+fun prettyJson(s: String): String = try {
+    if (s.trimStart().startsWith("[")) org.json.JSONArray(s).toString(2) else org.json.JSONObject(s).toString(2)
+} catch (e: Exception) {
+    s
+}
+
+/**
+ * A still frame of an indeterminate linear progress bar (a real one is empty at t=0 in a screenshot):
+ * track plus a visible moving segment.
+ */
+@Composable
+fun IndeterminateStill(modifier: Modifier = Modifier) {
+    Row(
+        modifier.fillMaxWidth().height(4.dp).background(MaterialTheme.colorScheme.surfaceContainerHighest, CircleShape),
+    ) {
+        Box(Modifier.weight(0.25f))
+        Box(Modifier.weight(0.4f).fillMaxHeight().background(MaterialTheme.colorScheme.primary, CircleShape))
+        Box(Modifier.weight(0.35f))
     }
 }

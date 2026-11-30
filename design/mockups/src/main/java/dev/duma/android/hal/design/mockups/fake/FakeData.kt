@@ -10,14 +10,63 @@ object FakeData {
     const val DEVICE_KEY = "qJ4Gj521kPUgXJy6BPkMQbNGgPIG5sF8aHIq-DD7Nhc"
 
     val httpEndpoints = listOf(
-        Triple("POST", "/api/token", "Request a token"),
-        Triple("POST", "/api/call", "Call a hardware method"),
-        Triple("GET", "/api/plugins", "List plugins and methods"),
-        Triple("GET", "/api/interfaces", "List interfaces and providers"),
+        Triple("POST", "/api/token", "Get an access token"),
+        Triple("POST", "/api/execute", "Call a hardware method"),
         Triple("GET", "/api/health", "Check that the service is running"),
+        Triple("GET", "/api/status", "Service and plugin status"),
+        Triple("GET", "/api/describe", "Describe plugins and interfaces"),
     )
 
     private const val B = "dev.duma.android.hal.bundle."
+
+
+    // SS2222 descriptor data is taken from the real SunmiSs2222ScannerPlugin.descriptor() / getSettings().
+    private const val SS = "sunmi.scanner.ss2222"
+    private fun ssMethod(name: String, desc: String, group: String, params: String = "{}", result: String = "{}", diag: Boolean = false) =
+        MethodDoc("$SS.$name", desc, SS, params, result, group, isSuper = diag, experimental = diag)
+
+    val ss2222Methods = listOf(
+        ssMethod("trigger", "Wait for one barcode until decoded or stopped.", "Scanning", result = """{"status":"scanning"}"""),
+        ssMethod("stop", "Stop scanning; already idle is a successful no-op.", "Scanning"),
+        ssMethod("startContinuous", "Read successive barcodes until stop.", "Scanning", result = """{"status":"scanning"}"""),
+        ssMethod(
+            "getStatus",
+            "Session state, keyboard filter setting (enabled does not prove effective filtering) and whether continuous reading is on.",
+            "Scanning",
+            result = """{"state":"SCANNING","available":true,"keyboardFilterEnabled":false,"continuous":true,"usbMode":"data"}""",
+        ),
+        ssMethod(
+            "getDeviceInfo", "Read SS2222 product, hardware and firmware information.", "Scanning",
+            result = """{"model":"SS2222","hardwareVersion":"V3.0.A","firmwareVersion":"2.4.94"}""",
+        ),
+        ssMethod(
+            "getConfig", "Read supported symbology switches, good-read beep and volume.", "Configuration",
+            result = """{"symbologies":{"EAN13":true},"goodReadBeep":true,"beepVolume":"high"}""",
+        ),
+        ssMethod(
+            "setConfig", "Apply temporary settings while idle; verify and roll back on failure.", "Configuration",
+            params = """{"symbologies":{"DATA_MATRIX":true},"goodReadBeep":false,"beepVolume":"medium"}""",
+        ),
+        ssMethod("beep", "Play the scanner's OK or error sound (muted when volume is mute).", "Configuration", params = """{"kind":"ok"}"""),
+        ssMethod(
+            "readParam", "Read one observed SSI parameter; value is hex bytes.", "SSI diagnostics",
+            params = """{"id":138}""", result = """{"id":138,"value":"11"}""", diag = true,
+        ),
+        ssMethod(
+            "setParams", "Temporary, idle-only writes restricted to the named configuration allowlist.", "SSI diagnostics",
+            params = """{"parameters":[{"id":3,"value":1}]}""", diag = true,
+        ),
+        ssMethod(
+            "rawCommand", "Controlled SSI opcode and hex payload. A3/C7/C6/E6/E9/EA only; the controller enforces state and write policy.",
+            "SSI diagnostics", params = """{"opcode":163,"data":""}""", diag = true,
+        ),
+    )
+
+    val ss2222Events = listOf(
+        EventDoc("$SS.barcode", "Decoded barcode; rawData preserves all bytes including the terminator.", """{"data":"123","format":"UNKNOWN","rawData":"MTIzDQ=="}"""),
+        EventDoc("$SS.stateChanged", "Scanner lifecycle or scan session changed.", """{"state":"IDLE"}"""),
+        EventDoc("$SS.error", "USB, protocol or configuration failure.", """{"code":"command_timeout","message":"SSI response timed out"}"""),
+    )
 
     val printerMethods = listOf(
         MethodDoc(
@@ -87,8 +136,29 @@ object FakeData {
             ),
             methodDocs = printerMethods, eventDocs = printerEvents,
             providesInterface = "printer", interfaceSummary = "Provides v1 · escpos, tspl, image, cut",
+            contractIgnored = listOf("scale" to "Dymo M10 Postal Scale"),
         ),
         Plugin("Sunmi Scanner", "sunmi.scanner", 2, Source.BuiltIn, 2, 1, PluginState.Active, capabilities = listOf("scanner", "barcode")),
+        Plugin(
+            "Sunmi: SS2222 USB Scanner", SS, 1, Source.BuiltIn, 11, 3, PluginState.Active,
+            capabilities = listOf(SS),
+            keyboardRules = listOf("USB 324F:0113"), keyboardFilterOn = true,
+            settings = listOf(
+                PluginSetting(
+                    "Disable the scanner between scans",
+                    "HAL disables the scanner and enables it only for trigger / startContinuous. Turn off to keep it reading every barcode in front of it, as it does without HAL; HAL then reports each one as an event.",
+                    true,
+                ),
+                PluginSetting(
+                    "Use data mode (no keyboard)",
+                    "HAL switches the scanner to its TTDATA USB mode: it stops typing every code as a keyboard and reads about twice as fast. Turn off to keep the factory keyboard mode. HAL hands the scanner back in keyboard mode when it stops.",
+                    true,
+                ),
+            ),
+            methodDocs = ss2222Methods, eventDocs = ss2222Events,
+            experimentalMethods = 3, experimentalOptIn = false,
+            providesInterface = "barcodeScanner",
+        ),
         Plugin("USB ESC/POS Printer", "usb.printer", 1, Source.External(B + "usbprinter"), 1, 0, PluginState.Active),
         Plugin("[Demo] Alpha (uppercase)", "demo.alpha", 1, Source.BuiltIn, 0, 0, PluginState.Active),
         Plugin("[Demo] Beta (reverse)", "demo.beta", 1, Source.BuiltIn, 0, 0, PluginState.Active),
