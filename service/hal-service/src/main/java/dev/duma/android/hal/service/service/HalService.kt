@@ -42,6 +42,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import dev.duma.android.hal.service.surface.HalSurfaces
 import kotlinx.coroutines.launch
 import android.provider.Settings
 
@@ -58,6 +60,9 @@ class HalService : Service() {
         /** How long a permission dialog waits for an answer. Clients wait a bit longer for the token. */
         const val GRANT_DIALOG_TIMEOUT_MS = 60_000L
         const val PORT = 8400
+
+        /** While running, the tile and widgets are re-read this often (cheap catch-all for "needs attention" changes). */
+        private const val SURFACE_REFRESH_MS = 5 * 60_000L
 
         /** Intent action (sent by the notification's Stop button) that stops the service as the user's choice. */
         const val ACTION_STOP = "dev.duma.android.hal.service.ACTION_STOP"
@@ -317,6 +322,8 @@ class HalService : Service() {
                 startupFailed = true
                 runCatching { startForegroundNotification(bindHost, bindPort) }
                     .onFailure { Log.w(TAG, "Could not enter the foreground after the failed start", it) }
+                // The Crashed state of the tile and widgets.
+                runCatching { HalSurfaces.refresh(this) }
                 stopSelf()
                 return
             }
@@ -366,6 +373,15 @@ class HalService : Service() {
         // 19. Foreground notification
         startForegroundNotification(bindHost, bindPort)
 
+        // 20. Tile and widgets: push "running" now, then every few minutes (permissions change outside the app).
+        runCatching { HalSurfaces.refresh(this) }
+        scope.launch {
+            while (true) {
+                delay(SURFACE_REFRESH_MS)
+                runCatching { HalSurfaces.refresh(this@HalService) }
+            }
+        }
+
         Log.i(TAG, "HAL Service started successfully")
     }
 
@@ -399,6 +415,8 @@ class HalService : Service() {
         if (::pluginRegistry.isInitialized) pluginRegistry.disconnectAll(this)
         scope.cancel()
         if (::stopLog.isInitialized) stopLog.markStoppedCleanly()
+        // Tile and widgets show "stopped" (or why) now rather than at the next panel opening.
+        runCatching { HalSurfaces.refresh(this) }
         super.onDestroy()
     }
 

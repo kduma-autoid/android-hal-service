@@ -205,6 +205,12 @@ class DashboardActivity : AppCompatActivity() {
         refreshCurrentTab()
     }
 
+    override fun onStop() {
+        super.onStop()
+        // Permissions may have changed while the user was away: keep the widget's "needs attention" honest.
+        dev.duma.android.hal.service.surface.HalSurfaces.refresh(this)
+    }
+
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<out String>, grantResults: IntArray) {
         super.onRequestPermissionsResult(requestCode, permissions, grantResults)
         if (currentSection == 0) refreshCurrentTab()

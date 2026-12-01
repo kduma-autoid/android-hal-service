@@ -105,7 +105,7 @@ private class HalViewModelFactory(
 
 /** Root of the new UI: state-based navigation over onboarding, the four destinations, Settings and Diagnostics. */
 @Composable
-fun HalApp() {
+fun HalApp(initialTarget: String? = null) {
     val context = LocalContext.current
     val repository = remember { HalStateRepository.get(context) }
     val about = remember { aboutInfo(context) }
@@ -130,7 +130,7 @@ fun HalApp() {
     val wide = windowWidthDp() >= ListDetailBreakpoint
 
     val shell by shellVm.uiState.collectAsStateWithLifecycle()
-    val nav = rememberSaveable(saver = AppNavState.Saver) { AppNavState() }
+    val nav = rememberSaveable(saver = AppNavState.Saver) { AppNavState().also { ShortcutTarget.apply(it, initialTarget) } }
     var onboarding by rememberSaveable { mutableStateOf(!OnboardingPrefs.isDone(context)) }
     var helpRow by rememberSaveable { mutableStateOf<String?>(null) }
 

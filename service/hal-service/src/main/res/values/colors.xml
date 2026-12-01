@@ -19,4 +19,19 @@
     <!-- Colour of the programmatic app bars / drawer header of the old screens (white text on top). -->
     <color name="hal_toolbar">#FF4C5CF5</color>
     <color name="hal_status_bar">#FF2F33C9</color>
+
+    <!-- Home-screen widget (improvement #13): brand tile gradient and state badge colours; mirror halColors(). -->
+    <color name="widget_brand_start">#FF6674FF</color>
+    <color name="widget_brand_end">#FF3340D8</color>
+    <color name="widget_brand_dim_start">#99B8B9C4</color>
+    <color name="widget_brand_dim_end">#99898A94</color>
+    <color name="widget_badge_success">#FF2A6B3F</color>
+    <color name="widget_badge_on_success">#FFFFFFFF</color>
+    <color name="widget_badge_warning">#FF7A5900</color>
+    <color name="widget_badge_on_warning">#FFFFFFFF</color>
+    <color name="widget_badge_neutral">#FFE3E1EA</color>
+    <color name="widget_badge_on_neutral">#FF1B1B21</color>
+    <color name="widget_badge_error">#FFBA1A1A</color>
+    <color name="widget_badge_on_error">#FFFFFFFF</color>
+    <color name="widget_badge_ring">#FFFFFFFF</color>
 </resources>

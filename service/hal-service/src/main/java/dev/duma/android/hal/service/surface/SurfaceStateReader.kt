@@ -1,0 +1,46 @@
+package dev.duma.android.hal.service.surface
+
+import android.content.Context
+import dev.duma.android.hal.service.service.HalService
+import dev.duma.android.hal.service.service.ServiceStopLog
+import dev.duma.android.hal.service.ui.overview.OverviewMapper
+import dev.duma.android.hal.service.ui.state.AndroidHalSource
+import dev.duma.android.hal.service.ui.state.ServiceState
+
+/** Reads the real state for the surfaces. The widget uses [read] (with Needs attention), the tile [readCheap]. */
+class SurfaceStateReader(private val context: Context) {
+    private val stopLog = ServiceStopLog.of(context)
+    private val source by lazy { AndroidHalSource(context) }
+
+    /**
+     * Up in this process AND no stop recorded: right after a crash the statics still say "running" for a
+     * moment, but the crash recorder already cleared the marker, so the surface shows the crash.
+     */
+    private fun isRunning() = HalService.isServiceRunning && stopLog.wasRunning()
+
+    /** No Room, no registries: fit for `TileService.onStartListening` on the main thread. */
+    fun readCheap(): SurfaceState {
+        val running = isRunning()
+        if (!running) runCatching { stopLog.resolveDirtyExit() }
+        return SurfaceMapper.map(
+            running, HalService.boundHost, HalService.boundPort,
+            if (running) null else stopLog.lastStop(), attention = 0,
+        )
+    }
+
+    /** Full read including the Needs attention count; call off the main thread. */
+    suspend fun read(): SurfaceState {
+        val snapshot = source.read()
+        val running = snapshot.service == ServiceState.Running && stopLog.wasRunning()
+        val attention = if (running) OverviewMapper.attention(snapshot).size else 0
+        return SurfaceMapper.map(running, snapshot.host, snapshot.port, if (running) null else stopLog.lastStop(), attention)
+    }
+
+    companion object {
+        @Volatile private var instance: SurfaceStateReader? = null
+
+        fun get(context: Context): SurfaceStateReader = instance ?: synchronized(this) {
+            instance ?: SurfaceStateReader(context.applicationContext).also { instance = it }
+        }
+    }
+}

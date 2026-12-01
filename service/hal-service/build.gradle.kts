@@ -204,6 +204,10 @@ dependencies {
     implementation(libs.material.kolor)
     debugImplementation(libs.androidx.compose.ui.tooling)
 
+    // Home-screen widget (improvement #13): Glance renders Compose-like code to RemoteViews
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
+
     // Room
     implementation(libs.androidx.room.runtime)
     implementation(libs.androidx.room.ktx)
@@ -236,6 +240,7 @@ dependencies {
     // ComposeTestRule hosts content in ComponentActivity, which must be declared in a manifest.
     debugImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.androidx.glance.appwidget.testing)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }

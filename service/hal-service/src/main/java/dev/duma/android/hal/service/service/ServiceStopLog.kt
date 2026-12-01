@@ -5,6 +5,7 @@ import android.content.Context
 import android.content.SharedPreferences
 import android.os.Build
 import android.os.Process
+import dev.duma.android.hal.service.surface.HalSurfaces
 import dev.duma.android.hal.service.ui.state.LastStop
 import dev.duma.android.hal.service.ui.state.StopReason
 
@@ -99,10 +100,11 @@ class ServiceStopLog(
     }
 
     /** Called from the uncaught-exception handler of a dying process, so it is written synchronously. */
-    fun recordCrash(error: Throwable) {
+    fun recordCrash(error: Throwable): Boolean {
         // A crash of the UI part while the service was not running says nothing about the service.
-        if (prefs.getInt(KEY_RUNNING_PID, -1) != pid) return
+        if (prefs.getInt(KEY_RUNNING_PID, -1) != pid) return false
         write(StopReason.Error, describe("Crashed", error), commit = true)
+        return true
     }
 
     fun recordStartupFailure(error: Throwable) {
@@ -175,6 +177,7 @@ class ServiceStopLog(
         private const val KEY_RUNNING_PID = "running_pid"
         private const val KEY_RUNNING_SINCE = "running_since"
         private const val MAX_MESSAGE = 160
+        private const val CRASH_REFRESH_MS = 1_000L
 
         /** "Crashed: IllegalStateException: boom", one short line. */
         internal fun describe(prefix: String, error: Throwable): String {
@@ -210,17 +213,22 @@ class ServiceStopLog(
             val previous = Thread.getDefaultUncaughtExceptionHandler()
             if (previous is CrashRecorder) return
             val log = of(context)
-            Thread.setDefaultUncaughtExceptionHandler(CrashRecorder(log, previous))
+            val app = context.applicationContext
+            // The process is about to die: give the tile and widgets a short moment to learn about it.
+            Thread.setDefaultUncaughtExceptionHandler(
+                CrashRecorder(log, previous) { HalSurfaces.refreshBlocking(app, CRASH_REFRESH_MS) },
+            )
         }
     }
 
     private class CrashRecorder(
         private val log: ServiceStopLog,
         private val previous: Thread.UncaughtExceptionHandler?,
+        private val onServiceCrash: () -> Unit,
     ) : Thread.UncaughtExceptionHandler {
         override fun uncaughtException(t: Thread, e: Throwable) {
             try {
-                log.recordCrash(e)
+                if (log.recordCrash(e)) onServiceCrash()
             } catch (_: Throwable) {
                 // Never let the bookkeeping hide the real crash.
             }

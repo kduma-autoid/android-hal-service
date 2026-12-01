@@ -15,4 +15,18 @@
     <!-- primary is light in dark mode, so the white-text app bar uses the dark primary container. -->
     <color name="hal_toolbar">#FF293CA0</color>
     <color name="hal_status_bar">#FF1B2A80</color>
+
+    <color name="widget_brand_start">#FF5A69F2</color>
+    <color name="widget_brand_end">#FF2A36B8</color>
+    <color name="widget_brand_dim_start">#99787983</color>
+    <color name="widget_brand_dim_end">#99585963</color>
+    <color name="widget_badge_success">#FF93D5A2</color>
+    <color name="widget_badge_on_success">#FF003919</color>
+    <color name="widget_badge_warning">#FFF5BE48</color>
+    <color name="widget_badge_on_warning">#FF402D00</color>
+    <color name="widget_badge_neutral">#FF47464F</color>
+    <color name="widget_badge_on_neutral">#FFE4E1E9</color>
+    <color name="widget_badge_error">#FFFFB4AB</color>
+    <color name="widget_badge_on_error">#FF690005</color>
+    <color name="widget_badge_ring">#FF1B1C22</color>
 </resources>

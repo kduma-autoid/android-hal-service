@@ -24,6 +24,8 @@ class PackageReplacedReceiver : BroadcastReceiver() {
         val wasRunning = log.wasRunning()
         // The old process died because of the update, not because of a failure.
         log.markUpdated()
+        // The widget still shows what the old process last said: the app process starting for this broadcast
+        // refreshes it (HalApplication), and the service pushes again once it is up.
         if (!shouldRestart(wasRunning, log.lastStop())) return
         // Android 12+ may refuse a foreground start (ForegroundServiceStartNotAllowedException): never crash here.
         runCatching { HalServiceControl.start(context) }

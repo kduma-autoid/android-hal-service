@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static launcher shortcuts (improvement #8b): Tokens, Device setup, Diagnostics report. Development builds only. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="tokens"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_tokens"
+        android:shortcutShortLabel="@string/shortcut_tokens_short"
+        android:shortcutLongLabel="@string/shortcut_tokens_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="dev.duma.android.hal.service.ui.shell.MainActivity"
+            android:targetPackage="dev.duma.android.hal.service">
+            <extra
+                android:name="dev.duma.android.hal.service.extra.TARGET"
+                android:value="tokens" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="device_setup"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_setup"
+        android:shortcutShortLabel="@string/shortcut_setup_short"
+        android:shortcutLongLabel="@string/shortcut_setup_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="dev.duma.android.hal.service.ui.shell.MainActivity"
+            android:targetPackage="dev.duma.android.hal.service">
+            <extra
+                android:name="dev.duma.android.hal.service.extra.TARGET"
+                android:value="device_setup" />
+        </intent>
+    </shortcut>
+    <shortcut
+        android:shortcutId="diagnostics"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_report"
+        android:shortcutShortLabel="@string/shortcut_report_short"
+        android:shortcutLongLabel="@string/shortcut_report_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetClass="dev.duma.android.hal.service.ui.shell.MainActivity"
+            android:targetPackage="dev.duma.android.hal.service">
+            <extra
+                android:name="dev.duma.android.hal.service.extra.TARGET"
+                android:value="diagnostics" />
+        </intent>
+    </shortcut>
+</shortcuts>

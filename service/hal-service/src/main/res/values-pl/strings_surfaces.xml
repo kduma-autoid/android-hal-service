@@ -1,0 +1,38 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="tile_subtitle_running">Działa · %1$d</string>
+    <string name="tile_subtitle_stopped">Dotknij, aby uruchomić</string>
+    <string name="tile_subtitle_crashed">Awaria · Dotknij, aby uruchomić</string>
+    <string name="tile_subtitle_starting">Uruchamianie…</string>
+
+    <string name="widget_description">Pokazuje, czy HAL Service działa, i uruchamia go jednym dotknięciem.</string>
+    <string name="widget_status_running">Działa</string>
+    <string name="widget_status_stopped">Zatrzymany</string>
+    <string name="widget_status_crashed">Awaria</string>
+    <string name="widget_label_check">Sprawdź</string>
+    <string name="widget_label_start">Start</string>
+    <string name="widget_tap_to_start">Dotknij, aby uruchomić</string>
+    <string name="widget_running_to_check">Działa · do sprawdzenia: %1$d</string>
+    <plurals name="widget_attention">
+        <item quantity="one">%d rzecz wymaga uwagi</item>
+        <item quantity="few">%d rzeczy wymagają uwagi</item>
+        <item quantity="many">%d rzeczy wymaga uwagi</item>
+        <item quantity="other">%d rzeczy wymaga uwagi</item>
+    </plurals>
+    <string name="widget_cant_reach">Aplikacje nie mają dostępu do sprzętu.</string>
+    <string name="widget_stopped_unexpectedly">Zatrzymany nieoczekiwanie</string>
+    <string name="widget_stopped_unexpectedly_at">Zatrzymany nieoczekiwanie · %1$s</string>
+    <string name="widget_open">Otwórz</string>
+    <string name="widget_start_service">Uruchom serwis</string>
+    <string name="widget_cd_running">HAL Service, działa.</string>
+    <string name="widget_cd_attention">HAL Service, działa. %1$s.</string>
+    <string name="widget_cd_stopped">HAL Service, zatrzymany. Dotknij, aby uruchomić.</string>
+    <string name="widget_cd_crashed">HAL Service, zatrzymany nieoczekiwanie. Dotknij, aby uruchomić.</string>
+
+    <string name="shortcut_tokens_short">Tokeny</string>
+    <string name="shortcut_tokens_long">Tokeny dostępu</string>
+    <string name="shortcut_setup_short">Konfiguracja</string>
+    <string name="shortcut_setup_long">Konfiguracja urządzenia</string>
+    <string name="shortcut_report_short">Diagnostyka</string>
+    <string name="shortcut_report_long">Raport diagnostyczny</string>
+</resources>

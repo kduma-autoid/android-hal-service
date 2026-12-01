@@ -1,0 +1,37 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Quick Settings tile, home-screen widget and app shortcuts (improvements #8 and #13). -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="tile_subtitle_running">Running · %1$d</string>
+    <string name="tile_subtitle_stopped">Tap to start</string>
+    <string name="tile_subtitle_crashed">Crashed · Tap to start</string>
+    <string name="tile_subtitle_starting">Starting…</string>
+
+    <string name="widget_description">Shows whether HAL Service is running and starts it with one tap.</string>
+    <string name="widget_status_running">Running</string>
+    <string name="widget_status_stopped">Stopped</string>
+    <string name="widget_status_crashed">Crashed</string>
+    <string name="widget_label_check">Check</string>
+    <string name="widget_label_start">Start</string>
+    <string name="widget_tap_to_start">Tap to start</string>
+    <string name="widget_running_to_check">Running · %1$d to check</string>
+    <plurals name="widget_attention">
+        <item quantity="one">%d thing needs attention</item>
+        <item quantity="other">%d things need attention</item>
+    </plurals>
+    <string name="widget_cant_reach">Apps can\'t reach hardware.</string>
+    <string name="widget_stopped_unexpectedly">Stopped unexpectedly</string>
+    <string name="widget_stopped_unexpectedly_at">Stopped unexpectedly · %1$s</string>
+    <string name="widget_open">Open</string>
+    <string name="widget_start_service">Start service</string>
+    <string name="widget_cd_running">HAL Service, running.</string>
+    <string name="widget_cd_attention">HAL Service, running. %1$s.</string>
+    <string name="widget_cd_stopped">HAL Service, stopped. Tap to start.</string>
+    <string name="widget_cd_crashed">HAL Service, stopped unexpectedly. Tap to start.</string>
+
+    <string name="shortcut_tokens_short">Tokens</string>
+    <string name="shortcut_tokens_long">Access tokens</string>
+    <string name="shortcut_setup_short">Device setup</string>
+    <string name="shortcut_setup_long">Device setup</string>
+    <string name="shortcut_report_short">Diagnostics</string>
+    <string name="shortcut_report_long">Diagnostics report</string>
+</resources>
