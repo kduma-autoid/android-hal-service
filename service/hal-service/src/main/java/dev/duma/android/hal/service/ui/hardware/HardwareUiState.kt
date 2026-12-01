@@ -65,11 +65,12 @@ data class PluginSection(val group: PluginGroup, val items: List<PluginListItem>
 
 /**
  * State of an installed plugin bundle app, by precedence when an app has several services:
- * Failed > Disconnected > Connecting > NoPlugin > Detected > Connected.
+ * Failed > Disconnected > Connecting > NoPlugin > Detected > Connected. Problem services only decide
+ * it when every service has a problem; see [BundleAppUi.problemServices].
  */
 enum class BundleAppState { Failed, Disconnected, Connecting, NoPlugin, Detected, Connected }
 
-val BundleAppState.isIssue: Boolean
+val BundleAppState.isProblem: Boolean
     get() = this == BundleAppState.Failed || this == BundleAppState.Disconnected || this == BundleAppState.NoPlugin
 
 /** One installed app that offers plugin services (the "Plugin apps" section of the plugin list). */
@@ -81,20 +82,33 @@ data class BundleAppUi(
     val state: BundleAppState,
     /** Services currently connected (plugins the app serves). */
     val connectedPlugins: Int,
+    /** Services of the app the registry knows (1 for a single plugin's own record). */
+    val totalServices: Int = 1,
+    /** Services Failed, Disconnected or without a plugin id. */
+    val problemServices: Int = 0,
     val error: BundleErrorKind? = null,
     /** Short system message that came with [error] (a security denial), if any. */
     val errorDetail: String? = null,
     val lastConnectedAtMillis: Long? = null,
-)
+) {
+    val isIssue: Boolean get() = problemServices > 0 || state.isProblem
+
+    /** Some services have a problem and others do not: shown as a summary, not as a failed app. */
+    val isPartial: Boolean get() = problemServices in 1 until totalServices
+}
 
 data class PluginListUi(val items: List<PluginListItem> = emptyList(), val apps: List<BundleAppUi> = emptyList()) {
     val active get() = items.count { it.status == PluginStatus.Active }
-    val issues get() = items.count { it.status.isIssue } + apps.count { it.state.isIssue }
+    /**
+     * Issues = plugins in a problem status + apps with at least one problem service. An app counts once however
+     * many of its services failed, so the number matches the rows the Issues filter shows.
+     */
+    val issues get() = items.count { it.status.isIssue } + apps.count { it.isIssue }
 
     /** Apps shown under [filter]: all of them in All, the ones with a problem in Issues, none otherwise. */
     fun appsFor(filter: PluginFilter): List<BundleAppUi> = when (filter) {
         PluginFilter.All -> apps
-        PluginFilter.Issues -> apps.filter { it.state.isIssue }
+        PluginFilter.Issues -> apps.filter { it.isIssue }
         else -> emptyList()
     }
     val experimental get() = items.count { it.status.group == PluginGroup.Experimental }

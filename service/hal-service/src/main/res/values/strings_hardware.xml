@@ -190,11 +190,17 @@
         <item quantity="one">Connected · %d plugin</item>
         <item quantity="other">Connected · %d plugins</item>
     </plurals>
+    <string name="hw_app_state_not_compatible">Not compatible</string>
+    <string name="hw_app_state_partial">%1$d of %2$d services connected</string>
+    <plurals name="hw_app_state_problems">
+        <item quantity="one">%d problem</item>
+        <item quantity="other">%d problems</item>
+    </plurals>
     <string name="hw_app_error_bind_refused">Android refused to bind the app\'s plugin service. Check that the app is enabled and its service is exported.</string>
     <string name="hw_app_error_bind_denied">Not allowed to bind the app\'s plugin service.</string>
     <string name="hw_app_error_null_binding">The app\'s plugin service did not answer.</string>
     <string name="hw_app_error_binding_died">The connection to the app was lost (it was updated, disabled or stopped).</string>
-    <string name="hw_app_error_not_kept">Connected, but no plugin was kept: its id is taken, it has no methods or events, or it is not supported here.</string>
+    <string name="hw_app_error_not_kept">A service connected, but its plugin was not kept: its id is taken, it has no methods or events, or it is not supported here.</string>
     <string name="hw_app_no_plugin_body">The app declares a plugin service without a plugin id, so nothing was connected.</string>
     <string name="hw_app_disconnected_body">The app\'s process stopped. HAL Service reconnects when Android restarts it.</string>
     <string name="hw_app_detected_body">Found. Not connected yet.</string>

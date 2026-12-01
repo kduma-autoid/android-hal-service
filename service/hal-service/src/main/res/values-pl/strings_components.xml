@@ -14,7 +14,7 @@
     <string name="ui_example_payload">Przykładowa treść</string>
     <string name="ui_no_parameters">Brak parametrów</string>
     <string name="ui_returns_nothing">Nic nie zwraca</string>
-    <string name="ui_service_stopped_title">Usługa jest zatrzymana</string>
-    <string name="ui_service_stopped_body">Uruchom usługę, aby zobaczyć sprzęt, który udostępnia.</string>
-    <string name="ui_service_start">Uruchom usługę</string>
+    <string name="ui_service_stopped_title">Serwis jest zatrzymany</string>
+    <string name="ui_service_stopped_body">Uruchom serwis, aby zobaczyć sprzęt, który udostępnia.</string>
+    <string name="ui_service_start">Uruchom serwis</string>
 </resources>

@@ -16,7 +16,7 @@
     <string name="grant_unencrypted_body">Witryna została wczytana przez zwykłe HTTP, więc nie można ufać jej tożsamości.</string>
     <string name="grant_everything">Wszystko</string>
     <string name="grant_everything_body">Cały sprzęt i wszystkie metody (*)</string>
-    <string name="grant_basic_only">Tylko podstawowe informacje o usłudze</string>
+    <string name="grant_basic_only">Tylko podstawowe informacje o serwisie</string>
     <string name="grant_all_methods">Wszystkie metody</string>
     <string name="grant_more">+%1$d więcej</string>
     <string name="grant_less">Pokaż mniej</string>

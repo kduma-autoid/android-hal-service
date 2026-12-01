@@ -48,7 +48,7 @@
     <string name="hw_show_all">Pokaż wszystkie</string>
     <string name="hw_interfaces_empty_title">Brak interfejsów</string>
     <string name="hw_interfaces_empty_body">Żaden plugin w tej wersji nie definiuje interfejsu.</string>
-    <string name="hw_stopped_body">Uruchom usługę, aby zobaczyć pluginy i interfejsy.</string>
+    <string name="hw_stopped_body">Uruchom serwis, aby zobaczyć pluginy i interfejsy.</string>
     <string name="hw_select_plugin">Wybierz plugin</string>
     <string name="hw_select_interface">Wybierz interfejs</string>
     <string name="hw_select_body">Szczegóły pojawią się tutaj.</string>
@@ -145,10 +145,10 @@
     <string name="hw_open_named">Otwórz %1$s</string>
 
     <string name="hw_plugin_unavailable_title">Plugin niedostępny</string>
-    <string name="hw_plugin_unavailable_body">Mógł zostać odinstalowany albo usługa została zrestartowana.</string>
+    <string name="hw_plugin_unavailable_body">Mógł zostać odinstalowany albo serwis został zrestartowany.</string>
     <string name="hw_back_to_plugins">Wróć do pluginów</string>
     <string name="hw_interface_unavailable_title">Interfejs niedostępny</string>
-    <string name="hw_interface_unavailable_body">Mógł zostać usunięty albo usługa została zrestartowana.</string>
+    <string name="hw_interface_unavailable_body">Mógł zostać usunięty albo serwis został zrestartowany.</string>
     <string name="hw_back_to_interfaces">Wróć do interfejsów</string>
     <string name="hw_title_plugin">Plugin</string>
     <string name="hw_title_interface">Interfejs</string>
@@ -181,11 +181,19 @@
         <item quantity="many">Połączona · %d pluginów</item>
         <item quantity="other">Połączona · %d pluginy</item>
     </plurals>
+    <string name="hw_app_state_not_compatible">Niezgodna</string>
+    <string name="hw_app_state_partial">%1$d z %2$d usług połączonych</string>
+    <plurals name="hw_app_state_problems">
+        <item quantity="one">%d problem</item>
+        <item quantity="few">%d problemy</item>
+        <item quantity="many">%d problemów</item>
+        <item quantity="other">%d problemu</item>
+    </plurals>
     <string name="hw_app_error_bind_refused">Android odmówił powiązania z usługą pluginu aplikacji. Sprawdź, czy aplikacja jest włączona, a jej usługa udostępniona.</string>
     <string name="hw_app_error_bind_denied">Brak zgody na powiązanie z usługą pluginu aplikacji.</string>
     <string name="hw_app_error_null_binding">Usługa pluginu aplikacji nie odpowiedziała.</string>
     <string name="hw_app_error_binding_died">Utracono połączenie z aplikacją (została zaktualizowana, wyłączona lub zatrzymana).</string>
-    <string name="hw_app_error_not_kept">Połączono, ale żaden plugin nie został zachowany: jego identyfikator jest zajęty, nie ma metod ani zdarzeń albo nie jest tu obsługiwany.</string>
+    <string name="hw_app_error_not_kept">Usługa się połączyła, ale jej plugin nie został zachowany: jego identyfikator jest zajęty, nie ma metod ani zdarzeń albo nie jest tu obsługiwany.</string>
     <string name="hw_app_no_plugin_body">Aplikacja deklaruje usługę pluginu bez identyfikatora pluginu, więc nic nie zostało połączone.</string>
     <string name="hw_app_disconnected_body">Proces aplikacji się zatrzymał. HAL Service połączy się ponownie, gdy Android go uruchomi.</string>
     <string name="hw_app_detected_body">Znaleziona. Jeszcze niepołączona.</string>

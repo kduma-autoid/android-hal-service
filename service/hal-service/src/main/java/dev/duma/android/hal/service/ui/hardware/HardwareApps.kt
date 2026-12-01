@@ -32,6 +32,7 @@ import dev.duma.android.hal.service.ui.theme.HalType
 @Composable
 fun BundleAppStatusLabel(app: BundleAppUi, modifier: Modifier = Modifier) {
     val text = bundleStateText(app)
+    if (app.isPartial) return StatusLabel(Status.Warning, text, modifier)
     when (app.state) {
         BundleAppState.Connected -> StatusLabel(Status.Ok, text, modifier)
         BundleAppState.Connecting -> StatusLabel(Status.Info, text, modifier, icon = Icons.Outlined.Sync)
@@ -42,7 +43,12 @@ fun BundleAppStatusLabel(app: BundleAppUi, modifier: Modifier = Modifier) {
 }
 
 @Composable
-fun bundleStateText(app: BundleAppUi): String = when (app.state) {
+fun bundleStateText(app: BundleAppUi): String = if (app.isPartial) {
+    stringResource(R.string.hw_app_state_partial, app.connectedPlugins, app.totalServices) + " · " +
+        pluralStringResource(R.plurals.hw_app_state_problems, app.problemServices, app.problemServices)
+} else if (app.state == BundleAppState.Failed && app.error == BundleErrorKind.NotKept) {
+    stringResource(R.string.hw_app_state_not_compatible)
+} else when (app.state) {
     BundleAppState.Connected -> pluralStringResource(R.plurals.hw_app_state_connected, app.connectedPlugins, app.connectedPlugins)
     BundleAppState.Connecting -> stringResource(R.string.hw_app_state_connecting)
     BundleAppState.Detected -> stringResource(R.string.hw_app_state_detected)
@@ -53,8 +59,8 @@ fun bundleStateText(app: BundleAppUi): String = when (app.state) {
 
 /** The explanation under an app's state; null when the state needs none (Connected, Connecting). */
 @Composable
-fun bundleExplanation(app: BundleAppUi): String? = when (app.state) {
-    BundleAppState.Failed -> when (app.error) {
+fun bundleExplanation(app: BundleAppUi): String? = when {
+    app.state == BundleAppState.Failed || (app.isPartial && app.error != null) -> when (app.error) {
         BundleErrorKind.BindRefused -> stringResource(R.string.hw_app_error_bind_refused)
         // The system's own message ([BundleAppUi.errorDetail]) is long and repeats this; it stays in the record for diagnostics.
         BundleErrorKind.BindDenied -> stringResource(R.string.hw_app_error_bind_denied)
@@ -63,10 +69,10 @@ fun bundleExplanation(app: BundleAppUi): String? = when (app.state) {
         BundleErrorKind.NotKept -> stringResource(R.string.hw_app_error_not_kept)
         null -> null
     }
-    BundleAppState.NoPlugin -> stringResource(R.string.hw_app_no_plugin_body)
-    BundleAppState.Disconnected -> stringResource(R.string.hw_app_disconnected_body)
-    BundleAppState.Detected -> stringResource(R.string.hw_app_detected_body)
-    BundleAppState.Connected, BundleAppState.Connecting -> null
+    app.state == BundleAppState.NoPlugin -> stringResource(R.string.hw_app_no_plugin_body)
+    app.state == BundleAppState.Disconnected -> stringResource(R.string.hw_app_disconnected_body)
+    app.state == BundleAppState.Detected -> stringResource(R.string.hw_app_detected_body)
+    else -> null
 }
 
 @Composable

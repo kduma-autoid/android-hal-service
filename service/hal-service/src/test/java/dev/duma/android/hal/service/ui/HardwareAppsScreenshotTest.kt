@@ -32,7 +32,7 @@ class HardwareAppsScreenshotTest : ComposeScreenshotTest("") {
     private val phone = ScreenshotDevice.Phone
     private val shell = ShellUiState(OverviewService.Running)
 
-    private fun c(pkg: String) = ComponentName(pkg, "$pkg.PluginService")
+    private fun c(pkg: String, svc: String = "PluginService") = ComponentName(pkg, "$pkg.$svc")
 
     private fun hw(configure: FakeHardware.() -> Unit) =
         FakeHardware(ApplicationProvider.getApplicationContext<Context>()).apply {
@@ -87,6 +87,29 @@ class HardwareAppsScreenshotTest : ComposeScreenshotTest("") {
         val ref = HardwareRef.Plugin("vendor.dymo")
         captureScreen("hw-apps-plugin-detail", phone) {
             HardwareDetailScreen(HardwareDetail.Plugin(h.mapper.readPlugin(ref.id)), HardwareUiState(true, h.mapper.readLists()), shell, ShellCallbacks(), HardwareCallbacks())
+        }
+    }
+
+    /** A bundle app with 12 services, one rejected for a duplicate id: list summary and a sibling plugin's own state. */
+    @Test fun partialBundle() {
+        val h = hw {
+            external(
+                FakePlugin("sunmi.scanner.ss2222", "SS2222 USB Scanner", groups = listOf(dev.duma.android.hal.contract.DescriptorGroup(methods = listOf(method("sunmi.scanner.ss2222.scan"))))),
+                "dev.duma.android.hal.plugins.sunmi",
+            )
+            val t = registry.bundleStates
+            for (i in 1..11) {
+                val comp = c("dev.duma.android.hal.plugins.sunmi", "S$i")
+                t.discovered(comp, if (i == 1) "sunmi.scanner.ss2222" else "sunmi.p$i", "Sunmi plugins", "1.2.0")
+                t.connected(comp)
+            }
+            val demo = c("dev.duma.android.hal.plugins.sunmi", "Demo")
+            t.discovered(demo, "sunmi.scanner", "Sunmi plugins", "1.2.0")
+            t.failed(demo, BundleErrorKind.NotKept)
+        }
+        both("hw-apps-partial") { Main(h) }
+        captureScreen("hw-apps-partial-detail", phone) {
+            HardwareDetailScreen(HardwareDetail.Plugin(h.mapper.readPlugin("sunmi.scanner.ss2222")), HardwareUiState(true, h.mapper.readLists()), shell, ShellCallbacks(), HardwareCallbacks())
         }
     }
 }

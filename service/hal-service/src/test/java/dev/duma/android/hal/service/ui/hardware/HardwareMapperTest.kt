@@ -517,7 +517,11 @@ class HardwareMapperTest {
         // Problems first, then by name; a connecting app is not a problem.
         assertEquals(listOf("com.mixed", "com.none", "com.ok", "com.wait"), apps.map { it.packageName })
         val mixed = apps.first { it.packageName == "com.mixed" }
-        assertEquals(BundleAppState.Failed, mixed.state)
+        // One of two services failed: the app is not Failed, but it has a problem and says which.
+        assertEquals(BundleAppState.Connected, mixed.state)
+        assertEquals(1, mixed.problemServices)
+        assertEquals(2, mixed.totalServices)
+        assertTrue(mixed.isPartial)
         assertEquals(dev.duma.android.hal.service.plugin.BundleErrorKind.NullBinding, mixed.error)
         assertEquals("com.mixed", mixed.name) // no label known
         assertEquals(1, mixed.connectedPlugins)
@@ -557,6 +561,62 @@ class HardwareMapperTest {
         assertEquals(BundleAppState.Connected, ext.state)
         assertNotNull(ext.lastConnectedAtMillis)
         assertNull(hw.plugin("sunmi.scanner.ss2222").bundle)
+    }
+
+    /** The Sunmi bundle: 12 services, 11 connected; "sunmi.scanner" is taken by another plugin so its service was rejected. */
+    private fun sunmiBundle() {
+        hw.builtIn(FakePlugin("sunmi.scanner", "Built-in scanner", groups = listOf(DescriptorGroup(methods = listOf(method("sunmi.scanner.scan"))))))
+        hw.external(FakePlugin("sunmi.scanner.ss2222", "SS2222 USB Scanner", groups = listOf(DescriptorGroup(methods = listOf(method("sunmi.scanner.ss2222.scan"))))), "dev.sunmi")
+        val t = hw.registry.bundleStates
+        for (i in 1..11) {
+            val c = comp("dev.sunmi", "S$i")
+            t.discovered(c, if (i == 1) "sunmi.scanner.ss2222" else "sunmi.p$i", "Sunmi plugins", "1.0")
+            t.connected(c)
+        }
+        t.discovered(comp("dev.sunmi", "Demo"), "sunmi.scanner", "Sunmi plugins", "1.0")
+        t.failed(comp("dev.sunmi", "Demo"), dev.duma.android.hal.service.plugin.BundleErrorKind.NotKept)
+    }
+
+    @Test fun `a plugin detail shows its own service, not the worst service of its package`() {
+        sunmiBundle()
+        val own = hw.plugin("sunmi.scanner.ss2222").bundle!!
+        assertEquals(BundleAppState.Connected, own.state)
+        assertEquals(0, own.problemServices)
+        assertEquals(1, own.totalServices)
+        assertNull(own.error)
+        assertFalse(own.isIssue)
+        assertNotNull(own.lastConnectedAtMillis)
+    }
+
+    @Test fun `the package summary counts connected and problem services without failing the app`() {
+        sunmiBundle()
+        val app = hw.lists().plugins.apps.single()
+        assertEquals(12, app.totalServices)
+        assertEquals(11, app.connectedPlugins)
+        assertEquals(1, app.problemServices)
+        assertTrue(app.isPartial)
+        assertEquals(BundleAppState.Connected, app.state)
+        assertEquals(dev.duma.android.hal.service.plugin.BundleErrorKind.NotKept, app.error)
+    }
+
+    @Test fun `a package with a rejected duplicate counts as one issue`() {
+        sunmiBundle()
+        val plugins = hw.lists().plugins
+        assertEquals(1, plugins.issues)
+        assertEquals(listOf("dev.sunmi"), plugins.appsFor(PluginFilter.Issues).map { it.packageName })
+    }
+
+    @Test fun `a rejected duplicate seen as the subject is not compatible`() {
+        val rejected = listOf(
+            dev.duma.android.hal.service.plugin.BundleRecord(
+                comp("dev.sunmi", "Demo"), "sunmi.scanner", "Sunmi", "1", dev.duma.android.hal.service.plugin.BundleBindState.Failed, 0,
+                lastError = dev.duma.android.hal.service.plugin.BundleError(dev.duma.android.hal.service.plugin.BundleErrorKind.NotKept, null, 0),
+            ),
+        )
+        val own = HardwareMapper.bundleApps(listOf(HardwareMapper.ownRecord(rejected, "dev.sunmi", "sunmi.scanner")!!)).single()
+        assertEquals(BundleAppState.Failed, own.state)
+        assertEquals(dev.duma.android.hal.service.plugin.BundleErrorKind.NotKept, own.error)
+        assertTrue(own.isIssue)
     }
 
     @Test fun `no tracked apps leaves the lists as before`() {

@@ -150,7 +150,10 @@ class HardwareMapper(
                 events = allEvents.map { (group, e) -> eventItem(e, group, d.experimental, id) },
                 provides = provides,
                 defines = defines,
-                bundle = info?.packageName?.let { pkg -> bundleApps(reg.bundleStates.snapshot()).find { it.packageName == pkg } },
+                // The plugin's own service, not its app: a sibling service rejected for a duplicate id says nothing about this one.
+                bundle = info?.packageName?.let { pkg ->
+                    ownRecord(reg.bundleStates.snapshot(), pkg, id)?.let { bundleApps(listOf(it)).single() }
+                },
             ),
         )
     }
@@ -271,23 +274,38 @@ class HardwareMapper(
         )
 
     companion object {
-        /** Groups per-service records into one row per app; the worst service decides the app's state and error. */
+        /**
+         * Groups per-service records into one row per app. [BundleAppUi.problemServices] counts the services in
+         * a problem state (Failed, Disconnected, NoPlugin). When only some services have a problem the app's
+         * [BundleAppUi.state] is the worst state among the others, so one rejected service (say a duplicate
+         * plugin id) does not mark the whole app Failed; when all of them do, the worst state decides.
+         * The error shown is the one of the worst problem service.
+         */
         fun bundleApps(records: List<BundleRecord>): List<BundleAppUi> =
             records.groupBy { it.packageName }.map { (pkg, rs) ->
-                val states = rs.map { it.state.toApp() }
-                val state = states.minBy { it.ordinal }
-                val failing = rs.filter { it.state.toApp() == state }.firstNotNullOfOrNull { it.lastError }
+                val problems = rs.filter { it.state.toApp().isProblem }
+                val basis = if (problems.size < rs.size) rs - problems.toSet() else rs
+                val state = basis.minOf { it.state.toApp() }
+                val worstProblem = problems.minOfOrNull { it.state.toApp() }
+                val failing = problems.filter { it.state.toApp() == worstProblem }.firstNotNullOfOrNull { it.lastError }
                 BundleAppUi(
                     packageName = pkg,
                     name = rs.firstNotNullOfOrNull { it.appLabel?.takeIf { l -> l.isNotBlank() } } ?: pkg,
                     versionName = rs.firstNotNullOfOrNull { it.versionName },
                     state = state,
                     connectedPlugins = rs.count { it.state == BundleBindState.Connected },
-                    error = failing?.kind.takeIf { state == BundleAppState.Failed },
-                    errorDetail = failing?.detail.takeIf { state == BundleAppState.Failed },
+                    totalServices = rs.size,
+                    problemServices = problems.size,
+                    error = failing?.kind.takeIf { worstProblem == BundleAppState.Failed },
+                    errorDetail = failing?.detail.takeIf { worstProblem == BundleAppState.Failed },
                     lastConnectedAtMillis = rs.mapNotNull { it.lastConnectedAtMillis }.maxOrNull(),
                 )
-            }.sortedWith(compareBy({ !it.state.isIssue }, { it.name.lowercase() }))
+            }.sortedWith(compareBy({ !it.isIssue }, { it.name.lowercase() }))
+
+        /** The record of the plugin's own service: [pluginId] within [packageName], a connected one first. */
+        fun ownRecord(records: List<BundleRecord>, packageName: String, pluginId: String): BundleRecord? =
+            records.filter { it.packageName == packageName && it.pluginId == pluginId }
+                .minByOrNull { it.state.toApp().let { s -> if (s == BundleAppState.Connected) 0 else 1 } }
 
         private fun BundleBindState.toApp() = when (this) {
             BundleBindState.Failed -> BundleAppState.Failed

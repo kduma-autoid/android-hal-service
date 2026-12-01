@@ -36,7 +36,7 @@
     </plurals>
     <string name="access_type_android">Aplikacja na Androida</string>
     <string name="access_type_web">Aplikacja webowa</string>
-    <string name="access_type_service">Usługa</string>
+    <string name="access_type_service">Serwis</string>
     <string name="access_tokens_empty_title">Brak aktywnych tokenów</string>
     <string name="access_tokens_empty_body">Aplikacje pojawią się tutaj po przyznaniu im dostępu.</string>
     <string name="access_tokens_stopped_body">Uruchom serwis, aby zobaczyć tokeny dostępu.</string>
