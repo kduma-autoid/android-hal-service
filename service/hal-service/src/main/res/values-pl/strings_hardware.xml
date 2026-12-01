@@ -56,10 +56,10 @@
     <string name="hw_interface_no_provider">Brak dostawcy</string>
     <string name="hw_interface_default">Domyślny: %1$s · %2$s</string>
     <plurals name="hw_providers_ready">
-        <item quantity="one">%1$d z %2$d dostawcy gotowy</item>
-        <item quantity="few">%1$d z %2$d dostawców gotowych</item>
-        <item quantity="many">%1$d z %2$d dostawców gotowych</item>
-        <item quantity="other">%1$d z %2$d dostawcy gotowych</item>
+        <item quantity="one">Gotowi dostawcy: %1$d z %2$d</item>
+        <item quantity="few">Gotowi dostawcy: %1$d z %2$d</item>
+        <item quantity="many">Gotowi dostawcy: %1$d z %2$d</item>
+        <item quantity="other">Gotowi dostawcy: %1$d z %2$d</item>
     </plurals>
 
     <string name="hw_interface_printer">Drukarka</string>
@@ -134,7 +134,7 @@
     <string name="hw_provided_meta">v%1$d · priorytet %2$d</string>
     <string name="hw_provided_meta_unregistered">priorytet %1$d</string>
     <string name="hw_advertised_features">Zgłaszane funkcje</string>
-    <string name="hw_supports_methods">Obsługuje %1$d z %2$d metod</string>
+    <string name="hw_supports_methods">Obsługiwane metody: %1$d z %2$d</string>
     <string name="hw_not_supported_methods">Nieobsługiwane: %1$s</string>
     <string name="hw_needs_item">%1$s (wymaga %2$s)</string>
     <string name="hw_interface_not_registered">Interfejs niezarejestrowany</string>

@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.rememberScrollState
@@ -53,7 +54,7 @@ fun HttpEndpointsSheet(baseUrl: String, onDismiss: () -> Unit) {
 /** The sheet's content, separate from the window so screenshot tests can draw it on a scrim. */
 @Composable
 fun HttpEndpointsContent(baseUrl: String, modifier: Modifier = Modifier) {
-    Column(modifier.verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
+    Column(modifier.navigationBarsPadding().verticalScroll(rememberScrollState()).padding(bottom = 16.dp)) {
         Text(
             stringResource(R.string.conn_http_title),
             Modifier.padding(horizontal = 16.dp, vertical = 8.dp),

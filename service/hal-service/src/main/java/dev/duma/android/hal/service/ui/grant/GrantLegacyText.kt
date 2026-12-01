@@ -25,7 +25,7 @@ object GrantLegacyText {
                 else -> row.name.orEmpty()
             }
             val detail = if (row.isEverything) context.getString(R.string.grant_everything_body)
-            else if (row.allMethods) context.getString(R.string.grant_all_methods, name)
+            else if (row.allMethods) context.getString(R.string.grant_all_methods)
             else row.permissions.joinToString(", ")
             appendLine("  • $name: $detail")
         }

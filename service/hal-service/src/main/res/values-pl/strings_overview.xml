@@ -67,7 +67,7 @@
         <item quantity="other">%d nieobsługiwanych</item>
     </plurals>
     <string name="summary_plugins_none">Brak pluginów</string>
-    <string name="summary_interfaces_ready">%1$d z %2$d gotowych</string>
+    <string name="summary_interfaces_ready">Gotowe: %1$d z %2$d</string>
     <string name="summary_interfaces_none">Brak interfejsów</string>
     <string name="summary_interface_problem">%1$s nie ma dostawcy</string>
     <plurals name="summary_interface_problems">
@@ -89,17 +89,17 @@
         <item quantity="other">%d z pełnym dostępem</item>
     </plurals>
     <plurals name="summary_transports_on">
-        <item quantity="one">%1$d z %2$d transportu włączony</item>
-        <item quantity="few">%1$d z %2$d transportów włączone</item>
-        <item quantity="many">%1$d z %2$d transportów włączonych</item>
-        <item quantity="other">%1$d z %2$d transportów włączonych</item>
+        <item quantity="one">Włączone: %1$d z %2$d</item>
+        <item quantity="few">Włączone: %1$d z %2$d</item>
+        <item quantity="many">Włączone: %1$d z %2$d</item>
+        <item quantity="other">Włączone: %1$d z %2$d</item>
     </plurals>
     <string name="summary_broadcast_off">Broadcast wyłączony</string>
 
     <string name="interfaces_title">Interfejsy</string>
     <string name="interfaces_see_all">Zobacz wszystkie</string>
     <string name="interfaces_no_provider">Brak dostawcy</string>
-    <string name="interfaces_ready">%1$s · %2$d z %3$d gotowych</string>
+    <string name="interfaces_ready">%1$s · gotowe: %2$d z %3$d</string>
     <string name="interfaces_not_connected">%1$s · niepołączony</string>
     <string name="interfaces_nothing_provides">Brak zainstalowanego dostawcy</string>
     <plurals name="interfaces_more">

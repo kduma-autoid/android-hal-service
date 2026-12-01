@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.heightIn
+import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
@@ -80,7 +81,8 @@ fun DiagnosticsScreen(state: DiagnosticsUiState, callbacks: DiagnosticsCallbacks
         },
         bottomBar = {
             Surface(tonalElevation = 3.dp) {
-                CenteredColumn(840.dp) {
+                // Inside the Surface so its colour continues under the system navigation bar / Sunmi taskbar.
+                CenteredColumn(840.dp, Modifier.navigationBarsPadding()) {
                     Row(Modifier.fillMaxWidth().padding(16.dp), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                         OutlinedButton(onClick = { copy(state.report) }, Modifier.heightIn(min = 48.dp)) {
                             Icon(Icons.Outlined.ContentCopy, null, Modifier.size(18.dp))

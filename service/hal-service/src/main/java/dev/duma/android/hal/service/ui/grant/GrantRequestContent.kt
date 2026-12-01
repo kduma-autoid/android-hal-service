@@ -36,6 +36,9 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.repeatOnLifecycle
 import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableLongStateOf
@@ -102,10 +105,16 @@ fun GrantRequestContent(
     var remainingMs by remember(state.deadlineMs) { mutableLongStateOf((state.deadlineMs - nowMs()).coerceAtLeast(0)) }
     val seconds by remember { derivedStateOf { ((remainingMs + 999) / 1000).toInt() } }
     if (live) {
-        LaunchedEffect(state.deadlineMs) {
-            while (remainingMs > 0) {
-                androidx.compose.runtime.withFrameNanos { }
-                remainingMs = (state.deadlineMs - nowMs()).coerceAtLeast(0)
+        // Ticks only while the host is RESUMED (nothing runs for a paused Activity) and at ~5 Hz instead of once
+        // per frame: the bar needs no more, and a per-frame loop keeps the window busy so UiAutomator never idles.
+        val lifecycle = LocalLifecycleOwner.current.lifecycle
+        LaunchedEffect(state.deadlineMs, lifecycle) {
+            lifecycle.repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                while (true) {
+                    remainingMs = (state.deadlineMs - nowMs()).coerceAtLeast(0)
+                    if (remainingMs <= 0) break
+                    delay(COUNTDOWN_TICK_MS)
+                }
             }
         }
     }
@@ -299,7 +308,7 @@ private fun PermissionRow(row: GrantPermissionRow) {
         supportingContent = {
             when {
                 row.isEverything -> Text(stringResource(R.string.grant_everything_body))
-                row.allMethods -> Text(stringResource(R.string.grant_all_methods, name))
+                row.allMethods -> Text(stringResource(R.string.grant_all_methods))
                 else -> Column {
                     Text(shown.joinToString(", "), style = HalType.monoSmall)
                     if (collapsible) {
@@ -323,6 +332,7 @@ private fun PermissionRow(row: GrantPermissionRow) {
 }
 
 private const val MAX_COLLAPSED = 2
+private const val COUNTDOWN_TICK_MS = 200L
 
 @Composable
 private fun Actions(

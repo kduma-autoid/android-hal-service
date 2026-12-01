@@ -18,7 +18,7 @@
     <string name="grant_everything">Tout</string>
     <string name="grant_everything_body">Tout le matériel et toutes les méthodes (*)</string>
     <string name="grant_basic_only">Informations de base sur le service uniquement</string>
-    <string name="grant_all_methods">Toutes les méthodes de %1$s</string>
+    <string name="grant_all_methods">Toutes les méthodes</string>
     <string name="grant_more">+%1$d de plus</string>
     <string name="grant_less">Afficher moins</string>
     <string name="grant_super">Super</string>

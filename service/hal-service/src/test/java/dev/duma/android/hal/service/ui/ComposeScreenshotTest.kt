@@ -2,7 +2,17 @@ package dev.duma.android.hal.service.ui
 
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import android.graphics.Insets
+import android.view.WindowInsets
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.core.view.WindowCompat
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.runtime.Composable
@@ -67,11 +77,18 @@ abstract class ComposeScreenshotTest(private val subdir: String = "compose") {
         fontScale: Float = 1f,
         /** Resource locale qualifier (`pl`, `de`, `b+pt+BR`); the PNG name gets it as a suffix. */
         locale: String? = null,
+        /**
+         * Simulates a bottom system bar (the Sunmi taskbar: 74 px, a window of its own that swallows touches):
+         * the root view gets a navigation-bars inset of this many pixels and a translucent red strip marks it.
+         * The PNG name gets an `-inset` suffix.
+         */
+        navBarPx: Int = 0,
         content: @Composable () -> Unit,
     ) {
         RuntimeEnvironment.setQualifiers(device.qualifiers(dark, locale))
         val scenario = ActivityScenario.launch(ComponentActivity::class.java)
         scenario.onActivity { activity ->
+            if (navBarPx > 0) WindowCompat.setDecorFitsSystemWindows(activity.window, false)
             activity.setContent {
                 HalTheme(darkTheme = dark) {
                     CompositionLocalProvider(LocalDensity provides Density(LocalDensity.current.density, fontScale)) {
@@ -79,13 +96,28 @@ abstract class ComposeScreenshotTest(private val subdir: String = "compose") {
                             Modifier.fillMaxSize(),
                             color = MaterialTheme.colorScheme.surface,
                             contentColor = MaterialTheme.colorScheme.onSurface,
-                        ) { content() }
+                        ) {
+                            Box(Modifier.fillMaxSize()) {
+                                content()
+                                if (navBarPx > 0) {
+                                    val h = with(LocalDensity.current) { (navBarPx / density).dp }
+                                    Box(Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(h).background(Color.Red.copy(alpha = 0.35f)))
+                                }
+                            }
+                        }
                     }
                 }
             }
         }
         rule.waitForIdle()
-        val file = File(ScreenshotConfig.dir(subdir), "$name${if (locale != null) "-" + locale.replace("+", "") else ""}-${device.id}-${if (dark) "dark" else "light"}.png")
+        if (navBarPx > 0) {
+            scenario.onActivity { activity ->
+                val insets = WindowInsets.Builder().setInsets(WindowInsets.Type.navigationBars(), Insets.of(0, 0, 0, navBarPx)).build()
+                activity.window.decorView.dispatchApplyWindowInsets(insets)
+            }
+            rule.waitForIdle()
+        }
+        val file = File(ScreenshotConfig.dir(subdir), "$name${if (navBarPx > 0) "-inset" else ""}${if (locale != null) "-" + locale.replace("+", "") else ""}-${device.id}-${if (dark) "dark" else "light"}.png")
         rule.onRoot().captureRoboImage(file.path)
         scenario.close()
     }
