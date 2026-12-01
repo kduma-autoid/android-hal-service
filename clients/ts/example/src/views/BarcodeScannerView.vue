@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, shallowRef, computed, watch, onUnmounted } from 'vue';
+import { ref, shallowRef, computed, watch } from 'vue';
 import { useHalClient } from '../composables/useHalClient';
 import { usePageLifetime } from '../composables/usePageLifetime';
 import { useToast } from '../composables/useToast';
 import { SunmiBarcodeScannerClient } from '@kduma-autoid/hal-client-plugin-sunmi-barcode-scanner-facade';
+import type { HalClient } from '@kduma-autoid/hal-client';
 import type { InterfaceProvider, ScanResult } from '@kduma-autoid/hal-client-common';
 import { bindBackend, enabledBackends, serialized } from '../composables/backendBinding';
 
@@ -13,6 +14,9 @@ const page = usePageLifetime();
 const toast = useToast();
 
 const MAX_SCANS = 50;
+const SS2222_BACKEND = 'sunmi.scanner.ss2222';
+const SS2222_STATE_EVENT = `${SS2222_BACKEND}.stateChanged@${SS2222_BACKEND}`;
+const SS2222_ACTIVE_STATES = ['STARTING', 'SCANNING'];
 
 interface LoggedScan extends ScanResult {
   at: Date;
@@ -26,35 +30,38 @@ const scanner = shallowRef<SunmiBarcodeScannerClient | null>(null);
 const backends = ref<InterfaceProvider[]>([]);
 const selectedBackend = ref<string>('');
 const detecting = ref(false);
-const scanning = ref(false);
 const scans = ref<LoggedScan[]>([]);
 // Subscribing can fail on its own (HTTP has no event channel, and the permission gate can refuse)
 // while the scanner itself resolved fine — kept apart so the view does not claim there is no backend.
 const scanError = ref('');
 const bindError = ref('');
+
+const scanSubscription = page.slot();
+const stateSubscription = page.slot();
+const changesSubscription = page.slot();
+
+// What our own trigger and stop did, which is all most scanners tell. The SS2222 publishes its state,
+// which also covers a single scan that ended by itself; where it arrives, it wins.
+const requested = ref(false);
+const reported = ref<boolean | null>(null);
+const scanning = computed(() => reported.value ?? requested.value);
+
 const usable = computed(() => enabledBackends(backends.value));
 
-let unsubscribeScan: (() => Promise<void>) | null = null;
-let unsubscribeChanges: (() => Promise<void>) | null = null;
-
-async function stopScanSubscription() {
-  if (unsubscribeScan) {
-    try {
-      await unsubscribeScan();
-    } catch {
-      /* ignore */
-    }
-    unsubscribeScan = null;
-  }
+function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
 }
 
-async function subscribeScans() {
-  await stopScanSubscription();
-  if (!scanner.value) return;
-  unsubscribeScan = await page.keep(scanner.value.onScan((scan) => {
-    scans.value.unshift({ ...scan, at: new Date() });
-    if (scans.value.length > MAX_SCANS) scans.value.length = MAX_SCANS;
-  }));
+async function unbind() {
+  await Promise.all([scanSubscription.clear(), stateSubscription.clear()]);
+  scanner.value = null;
+  selectedBackend.value = '';
+  requested.value = false;
+  reported.value = null;
+}
+
+function logScan(scan: ScanResult) {
+  scans.value = [{ ...scan, at: new Date() }, ...scans.value].slice(0, MAX_SCANS);
 }
 
 // Two `system.interfaces.changed` in a row would otherwise run bind() concurrently and leave two
@@ -63,81 +70,77 @@ const bind = serialized((pluginId?: string) => bindOnce(pluginId));
 
 async function bindOnce(pluginId?: string) {
   if (!page.isAlive()) return;
-  if (!client.value || !isConnected.value) {
-    await stopScanSubscription();
-    scanner.value = null;
+  const c = client.value;
+  if (!c || !isConnected.value) {
+    await unbind();
     backends.value = [];
     return;
   }
-  const c = client.value;
   detecting.value = true;
   try {
-    backends.value = await SunmiBarcodeScannerClient.listBackends(c);
-    const { bound, pinFailed } = await bindBackend(
-      pluginId,
-      (id) => SunmiBarcodeScannerClient.forBackend(c, id),
-      () => SunmiBarcodeScannerClient.create(c),
-    );
-    scanner.value = bound;
-    selectedBackend.value = bound.backend;
-    bindError.value = '';
-    if (pinFailed) toast.info(`${pinFailed} is not available — using ${bound.backend}`);
+    const bound = await resolveBackend(c, pluginId);
+    await subscribe(c, bound);
   } catch (e) {
     // Nothing bindable. The template tells "no provider at all" apart from "all disabled" and from
     // a failure while enabled providers exist — only the first is "no backend".
-    await stopScanSubscription();
-    scanner.value = null;
-    selectedBackend.value = '';
-    bindError.value = e instanceof Error ? e.message : String(e);
-    return;
+    await unbind();
+    bindError.value = errorMessage(e);
   } finally {
     detecting.value = false;
-    scanning.value = false;
-  }
-
-  // Subscribing is a separate failure: on the HTTP transport there is no event channel at all, and
-  // folding that into the catch above cleared a scanner that listBackends had just resolved, so the
-  // view claimed there was no provider while showing a list of them.
-  try {
-    await subscribeScans();
-    scanError.value = '';
-  } catch (e) {
-    await stopScanSubscription();
-    scanError.value = e instanceof Error ? e.message : String(e);
   }
 }
 
-async function teardown() {
-  await stopScanSubscription();
-  if (unsubscribeChanges) {
-    try {
-      await unsubscribeChanges();
-    } catch {
-      /* ignore */
-    }
-    unsubscribeChanges = null;
-  }
+async function resolveBackend(c: HalClient, pluginId?: string): Promise<SunmiBarcodeScannerClient> {
+  backends.value = await SunmiBarcodeScannerClient.listBackends(c);
+  const { bound, pinFailed } = await bindBackend(
+    pluginId,
+    (id) => SunmiBarcodeScannerClient.forBackend(c, id),
+    () => SunmiBarcodeScannerClient.create(c),
+  );
+  scanner.value = bound;
+  selectedBackend.value = bound.backend;
+  bindError.value = '';
+  requested.value = false;
+  if (pinFailed) toast.info(`${pinFailed} is not available — using ${bound.backend}`);
+  return bound;
 }
 
-onUnmounted(teardown);
+// Subscribing is a separate failure from binding: on the HTTP transport there is no event channel at
+// all, and the scanner still triggers without one.
+async function subscribe(c: HalClient, bound: SunmiBarcodeScannerClient) {
+  scanError.value = await scanSubscription.replace(() => bound.onScan(logScan)).then(() => '', errorMessage);
+
+  await stateSubscription.clear();
+  reported.value = null;
+  if (bound.backend !== SS2222_BACKEND) return;
+  await stateSubscription
+    .replace(() =>
+      c.on<{ state: string }>(SS2222_STATE_EVENT, (_name, { state }) => {
+        reported.value = SS2222_ACTIVE_STATES.includes(state);
+      }),
+    )
+    .catch(() => {
+      /* falls back to what was requested */
+    });
+}
 
 watch(
   isConnected,
   async (isConn) => {
-    if (isConn) {
-      await bind();
-      if (client.value && !unsubscribeChanges) {
-        // Hot-plug / interface reorder: re-resolve, keeping the user's pinned backend if it survives.
-        unsubscribeChanges = await page.keep(SunmiBarcodeScannerClient.onChanged(client.value, () => {
-          bind(selectedBackend.value || undefined);
-        }));
-      }
-    } else {
-      await teardown();
-      scanner.value = null;
+    if (!isConn) {
+      await Promise.all([unbind(), changesSubscription.clear()]);
       backends.value = [];
-      scanning.value = false;
+      return;
     }
+    await bind();
+    const c = client.value;
+    if (!c) return;
+    // Hot-plug / interface reorder: re-resolve, keeping the user's pinned backend if it survives.
+    await changesSubscription.replace(() =>
+      SunmiBarcodeScannerClient.onChanged(c, () => {
+        bind(selectedBackend.value || undefined);
+      }),
+    );
   },
   { immediate: true },
 );
@@ -154,18 +157,18 @@ const subscription = computed(() =>
 async function trigger() {
   try {
     await scanner.value!.trigger();
-    scanning.value = true;
+    requested.value = true;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : String(e));
+    toast.error(errorMessage(e));
   }
 }
 
 async function stop() {
   try {
     await scanner.value!.stop();
-    scanning.value = false;
+    requested.value = false;
   } catch (e) {
-    toast.error(e instanceof Error ? e.message : String(e));
+    toast.error(errorMessage(e));
   }
 }
 
