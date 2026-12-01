@@ -17,6 +17,8 @@ import dev.duma.android.hal.service.auth.ServiceKeyVerifier
 import dev.duma.android.hal.service.auth.DeviceKeyManager
 import dev.duma.android.hal.service.auth.GrantDecision
 import dev.duma.android.hal.service.auth.GrantOverlayDialog
+import dev.duma.android.hal.service.auth.GrantOverlayFallback
+import dev.duma.android.hal.service.auth.GrantOverlayWindow
 import dev.duma.android.hal.service.auth.GrantPermissionActivity
 import dev.duma.android.hal.service.ui.grant.GrantRequestInputFactory
 import dev.duma.android.hal.service.ui.grant.GrantRequestMapper
@@ -56,6 +58,7 @@ class HalService : Service() {
 
     companion object {
         private const val TAG = "HalService"
+        private const val OVERLAY_TAG = "GrantOverlay"
         private const val GRANT_NOTIFICATION_ID = HalNotifications.GRANT_NOTIFICATION_ID
         /** How long a permission dialog waits for an answer. Clients wait a bit longer for the token. */
         const val GRANT_DIALOG_TIMEOUT_MS = 60_000L
@@ -97,6 +100,29 @@ class HalService : Service() {
     private lateinit var ktorServerManager: KtorServerManager
     private var aidlBinder: IBinder? = null
     private lateinit var stopLog: ServiceStopLog
+
+    /** Compose overlay window when enabled and not known to fail here, otherwise (or on any failure) the platform dialog. */
+    private fun showOverlay(
+        clientId: String, packageName: String?, origin: String?, permissions: List<String>?,
+        deferred: CompletableDeferred<GrantDecision>, deadline: Long,
+    ): () -> Unit {
+        if (BuildConfig.GRANT_COMPOSE_UI) {
+            if (GrantOverlayFallback.legacyForced(this)) {
+                Log.i(OVERLAY_TAG, "Legacy overlay dialog (Compose window failed earlier: ${GrantOverlayFallback.failure(this)})")
+            } else {
+                try {
+                    val dismiss = GrantOverlayWindow.show(this, clientId, packageName, origin, permissions, deferred, deadline)
+                    Log.i(OVERLAY_TAG, "Compose overlay window used")
+                    return dismiss
+                } catch (t: Throwable) {
+                    Log.e(OVERLAY_TAG, "Compose overlay window failed, falling back to the legacy dialog", t)
+                    GrantOverlayFallback.record(this, "${t.javaClass.simpleName}: ${t.message}")
+                }
+            }
+        }
+        Log.i(OVERLAY_TAG, "Legacy overlay dialog used")
+        return GrantOverlayDialog.show(this, clientId, packageName, origin, permissions, deferred, deadline)
+    }
 
     /** onCreate gave up (the server could not bind): the service is stopping itself and must not be restarted. */
     private var startupFailed = false
@@ -144,11 +170,7 @@ class HalService : Service() {
                 // Primary: overlay dialog over any app
                 Log.i(TAG, "Showing overlay dialog")
                 dismiss = kotlinx.coroutines.withContext(Dispatchers.Main) {
-                    GrantOverlayDialog.show(
-                        serviceContext, request.clientId,
-                        callerContext.packageName, callerContext.origin,
-                        request.requestedPermissions, deferred, deadline
-                    )
+                    showOverlay(request.clientId, callerContext.packageName, callerContext.origin, request.requestedPermissions, deferred, deadline)
                 }
             } else {
                 // Fallback: notification with PendingIntent to Activity
