@@ -114,7 +114,7 @@ Natywne nazwy mają prefiks `sunmi.scanner.ss2222.`. Wszystkie parametry są obi
 | `trigger` | `{}` | `{}` po ACK, potem jeden wynik |
 | `stop` | `{}` | `{}` po ACK lub od razu w bezczynności |
 | `startContinuous` | `{}` | `{}` po ACK, kolejne wyniki |
-| `getStatus` | `{}` | `state`, `available`, `keyboardFilterEnabled`, `continuous`, `deviceBeep`, `usbMode`, `device` |
+| `getStatus` | `{}` | `state`, `available`, `keyboardFilterEnabled`, `continuous`, `deviceBeep`, `usbMode`, `device` (jak `getDeviceInfo`); `usbMode` i `device` to `null` bez otwartego skanera |
 | `getDeviceInfo` | `{}` | `model`, `productId`, `hardwareVersion`, `firmwareVersion` |
 | `getSymbologies` | `{}` | `{"EAN13":true,…}`; nieznana wartość to `null` |
 | `setSymbologies` | podzbiór poniższych kluczy | `{}` po kontrolnym odczycie; wszystkie albo żadna |
@@ -125,7 +125,7 @@ Natywne nazwy mają prefiks `sunmi.scanner.ss2222.`. Wszystkie parametry są obi
 | `beep` | `{}`, `{"kind":"ok"}` lub `{"kind":"error"}` | `{}` po ACK (z urządzenia: od razu) |
 | `readParam` | `{"id":138}` | `{"id":138,"value":"11"}` (hex) |
 | `setParams` | `{"parameters":[{"id":3,"value":1}]}` | `{}` |
-| `rawCommand` | `{"opcode":163,"data":""}` | odpowiedź zależna od opcode |
+| `rawCommand` | `{"opcode":163,"data":""}` | `A3`: `{"reply":"60 A4 …"}` (hex), `C7`: jak `readParam`, pozostałe `{}` |
 
 `barcodeScanner.trigger/stop` są odpowiednikami natywnych metod; `barcodeScanner.trigger` zwraca `{"status":"scanning"}`,
 bo tak mówi kontrakt interfejsu. Diagnostyka

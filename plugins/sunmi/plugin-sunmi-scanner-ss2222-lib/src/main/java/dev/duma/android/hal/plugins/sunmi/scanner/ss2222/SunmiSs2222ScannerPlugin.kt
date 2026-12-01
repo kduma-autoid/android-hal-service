@@ -490,30 +490,30 @@ class SunmiSs2222ScannerPlugin internal constructor(
                 method("trigger", "Wait for one barcode until decoded or stopped."),
                 method("stop", "Stop scanning; already idle is a successful no-op."),
                 method("startContinuous", "Read successive barcodes until stop."),
-                method("getStatus", "Session state, keyboard filter setting (enabled does not prove effective filtering), whether continuous reading is on and whether the device, not the scanner, beeps.",
-                    output = "{\"state\":\"SCANNING\",\"available\":true,\"keyboardFilterEnabled\":false,\"continuous\":true,\"deviceBeep\":true,\"usbMode\":\"data\"}"),
+                method("getStatus", "Session state, keyboard filter setting (enabled does not prove effective filtering), whether the scanner reads whenever it is idle (the setting) and whether the device, not the scanner, beeps. usbMode is data or keyboard; it and device are null while no scanner is open.",
+                    output = "{\"state\":\"IDLE\",\"available\":true,\"keyboardFilterEnabled\":true,\"continuous\":false,\"deviceBeep\":true,\"usbMode\":\"data\",\"device\":$EXAMPLE_DEVICE}"),
                 method("getDeviceInfo", "Read SS2222 product, hardware and firmware information.",
-                    output = "{\"model\":\"SS2222\",\"hardwareVersion\":\"V3.0.A\",\"firmwareVersion\":\"2.4.94\"}"),
+                    output = EXAMPLE_DEVICE),
             )),
             DescriptorGroup("Configuration", methods = listOf(
-                method("getSymbologies", "Read which symbologies are enabled.",
-                    output = "{\"EAN13\":true,\"QR_CODE\":true,\"DATA_MATRIX\":false}"),
+                method("getSymbologies", "Read which symbologies are enabled; an unknown value is null.",
+                    output = Ss2222Parameters.factorySymbologies.toString()),
                 method("setSymbologies", "Enable or disable the given symbologies while idle, all or none of them; until the scanner loses power or HAL stops.",
-                    params = "{\"DATA_MATRIX\":true,\"EAN13\":false}"),
+                    params = Ss2222Parameters.factorySymbologies.toString()),
                 method("getSymbologyOptions", "Read the check digit, add-on, ISSN and UPC options; an unknown value is null.",
-                    output = "{\"UPC_A\":{\"preamble\":\"system\",\"transmitCheckDigit\":true},\"CODE39\":{\"fullAscii\":false,\"verifyCheckDigit\":false,\"transmitCheckDigit\":false}}"),
+                    output = Ss2222SymbologyOptions.factory.toString()),
                 method("setSymbologyOptions", "Change the given options while idle, all or none of them; until the scanner loses power or HAL stops.",
-                    params = "{\"EAN13\":{\"addOn2\":true},\"UPC_A\":{\"preamble\":\"none\"},\"ITF\":{\"verifyCheckDigit\":true,\"transmitCheckDigit\":true}}"),
-                method("isBeep", "Whether an accepted code beeps.", output = "{\"enabled\":true}"),
+                    params = Ss2222SymbologyOptions.factory.toString()),
+                method("isBeep", "Whether an accepted code beeps; null if the scanner's own setting is unknown.", output = "{\"enabled\":true}"),
                 method("setBeep", "Beep for accepted codes or not, until the plugin restarts.", params = "{\"enabled\":false}"),
-                method("beep", "Play the OK (default) or error sound, on the device's speaker or the scanner as set.", params = "{\"kind\":\"ok\"}"),
+                method("beep", "Play a sound, kind ok (default) or error, on the device's speaker or the scanner as set.", params = "{\"kind\":\"ok\"}"),
             )),
             DescriptorGroup("SSI diagnostics", methods = listOf(
                 method("readParam", "Read one observed SSI parameter; value is hex bytes.", "{\"id\":138}", "{\"id\":138,\"value\":\"11\"}", true),
                 method("setParams", "Temporary, idle-only writes restricted to the named configuration allowlist.",
                     "{\"parameters\":[{\"id\":3,\"value\":1}]}", diagnostic = true),
-                method("rawCommand", "Controlled SSI opcode and hex payload. A3/C7/C6/E6/E9/EA only; the controller enforces state and write policy.",
-                    "{\"opcode\":163,\"data\":\"\"}", diagnostic = true),
+                method("rawCommand", "Controlled SSI opcode and hex payload. A3/C7/C6/E6/E9/EA only; the controller enforces state and write policy. A3 returns its reply as hex bytes, C7 the same as readParam, the others {}.",
+                    "{\"opcode\":163,\"data\":\"\"}", "{\"reply\":\"60 A4 00 00 50 72 6F 64 75 63 74 …\"}", true),
             )),
             DescriptorGroup(events = listOf(
                 EventDescriptor("$ID.barcode", "Decoded barcode. format and aimId are known in data mode only. data is the bytes as UTF-8; " +
@@ -533,6 +533,8 @@ class SunmiSs2222ScannerPlugin internal constructor(
 
     companion object {
         const val ID = "sunmi.scanner.ss2222"
+        private const val EXAMPLE_DEVICE =
+            "{\"model\":\"SS2222\",\"productId\":\"2502D57G00001\",\"hardwareVersion\":\"V3.0.A\",\"firmwareVersion\":\"2.4.94\"}"
         private const val SETTING_DISABLE_WHEN_IDLE = "disableWhenIdle"
         private const val SETTING_DATA_MODE = "usbDataMode"
         private const val SETTING_DEVICE_BEEP = "deviceBeep"

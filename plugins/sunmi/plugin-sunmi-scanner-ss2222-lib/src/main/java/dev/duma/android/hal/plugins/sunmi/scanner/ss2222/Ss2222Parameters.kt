@@ -14,6 +14,9 @@ internal object Ss2222Parameters {
         "CODABAR" to 0x07, "QR_CODE" to 0xF025, "DATA_MATRIX" to 0xF024,
         "PDF417" to 0x0F, "CODE11" to 0x0A, "GS1_DATABAR" to 0xF052,
     )
+    /** What [symbologies] takes and what reading returns, as a scanner with its factory settings has it. */
+    val factorySymbologies: JsonObject =
+        JsonObject(symbologies.keys.associateWith { JsonPrimitive(it in setOf("EAN13", "CODE128", "QR_CODE")) })
     const val GOOD_READ_BEEP = 0x38
     val configurableIds: Set<Int> = symbologies.values.toSet() + GOOD_READ_BEEP + Ss2222SymbologyOptions.maxValues.keys
 

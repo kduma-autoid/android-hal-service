@@ -4,6 +4,8 @@ import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.KeyboardFilterRule
 import dev.duma.android.hal.contract.allMethods
 import kotlinx.coroutines.test.runTest
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -26,6 +28,35 @@ class SunmiSs2222DescriptorTest {
                 assertEquals("unsupported_method", (plugin.execute("${plugin.pluginId}.$operation", "{}") as CommandResult.Failure).code)
             }
         }
+    }
+
+    @Test fun `the examples have every key the methods take and return`() = runTest {
+        val plugin = SunmiSs2222ScannerPlugin()
+        val methods = plugin.getDescriptor().allMethods.associateBy { it.name.removePrefix("${plugin.pluginId}.") }
+        fun output(name: String) = Json.parseToJsonElement(methods.getValue(name).exampleOutput).jsonObject
+        fun params(name: String) = Json.parseToJsonElement(methods.getValue(name).exampleParameters).jsonObject
+
+        val status = plugin.execute("${plugin.pluginId}.getStatus", "{}") as CommandResult.Success
+        assertEquals(Json.parseToJsonElement(status.body!!).jsonObject.keys, output("getStatus").keys)
+        assertEquals(output("getDeviceInfo"), output("getStatus").getValue("device").jsonObject)
+        assertEquals(setOf("model", "productId", "hardwareVersion", "firmwareVersion"), output("getDeviceInfo").keys)
+
+        assertEquals(Ss2222Parameters.symbologies.keys, output("getSymbologies").keys)
+        assertEquals(
+            Ss2222SymbologyOptions.all.mapValues { it.value.keys },
+            output("getSymbologyOptions").mapValues { it.value.jsonObject.keys },
+        )
+        // What is read can be written back, and the examples do not turn anything on.
+        assertEquals(output("getSymbologies"), params("setSymbologies"))
+        assertEquals(output("getSymbologyOptions"), params("setSymbologyOptions"))
+        assertEquals(Ss2222Parameters.symbologies.values.toSet(), Ss2222Parameters.symbologies(params("setSymbologies")).keys)
+        assertEquals(Ss2222SymbologyOptions.maxValues.keys, Ss2222SymbologyOptions.parse(params("setSymbologyOptions")).keys)
+        // Read from a scanner with its factory settings.
+        assertEquals(setOf("EAN13", "CODE128", "QR_CODE"), output("getSymbologies").filterValues { it.toString() == "true" }.keys)
+        assertEquals(
+            setOf(0x22, 0x23, 0x28, 0x29, 0xF216, 0xF280),
+            Ss2222SymbologyOptions.all.values.flatMap { it.values }.filter { it.factory != 0 }.map { it.id }.toSet(),
+        )
     }
 
     @Test fun `the scanner's keyboard is registered with HAL's keyboard filter by its USB id`() {

@@ -11,8 +11,8 @@ import kotlinx.serialization.json.booleanOrNull
  * purpose, writing ITF's blocks it until the scanner loses power.
  */
 internal object Ss2222SymbologyOptions {
-    /** [values] in the order of the parameter's value 0, 1, …; null for a plain 0/1 switch. */
-    class Option(val id: Int, val values: List<String>? = null) {
+    /** [values] in the order of the parameter's value 0, 1, …; null for a plain 0/1 switch. [factory] is its value from the factory. */
+    class Option(val id: Int, val values: List<String>? = null, val factory: Int = 0) {
         val maxValue: Int get() = (values?.size ?: 2) - 1
 
         fun decode(value: Int): JsonElement = when {
@@ -42,25 +42,25 @@ internal object Ss2222SymbologyOptions {
 
     val all: Map<String, Map<String, Option>> = linkedMapOf(
         "EAN13" to linkedMapOf(
-            "transmitCheckDigit" to Option(EAN13_CHECK_DIGIT),
+            "transmitCheckDigit" to Option(EAN13_CHECK_DIGIT, factory = 1),
             "convertToIssn" to Option(EAN13_ISSN),
             "addOn2" to Option(0xF23A),
             "addOn5" to Option(0xF23B),
             "requireAddOn" to Option(0xF23C),
         ),
         "EAN8" to linkedMapOf(
-            "transmitCheckDigit" to Option(0xF280),
+            "transmitCheckDigit" to Option(0xF280, factory = 1),
             "addOn2" to Option(0xF237),
             "addOn5" to Option(0xF238),
             "requireAddOn" to Option(0xF239),
         ),
         "UPC_A" to linkedMapOf(
-            "preamble" to Option(0x22, PREAMBLE),
-            "transmitCheckDigit" to Option(0x28),
+            "preamble" to Option(0x22, PREAMBLE, factory = 1),
+            "transmitCheckDigit" to Option(0x28, factory = 1),
         ),
         "UPC_E" to linkedMapOf(
-            "preamble" to Option(0x23, PREAMBLE),
-            "transmitCheckDigit" to Option(0x29),
+            "preamble" to Option(0x23, PREAMBLE, factory = 1),
+            "transmitCheckDigit" to Option(0x29, factory = 1),
             "convertToUpcA" to Option(0x25),
         ),
         "CODE39" to linkedMapOf(
@@ -77,6 +77,11 @@ internal object Ss2222SymbologyOptions {
             "checkDigits" to Option(0x34, listOf("none", "one", "two")),
             "transmitCheckDigit" to Option(0x2F),
         ),
+    )
+
+    /** What [parse] takes and what reading returns, as a scanner with its factory settings has it. */
+    val factory: JsonObject = JsonObject(
+        all.mapValues { (_, options) -> JsonObject(options.mapValues { (_, option) -> option.decode(option.factory) }) },
     )
 
     /** Largest value that may be written to each parameter. */
