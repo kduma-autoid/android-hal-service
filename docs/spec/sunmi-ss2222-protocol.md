@@ -197,6 +197,20 @@ Komendy Newland (`~␁0000…;␃`, `@SCNMOD` itd.) i broadcast `Setting_cmd` ap
 | `F2 06` | `01` | kodowanie tekstu w odczycie (§2.3) ✔ |
 | `F2 0E` lub `F2 0F` | `01`, `00` | ⚠ po `F2 0E=00` i `F2 0F=01` (zaraz po sobie, z przywróceniem pierwszego) skaner na ok. 0,3 s znikł z USB; wrócił sam w tym samym trybie ✔ |
 | `F2 02` | `00` | światłem steruje firmware (mruga przy odczycie); `01` = host (ustawiają je `E7`/`E8`) ✔ |
+| `F2 11` | `00` | ⚠ **włącznik wszystkich kodów 1D**: `01` włącza komplet (także ISBN `53` i ISSN `F2 33`), `00` **wyłącza wszystkie, łącznie z EAN-13 i Code 128**; fabryczne `00` nie odpowiada fabrycznemu zestawowi ✔ |
+| `F2 90` | `00` | ⚠ to samo dla wszystkich symbologii, łącznie z QR; `00` je wyłącza ✔ |
+| `F2 16` / `F2 80` | `01` | EAN-13 / EAN-8: wysyłanie cyfry kontrolnej (`00` = nie) ✔ |
+| `F2 33` | `00` | ISSN: EAN-13 z prefiksem 977 → 8 znaków (`9770317847001` → `03178471`, nadal `]E0`) ✔; z dodatkiem zostaje samo `03178471`, ale `]E3` ✔ |
+| `F2 3A` / `F2 3B` | `00` | EAN-13: dodatek 2- / 5-cyfrowy, `]E3` + kod + dodatek (`590123412345712`) ✔; bez dodatku kod się czyta ✔ |
+| `F2 3C` | `00` | EAN-13: dodatek wymagany (bez niego brak odczytu) ✔; przy `F2 3A=01` kod z dodatkiem 5-cyfrowym czytał się jako zwykły EAN-13 ✔ |
+| `F2 37` / `F2 38` / `F2 39` | `00` | EAN-8: dodatek 2- / 5-cyfrowy (`]E3`) / dodatek wymagany ✔; gdy włączony jest tylko jeden z dodatków, a kod ma drugi, przychodzi sam EAN-8 z `]E0` zamiast `]E4` ✔ |
+| `F2 C6` / `F2 C7` / `F2 C8` | `00` | `01`: pomija pierwszy / drugi / ostatni znak kodu ✔ |
+| `F2 B7` / `F2 DE` | `00` | `01`: STX przed kodem / „tot” przed kodem ✔ |
+| `F6 41` | `00` | `01`: kod zapisany szesnastkowo ✔ |
+| `F2 18` `F2 AC` `F2 D7` | `00` | `01`: brak odczytu EAN-13 i EAN-8 do przywrócenia, znaczenie nieznane ✔ |
+| `F6 39` | `00` | `01`: brak odczytu EAN-13, EAN-8 bez zmian, znaczenie nieznane ✔ |
+| `F2 A0` / `F2 AE` | `00` | `01`: `E4` dostaje NAK albo nie dostaje odpowiedzi; `00` pomaga ✔ |
+| `F2 F2` `F2 F9` `F2 FC` | `01` `01` `00` | ⚠ zapis rozłącza skaner z USB; po `F2 FC=01` nie wrócił bez przepięcia ✔ |
 | `F2 C9` | `8A` | lustro `F3 03` (tylko odczyt, zapis → NAK) ✔ |
 | `F3 03` | `8A` | blokada ponownego odczytu **tego samego, trzymanego** kodu w trybie `11`, ×100 ms (13,8 s). Zapis tylko `00`–`63` (0–9,9 s); `00` ≈ 0,2 s bez blokady. **Wartości fabrycznej nie da się wpisać z powrotem** – wraca tylko po odłączeniu zasilania przy zmianie tymczasowej ✔ |
 | `F4 01` | tekst | dane produktu (nazwa, ID, data produkcji, HW, FW, pola „Custom … NULL”) ✔ |

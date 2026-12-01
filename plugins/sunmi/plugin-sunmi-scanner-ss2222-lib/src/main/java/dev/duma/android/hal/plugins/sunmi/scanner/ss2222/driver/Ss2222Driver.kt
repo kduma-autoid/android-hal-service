@@ -247,6 +247,9 @@ class Ss2222Driver(
 
     suspend fun beep(error: Boolean) = controller.beep(error)
 
+    /** The value this driver last wrote to parameter [id] since the scanner connected, if any. */
+    fun writtenValue(id: Int): Int? = controller.writtenValue(id)
+
     suspend fun readParam(id: Int): ByteArray = controller.readParam(
         validateParameter("read") { Ss2222Parameters.readable(id) },
     )

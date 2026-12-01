@@ -23,6 +23,24 @@ class Ss2222SymbologyOptionsTest {
     }
 
     @Test
+    fun `EAN options map to their parameters`() {
+        assertEquals(
+            mapOf(0xF216 to 0, 0xF233 to 1, 0xF23A to 1, 0xF23B to 1, 0xF23C to 0, 0xF280 to 0, 0xF237 to 1, 0xF238 to 1, 0xF239 to 1),
+            parse(
+                """{"EAN13":{"transmitCheckDigit":false,"convertToIssn":true,"addOn2":true,"addOn5":true,"requireAddOn":false},
+                    "EAN8":{"transmitCheckDigit":false,"addOn2":true,"addOn5":true,"requireAddOn":true}}""",
+            ),
+        )
+    }
+
+    @Test
+    fun `switches for all symbologies at once cannot be written`() {
+        for (id in listOf(0xF211, 0xF290)) {
+            assertFailsWith<IllegalArgumentException> { Ss2222Parameters.validateWrites(mapOf(id to 0)) }
+        }
+    }
+
+    @Test
     fun `unknown names, wrong types and empty input are refused`() {
         for (input in listOf(
             "{}", """{"UPC_A":{}}""", """{"UPC_A":true}""", """{"CODE128":{"verifyCheckDigit":true}}""",

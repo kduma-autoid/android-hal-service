@@ -168,7 +168,12 @@ class SunmiSs2222ScannerPlugin internal constructor(
                 // every trailing CR/LF: a QR's own trailing newline is part of its payload.
                 val end = if (raw.lastOrNull() == 0x0d.toByte()) raw.size - 1 else raw.size
                 val codeId = if (driver?.usbMode == UsbMode.DATA) {
-                    AimCodeId.of(raw, payloadLength = end - AimCodeId.LENGTH)
+                    AimCodeId.of(
+                        raw,
+                        payloadLength = end - AimCodeId.LENGTH,
+                        ean13WithoutCheckDigit = driver?.writtenValue(Ss2222SymbologyOptions.EAN13_CHECK_DIGIT) == 0,
+                        issn = driver?.writtenValue(Ss2222SymbologyOptions.EAN13_ISSN) == 1,
+                    )
                 } else null
                 val start = if (codeId != null) AimCodeId.LENGTH else 0
                 val body = buildJsonObject {
@@ -495,10 +500,10 @@ class SunmiSs2222ScannerPlugin internal constructor(
                     output = "{\"EAN13\":true,\"QR_CODE\":true,\"DATA_MATRIX\":false}"),
                 method("setSymbologies", "Enable or disable the given symbologies while idle, all or none of them; until the scanner loses power or HAL stops.",
                     params = "{\"DATA_MATRIX\":true,\"EAN13\":false}"),
-                method("getSymbologyOptions", "Read the check digit and UPC options; an unknown value is null.",
+                method("getSymbologyOptions", "Read the check digit, add-on, ISSN and UPC options; an unknown value is null.",
                     output = "{\"UPC_A\":{\"preamble\":\"system\",\"transmitCheckDigit\":true},\"CODE39\":{\"fullAscii\":false,\"verifyCheckDigit\":false,\"transmitCheckDigit\":false}}"),
                 method("setSymbologyOptions", "Change the given options while idle, all or none of them; until the scanner loses power or HAL stops.",
-                    params = "{\"UPC_A\":{\"preamble\":\"none\"},\"ITF\":{\"verifyCheckDigit\":true,\"transmitCheckDigit\":true}}"),
+                    params = "{\"EAN13\":{\"addOn2\":true},\"UPC_A\":{\"preamble\":\"none\"},\"ITF\":{\"verifyCheckDigit\":true,\"transmitCheckDigit\":true}}"),
                 method("isBeep", "Whether an accepted code beeps.", output = "{\"enabled\":true}"),
                 method("setBeep", "Beep for accepted codes or not, until the plugin restarts.", params = "{\"enabled\":false}"),
                 method("beep", "Play the OK (default) or error sound, on the device's speaker or the scanner as set.", params = "{\"kind\":\"ok\"}"),

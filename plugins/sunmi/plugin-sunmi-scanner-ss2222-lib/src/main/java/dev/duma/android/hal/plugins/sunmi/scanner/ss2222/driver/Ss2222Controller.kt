@@ -1,5 +1,6 @@
 package dev.duma.android.hal.plugins.sunmi.scanner.ss2222.driver
 
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicReference
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
@@ -56,6 +57,11 @@ internal class Ss2222Controller(
     private val pending = AtomicReference<Pending?>()
     private val sessionLock = Any()
     private val snapshots = LinkedHashMap<Int, Int>()
+
+    /** Last values written since connecting; what the scanner holds otherwise is not known. */
+    private val written = ConcurrentHashMap<Int, Int>()
+
+    fun writtenValue(id: Int): Int? = written[id]
     private val earlyBarcodes = ArrayDeque<ByteArray>()
 
     @Volatile
@@ -119,6 +125,7 @@ internal class Ss2222Controller(
                 desynchronized = false
                 closing = false
                 snapshots.clear()
+                written.clear()
                 hostTrigger = false
                 resetSessionLocked()
                 setState(Ss2222Driver.State.CONNECTING)
@@ -466,6 +473,7 @@ internal class Ss2222Controller(
             transport = null
             desynchronized = false // a physical detach creates a new SSI epoch
             snapshots.clear()
+            written.clear()
             resetSessionLocked()
             pending.getAndSet(null)?.result?.completeExceptionally(
                 DriverException("device_disconnected", "Scanner was disconnected"),
@@ -532,6 +540,7 @@ internal class Ss2222Controller(
             pending.getAndSet(null)?.result?.cancel()
             synchronized(sessionLock) {
                 snapshots.clear()
+                written.clear()
                 restoring = false
                 desynchronized = false
                 closing = false
@@ -578,6 +587,7 @@ internal class Ss2222Controller(
                     )
                 }
             }
+            written.putAll(values)
         } catch (e: Throwable) {
             if (!desynchronized) {
                 try {
@@ -601,6 +611,7 @@ internal class Ss2222Controller(
                 throw DriverException("rollback_failed", "Rollback readback failed for parameter 0x${id.toString(16)}")
             }
         }
+        written.putAll(restore)
     }
 
     private suspend fun restoreSnapshots() {
@@ -673,6 +684,7 @@ internal class Ss2222Controller(
                 transport = null
                 generation++
                 snapshots.clear()
+                written.clear()
                 resetSessionLocked()
                 setState(Ss2222Driver.State.CONNECTING)
             }

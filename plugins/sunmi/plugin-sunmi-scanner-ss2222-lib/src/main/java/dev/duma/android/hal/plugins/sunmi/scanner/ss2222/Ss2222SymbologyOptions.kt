@@ -7,7 +7,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.booleanOrNull
 
 /**
- * Per-symbology options: check digits and how UPC codes are written out. Length limits are left out on
+ * Per-symbology options: check digits, add-ons and how EAN and UPC codes are written out. Length limits are left out on
  * purpose, writing ITF's blocks it until the scanner loses power.
  */
 internal object Ss2222SymbologyOptions {
@@ -37,7 +37,23 @@ internal object Ss2222SymbologyOptions {
     /** What precedes the digits of a UPC code: nothing, its number system, or country and system. */
     private val PREAMBLE = listOf("none", "system", "country")
 
+    const val EAN13_CHECK_DIGIT = 0xF216
+    const val EAN13_ISSN = 0xF233
+
     val all: Map<String, Map<String, Option>> = linkedMapOf(
+        "EAN13" to linkedMapOf(
+            "transmitCheckDigit" to Option(EAN13_CHECK_DIGIT),
+            "convertToIssn" to Option(EAN13_ISSN),
+            "addOn2" to Option(0xF23A),
+            "addOn5" to Option(0xF23B),
+            "requireAddOn" to Option(0xF23C),
+        ),
+        "EAN8" to linkedMapOf(
+            "transmitCheckDigit" to Option(0xF280),
+            "addOn2" to Option(0xF237),
+            "addOn5" to Option(0xF238),
+            "requireAddOn" to Option(0xF239),
+        ),
         "UPC_A" to linkedMapOf(
             "preamble" to Option(0x22, PREAMBLE),
             "transmitCheckDigit" to Option(0x28),

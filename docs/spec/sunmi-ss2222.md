@@ -154,6 +154,11 @@ Opcje symbologii (`getSymbologyOptions`, `setSymbologyOptions`), wartość fabry
 
 | Symbologia | Opcja | Wartości | Parametr SSI |
 |---|---|---|---|
+| `EAN13` | `transmitCheckDigit` | `true`, `false` | `F2 16` |
+| `EAN13` | `convertToIssn` | `false`, `true` | `F2 33` |
+| `EAN13` | `addOn2`, `addOn5`, `requireAddOn` | `false`, `true` | `F2 3A`, `F2 3B`, `F2 3C` |
+| `EAN8` | `transmitCheckDigit` | `true`, `false` | `F2 80` |
+| `EAN8` | `addOn2`, `addOn5`, `requireAddOn` | `false`, `true` | `F2 37`, `F2 38`, `F2 39` |
 | `UPC_A`, `UPC_E` | `preamble` | `system`, `none`, `country` | `22`, `23` |
 | `UPC_A`, `UPC_E` | `transmitCheckDigit` | `true`, `false` | `28`, `29` |
 | `UPC_E` | `convertToUpcA` | `false`, `true` | `25` |
@@ -162,6 +167,14 @@ Opcje symbologii (`getSymbologyOptions`, `setSymbologyOptions`), wartość fabry
 | `CODABAR` | `stripStartStop` | `false`, `true` | `37` |
 | `CODE11` | `checkDigits` | `none`, `one`, `two` | `34` |
 | `CODE11` | `transmitCheckDigit` | `false`, `true` | `2F` |
+
+Dodatek EAN (2 lub 5 cyfr) jest dopisany zaraz za kodem, bez separatora, a `aimId` to wtedy `]E3`; kod bez dodatku nadal
+się czyta, chyba że włączono `requireAddOn`. Bez `addOn2`/`addOn5` sam `requireAddOn` wyłącza odczyt. `convertToIssn` zamienia
+EAN-13 z prefiksem 977 na 8-znakowy ISSN (`9770317847001` → `03178471`, dodatek przepada); inne EAN-13 się nie zmieniają.
+`format` pozostaje `EAN13`/`EAN8`. Przy włączonym `convertToIssn` 8 cyfr z `]E0` to zawsze `EAN13` (nie `UPC_E`), a przy
+`transmitCheckDigit: false` 12 cyfr z `]E0` to `EAN13` (nie `UPC_A`), o ile opcję ustawił HAL od podłączenia skanera.
+Wyjątek: EAN-8 z dodatkiem innej długości niż włączona (np. 5 cyfr przy samym `addOn2`) skaner podaje jako `]E0`, więc
+`format` to `UPC_E`; włącz oba dodatki.
 
 Limitów długości nie ma celowo: zapis długości ITF blokuje go do odłączenia zasilania. Opcje UPC zmieniają długość
 danych, po której rozróżniany jest `format`: z `]E0` 6–9 cyfr to UPC-E, 10–12 UPC-A, a 13 EAN-13 (także UPC-A z `country`,
