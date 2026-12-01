@@ -1,9 +1,10 @@
 <script setup lang="ts">
-import { ref, shallowRef, computed, watch, onUnmounted } from 'vue';
+import { ref, shallowRef, computed, watch } from 'vue';
 import { useHalClient } from '../composables/useHalClient';
 import { usePageLifetime } from '../composables/usePageLifetime';
 import { useToast } from '../composables/useToast';
 import { SunmiBarcodeScannerClient } from '@kduma-autoid/hal-client-plugin-sunmi-barcode-scanner-facade';
+import type { HalClient } from '@kduma-autoid/hal-client';
 import type { InterfaceProvider, ScanResult } from '@kduma-autoid/hal-client-common';
 import { bindBackend, enabledBackends, serialized } from '../composables/backendBinding';
 
@@ -14,7 +15,8 @@ const toast = useToast();
 
 const MAX_SCANS = 50;
 const SS2222_BACKEND = 'sunmi.scanner.ss2222';
-const SS2222_STATE_EVENT = 'sunmi.scanner.ss2222.stateChanged@sunmi.scanner.ss2222';
+const SS2222_STATE_EVENT = `${SS2222_BACKEND}.stateChanged@${SS2222_BACKEND}`;
+const SS2222_ACTIVE_STATES = ['STARTING', 'SCANNING'];
 
 interface LoggedScan extends ScanResult {
   at: Date;
@@ -28,68 +30,38 @@ const scanner = shallowRef<SunmiBarcodeScannerClient | null>(null);
 const backends = ref<InterfaceProvider[]>([]);
 const selectedBackend = ref<string>('');
 const detecting = ref(false);
-const scanning = ref(false);
 const scans = ref<LoggedScan[]>([]);
 // Subscribing can fail on its own (HTTP has no event channel, and the permission gate can refuse)
 // while the scanner itself resolved fine — kept apart so the view does not claim there is no backend.
 const scanError = ref('');
 const bindError = ref('');
+
+const scanSubscription = page.slot();
+const stateSubscription = page.slot();
+const changesSubscription = page.slot();
+
+// What our own trigger and stop did, which is all most scanners tell. The SS2222 publishes its state,
+// which also covers a single scan that ended by itself; where it arrives, it wins.
+const requested = ref(false);
+const reported = ref<boolean | null>(null);
+const scanning = computed(() => reported.value ?? requested.value);
+
 const usable = computed(() => enabledBackends(backends.value));
 
-let unsubscribeScan: (() => Promise<void>) | null = null;
-let unsubscribeState: (() => Promise<void>) | null = null;
-let unsubscribeChanges: (() => Promise<void>) | null = null;
-let ss2222StateVersion = 0;
-
-async function stopScanSubscription() {
-  if (unsubscribeScan) {
-    try {
-      await unsubscribeScan();
-    } catch {
-      /* ignore */
-    }
-    unsubscribeScan = null;
-  }
+function errorMessage(e: unknown): string {
+  return e instanceof Error ? e.message : String(e);
 }
 
-async function stopStateSubscription() {
-  if (unsubscribeState) {
-    try {
-      await unsubscribeState();
-    } catch {
-      /* ignore */
-    }
-    unsubscribeState = null;
-  }
+async function unbind() {
+  await Promise.all([scanSubscription.clear(), stateSubscription.clear()]);
+  scanner.value = null;
+  selectedBackend.value = '';
+  requested.value = false;
+  reported.value = null;
 }
 
-async function subscribeScans() {
-  await stopScanSubscription();
-  if (!scanner.value) return;
-  unsubscribeScan = await page.keep(scanner.value.onScan((scan) => {
-    scans.value.unshift({ ...scan, at: new Date() });
-    if (scans.value.length > MAX_SCANS) scans.value.length = MAX_SCANS;
-  }));
-}
-
-async function subscribeSs2222State() {
-  await stopStateSubscription();
-  if (!scanner.value || scanner.value.backend !== SS2222_BACKEND || !client.value) return;
-  const boundScanner = scanner.value;
-
-  unsubscribeState = await page.keep(client.value.on(SS2222_STATE_EVENT, (_name, data) => {
-    // An unsubscribe can race an already queued event during rebind. Do not let an old bound
-    // scanner mutate the state of the new one.
-    if (scanner.value !== boundScanner) return;
-    if (!data || typeof data !== 'object') return;
-    const state = (data as { state?: unknown }).state;
-    if (typeof state !== 'string') return;
-
-    ss2222StateVersion += 1;
-    // The SS2222 backend publishes uppercase lifecycle states. Unknown/future states are treated
-    // as non-scanning until a known active state arrives.
-    scanning.value = state === 'STARTING' || state === 'SCANNING';
-  }));
+function logScan(scan: ScanResult) {
+  scans.value = [{ ...scan, at: new Date() }, ...scans.value].slice(0, MAX_SCANS);
 }
 
 // Two `system.interfaces.changed` in a row would otherwise run bind() concurrently and leave two
@@ -98,95 +70,77 @@ const bind = serialized((pluginId?: string) => bindOnce(pluginId));
 
 async function bindOnce(pluginId?: string) {
   if (!page.isAlive()) return;
-  // Invalidate an optimistic operation from the previous binding, even when this bind ends up
-  // disconnected or without a provider.
-  ss2222StateVersion += 1;
-  if (!client.value || !isConnected.value) {
-    await stopScanSubscription();
-    await stopStateSubscription();
-    scanner.value = null;
+  const c = client.value;
+  if (!c || !isConnected.value) {
+    await unbind();
     backends.value = [];
     return;
   }
-  const c = client.value;
   detecting.value = true;
   try {
-    backends.value = await SunmiBarcodeScannerClient.listBackends(c);
-    const { bound, pinFailed } = await bindBackend(
-      pluginId,
-      (id) => SunmiBarcodeScannerClient.forBackend(c, id),
-      () => SunmiBarcodeScannerClient.create(c),
-    );
-    scanner.value = bound;
-    selectedBackend.value = bound.backend;
-    bindError.value = '';
-    if (pinFailed) toast.info(`${pinFailed} is not available — using ${bound.backend}`);
+    const bound = await resolveBackend(c, pluginId);
+    await subscribe(c, bound);
   } catch (e) {
     // Nothing bindable. The template tells "no provider at all" apart from "all disabled" and from
     // a failure while enabled providers exist — only the first is "no backend".
-    await stopScanSubscription();
-    await stopStateSubscription();
-    scanner.value = null;
-    selectedBackend.value = '';
-    bindError.value = e instanceof Error ? e.message : String(e);
-    return;
+    await unbind();
+    bindError.value = errorMessage(e);
   } finally {
     detecting.value = false;
-    scanning.value = false;
-  }
-
-  // Subscribing is a separate failure: on the HTTP transport there is no event channel at all, and
-  // folding that into the catch above cleared a scanner that listBackends had just resolved, so the
-  // view claimed there was no provider while showing a list of them.
-  try {
-    await subscribeScans();
-    scanError.value = '';
-  } catch (e) {
-    await stopScanSubscription();
-    scanError.value = e instanceof Error ? e.message : String(e);
-  }
-
-  // This is deliberately independent of the scan subscription: HTTP can resolve the backend but
-  // cannot carry events, while the SS2222 lifecycle event is useful on the WebSocket transport.
-  try {
-    await subscribeSs2222State();
-  } catch {
-    await stopStateSubscription();
   }
 }
 
-async function teardown() {
-  await stopScanSubscription();
-  await stopStateSubscription();
-  if (unsubscribeChanges) {
-    try {
-      await unsubscribeChanges();
-    } catch {
-      /* ignore */
-    }
-    unsubscribeChanges = null;
-  }
+async function resolveBackend(c: HalClient, pluginId?: string): Promise<SunmiBarcodeScannerClient> {
+  backends.value = await SunmiBarcodeScannerClient.listBackends(c);
+  const { bound, pinFailed } = await bindBackend(
+    pluginId,
+    (id) => SunmiBarcodeScannerClient.forBackend(c, id),
+    () => SunmiBarcodeScannerClient.create(c),
+  );
+  scanner.value = bound;
+  selectedBackend.value = bound.backend;
+  bindError.value = '';
+  requested.value = false;
+  if (pinFailed) toast.info(`${pinFailed} is not available — using ${bound.backend}`);
+  return bound;
 }
 
-onUnmounted(teardown);
+// Subscribing is a separate failure from binding: on the HTTP transport there is no event channel at
+// all, and the scanner still triggers without one.
+async function subscribe(c: HalClient, bound: SunmiBarcodeScannerClient) {
+  scanError.value = await scanSubscription.replace(() => bound.onScan(logScan)).then(() => '', errorMessage);
+
+  await stateSubscription.clear();
+  reported.value = null;
+  if (bound.backend !== SS2222_BACKEND) return;
+  await stateSubscription
+    .replace(() =>
+      c.on<{ state: string }>(SS2222_STATE_EVENT, (_name, { state }) => {
+        reported.value = SS2222_ACTIVE_STATES.includes(state);
+      }),
+    )
+    .catch(() => {
+      /* falls back to what was requested */
+    });
+}
 
 watch(
   isConnected,
   async (isConn) => {
-    if (isConn) {
-      await bind();
-      if (client.value && !unsubscribeChanges) {
-        // Hot-plug / interface reorder: re-resolve, keeping the user's pinned backend if it survives.
-        unsubscribeChanges = await page.keep(SunmiBarcodeScannerClient.onChanged(client.value, () => {
-          bind(selectedBackend.value || undefined);
-        }));
-      }
-    } else {
-      await teardown();
-      scanner.value = null;
+    if (!isConn) {
+      await Promise.all([unbind(), changesSubscription.clear()]);
       backends.value = [];
-      scanning.value = false;
+      return;
     }
+    await bind();
+    const c = client.value;
+    if (!c) return;
+    // Hot-plug / interface reorder: re-resolve, keeping the user's pinned backend if it survives.
+    await changesSubscription.replace(() =>
+      SunmiBarcodeScannerClient.onChanged(c, () => {
+        bind(selectedBackend.value || undefined);
+      }),
+    );
   },
   { immediate: true },
 );
@@ -201,66 +155,20 @@ const subscription = computed(() =>
 );
 
 async function trigger() {
-  const boundScanner = scanner.value!;
-  const isSs2222 = boundScanner.backend === SS2222_BACKEND;
-  const optimisticStateVersion = ss2222StateVersion;
-  const previousScanning = scanning.value;
-  // The scanner may publish SCANNING before the trigger ACK resolves. Set this first and do not
-  // write it again after the ACK for this backend, otherwise the ACK can race and revert the UI.
-  if (isSs2222) scanning.value = true;
   try {
-    await boundScanner.trigger();
-    if (!isSs2222) scanning.value = true;
+    await scanner.value!.trigger();
+    requested.value = true;
   } catch (e) {
-    if (isSs2222) {
-      await reconcileSs2222AfterError(boundScanner, optimisticStateVersion, previousScanning);
-    }
-    toast.error(e instanceof Error ? e.message : String(e));
+    toast.error(errorMessage(e));
   }
 }
 
 async function stop() {
-  const boundScanner = scanner.value!;
-  const isSs2222 = boundScanner.backend === SS2222_BACKEND;
-  const optimisticStateVersion = ss2222StateVersion;
-  const previousScanning = scanning.value;
-  if (isSs2222) scanning.value = false;
   try {
-    await boundScanner.stop();
-    if (!isSs2222) scanning.value = false;
+    await scanner.value!.stop();
+    requested.value = false;
   } catch (e) {
-    if (isSs2222) {
-      await reconcileSs2222AfterError(boundScanner, optimisticStateVersion, previousScanning);
-    }
-    toast.error(e instanceof Error ? e.message : String(e));
-  }
-}
-
-async function reconcileSs2222AfterError(
-  boundScanner: SunmiBarcodeScannerClient,
-  optimisticStateVersion: number,
-  previousScanning: boolean,
-) {
-  // A state event is authoritative. Only query/rollback while this is still the same binding and
-  // no event has arrived since the optimistic write.
-  if (scanner.value !== boundScanner || ss2222StateVersion !== optimisticStateVersion) return;
-
-  try {
-    const status = await client.value?.execute<{ state?: unknown }>(
-      `${SS2222_BACKEND}.getStatus`,
-      {},
-    );
-    if (scanner.value !== boundScanner || ss2222StateVersion !== optimisticStateVersion) return;
-    const state = status && typeof status.state === 'string' ? status.state : undefined;
-    if (state) {
-      scanning.value = state === 'STARTING' || state === 'SCANNING';
-    } else {
-      scanning.value = previousScanning;
-    }
-  } catch {
-    if (scanner.value === boundScanner && ss2222StateVersion === optimisticStateVersion) {
-      scanning.value = previousScanning;
-    }
+    toast.error(errorMessage(e));
   }
 }
 
