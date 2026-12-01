@@ -77,7 +77,9 @@ import kotlinx.coroutines.delay
 /** The allow buttons ignore taps for this long after the dialog appears (protects against a tap "in flight"). */
 const val GRANT_ARM_DELAY_MS = 800L
 
-private const val SCRIM_ALPHA = 0.32f
+/** M3 dialog scrim (scrim colour at 32%); the overlay window applies the same amount as window dim. */
+const val GRANT_SCRIM_ALPHA = 0.32f
+
 private val MaxDialogWidth = 560.dp
 private val ShortScreenHeight = 480.dp
 
@@ -91,6 +93,7 @@ private val ShortScreenHeight = 480.dp
  * @param nowMs clock for the countdown; tests and previews inject a fixed one.
  * @param live false freezes the countdown at [nowMs] (no per-frame loop), for deterministic screenshots.
  * @param armDelayMs how long the allow buttons stay disabled.
+ * @param drawScrim false when the host window dims what is behind it itself (the overlay window, FLAG_DIM_BEHIND).
  */
 @Composable
 fun GrantRequestContent(
@@ -101,6 +104,7 @@ fun GrantRequestContent(
     live: Boolean = true,
     armDelayMs: Long = GRANT_ARM_DELAY_MS,
     keyGate: ConfirmKeyGate = remember { ConfirmKeyGate() },
+    drawScrim: Boolean = true,
 ) {
     var remainingMs by remember(state.deadlineMs) { mutableLongStateOf((state.deadlineMs - nowMs()).coerceAtLeast(0)) }
     val seconds by remember { derivedStateOf { ((remainingMs + 999) / 1000).toInt() } }
@@ -151,7 +155,7 @@ fun GrantRequestContent(
     BoxWithConstraints(
         modifier
             .fillMaxSize()
-            .background(Color.Black.copy(alpha = SCRIM_ALPHA))
+            .then(if (drawScrim) Modifier.background(Color.Black.copy(alpha = GRANT_SCRIM_ALPHA)) else Modifier)
             .onPreviewKeyEvent { event ->
                 // Only hardware keys arrive here; touch is unaffected.
                 val native: NativeKeyEvent = event.nativeKeyEvent

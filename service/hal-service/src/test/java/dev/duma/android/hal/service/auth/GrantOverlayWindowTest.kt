@@ -39,6 +39,12 @@ class GrantOverlayWindowTest {
         assertEquals(0, p.flags and WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
     }
 
+    @Test fun `the window dims what is behind it by at least the M3 scrim`() {
+        val p = GrantOverlayWindow.layoutParams()
+        assertTrue(p.flags and WindowManager.LayoutParams.FLAG_DIM_BEHIND != 0)
+        assertTrue(p.dimAmount >= 0.32f)
+    }
+
     @Test fun `attach resumes the lifecycle and dismiss destroys it without a decision`() {
         val host = host()
         assertEquals(Lifecycle.State.CREATED, host.lifecycle.currentState)

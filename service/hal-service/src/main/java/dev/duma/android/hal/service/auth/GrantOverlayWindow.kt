@@ -27,13 +27,15 @@ import androidx.savedstate.setViewTreeSavedStateRegistryOwner
 import dev.duma.android.hal.service.ui.grant.GrantRequestContent
 import dev.duma.android.hal.service.ui.grant.GrantRequestInputFactory
 import dev.duma.android.hal.service.ui.grant.GrantRequestUiState
+import dev.duma.android.hal.service.ui.grant.GRANT_SCRIM_ALPHA
 import dev.duma.android.hal.service.ui.theme.HalTheme
 import kotlinx.coroutines.CompletableDeferred
 
 /**
  * The grant dialog as a Compose window over every app (spike #1; spec 7.3): a full-screen
  * `TYPE_APPLICATION_OVERLAY` window whose root is a [ComposeView] hosting the same [GrantRequestContent]
- * as [GrantPermissionActivity]. The scrim is drawn by the content. Plan B is [GrantOverlayDialog]; the
+ * as [GrantPermissionActivity]. The scrim is the window's own dim (FLAG_DIM_BEHIND at the same 32% as the
+ * Activity's Compose scrim): the window manager draws it behind us over any launcher, whatever the content does. Plan B is [GrantOverlayDialog]; the
  * caller (HalService) falls back to it when [show] throws, see [GrantOverlayFallback].
  *
  * Decision contract (identical to [GrantOverlayDialog] and the Activity):
@@ -107,9 +109,13 @@ object GrantOverlayWindow {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
         else @Suppress("DEPRECATION") WindowManager.LayoutParams.TYPE_SYSTEM_ALERT,
         // Focusable (no FLAG_NOT_FOCUSABLE): needed for keys (Back, Tab, Enter gate) and TalkBack.
-        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED,
+        WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN or WindowManager.LayoutParams.FLAG_HARDWARE_ACCELERATED or
+            WindowManager.LayoutParams.FLAG_DIM_BEHIND,
         PixelFormat.TRANSLUCENT,
-    ).apply { title = "HAL grant request" }
+    ).apply {
+        title = "HAL grant request"
+        dimAmount = GRANT_SCRIM_ALPHA
+    }
 
     /** The window, its minimal lifecycle/saved-state/view-model owners and the decision plumbing. */
     internal class Host(
@@ -153,7 +159,7 @@ object GrantOverlayWindow {
             view.isFocusableInTouchMode = true
             val compose = ComposeView(context).apply {
                 setViewCompositionStrategy(ViewCompositionStrategy.DisposeOnDetachedFromWindow)
-                setContent { HalTheme { GrantRequestContent(state, onDecision = ::decide) } }
+                setContent { HalTheme { GrantRequestContent(state, onDecision = ::decide, drawScrim = false) } }
             }
             view.addView(compose, FrameLayout.LayoutParams(MATCH_PARENT, MATCH_PARENT))
         }

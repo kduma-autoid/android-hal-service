@@ -76,11 +76,12 @@ class HalWidget : GlanceAppWidget() {
         val MEDIUM = DpSize(SurfaceMapper.MEDIUM_MIN_WIDTH_DP.dp, SurfaceMapper.MEDIUM_MIN_HEIGHT_DP.dp)
 
         /**
-         * Spike #16 switch: false = a tap on Start starts the foreground service straight from the widget
-         * (`actionStartService(isForegroundService = true)`); true = through the invisible
-         * [ServiceStartActivity] if the platform turns out to refuse that on the Sunmi terminals.
+         * true = a tap on Start goes through the invisible [ServiceStartActivity], which starts the service
+         * and records "starting since" so the widget shows "Starting…" at once (the service itself only
+         * reports in after onCreate). false = `actionStartService(isForegroundService = true)` straight
+         * from the widget: no feedback until the service is up (spike #16).
          */
-        const val START_VIA_TRAMPOLINE = false
+        const val START_VIA_TRAMPOLINE = true
     }
 }
 
@@ -99,8 +100,8 @@ fun HalWidgetContent(state: SurfaceState) {
         val size = LocalSize.current
         when (SurfaceMapper.layout(size.width.value, size.height.value)) {
             WidgetLayout.Tiny -> TinyContent(state, size.height.value >= SurfaceMapper.LABEL_MIN_HEIGHT_DP)
-            WidgetLayout.Small -> SmallContent(state)
-            WidgetLayout.Medium -> MediumContent(state)
+            WidgetLayout.Small -> SmallContent(state, wide = size.width.value >= SurfaceMapper.SMALL_WIDE_MIN_WIDTH_DP)
+            WidgetLayout.Medium -> MediumContent(state, roomy = size.height.value >= SurfaceMapper.MEDIUM_ROOMY_HEIGHT_DP)
         }
     }
 }
@@ -110,7 +111,7 @@ fun HalWidgetContent(state: SurfaceState) {
 private fun badgeOf(status: SurfaceStatus) = when (status) {
     SurfaceStatus.Running -> R.drawable.widget_badge_running
     SurfaceStatus.NeedsAttention -> R.drawable.widget_badge_attention
-    SurfaceStatus.Stopped -> R.drawable.widget_badge_stopped
+    SurfaceStatus.Stopped, SurfaceStatus.Starting -> R.drawable.widget_badge_stopped
     SurfaceStatus.Crashed -> R.drawable.widget_badge_crashed
 }
 
@@ -123,7 +124,8 @@ private fun GlanceModifier.widgetSurface(color: ColorProvider): GlanceModifier {
 
 /** Tap on the whole 1x1 / 2x1 widget: start when stopped or crashed, open the app while it runs. */
 @Composable
-private fun tapAction(state: SurfaceState): Action = if (state.running) openAction() else startAction()
+private fun tapAction(state: SurfaceState): Action =
+    if (state.running || state.status == SurfaceStatus.Starting) openAction() else startAction()
 
 @Composable
 private fun openAction(): Action = actionStartActivity(HalSurfaces.openAppIntent(LocalContext.current))
@@ -143,6 +145,7 @@ private fun contentDescriptionOf(context: Context, state: SurfaceState): String 
         SurfaceStatus.Running -> context.getString(R.string.widget_cd_running)
         SurfaceStatus.NeedsAttention -> context.getString(R.string.widget_cd_attention, attentionText(context, state.attention))
         SurfaceStatus.Stopped -> context.getString(R.string.widget_cd_stopped)
+        SurfaceStatus.Starting -> context.getString(R.string.widget_cd_starting)
         SurfaceStatus.Crashed -> context.getString(R.string.widget_cd_crashed)
     }
 }
@@ -192,6 +195,7 @@ internal fun TinyContent(state: SurfaceState, showLabel: Boolean) {
         SurfaceStatus.Running -> context.getString(R.string.widget_status_running)
         SurfaceStatus.NeedsAttention -> context.getString(R.string.widget_label_check)
         SurfaceStatus.Stopped -> context.getString(R.string.widget_label_start)
+        SurfaceStatus.Starting -> context.getString(R.string.widget_status_starting)
         SurfaceStatus.Crashed -> context.getString(R.string.widget_status_crashed)
     }
     val description = contentDescriptionOf(context, state)
@@ -215,7 +219,7 @@ internal fun TinyContent(state: SurfaceState, showLabel: Boolean) {
 // ---------------------------------------------------------------- 2x1
 
 @Composable
-internal fun SmallContent(state: SurfaceState) {
+internal fun SmallContent(state: SurfaceState, wide: Boolean = false) {
     val context = LocalContext.current
     val crashed = state.status == SurfaceStatus.Crashed
     val (line1, line2) = when (state.status) {
@@ -224,6 +228,15 @@ internal fun SmallContent(state: SurfaceState) {
             context.getString(R.string.app_name) to context.getString(R.string.widget_running_to_check, state.attention)
         SurfaceStatus.Stopped -> context.getString(R.string.widget_status_stopped) to context.getString(R.string.widget_tap_to_start)
         SurfaceStatus.Crashed -> context.getString(R.string.widget_status_crashed) to context.getString(R.string.widget_tap_to_start)
+        SurfaceStatus.Starting -> context.getString(R.string.app_name) to context.getString(R.string.widget_status_starting)
+    }
+    // A wide-but-short widget (2x1 on a wide-celled launcher) has room for one more line; no button, the whole widget is the tap target.
+    val detail = if (!wide) null else when (state.status) {
+        SurfaceStatus.Running, SurfaceStatus.NeedsAttention -> state.address
+        SurfaceStatus.Crashed -> state.stoppedAtMillis?.let { context.getString(R.string.widget_stopped_unexpectedly_at, clock(context, it)) }
+            ?: context.getString(R.string.widget_stopped_unexpectedly)
+        SurfaceStatus.Stopped -> context.getString(R.string.widget_cant_reach)
+        SurfaceStatus.Starting -> null
     }
     val onBackground = if (crashed) GlanceTheme.colors.onErrorContainer else GlanceTheme.colors.onSurface
     val secondary = when (state.status) {
@@ -244,7 +257,10 @@ internal fun SmallContent(state: SurfaceState) {
         Spacer(GlanceModifier.width(10.dp))
         Column(modifier = GlanceModifier.defaultWeight()) {
             Text(line1, style = TextStyle(color = onBackground, fontSize = 14.sp, fontWeight = FontWeight.Medium), maxLines = 1)
-            Text(line2, style = TextStyle(color = secondary, fontSize = 12.sp), maxLines = 2)
+            Text(line2, style = TextStyle(color = secondary, fontSize = 12.sp), maxLines = if (detail != null) 1 else 2)
+            if (detail != null) {
+                Text(detail, style = TextStyle(color = onBackground, fontSize = 12.sp), maxLines = 1)
+            }
         }
     }
 }
@@ -252,13 +268,14 @@ internal fun SmallContent(state: SurfaceState) {
 // ---------------------------------------------------------------- 4x2
 
 @Composable
-internal fun MediumContent(state: SurfaceState) {
+internal fun MediumContent(state: SurfaceState, roomy: Boolean = true) {
     val context = LocalContext.current
     val crashed = state.status == SurfaceStatus.Crashed
     val fg = if (crashed) GlanceTheme.colors.onErrorContainer else GlanceTheme.colors.onSurface
     val statusText = when {
         state.running -> context.getString(R.string.widget_status_running)
         crashed -> context.getString(R.string.widget_status_crashed)
+        state.status == SurfaceStatus.Starting -> context.getString(R.string.widget_status_starting)
         else -> context.getString(R.string.widget_status_stopped)
     }
     val statusColor = if (state.running) successText else fg
@@ -266,7 +283,7 @@ internal fun MediumContent(state: SurfaceState) {
     Column(
         modifier = GlanceModifier.fillMaxSize()
             .widgetSurface(if (crashed) GlanceTheme.colors.errorContainer else GlanceTheme.colors.widgetBackground)
-            .padding(16.dp)
+            .padding(if (roomy) 16.dp else 12.dp)
             .clickable(openAction())
             .semantics { contentDescription = description },
     ) {
@@ -285,13 +302,16 @@ internal fun MediumContent(state: SurfaceState) {
             Spacer(GlanceModifier.width(4.dp))
             Text(statusText, style = TextStyle(color = statusColor, fontSize = 12.sp, fontWeight = FontWeight.Medium), maxLines = 1)
         }
-        Spacer(GlanceModifier.height(4.dp))
+        Spacer(GlanceModifier.height(if (roomy) 4.dp else 2.dp))
         when {
             state.running -> {
-                Text(state.address, style = TextStyle(color = fg, fontSize = 16.sp, fontFamily = FontFamily.Monospace), maxLines = 1)
+                // Short medium (about 120 dp): one detail line only, and what needs attention beats the address.
+                if (roomy || state.attention == 0) {
+                    Text(state.address, style = TextStyle(color = fg, fontSize = 16.sp, fontFamily = FontFamily.Monospace), maxLines = 1)
+                }
                 if (state.attention > 0) {
-                    Spacer(GlanceModifier.height(4.dp))
-                    Row(modifier = GlanceModifier.fillMaxWidth().height(28.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (roomy) Spacer(GlanceModifier.height(4.dp))
+                    Row(modifier = GlanceModifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
                         Image(ImageProvider(R.drawable.widget_badge_attention), contentDescription = null, modifier = GlanceModifier.size(20.dp))
                         Spacer(GlanceModifier.width(8.dp))
                         Text(
@@ -310,9 +330,9 @@ internal fun MediumContent(state: SurfaceState) {
                     style = TextStyle(color = fg, fontSize = 16.sp),
                     maxLines = 1,
                 )
-                Text(context.getString(R.string.widget_cant_reach), style = TextStyle(color = fg, fontSize = 12.sp), maxLines = 1)
+                if (roomy) Text(context.getString(R.string.widget_cant_reach), style = TextStyle(color = fg, fontSize = 12.sp), maxLines = 1)
             }
-            else -> Text(context.getString(R.string.widget_cant_reach), style = TextStyle(color = fg, fontSize = 14.sp), maxLines = 2)
+            else -> Text(context.getString(R.string.widget_cant_reach), style = TextStyle(color = fg, fontSize = 14.sp), maxLines = if (roomy) 2 else 1)
         }
         Spacer(GlanceModifier.defaultWeight())
         Row(modifier = GlanceModifier.fillMaxWidth(), horizontalAlignment = Alignment.End) {
@@ -325,6 +345,8 @@ internal fun MediumContent(state: SurfaceState) {
                         contentColor = GlanceTheme.colors.onSecondaryContainer,
                     ),
                 )
+            } else if (state.status == SurfaceStatus.Starting) {
+                Button(context.getString(R.string.widget_status_starting), onClick = openAction(), enabled = false)
             } else {
                 Button(context.getString(R.string.widget_start_service), onClick = startAction())
             }

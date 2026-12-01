@@ -1,6 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!-- Quick Settings tile, home-screen widget and app shortcuts (improvements #8 and #13). -->
 <resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Same in every flavour and language, short enough for the tile (no "(Sunmi DEV)" suffix). -->
+    <string name="tile_label" translatable="false">HAL Service</string>
     <string name="tile_subtitle_running">Running · %1$d</string>
     <string name="tile_subtitle_stopped">Tap to start</string>
     <string name="tile_subtitle_crashed">Crashed · Tap to start</string>
@@ -10,6 +12,7 @@
     <string name="widget_status_running">Running</string>
     <string name="widget_status_stopped">Stopped</string>
     <string name="widget_status_crashed">Crashed</string>
+    <string name="widget_status_starting">Starting…</string>
     <string name="widget_label_check">Check</string>
     <string name="widget_label_start">Start</string>
     <string name="widget_tap_to_start">Tap to start</string>
@@ -26,6 +29,7 @@
     <string name="widget_cd_running">HAL Service, running.</string>
     <string name="widget_cd_attention">HAL Service, running. %1$s.</string>
     <string name="widget_cd_stopped">HAL Service, stopped. Tap to start.</string>
+    <string name="widget_cd_starting">HAL Service, starting.</string>
     <string name="widget_cd_crashed">HAL Service, stopped unexpectedly. Tap to start.</string>
 
     <string name="shortcut_tokens_short">Tokens</string>

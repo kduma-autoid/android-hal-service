@@ -12,6 +12,7 @@ import dev.duma.android.hal.service.service.HalServiceControl
 import dev.duma.android.hal.service.service.ServiceStopLog
 import dev.duma.android.hal.service.ui.shell.MainActivity
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
@@ -27,6 +28,9 @@ import kotlinx.coroutines.withTimeoutOrNull
  */
 object HalSurfaces {
     private const val TAG = "HalSurfaces"
+    private const val PREFS = "hal_surfaces"
+    private const val KEY_TILE_ADDED = "tile_added"
+    private const val KEY_STARTING_SINCE = "starting_since"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -57,10 +61,55 @@ object HalSurfaces {
         }
     }
 
+    private fun prefs(context: Context) = context.applicationContext.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+
+    /** Whether the user has the tile in the Quick Settings panel; asking the system about a tile that isn't there only logs noise. */
+    fun isTileAdded(context: Context): Boolean = prefs(context).getBoolean(KEY_TILE_ADDED, false)
+
+    fun setTileAdded(context: Context, added: Boolean) {
+        prefs(context).edit().putBoolean(KEY_TILE_ADDED, added).apply()
+        lastTileKey = null
+    }
+
+    /** What the tile was last asked to show; an identical state is not requested again (periodic refreshes). */
+    @Volatile private var lastTileKey: String? = null
+
+    /**
+     * Asks the system to bind the tile so it re-reads the state. Only when the tile is added and only when
+     * what it shows would change; opening the panel re-reads the truth anyway (onStartListening).
+     */
     fun requestTileUpdate(context: Context) {
+        val app = context.applicationContext
+        if (!isTileAdded(app)) return
         runCatching {
-            TileService.requestListeningState(context, ComponentName(context, HalTileService::class.java))
+            val state = SurfaceStateReader.get(app).readCheap()
+            val key = "${state.status}:${state.port}"
+            if (key == lastTileKey) return
+            lastTileKey = key
+            TileService.requestListeningState(app, ComponentName(app, HalTileService::class.java))
         }.onFailure { Log.w(TAG, "Tile update request failed", it) }
+    }
+
+    /** When the user last tapped Start (epoch millis), 0 when never or since cleared. */
+    fun startingSince(context: Context): Long = prefs(context).getLong(KEY_STARTING_SINCE, 0L)
+
+    fun clearStarting(context: Context) {
+        if (startingSince(context) != 0L) prefs(context).edit().remove(KEY_STARTING_SINCE).apply()
+    }
+
+    /**
+     * Optimistic "Starting…" on the tile and widgets right after a tap on Start. The mapper honours the
+     * timestamp for [SurfaceMapper.STARTING_TIMEOUT_MS]; a delayed refresh then shows the real state if
+     * the service has not come up by then. No polling: the service's own refresh replaces it earlier.
+     */
+    fun markStarting(context: Context) {
+        val app = context.applicationContext
+        prefs(app).edit().putLong(KEY_STARTING_SINCE, System.currentTimeMillis()).apply()
+        refresh(app)
+        scope.launch {
+            delay(SurfaceMapper.STARTING_TIMEOUT_MS + 500)
+            refresh(app)
+        }
     }
 
     /**
@@ -71,6 +120,7 @@ object HalSurfaces {
     fun startService(context: Context) {
         ServiceStopLog.of(context).clear()
         HalServiceControl.start(context)
+        markStarting(context)
     }
 
     /** The app's front door: the new UI in development builds, the classic dashboard otherwise. */

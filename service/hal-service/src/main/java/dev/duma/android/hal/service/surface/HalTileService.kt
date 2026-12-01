@@ -15,11 +15,23 @@ import dev.duma.android.hal.service.R
  * for every app, so it stays behind a confirmation in the app).
  *
  * Not an "active tile": the system binds it whenever the panel opens, so [onStartListening] reads the truth
- * even after the process was killed. The service additionally calls `requestListeningState` on every change.
+ * even after the process was killed. The service additionally calls `requestListeningState` when the shown state changes (only while the tile is added).
+ *
+ * Long-press on the tile opens the app through [TilePreferencesActivity] (QS_TILE_PREFERENCES).
  */
 class HalTileService : TileService() {
 
+    override fun onTileAdded() {
+        HalSurfaces.setTileAdded(this, true)
+    }
+
+    override fun onTileRemoved() {
+        HalSurfaces.setTileAdded(this, false)
+    }
+
     override fun onStartListening() {
+        // Tiles added before the flag existed never got onTileAdded; being bound proves the tile is there.
+        if (!HalSurfaces.isTileAdded(this)) HalSurfaces.setTileAdded(this, true)
         render(SurfaceStateReader.get(this).readCheap())
     }
 
@@ -36,7 +48,7 @@ class HalTileService : TileService() {
         try {
             HalSurfaces.startService(this)
             Log.i(TAG, "Start path: direct foreground service start from onClick")
-            render(state, starting = true)
+            render(state.copy(status = SurfaceStatus.Starting))
         } catch (e: IllegalStateException) {
             // Android 12+ refuses a foreground start from the background (ForegroundServiceStartNotAllowedException).
             Log.w(TAG, "Start path: direct start refused (${e.javaClass.simpleName}), using the ServiceStartActivity trampoline")
@@ -68,7 +80,7 @@ class HalTileService : TileService() {
             TileKind.Inactive -> Tile.STATE_INACTIVE
             TileKind.Unavailable -> Tile.STATE_UNAVAILABLE
         }
-        tile.label = getString(R.string.app_name)
+        tile.label = getString(R.string.tile_label)
         tile.icon = Icon.createWithResource(this, R.drawable.ic_stat_hal)
         val subtitle = when (val s = model.subtitle) {
             is TileSubtitle.Running -> getString(R.string.tile_subtitle_running, s.port)

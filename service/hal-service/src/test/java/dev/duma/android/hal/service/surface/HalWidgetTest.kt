@@ -57,7 +57,7 @@ class HalWidgetTest {
         render(crashed, DpSize(72.dp, 72.dp)) { onNode(hasText("Crashed")).assertExists() }
     }
 
-    @Test fun `4x2 running shows address, attention row and Open`() = render(attention, HalWidget.MEDIUM) {
+    @Test fun `4x2 running shows address, attention row and Open`() = render(attention, DpSize(250.dp, 160.dp)) {
         onNode(hasText("127.0.0.1:8400")).assertExists()
         onNode(hasText("2 things need attention")).assertExists()
         onNode(hasText("Open")).assertExists()
@@ -80,5 +80,28 @@ class HalWidgetTest {
             .format(java.util.Date(crashed.stoppedAtMillis!!))
         onNode(hasText("Stopped unexpectedly · $at")).assertExists()
         onNode(hasText("Start service")).assertExists()
+    }
+
+    @Test fun `4x2 at the minimum height keeps one detail line, attention before the address`() = render(attention, HalWidget.MEDIUM) {
+        onNode(hasText("2 things need attention")).assertExists()
+        onNode(hasText("127.0.0.1:8400")).assertDoesNotExist()
+        onNode(hasText("Open")).assertExists()
+    }
+
+    @Test fun `2x1 on a wide-celled launcher has more text and no button`() = render(running, DpSize(480.dp, 110.dp)) {
+        // The Small layout: the whole widget is the tap target.
+        onNode(hasText("127.0.0.1:8400")).assertExists()
+        onNode(hasText("Open")).assertDoesNotExist()
+        onNode(hasText("Start service")).assertDoesNotExist()
+    }
+
+    @Test fun `starting is shown in every layout`() {
+        val starting = SurfaceState(SurfaceStatus.Starting)
+        render(starting, HalWidget.SMALL) { onNode(hasText("Starting…")).assertExists() }
+        render(starting, DpSize(72.dp, 72.dp)) { onNode(hasText("Starting…")).assertExists() }
+        render(starting, DpSize(250.dp, 160.dp)) {
+            onAllNodes(hasText("Starting…")).assertCountEquals(2) // status and the disabled button
+            onNode(hasText("Start service")).assertDoesNotExist()
+        }
     }
 }

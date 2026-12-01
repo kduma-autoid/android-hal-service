@@ -22,10 +22,10 @@ class SurfaceStateReader(private val context: Context) {
     fun readCheap(): SurfaceState {
         val running = isRunning()
         if (!running) runCatching { stopLog.resolveDirtyExit() }
-        return SurfaceMapper.map(
+        return withStarting(SurfaceMapper.map(
             running, HalService.boundHost, HalService.boundPort,
             if (running) null else stopLog.lastStop(), attention = 0,
-        )
+        ))
     }
 
     /** Full read including the Needs attention count; call off the main thread. */
@@ -33,7 +33,16 @@ class SurfaceStateReader(private val context: Context) {
         val snapshot = source.read()
         val running = snapshot.service == ServiceState.Running && stopLog.wasRunning()
         val attention = if (running) OverviewMapper.attention(snapshot).size else 0
-        return SurfaceMapper.map(running, snapshot.host, snapshot.port, if (running) null else stopLog.lastStop(), attention)
+        return withStarting(SurfaceMapper.map(running, snapshot.host, snapshot.port, if (running) null else stopLog.lastStop(), attention))
+    }
+
+    /** Applies the optimistic "Starting…" of a recent tap on Start; forgets it once the service is up. */
+    private fun withStarting(state: SurfaceState): SurfaceState {
+        if (state.running) {
+            HalSurfaces.clearStarting(context)
+            return state
+        }
+        return SurfaceMapper.withStarting(state, HalSurfaces.startingSince(context), System.currentTimeMillis())
     }
 
     companion object {
