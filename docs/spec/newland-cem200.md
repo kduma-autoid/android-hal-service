@@ -37,7 +37,10 @@ Komenda bez odpowiedzi przez 1,5 s kończy się `command_timeout`; połączenie 
 
 - `trigger`: `SCNTRG1` w trybie Level; skaner czyta jeden kod, bez limitu czasu, potem sesja kończy się sama
   (`stateChanged` → `IDLE`). `stop` wysyła `SCNTRG0`.
-- `startContinuous`: tryb Sense (`SCNMOD2`, jak fabrycznie): każdy pokazany kod jest czytany raz; `stop` wraca do Level.
+- `startContinuous`: tryb Continuous (`SCNMOD3`) z włączonym `RRDENA1` (fabrycznie: ten sam kod nie wraca przez 300 ms,
+  licznik odnawia się, dopóki kod jest w kadrze), więc każdy pokazany kod jest czytany raz; `stop` wraca do Level.
+  Fabryczny tryb Sense (`SCNMOD2`) nie zauważa kodów na ekranie: rolling QR nie dał w nim ani jednego odczytu,
+  w Continuous wszystkie klatki (ok. 5 kodów/s).
 - Kolejny start aktywnej sesji zwraca `busy`; zmiana ustawień w trakcie sesji — `invalid_state`.
 
 Ustawienia pluginu jak w SS2222: **„Disable the scanner between scans”** (`disableWhenIdle`, domyślnie włączone; wyłączone
