@@ -30,7 +30,7 @@ jeden:
 
 | Reguła | Dopasowuje | Kiedy |
 |--------|------------|-------|
-| `UsbDevice(vendorId, productId)` | każde zdarzenie z urządzenia wejściowego o tym VID/PID | urządzenie samo jest klawiaturą USB HID (keyboard wedge), np. skaner SS2222 (PR #9) |
+| `UsbDevice(vendorId, productId)` | każde zdarzenie z urządzenia wejściowego o tym VID/PID | urządzenie samo jest klawiaturą USB HID (keyboard wedge), np. skanery SS2222 (PR #9) i Newland CEM200 (`1EAB:1D22`) |
 
 Nowy rodzaj reguły to kolejny wariant z własnym `@SerialName`.
 
