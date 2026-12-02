@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Newland CEM200 in its factory USB keyboard + HID POS mode (1EAB:1D22). -->
+<resources>
+    <usb-device vendor-id="7851" product-id="7458" />
+</resources>

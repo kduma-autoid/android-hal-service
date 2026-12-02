@@ -58,6 +58,13 @@ internal object NlsProtocol {
 
         /** Product information: model, firmware, decoder, hardware, serial, date. */
         object ProductInfo : Command
+
+        /** A beep of [frequencyHz] (20–20000) for [durationMs] (1–10000) at [volume] (1–20). */
+        data class Beep(val frequencyHz: Int, val durationMs: Int, val volume: Int) : Command {
+            init {
+                require(frequencyHz in 20..20_000 && durationMs in 1..10_000 && volume in 1..20) { "Beep out of range" }
+            }
+        }
     }
 
     /**
@@ -67,6 +74,7 @@ internal object NlsProtocol {
     fun encode(command: Command): List<ByteArray> {
         val tokens: List<Pair<Key?, String>> = when (command) {
             is Command.ProductInfo -> listOf(null to "QRYSYS")
+            is Command.Beep -> listOf(null to "BEEPON${command.frequencyHz}F${command.durationMs}T${command.volume}V")
             is Command.TagQuery -> {
                 require(command.tags.isNotEmpty()) { "Nothing to query" }
                 command.tags.map { tag ->
