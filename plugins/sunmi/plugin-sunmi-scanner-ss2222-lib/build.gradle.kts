@@ -34,6 +34,7 @@ android {
 dependencies {
     implementation(project(":service:hal-contract"))
     implementation(project(":plugins:common:scan-feedback-lib"))
+    api(project(":plugins:common:usb-scanner-lib"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.coroutines.android)

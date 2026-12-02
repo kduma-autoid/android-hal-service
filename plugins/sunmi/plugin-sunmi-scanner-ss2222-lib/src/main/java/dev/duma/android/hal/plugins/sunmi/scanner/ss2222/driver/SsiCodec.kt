@@ -1,5 +1,7 @@
 package dev.duma.android.hal.plugins.sunmi.scanner.ss2222.driver
 
+import dev.duma.android.hal.plugins.common.usbscanner.FramingException
+
 internal object SsiCodec {
     const val SOURCE_HOST = 0x04
     const val SOURCE_SCANNER = 0x00
@@ -133,5 +135,3 @@ internal object SsiCodec {
     fun nakReason(packet: Packet): Int? =
         packet.takeIf(::isNak)?.data?.single()?.toInt()?.and(0xFF)
 }
-
-internal class FramingException(message: String) : Exception(message)

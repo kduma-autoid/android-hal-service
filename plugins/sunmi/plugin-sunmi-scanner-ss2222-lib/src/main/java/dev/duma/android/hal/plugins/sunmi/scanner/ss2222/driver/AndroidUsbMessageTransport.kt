@@ -7,6 +7,7 @@ import android.hardware.usb.UsbEndpoint
 import android.hardware.usb.UsbInterface
 import android.hardware.usb.UsbManager
 import android.os.SystemClock
+import dev.duma.android.hal.plugins.common.usbscanner.FramingException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.Dispatchers
@@ -32,7 +33,6 @@ internal class AndroidUsbMessageTransport private constructor(
         fun onFramingError(transport: AndroidUsbMessageTransport, message: String)
     }
 
-    val deviceKey: String = "${device.deviceId}:${device.deviceName}"
     private val running = AtomicBoolean(true)
     private val closed = AtomicBoolean(false)
     private val scanEpoch = AtomicLong(0)

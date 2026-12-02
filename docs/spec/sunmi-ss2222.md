@@ -3,6 +3,9 @@
 `sunmi.scanner.ss2222` obsługuje jeden skaner USB (`324F:0113`, w trybie danych `AF99:8001`) przez Android USB Host API
 (minSdk 24). Moduł `plugins/sunmi/plugin-sunmi-scanner-ss2222-lib` dostarcza AAR;
 HAL Sunmi i `plugin-sunmi-bundle` zawierają go w wariantach `stable` i `development`.
+Części niezależne od SS2222 (parametry JSON, tabela AIM, opcje symbologii, składanie raportów HID, treść zdarzenia
+`barcode`, typy błędów sterownika, cykl życia USB: zgody, hot-plug, zmiana tożsamości USB, zamykanie w tle) są w module
+`plugins/common/usb-scanner-lib`, wspólnym dla skanerów USB.
 
 Tryby USB skanera, protokół SSI, parametry i pomiary czasów opisuje osobna specyfikacja referencyjna
 [`sunmi-ss2222-protocol.md`](sunmi-ss2222-protocol.md).
@@ -11,7 +14,8 @@ Provider `barcodeScanner` ma priorytet 110. Gotowy SS2222 wyprzedza `sunmi.scann
 (priorytet 100), z zachowaniem ustawień kolejności i włączenia providerów HAL.
 `isSupported()` oznacza obsługę USB Host przez Androida. Dostępność jest zgłaszana dopiero
 po otwarciu i inicjalizacji urządzenia. Odłączenie usuwa providera z dostępnych backendów.
-Więcej niż jeden pasujący skaner oznacza błąd `ambiguous_device`.
+Więcej niż jeden pasujący skaner oznacza błąd `ambiguous_device`, także gdy drugi pojawi się przy otwartym pierwszym
+(ten jest wtedy oddawany).
 
 ## Połączenie i sesje
 
