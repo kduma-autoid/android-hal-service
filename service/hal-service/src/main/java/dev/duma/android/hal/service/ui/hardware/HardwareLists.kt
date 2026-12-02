@@ -71,8 +71,8 @@ fun HardwareListPane(
     modifier: Modifier = Modifier,
     inset: Boolean = false,
 ) {
-    val initialFilter = LocalHardwareInitial.current.filter
-    var filter by rememberSaveable { mutableStateOf(initialFilter) }
+    val initial = LocalHardwareInitial.current
+    var filter by rememberSaveable(initial.filterNonce) { mutableStateOf(initial.filter) }
     val lists = state.lists
     Column(modifier) {
         PrimaryTabRow(

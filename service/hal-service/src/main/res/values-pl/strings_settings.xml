@@ -47,4 +47,8 @@
     <string name="help_keyboard_title">Włącz filtr klawiatury</string>
     <string name="help_keyboard_note">Polecenie zastępuje listę włączonych usług dostępności. Jeśli inne usługi są już włączone, dopisz ten komponent do listy.</string>
     <string name="help_close">Zamknij</string>
+
+    <string name="settings_widget">Widżet</string>
+    <string name="settings_widget_requests_title">Pokazuj ostatnie prośby o dostęp na widżecie</string>
+    <string name="settings_widget_requests_body">Nazwy aplikacji i decyzje są widoczne na ekranie głównym. Wyłącz, jeśli ekran widzą inne osoby.</string>
 </resources>

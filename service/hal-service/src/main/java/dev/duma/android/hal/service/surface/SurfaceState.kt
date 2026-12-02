@@ -36,8 +36,8 @@ enum class TileKind { Active, Inactive, Unavailable }
 
 data class TileModel(val kind: TileKind, val subtitle: TileSubtitle)
 
-/** Which of the three widget layouts a given size gets. */
-enum class WidgetLayout { Tiny, Small, Medium }
+/** Which of the six widget layouts a given size gets (see [SurfaceMapper.layout]). */
+enum class WidgetLayout { Tiny, Small, TallNarrow, WideShort, Medium, Large }
 
 /** Pure mapping, unit-tested without Android. */
 object SurfaceMapper {
@@ -80,26 +80,34 @@ object SurfaceMapper {
     }
 
     /**
-     * Dp thresholds of the three Glance size buckets (TINY 40x40, SMALL 110x40, MEDIUM 250x120). Medium has a
-     * button row, so it needs real height: wide-celled launchers (Sunmi FLEX 3, cells about 230x110 dp) make
-     * a 2x1 widget 480 dp wide, and that must stay the button-less Small layout.
+     * Breakpoints of the six widget layouts (improvement #13b), in dp of the size the launcher really gave the
+     * widget. Measured on the Sunmi FLEX 3: 1x1 177x133, 2x1 397x133, 1x2 177x365, 2x2 397x365, 3x2 616x598.
      */
-    const val SMALL_MIN_WIDTH_DP = 110
-    const val MEDIUM_MIN_WIDTH_DP = 250
-    const val MEDIUM_MIN_HEIGHT_DP = 120
+    const val TINY_MAX_WIDTH_DP = 130
+    const val NARROW_MAX_WIDTH_DP = 280
+    const val LARGE_MIN_WIDTH_DP = 520
 
-    /** Medium shows the second detail line (attention row, crash hint) only from this height. */
-    const val MEDIUM_ROOMY_HEIGHT_DP = 150
+    /** Below this a widget is "short" (1x1, 2x1, phone 4x1/4x2); from it, "tall". */
+    const val TALL_MIN_HEIGHT_DP = 200
 
-    /** Small shows an extra detail line from this width (a 2x1 on a wide-celled launcher). */
-    const val SMALL_WIDE_MIN_WIDTH_DP = 250
+    /** [WidgetLayout.Large] needs this much height as well as width. */
+    const val LARGE_MIN_HEIGHT_DP = 300
 
-    /** Height from which the 1x1 widget draws its own label under the icon (spec: 64 dp). */
+    /** The 1x1 widget draws its own label under the icon from this height (spec: 64 dp). */
     const val LABEL_MIN_HEIGHT_DP = 64
 
+    /** [WidgetLayout.Small] shows an extra detail line from this width (a wide-celled 2x1 that is still narrow). */
+    const val SMALL_WIDE_MIN_WIDTH_DP = 250
+
+    /** [WidgetLayout.WideShort] shows the device strip from this height (a phone 4x1 is under it). */
+    const val STRIP_MIN_HEIGHT_DP = 100
+
     fun layout(widthDp: Float, heightDp: Float): WidgetLayout = when {
-        widthDp >= MEDIUM_MIN_WIDTH_DP && heightDp >= MEDIUM_MIN_HEIGHT_DP -> WidgetLayout.Medium
-        widthDp >= SMALL_MIN_WIDTH_DP -> WidgetLayout.Small
-        else -> WidgetLayout.Tiny
+        widthDp < TINY_MAX_WIDTH_DP -> WidgetLayout.Tiny
+        widthDp < NARROW_MAX_WIDTH_DP ->
+            if (heightDp >= TALL_MIN_HEIGHT_DP) WidgetLayout.TallNarrow else WidgetLayout.Small
+        heightDp < TALL_MIN_HEIGHT_DP -> WidgetLayout.WideShort
+        widthDp >= LARGE_MIN_WIDTH_DP && heightDp >= LARGE_MIN_HEIGHT_DP -> WidgetLayout.Large
+        else -> WidgetLayout.Medium
     }
 }

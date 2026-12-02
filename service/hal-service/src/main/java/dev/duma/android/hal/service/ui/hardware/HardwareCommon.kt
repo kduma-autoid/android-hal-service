@@ -24,6 +24,8 @@ data class HardwareInitialState(
     val pluginTab: PluginTab = PluginTab.Overview,
     val interfaceTab: InterfaceTab = InterfaceTab.Providers,
     val filter: PluginFilter = PluginFilter.All,
+    /** Changes when a link asks for [filter] again, so the list applies it even if the user changed the chips since. */
+    val filterNonce: Int = 0,
     val query: String = "",
     val expanded: List<String> = emptyList(),
 )

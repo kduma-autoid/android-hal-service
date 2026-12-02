@@ -7,6 +7,7 @@ import androidx.activity.compose.BackHandler
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -26,6 +27,7 @@ import dev.duma.android.hal.service.ui.components.LocalShowMessage
 import dev.duma.android.hal.contract.KeyboardFilter
 import dev.duma.android.hal.service.config.PluginSettingsConfig
 import dev.duma.android.hal.service.service.HalService
+import dev.duma.android.hal.service.surface.HalSurfaces
 import dev.duma.android.hal.service.ui.access.AccessBackend
 import dev.duma.android.hal.service.ui.access.AccessDetailHost
 import dev.duma.android.hal.service.ui.access.AccessDialogs
@@ -45,7 +47,9 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import dev.duma.android.hal.service.ui.hardware.HardwareBackend
 import dev.duma.android.hal.service.ui.hardware.HardwareDetailHost
+import dev.duma.android.hal.service.ui.hardware.HardwareInitialState
 import dev.duma.android.hal.service.ui.hardware.HardwareListHost
+import dev.duma.android.hal.service.ui.hardware.LocalHardwareInitial
 import dev.duma.android.hal.service.ui.hardware.HardwareMapper
 import dev.duma.android.hal.service.ui.hardware.HardwareViewModel
 import dev.duma.android.hal.service.ui.hardware.ListDetailBreakpoint
@@ -85,12 +89,13 @@ private class HalViewModelFactory(
     private val hardware: HardwareBackend,
     private val connections: ConnectionsBackend,
     private val access: AccessBackend,
+    private val appContext: Context,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T = when (modelClass) {
         ShellViewModel::class.java -> ShellViewModel(repository)
         OverviewViewModel::class.java -> OverviewViewModel(repository)
-        SettingsViewModel::class.java -> SettingsViewModel(repository, about)
+        SettingsViewModel::class.java -> SettingsViewModel(repository, about, HalSurfaces.showRequestsOnWidget(appContext), { HalSurfaces.setShowRequestsOnWidget(appContext, it) })
         HardwareViewModel::class.java -> HardwareViewModel(hardware, onChanged = repository::refresh)
         ConnectionsViewModel::class.java -> ConnectionsViewModel(connections, onChanged = repository::refresh)
         AccessViewModel::class.java -> AccessViewModel(
@@ -103,9 +108,12 @@ private class HalViewModelFactory(
     } as T
 }
 
+/** A link delivered to an already running [MainActivity]; [seq] is new for every delivery. */
+data class DeepLinkRequest(val key: String?, val seq: Int)
+
 /** Root of the new UI: state-based navigation over onboarding, the four destinations, Settings and Diagnostics. */
 @Composable
-fun HalApp(initialTarget: String? = null) {
+fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
     val context = LocalContext.current
     val repository = remember { HalStateRepository.get(context) }
     val about = remember { aboutInfo(context) }
@@ -119,7 +127,7 @@ fun HalApp(initialTarget: String? = null) {
             namer = ResourceInterfaceNamer(app),
         )
     }
-    val factory = remember { HalViewModelFactory(repository, about, hardwareBackend, AndroidConnectionsBackend(context), AndroidAccessBackend(context)) }
+    val factory = remember { HalViewModelFactory(repository, about, hardwareBackend, AndroidConnectionsBackend(context), AndroidAccessBackend(context), context.applicationContext) }
     val shellVm: ShellViewModel = viewModel(factory = factory)
     val overviewVm: OverviewViewModel = viewModel(factory = factory)
     val settingsVm: SettingsViewModel = viewModel(factory = factory)
@@ -138,6 +146,9 @@ fun HalApp(initialTarget: String? = null) {
     val scope = rememberCoroutineScope()
     val showMessage: (String) -> Unit = { msg -> scope.launch { snackbar.currentSnackbarData?.dismiss(); snackbar.showSnackbar(msg) } }
 
+    // A link (the widget) while the activity is already open: [DeepLinkRequest.seq] makes the same link count again.
+    LaunchedEffect(newTarget?.seq) { newTarget?.let { ShortcutTarget.apply(nav, it.key) } }
+
     // Permission state changes outside the app (Android settings), so re-read on every return.
     LifecycleResumeEffect(Unit) {
         shellVm.refresh()
@@ -152,7 +163,10 @@ fun HalApp(initialTarget: String? = null) {
         onSelect = nav::select,
     )
 
-    CompositionLocalProvider(LocalShowMessage provides showMessage) {
+    CompositionLocalProvider(
+        LocalShowMessage provides showMessage,
+        LocalHardwareInitial provides HardwareInitialState(filter = nav.pluginFilter, filterNonce = nav.pluginFilterNonce),
+    ) {
         val setupActions = rememberDeviceSetupActions(onRestricted = settingsVm::markRestricted, onResult = settingsVm::refresh)
         val settings by settingsVm.uiState.collectAsStateWithLifecycle()
         // The Keyboard filter card of a plugin: open Android's accessibility settings; when that is refused (kiosk/MDM)
@@ -186,6 +200,7 @@ fun HalApp(initialTarget: String? = null) {
                     onHowTo = { helpRow = it.name },
                     onDismissHelp = { helpRow = null },
                     onTryAgain = { row -> helpRow = null; setupActions(row) },
+                    onWidgetShowRequests = settingsVm::setWidgetShowRequests,
                 ),
                 shell = shell,
                 shellCallbacks = shellCallbacks,

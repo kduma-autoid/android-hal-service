@@ -6,15 +6,30 @@ import dev.duma.android.hal.service.ui.state.HalSnapshot
 import dev.duma.android.hal.service.ui.state.HalStateRepository
 import dev.duma.android.hal.service.ui.state.SetupRow
 import kotlinx.coroutines.flow.SharingStarted
+import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.stateIn
 
-class SettingsViewModel(private val repository: HalStateRepository, private val about: AboutInfo) : ViewModel() {
+class SettingsViewModel(
+    private val repository: HalStateRepository,
+    private val about: AboutInfo,
+    /** Reads the stored widget privacy switch. */
+    initialWidgetRequests: Boolean = true,
+    /** Stores the switch and refreshes the widget. */
+    private val storeWidgetRequests: (Boolean) -> Unit = {},
+) : ViewModel() {
 
-    val uiState: StateFlow<SettingsUiState> = repository.snapshot
-        .map { map(it, about) }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState(about = about))
+    private val widgetRequests = MutableStateFlow(initialWidgetRequests)
+
+    val uiState: StateFlow<SettingsUiState> = combine(repository.snapshot, widgetRequests) { s, widget -> map(s, about, widget) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState(about = about, widgetShowRequests = initialWidgetRequests))
+
+    fun setWidgetShowRequests(show: Boolean) {
+        widgetRequests.value = show
+        storeWidgetRequests(show)
+    }
 
     /** The Android settings screen for [row] could not be opened; the row becomes "Restricted". */
     fun markRestricted(row: SetupRow) = repository.markRestricted(row)
@@ -23,7 +38,7 @@ class SettingsViewModel(private val repository: HalStateRepository, private val 
     fun refresh() = repository.refresh()
 
     companion object {
-        fun map(s: HalSnapshot, about: AboutInfo): SettingsUiState {
+        fun map(s: HalSnapshot, about: AboutInfo, widgetShowRequests: Boolean = true): SettingsUiState {
             val d = s.device
             fun ui(row: SetupRow, granted: Boolean) = SetupRowUi(
                 row,
@@ -40,6 +55,7 @@ class SettingsViewModel(private val repository: HalStateRepository, private val 
                 keyboardFilter = if (keyboardUsers.isEmpty()) null else ui(SetupRow.KeyboardFilter, d.keyboardFilterEnabled),
                 keyboardPlugins = keyboardUsers,
                 about = about,
+                widgetShowRequests = widgetShowRequests,
             )
         }
     }

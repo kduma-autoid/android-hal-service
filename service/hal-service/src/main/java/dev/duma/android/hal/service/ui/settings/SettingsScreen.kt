@@ -22,6 +22,10 @@ import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.Layers
 import androidx.compose.material.icons.outlined.Lock
 import androidx.compose.material.icons.outlined.Notifications
+import androidx.compose.material.icons.outlined.Widgets
+import androidx.compose.material3.Switch
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -106,6 +110,8 @@ fun SettingsScreen(
                             SetupRowItem(ui, state, callbacks, highlighted == ui.row)
                         }
                     }
+                    item { SectionHeader(stringResource(R.string.settings_widget)) }
+                    item { WidgetRequestsRow(state.widgetShowRequests, callbacks.onWidgetShowRequests) }
                     item { SectionHeader(stringResource(R.string.settings_about)) }
                     item { AboutRows(state.about, callbacks) }
                 }
@@ -177,6 +183,21 @@ private fun SetupRowItem(ui: SetupRowUi, state: SettingsUiState, callbacks: Sett
             trailingContent = { Icon(Icons.Outlined.ChevronRight, null) },
         )
     }
+}
+
+/** Privacy switch: the widget shows client names and decisions on the home screen, which may be public. */
+@Composable
+private fun WidgetRequestsRow(checked: Boolean, onChange: (Boolean) -> Unit) {
+    ListItem(
+        modifier = Modifier
+            .defaultMinSize(minHeight = if (LocalComfortable.current) 72.dp else 56.dp)
+            .toggleable(value = checked, role = Role.Switch, onValueChange = onChange),
+        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+        leadingContent = { Icon(Icons.Outlined.Widgets, null) },
+        headlineContent = { Text(stringResource(R.string.settings_widget_requests_title)) },
+        supportingContent = { Text(stringResource(R.string.settings_widget_requests_body)) },
+        trailingContent = { Switch(checked = checked, onCheckedChange = null) },
+    )
 }
 
 @Composable

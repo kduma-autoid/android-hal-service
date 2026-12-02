@@ -1,11 +1,13 @@
 package dev.duma.android.hal.service.surface
 
 import android.content.Context
+import dev.duma.android.hal.service.auth.AccessRequestEntity
+import dev.duma.android.hal.service.auth.TokenDatabase
 import dev.duma.android.hal.service.service.HalService
 import dev.duma.android.hal.service.service.ServiceStopLog
-import dev.duma.android.hal.service.ui.overview.OverviewMapper
 import dev.duma.android.hal.service.ui.state.AndroidHalSource
 import dev.duma.android.hal.service.ui.state.ServiceState
+import kotlinx.coroutines.CancellationException
 
 /** Reads the real state for the surfaces. The widget uses [read] (with Needs attention), the tile [readCheap]. */
 class SurfaceStateReader(private val context: Context) {
@@ -29,12 +31,36 @@ class SurfaceStateReader(private val context: Context) {
     }
 
     /** Full read including the Needs attention count; call off the main thread. */
-    suspend fun read(): SurfaceState {
+    suspend fun read(): SurfaceState = readWidget().state
+
+    /**
+     * Everything the widget draws, from one snapshot: the state and the data of the large layouts. Reads Room
+     * (the latest requests), so call it off the main thread; the requests are skipped when the privacy switch is off.
+     */
+    suspend fun readWidget(): WidgetModel {
         val snapshot = source.read()
         val running = snapshot.service == ServiceState.Running && stopLog.wasRunning()
-        val attention = if (running) OverviewMapper.attention(snapshot).size else 0
-        return withStarting(SurfaceMapper.map(running, snapshot.host, snapshot.port, if (running) null else stopLog.lastStop(), attention))
+        val data = WidgetMapper.map(
+            if (running) snapshot else snapshot.copy(service = ServiceState.Stopped),
+            requests = if (showRequests()) recentRequests() else emptyList(),
+            showRequests = showRequests(),
+        )
+        val state = withStarting(
+            SurfaceMapper.map(running, snapshot.host, snapshot.port, if (running) null else stopLog.lastStop(), data.attention.size),
+        )
+        return WidgetModel(state, data)
     }
+
+    private fun showRequests() = HalSurfaces.showRequestsOnWidget(context)
+
+    private suspend fun recentRequests(): List<AccessRequestEntity> =
+        try {
+            TokenDatabase.get(context).accessRequestDao().getRecent(WidgetMapper.RECENT_REQUESTS)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            emptyList()
+        }
 
     /** Applies the optimistic "Starting…" of a recent tap on Start; forgets it once the service is up. */
     private fun withStarting(state: SurfaceState): SurfaceState {

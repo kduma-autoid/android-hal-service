@@ -14,6 +14,8 @@ import kotlinx.coroutines.CancellationException
  */
 class AccessRequestLog(
     private val dao: AccessRequestDao,
+    /** Called after an entry was stored (the home-screen widget shows the latest requests). Never throws into the request. */
+    private val onRecorded: () -> Unit = {},
     private val clock: () -> Long = System::currentTimeMillis,
 ) {
     suspend fun record(
@@ -41,6 +43,7 @@ class AccessRequestLog(
                 ),
             )
             prune(now)
+            runCatching { onRecorded() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

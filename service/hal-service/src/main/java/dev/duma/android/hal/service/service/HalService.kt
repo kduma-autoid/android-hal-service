@@ -217,7 +217,7 @@ class HalService : Service() {
             }
         },
             isSuperViaDialogAllowed = { superPermissions.isAllowedViaDialog() },
-            requestLog = AccessRequestLog(db.accessRequestDao()),
+            requestLog = AccessRequestLog(db.accessRequestDao(), onRecorded = { HalSurfaces.refresh(serviceContext) }),
             grantChannel = {
                 when {
                     Settings.canDrawOverlays(serviceContext) -> GrantChannel.Overlay

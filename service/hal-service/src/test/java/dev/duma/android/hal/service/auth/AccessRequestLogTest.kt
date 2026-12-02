@@ -75,6 +75,19 @@ class AccessRequestLogTest {
         assertEquals(2, db.accessRequestDao().countNotShownSince(now - 3 * day))
     }
 
+    @Test fun `tells the widget after a stored entry, and a failing hook does not matter`() = runBlocking {
+        var told = 0
+        AccessRequestLog(db.accessRequestDao(), onRecorded = { told++ }) { now }.record(now, "a", null, null, null, AccessDecision.Denied, GrantChannel.Overlay)
+        assertEquals(1, told)
+        AccessRequestLog(db.accessRequestDao(), onRecorded = { error("widget") }) { now }.record(now, "b", null, null, null, AccessDecision.Denied, GrantChannel.Overlay)
+        assertEquals(2, db.accessRequestDao().getAll().size)
+    }
+
+    @Test fun `getRecent returns the newest first and honours the limit`() = runBlocking {
+        listOf("a", "b", "c", "d").forEachIndexed { i, c -> record(at = now + i, client = c) }
+        assertEquals(listOf("d", "c", "b"), db.accessRequestDao().getRecent(3).map { it.clientId })
+    }
+
     @Test fun `a failing database does not fail the caller`() = runBlocking {
         val broken = object : AccessRequestDao by db.accessRequestDao() {
             override suspend fun insert(entity: AccessRequestEntity): Long = throw IllegalStateException("disk full")

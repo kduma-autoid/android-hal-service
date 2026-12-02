@@ -37,4 +37,26 @@
     <string name="shortcut_setup_long">Konfiguracja urządzenia</string>
     <string name="shortcut_report_short">Diagnostyka</string>
     <string name="shortcut_report_long">Raport diagnostyczny</string>
+
+    <!-- Duże układy widżetu (usprawnienie #13b) -->
+    <string name="widget_hardware">Sprzęt</string>
+    <string name="widget_hardware_stopped">Uruchom usługę, aby zobaczyć sprzęt.</string>
+    <string name="widget_hardware_starting">Czekam na usługę…</string>
+    <string name="widget_recent_requests">Ostatnie prośby</string>
+    <string name="widget_no_requests">Brak próśb</string>
+    <string name="widget_more">+%1$d więcej</string>
+    <string name="widget_join">%1$s · %2$s</string>
+    <string name="widget_cd_device">%1$s, %2$s</string>
+    <plurals name="widget_plugins">
+        <item quantity="one">%d plugin</item>
+        <item quantity="few">%d pluginy</item>
+        <item quantity="many">%d pluginów</item>
+        <item quantity="other">%d plugina</item>
+    </plurals>
+    <plurals name="widget_plugins_issues">
+        <item quantity="one">%d z problemem</item>
+        <item quantity="few">%d z problemami</item>
+        <item quantity="many">%d z problemami</item>
+        <item quantity="other">%d z problemami</item>
+    </plurals>
 </resources>

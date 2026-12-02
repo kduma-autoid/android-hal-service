@@ -38,4 +38,22 @@
     <string name="shortcut_setup_long">Device setup</string>
     <string name="shortcut_report_short">Diagnostics</string>
     <string name="shortcut_report_long">Diagnostics report</string>
+
+    <!-- Large layouts of the widget (improvement #13b) -->
+    <string name="widget_hardware">Hardware</string>
+    <string name="widget_hardware_stopped">Start the service to see hardware.</string>
+    <string name="widget_hardware_starting">Waiting for the service…</string>
+    <string name="widget_recent_requests">Recent requests</string>
+    <string name="widget_no_requests">No requests yet</string>
+    <string name="widget_more">+%1$d more</string>
+    <string name="widget_join">%1$s · %2$s</string>
+    <string name="widget_cd_device">%1$s, %2$s</string>
+    <plurals name="widget_plugins">
+        <item quantity="one">%d plugin</item>
+        <item quantity="other">%d plugins</item>
+    </plurals>
+    <plurals name="widget_plugins_issues">
+        <item quantity="one">%d with issues</item>
+        <item quantity="other">%d with issues</item>
+    </plurals>
 </resources>

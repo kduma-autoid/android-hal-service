@@ -47,4 +47,8 @@
     <string name="help_keyboard_title">Turn on the keyboard filter</string>
     <string name="help_keyboard_note">The command replaces the list of enabled accessibility services. Append the component if other services are already on.</string>
     <string name="help_close">Close</string>
+
+    <string name="settings_widget">Widget</string>
+    <string name="settings_widget_requests_title">Show recent access requests on the widget</string>
+    <string name="settings_widget_requests_body">Client names and decisions are visible on the home screen. Turn off if others can see this screen.</string>
 </resources>

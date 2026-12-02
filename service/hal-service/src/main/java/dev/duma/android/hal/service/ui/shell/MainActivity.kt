@@ -1,9 +1,13 @@
 package dev.duma.android.hal.service.ui.shell
 
+import android.content.Intent
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
 import dev.duma.android.hal.service.service.HalService
 import dev.duma.android.hal.service.surface.HalSurfaces
 import dev.duma.android.hal.service.ui.state.HalStateRepository
@@ -14,12 +18,21 @@ import dev.duma.android.hal.service.ui.theme.HalTheme
  * builds only); it has no launcher intent filter yet.
  */
 class MainActivity : ComponentActivity() {
+    private var newTarget by mutableStateOf<DeepLinkRequest?>(null)
+
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
         // Like DashboardActivity.autoStartService: opening the UI brings the service up.
         if (savedInstanceState == null && !HalService.isServiceRunning) HalStateRepository.get(this).start()
-        setContent { HalTheme { HalApp(initialTarget = intent.getStringExtra(EXTRA_TARGET)) } }
+        setContent { HalTheme { HalApp(initialTarget = intent.getStringExtra(EXTRA_TARGET), newTarget = newTarget) } }
+    }
+
+    /** The widget (or a shortcut) opened a screen while this activity was already up (it is `singleTop` for them). */
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        newTarget = DeepLinkRequest(intent.getStringExtra(EXTRA_TARGET), (newTarget?.seq ?: 0) + 1)
     }
 
     override fun onStop() {

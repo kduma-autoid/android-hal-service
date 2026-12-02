@@ -9,6 +9,7 @@ import dev.duma.android.hal.service.ui.access.AccessTab
 import dev.duma.android.hal.service.ui.access.RequestFilter
 import dev.duma.android.hal.service.ui.hardware.HardwareRef
 import dev.duma.android.hal.service.ui.hardware.HardwareTab
+import dev.duma.android.hal.service.ui.hardware.PluginFilter
 import dev.duma.android.hal.service.ui.state.SetupRow
 
 /** The four top-level destinations (spec 4.1). Settings is not one of them. */
@@ -20,7 +21,7 @@ sealed interface NavTarget {
     data class Destination(val destination: MainDestination) : NavTarget
 
     /** Hardware on [tab], opening [ref] when given (an interface or plugin detail page). */
-    data class Hardware(val tab: HardwareTab, val ref: HardwareRef? = null) : NavTarget
+    data class Hardware(val tab: HardwareTab, val ref: HardwareRef? = null, val filter: PluginFilter? = null) : NavTarget
 
     /** Connections -> Server settings (development builds). */
     data object ServerSettings : NavTarget
@@ -79,6 +80,15 @@ class AppNavState(
     var requestFilter by mutableStateOf(requestFilter)
         private set
 
+    /**
+     * Plugin filter asked for by a link (the widget's "N with issues"); not saved. [pluginFilterNonce] changes with
+     * every request so the list applies the same filter again after the user changed the chips.
+     */
+    var pluginFilter by mutableStateOf(PluginFilter.All)
+        private set
+    var pluginFilterNonce by mutableStateOf(0)
+        private set
+
     val hardwareTop: HardwareRef? get() = hardwareStack.lastOrNull()
 
     val top: Screen? get() = stack.lastOrNull()
@@ -134,7 +144,8 @@ class AppNavState(
         is NavTarget.Hardware -> {
             select(MainDestination.Hardware)
             selectHardwareTab(target.tab)
-            target.ref?.let(::showHardware) ?: Unit
+            target.ref?.let(::showHardware)
+            target.filter?.let { pluginFilter = it; pluginFilterNonce++ }
         }
         is NavTarget.DeviceSetup -> push(Screen.Settings, target.row)
         NavTarget.ServerSettings -> {

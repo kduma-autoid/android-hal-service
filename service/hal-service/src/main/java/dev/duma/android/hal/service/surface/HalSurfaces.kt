@@ -11,6 +11,7 @@ import dev.duma.android.hal.service.service.DashboardActivity
 import dev.duma.android.hal.service.service.HalServiceControl
 import dev.duma.android.hal.service.service.ServiceStopLog
 import dev.duma.android.hal.service.ui.shell.MainActivity
+import dev.duma.android.hal.service.ui.shell.ShortcutTarget
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
@@ -31,6 +32,7 @@ object HalSurfaces {
     private const val PREFS = "hal_surfaces"
     private const val KEY_TILE_ADDED = "tile_added"
     private const val KEY_STARTING_SINCE = "starting_since"
+    private const val KEY_WIDGET_REQUESTS = "widget_show_requests"
 
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
@@ -90,6 +92,17 @@ object HalSurfaces {
         }.onFailure { Log.w(TAG, "Tile update request failed", it) }
     }
 
+    /**
+     * Privacy switch of Settings: whether the widget lists the latest access requests (client names and decisions are
+     * visible on the home screen). On by default.
+     */
+    fun showRequestsOnWidget(context: Context): Boolean = prefs(context).getBoolean(KEY_WIDGET_REQUESTS, true)
+
+    fun setShowRequestsOnWidget(context: Context, show: Boolean) {
+        prefs(context).edit().putBoolean(KEY_WIDGET_REQUESTS, show).apply()
+        refresh(context)
+    }
+
     /** When the user last tapped Start (epoch millis), 0 when never or since cleared. */
     fun startingSince(context: Context): Long = prefs(context).getLong(KEY_STARTING_SINCE, 0L)
 
@@ -124,7 +137,24 @@ object HalSurfaces {
     }
 
     /** The app's front door: the new UI in development builds, the classic dashboard otherwise. */
-    fun openAppIntent(context: Context): Intent =
-        Intent(context, if (BuildConfig.DEVELOPMENT) MainActivity::class.java else DashboardActivity::class.java)
+    fun openAppIntent(context: Context): Intent = openAppIntent(context, BuildConfig.DEVELOPMENT)
+
+    internal fun openAppIntent(context: Context, development: Boolean): Intent =
+        Intent(context, if (development) MainActivity::class.java else DashboardActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+
+    /**
+     * A widget tap that opens screen [key] ([ShortcutTarget]). Development builds route inside [MainActivity]; stable
+     * builds have no new UI, so every link opens [DashboardActivity]. The data URI makes each target's intent
+     * different for `PendingIntent` matching (extras are ignored there), so taps never reuse each other's target.
+     */
+    fun deepLinkIntent(context: Context, key: String, development: Boolean = BuildConfig.DEVELOPMENT): Intent =
+        openAppIntent(context, development)
+            .setData(android.net.Uri.Builder().scheme("hal-widget").authority("open").appendQueryParameter("t", key).build())
+            .apply {
+                if (development) {
+                    putExtra(MainActivity.EXTRA_TARGET, key)
+                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                }
+            }
 }

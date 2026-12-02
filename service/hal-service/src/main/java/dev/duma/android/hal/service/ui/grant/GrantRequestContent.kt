@@ -78,7 +78,7 @@ import kotlinx.coroutines.delay
 const val GRANT_ARM_DELAY_MS = 800L
 
 /** M3 dialog scrim (scrim colour at 32%); the overlay window applies the same amount as window dim. */
-const val GRANT_SCRIM_ALPHA = 0.32f
+const val GRANT_SCRIM_ALPHA = 0.5f
 
 private val MaxDialogWidth = 560.dp
 private val ShortScreenHeight = 480.dp

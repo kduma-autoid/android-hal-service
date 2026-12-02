@@ -5,6 +5,8 @@ import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.testing.unit.GlanceAppWidgetUnitTest
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
 import androidx.glance.testing.unit.hasText
+import dev.duma.android.hal.service.auth.AccessDecision
+import dev.duma.android.hal.service.ui.overview.AttentionKind
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -20,6 +22,36 @@ class HalWidgetTest {
     private val stopped = SurfaceState(SurfaceStatus.Stopped)
     private val crashed = SurfaceState(SurfaceStatus.Crashed, stoppedAtMillis = 1_700_000_000_000L)
 
+    private val data = WidgetData(
+        attention = listOf(
+            WidgetAttention(AttentionKind.KeyboardFilterOff, listOf("MSR605X"), 1, false, "settings/device-setup#KeyboardFilter"),
+            WidgetAttention(AttentionKind.InterfaceNoProvider, listOf("Light", "Sunmi Status Light", "light"), 0, false, "hardware/interface/light"),
+        ),
+        devices = listOf(
+            WidgetDevice("light", "Light", 0, 1), WidgetDevice("printer", "Printer", 3, 5), WidgetDevice("scale", "Scale", 1, 1),
+        ),
+        plugins = 17, pluginIssues = 4, tokens = 4, fullAccessTokens = 1,
+        requests = listOf(
+            WidgetRequest("pos-frontend", AccessDecision.TimedOut, 1_700_000_000_000L),
+            WidgetRequest("unknown-client", AccessDecision.Denied, 1_700_000_000_000L - 1),
+            WidgetRequest("kiosk", AccessDecision.AllowedToday, 1_700_000_000_000L - 2),
+        ),
+    )
+
+    private fun render(
+        state: SurfaceState,
+        size: DpSize,
+        widget: WidgetData,
+        checks: GlanceAppWidgetUnitTest.() -> Unit,
+    ) = runBlocking {
+        runGlanceAppWidgetUnitTest {
+            setContext(androidx.test.core.app.ApplicationProvider.getApplicationContext())
+            setAppWidgetSize(size)
+            provideComposable { HalWidgetContent(state, widget) }
+            checks()
+        }
+    }
+
     private fun render(state: SurfaceState, size: DpSize, checks: GlanceAppWidgetUnitTest.() -> Unit) =
         runBlocking {
             runGlanceAppWidgetUnitTest {
@@ -30,21 +62,21 @@ class HalWidgetTest {
             }
         }
 
-    @Test fun `2x1 running`() = render(running, HalWidget.SMALL) {
+    @Test fun `2x1 running`() = render(running, SMALL_SIZE) {
         onNode(hasText("HAL Service")).assertExists()
         onNode(hasText("Running")).assertExists()
     }
 
-    @Test fun `2x1 needs attention counts the items`() = render(attention, HalWidget.SMALL) {
+    @Test fun `2x1 needs attention counts the items`() = render(attention, SMALL_SIZE) {
         onNode(hasText("Running · 2 to check")).assertExists()
     }
 
-    @Test fun `2x1 stopped invites a tap`() = render(stopped, HalWidget.SMALL) {
+    @Test fun `2x1 stopped invites a tap`() = render(stopped, SMALL_SIZE) {
         onNode(hasText("Stopped")).assertExists()
         onNode(hasText("Tap to start")).assertExists()
     }
 
-    @Test fun `2x1 crashed says crashed and invites a tap`() = render(crashed, HalWidget.SMALL) {
+    @Test fun `2x1 crashed says crashed and invites a tap`() = render(crashed, SMALL_SIZE) {
         onNode(hasText("Crashed")).assertExists()
         onNode(hasText("Tap to start")).assertExists()
     }
@@ -57,38 +89,7 @@ class HalWidgetTest {
         render(crashed, DpSize(72.dp, 72.dp)) { onNode(hasText("Crashed")).assertExists() }
     }
 
-    @Test fun `4x2 running shows address, attention row and Open`() = render(attention, DpSize(250.dp, 160.dp)) {
-        onNode(hasText("127.0.0.1:8400")).assertExists()
-        onNode(hasText("2 things need attention")).assertExists()
-        onNode(hasText("Open")).assertExists()
-        onNode(hasText("Start service")).assertDoesNotExist()
-    }
-
-    @Test fun `4x2 running without attention has no attention row`() = render(running, HalWidget.MEDIUM) {
-        onNode(hasText("1 thing needs attention")).assertDoesNotExist()
-        onNode(hasText("Open")).assertExists()
-    }
-
-    @Test fun `4x2 stopped offers Start service and no address`() = render(stopped, HalWidget.MEDIUM) {
-        onNode(hasText("Start service")).assertExists()
-        onNode(hasText("Apps can't reach hardware.")).assertExists()
-        onNode(hasText("127.0.0.1:8400")).assertDoesNotExist()
-    }
-
-    @Test fun `4x2 crashed says stopped unexpectedly and offers Start service`() = render(crashed, HalWidget.MEDIUM) {
-        val at = android.text.format.DateFormat.getTimeFormat(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>())
-            .format(java.util.Date(crashed.stoppedAtMillis!!))
-        onNode(hasText("Stopped unexpectedly · $at")).assertExists()
-        onNode(hasText("Start service")).assertExists()
-    }
-
-    @Test fun `4x2 at the minimum height keeps one detail line, attention before the address`() = render(attention, HalWidget.MEDIUM) {
-        onNode(hasText("2 things need attention")).assertExists()
-        onNode(hasText("127.0.0.1:8400")).assertDoesNotExist()
-        onNode(hasText("Open")).assertExists()
-    }
-
-    @Test fun `2x1 on a wide-celled launcher has more text and no button`() = render(running, DpSize(480.dp, 110.dp)) {
+    @Test fun `2x1 on a wide-celled launcher has more text and no button`() = render(running, DpSize(260.dp, 110.dp)) {
         // The Small layout: the whole widget is the tap target.
         onNode(hasText("127.0.0.1:8400")).assertExists()
         onNode(hasText("Open")).assertDoesNotExist()
@@ -97,11 +98,183 @@ class HalWidgetTest {
 
     @Test fun `starting is shown in every layout`() {
         val starting = SurfaceState(SurfaceStatus.Starting)
-        render(starting, HalWidget.SMALL) { onNode(hasText("Starting…")).assertExists() }
+        render(starting, SMALL_SIZE) { onNode(hasText("Starting…")).assertExists() }
         render(starting, DpSize(72.dp, 72.dp)) { onNode(hasText("Starting…")).assertExists() }
-        render(starting, DpSize(250.dp, 160.dp)) {
-            onAllNodes(hasText("Starting…")).assertCountEquals(2) // status and the disabled button
-            onNode(hasText("Start service")).assertDoesNotExist()
+    }
+
+    // ------------------------------------------------------------ #13b
+
+    private val attentionState = SurfaceState(SurfaceStatus.NeedsAttention, attention = 2)
+
+    @Test fun `large running with attention shows every section`() = render(attentionState, LARGE_SIZE, data) {
+        onNode(hasText("HAL Service")).assertExists()
+        onNode(hasText("127.0.0.1:8400")).assertExists()
+        onNode(hasText("Running")).assertExists()
+        onNode(hasText("Open")).assertExists()
+        onNode(hasText("Needs attention")).assertExists()
+        onNode(hasText("Keyboard filter is off")).assertExists()
+        onNode(hasText("Light has no working provider")).assertExists()
+        onNode(hasText("Hardware")).assertExists()
+        onNode(hasText("No provider")).assertExists()
+        onNode(hasText("3 of 5 ready")).assertExists()
+        onNode(hasText("17 plugins · 4 with issues")).assertExists()
+        onNode(hasText("Recent requests")).assertExists()
+        onNode(hasText("pos-frontend")).assertExists()
+        onNode(hasText("Timed out")).assertExists()
+        onNode(hasText("Denied")).assertExists()
+        onNode(hasText("4 tokens · 1 with full access")).assertExists()
+    }
+
+    @Test fun `large running without attention keeps the section with a check row`() = render(running, LARGE_SIZE, data.copy(attention = emptyList())) {
+        onNode(hasText("Needs attention")).assertExists()
+        onNode(hasText("Nothing needs attention")).assertExists()
+    }
+
+    @Test fun `large shows at most three attention rows and a more link`() {
+        val many = data.copy(attention = List(5) { WidgetAttention(AttentionKind.LanReachable, emptyList(), 0, false, "connections/server") })
+        render(attentionState, LARGE_SIZE, many) {
+            onAllNodes(hasText("Service is reachable from the network")).assertCountEquals(3)
+            onNode(hasText("+2 more")).assertExists()
         }
+    }
+
+    @Test fun `large caps the grid at six tiles and the last one says how many more`() {
+        val devices = List(9) { WidgetDevice("i$it", "Device $it", 1, 1) }
+        render(running, LARGE_SIZE, data.copy(attention = emptyList(), devices = devices)) {
+            onNode(hasText("Device 4")).assertExists()
+            onNode(hasText("Device 5")).assertDoesNotExist()
+            onNode(hasText("+4 more")).assertExists()
+        }
+    }
+
+    @Test fun `large stopped hides hardware and tokens but keeps requests`() = render(stopped, LARGE_SIZE, data.copy(attention = emptyList(), devices = emptyList(), tokens = 0, fullAccessTokens = 0, plugins = 0, pluginIssues = 0)) {
+        onNode(hasText("Start service")).assertExists()
+        onNode(hasText("Open")).assertDoesNotExist()
+        onNode(hasText("Stopped")).assertExists()
+        onNode(hasText("Start the service to see hardware.")).assertExists()
+        onNode(hasText("Recent requests")).assertExists()
+        onNode(hasText("pos-frontend")).assertExists()
+        onNode(hasText("Needs attention")).assertDoesNotExist()
+        onNode(hasText("4 tokens · 1 with full access")).assertDoesNotExist()
+    }
+
+    @Test fun `large crashed names the time and offers Start service`() = render(crashed, LARGE_SIZE, data.copy(attention = emptyList(), devices = emptyList())) {
+        val at = android.text.format.DateFormat.getTimeFormat(androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>())
+            .format(java.util.Date(crashed.stoppedAtMillis!!))
+        onNode(hasText("Crashed")).assertExists()
+        onNode(hasText("Stopped unexpectedly · $at")).assertExists()
+        onNode(hasText("Start service")).assertExists()
+        onNode(hasText("Start the service to see hardware.")).assertExists()
+    }
+
+    @Test fun `large starting has no button and says so`() = render(SurfaceState(SurfaceStatus.Starting), LARGE_SIZE, data.copy(attention = emptyList(), devices = emptyList())) {
+        onNode(hasText("Starting…")).assertExists()
+        onNode(hasText("Start service")).assertDoesNotExist()
+        onNode(hasText("Open")).assertDoesNotExist()
+    }
+
+    @Test fun `large with the privacy switch off has no requests section`() = render(attentionState, LARGE_SIZE, data.copy(showRequests = false, requests = emptyList())) {
+        onNode(hasText("Recent requests")).assertDoesNotExist()
+        onNode(hasText("pos-frontend")).assertDoesNotExist()
+        onNode(hasText("Hardware")).assertExists()
+        onNode(hasText("3 of 5 ready")).assertExists()
+    }
+
+    @Test fun `large without any request says so`() = render(running, LARGE_SIZE, data.copy(requests = emptyList())) {
+        onNode(hasText("No requests yet")).assertExists()
+    }
+
+    @Test fun `medium running shows two attention rows, the strip, requests and tokens`() = render(attentionState, MEDIUM_SIZE, data) {
+        onNode(hasText("Open")).assertExists()
+        onNode(hasText("Keyboard filter is off")).assertExists()
+        onNode(hasText("Light has no working provider")).assertExists()
+        onNode(hasText("17 plugins · 4 with issues")).assertExists()
+        onNode(hasText("Recent requests")).assertExists()
+        onNode(hasText("pos-frontend")).assertExists()
+        onNode(hasText("unknown-client")).assertExists()
+        onNode(hasText("kiosk")).assertDoesNotExist() // two rows only
+        onNode(hasText("4 tokens · 1 with full access")).assertExists()
+    }
+
+    @Test fun `medium stopped says to start the service`() = render(stopped, MEDIUM_SIZE, data.copy(attention = emptyList(), devices = emptyList())) {
+        onNode(hasText("Start service")).assertExists()
+        onNode(hasText("Start the service to see hardware.")).assertExists()
+        onNode(hasText("pos-frontend")).assertExists()
+    }
+
+    @Test fun `medium with the privacy switch off has no requests`() = render(running, MEDIUM_SIZE, data.copy(showRequests = false, requests = emptyList())) {
+        onNode(hasText("Recent requests")).assertDoesNotExist()
+    }
+
+    @Test fun `tall narrow shows chip, address, attention count, devices and the action`() = render(attentionState, TALL_SIZE, data) {
+        onNode(hasText("Running")).assertExists()
+        onNode(hasText("127.0.0.1:8400")).assertExists()
+        onNode(hasText("2 things need attention")).assertExists()
+        onNode(hasText("Light")).assertExists()
+        onNode(hasText("Printer")).assertExists()
+        onNode(hasText("Open")).assertExists()
+    }
+
+    @Test fun `tall narrow caps devices at four with a more link`() {
+        val devices = List(6) { WidgetDevice("i$it", "Device $it", 1, 1) }
+        render(running, TALL_SIZE, data.copy(attention = emptyList(), devices = devices)) {
+            onNode(hasText("Device 3")).assertExists()
+            onNode(hasText("Device 4")).assertDoesNotExist()
+            onNode(hasText("+2 more")).assertExists()
+        }
+    }
+
+    @Test fun `tall narrow stopped offers Start service and no devices`() = render(stopped, TALL_SIZE, WidgetData.Empty) {
+        onNode(hasText("Start service")).assertExists()
+        onNode(hasText("Apps can't reach hardware.")).assertExists()
+    }
+
+    @Test fun `tall narrow crashed says when`() = render(crashed, TALL_SIZE, WidgetData.Empty) {
+        onNode(hasText("Crashed")).assertExists()
+        onNode(hasText("Start service")).assertExists()
+    }
+
+    @Test fun `wide short shows the first attention item with a count and Open`() = render(attentionState, WIDE_SHORT_SIZE, data) {
+        onNode(hasText("Keyboard filter is off")).assertExists()
+        onNode(hasText("+1")).assertExists()
+        onNode(hasText("127.0.0.1:8400")).assertExists()
+        onNode(hasText("Open")).assertExists()
+    }
+
+    @Test fun `wide short running without attention says so`() = render(running, WIDE_SHORT_SIZE, data.copy(attention = emptyList())) {
+        onNode(hasText("Nothing needs attention")).assertExists()
+    }
+
+    @Test fun `wide short stopped and crashed offer Start service`() {
+        render(stopped, WIDE_SHORT_SIZE, WidgetData.Empty) {
+            onNode(hasText("Start service")).assertExists()
+            onNode(hasText("Apps can't reach hardware.")).assertExists()
+        }
+        render(crashed, WIDE_SHORT_SIZE, WidgetData.Empty) {
+            onNode(hasText("Crashed")).assertExists()
+            onNode(hasText("Start service")).assertExists()
+        }
+    }
+
+    @Test fun `a phone 4x1 has no device strip`() {
+        // Not asserting images; the hint text of a stopped service is shown only when there is height for it.
+        render(stopped, DpSize(330.dp, 90.dp), WidgetData.Empty) { onNode(hasText("Start the service to see hardware.")).assertDoesNotExist() }
+        render(stopped, WIDE_SHORT_SIZE, WidgetData.Empty) { onNode(hasText("Start the service to see hardware.")).assertExists() }
+    }
+
+    @Test fun `starting is shown in every large layout`() {
+        val starting = SurfaceState(SurfaceStatus.Starting)
+        listOf(TALL_SIZE, WIDE_SHORT_SIZE, MEDIUM_SIZE, LARGE_SIZE).forEach { size ->
+            render(starting, size, WidgetData.Empty) { onNode(hasText("Starting…")).assertExists() }
+        }
+    }
+
+    private companion object {
+        // Sunmi FLEX 3, measured on the launcher.
+        val SMALL_SIZE = DpSize(177.dp, 133.dp)
+        val WIDE_SHORT_SIZE = DpSize(397.dp, 133.dp)
+        val TALL_SIZE = DpSize(177.dp, 365.dp)
+        val MEDIUM_SIZE = DpSize(397.dp, 365.dp)
+        val LARGE_SIZE = DpSize(616.dp, 598.dp)
     }
 }

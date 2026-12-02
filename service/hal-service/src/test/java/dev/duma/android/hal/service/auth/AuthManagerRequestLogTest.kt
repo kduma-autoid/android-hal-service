@@ -24,6 +24,7 @@ class AuthManagerRequestLogTest {
         override suspend fun insert(entity: AccessRequestEntity): Long { beforeInsert(); rows += entity.copy(id = rows.size + 1L); return rows.size.toLong() }
         override fun observeAll() = MutableStateFlow(rows.toList())
         override suspend fun getAll() = rows.toList()
+        override suspend fun getRecent(limit: Int) = rows.takeLast(limit).reversed()
         override fun observeNotShownSince(since: Long) = MutableStateFlow(0)
         override suspend fun countNotShownSince(since: Long) = 0
         override suspend fun deleteOlderThan(cutoff: Long) {}

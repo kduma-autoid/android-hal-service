@@ -20,6 +20,8 @@ data class SettingsUiState(
     val keyboardFilter: SetupRowUi? = null,
     val keyboardPlugins: List<String> = emptyList(),
     val about: AboutInfo = AboutInfo("", "generic", false),
+    /** "Show recent access requests on the widget" (privacy switch, default on). */
+    val widgetShowRequests: Boolean = true,
 ) {
     val rows: List<SetupRowUi> get() = listOfNotNull(notifications, overlay, keyboardFilter)
 }
@@ -34,4 +36,5 @@ data class SettingsCallbacks(
     val onHowTo: (SetupRow) -> Unit = {},
     val onDismissHelp: () -> Unit = {},
     val onTryAgain: (SetupRow) -> Unit = {},
+    val onWidgetShowRequests: (Boolean) -> Unit = {},
 )

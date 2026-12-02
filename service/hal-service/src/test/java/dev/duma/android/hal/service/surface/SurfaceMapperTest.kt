@@ -60,32 +60,40 @@ class SurfaceMapperTest {
         assertEquals(TileKind.Active, SurfaceMapper.tile(map(true), starting = true).kind)
     }
 
-    @Test fun `sizes pick the layout`() {
-        assertEquals(WidgetLayout.Tiny, SurfaceMapper.layout(40f, 40f))
-        assertEquals(WidgetLayout.Tiny, SurfaceMapper.layout(72f, 72f))
-        assertEquals(WidgetLayout.Small, SurfaceMapper.layout(110f, 40f))
-        assertEquals(WidgetLayout.Small, SurfaceMapper.layout(250f, 80f))
-        assertEquals(WidgetLayout.Medium, SurfaceMapper.layout(250f, 120f))
-        assertEquals(WidgetLayout.Medium, SurfaceMapper.layout(360f, 180f))
-    }
-
-    @Test fun `wide-celled launcher 1x1 and 2x1 never get the button layout`() {
-        // Sunmi FLEX 3 (1506x847 dp): a cell is about 230x110 dp.
-        assertEquals(WidgetLayout.Small, SurfaceMapper.layout(230f, 110f)) // 1x1
-        assertEquals(WidgetLayout.Small, SurfaceMapper.layout(480f, 110f)) // 2x1
-        assertEquals(WidgetLayout.Small, SurfaceMapper.layout(1000f, 119f)) // wide but short, whatever the width
-    }
-
-    @Test fun `wide-celled launcher 4x2 and larger get the medium layout`() {
-        assertEquals(WidgetLayout.Medium, SurfaceMapper.layout(940f, 230f)) // 4x2
-        assertEquals(WidgetLayout.Medium, SurfaceMapper.layout(940f, 350f)) // 4x3
-        assertEquals(WidgetLayout.Medium, SurfaceMapper.layout(480f, 230f)) // 2x2
+    @Test fun `Sunmi FLEX 3 sizes measured on the launcher`() {
+        assertEquals(WidgetLayout.Small, SurfaceMapper.layout(177f, 133f)) // 1x1
+        assertEquals(WidgetLayout.WideShort, SurfaceMapper.layout(397f, 133f)) // 2x1
+        assertEquals(WidgetLayout.TallNarrow, SurfaceMapper.layout(177f, 365f)) // 1x2
+        assertEquals(WidgetLayout.Medium, SurfaceMapper.layout(397f, 365f)) // 2x2
+        assertEquals(WidgetLayout.Large, SurfaceMapper.layout(616f, 598f)) // 3x2
     }
 
     @Test fun `phone sizes`() {
         assertEquals(WidgetLayout.Tiny, SurfaceMapper.layout(57f, 102f)) // 1x1
-        assertEquals(WidgetLayout.Small, SurfaceMapper.layout(130f, 102f)) // 2x1
-        assertEquals(WidgetLayout.Medium, SurfaceMapper.layout(250f, 130f)) // 4x2
+        assertEquals(WidgetLayout.Tiny, SurfaceMapper.layout(73f, 73f))
+        assertEquals(WidgetLayout.Small, SurfaceMapper.layout(150f, 80f)) // 2x1
+        assertEquals(WidgetLayout.Small, SurfaceMapper.layout(180f, 90f))
+        assertEquals(WidgetLayout.TallNarrow, SurfaceMapper.layout(160f, 250f)) // 2x2, 2x3
+        assertEquals(WidgetLayout.WideShort, SurfaceMapper.layout(330f, 90f)) // 4x1
+        assertEquals(WidgetLayout.WideShort, SurfaceMapper.layout(360f, 190f)) // 4x2
+        assertEquals(WidgetLayout.Medium, SurfaceMapper.layout(330f, 300f)) // 4x3
+        assertEquals(WidgetLayout.Medium, SurfaceMapper.layout(360f, 420f)) // 4x4
+    }
+
+    @Test fun `breakpoints are inclusive at the lower edge`() {
+        assertEquals(WidgetLayout.Tiny, SurfaceMapper.layout(129f, 500f))
+        assertEquals(WidgetLayout.Small, SurfaceMapper.layout(130f, 199f))
+        assertEquals(WidgetLayout.TallNarrow, SurfaceMapper.layout(130f, 200f))
+        assertEquals(WidgetLayout.TallNarrow, SurfaceMapper.layout(279f, 900f))
+        assertEquals(WidgetLayout.WideShort, SurfaceMapper.layout(280f, 199f))
+        assertEquals(WidgetLayout.Medium, SurfaceMapper.layout(280f, 200f))
+        assertEquals(WidgetLayout.Medium, SurfaceMapper.layout(519f, 900f))
+        assertEquals(WidgetLayout.Large, SurfaceMapper.layout(520f, 300f))
+    }
+
+    @Test fun `wide but not tall enough stays medium or wide-short, never large`() {
+        assertEquals(WidgetLayout.Medium, SurfaceMapper.layout(616f, 299f)) // tablet in landscape
+        assertEquals(WidgetLayout.WideShort, SurfaceMapper.layout(900f, 150f))
     }
 
     @Test fun `a recent tap shows Starting until the service is up or the timeout passes`() {

@@ -21,6 +21,11 @@ class SettingsMapperTest {
         assertEquals(SetupStatus.Missing, ui.keyboardFilter?.status)
     }
 
+    @Test fun `the widget privacy switch is on by default and follows the stored value`() {
+        assertTrue(SettingsViewModel.map(PreviewHalState.running, about).widgetShowRequests)
+        assertFalse(SettingsViewModel.map(PreviewHalState.running, about, widgetShowRequests = false).widgetShowRequests)
+    }
+
     @Test fun `notifications row is hidden below Android 13`() {
         assertNull(SettingsViewModel.map(PreviewHalState.setupNeededNoNotifications, about).notifications)
     }
