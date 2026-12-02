@@ -151,6 +151,7 @@ const pluginBundles = [
   'plugins/sunmi/sunmiperipher/plugin-sunmi-sunmiperipher-bundle',
   'plugins/sunmi/sunmiscannersdk/plugin-sunmi-sunmiscannersdk-bundle',
   'plugins/sunmi/tms/plugin-sunmi-tms-bundle',
+  'plugins/newland/plugin-newland-bundle',
 ];
 
 try {

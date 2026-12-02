@@ -1,7 +1,7 @@
 # Newland CEM200-SM: USB i protokół komend (specyfikacja referencyjna)
 
 Ustalenia o skanerze **Newland Auto-ID NLS-CEM200-SM** (Sunmi sprzedaje go jako „CPad Price Checker”), podłączonym po USB
-do Sunmi FLEX 3. Dokument dotyczy samego urządzenia; plugin HAL jeszcze nie istnieje.
+do Sunmi FLEX 3. Dokument dotyczy samego urządzenia; jak korzysta z niego HAL, opisuje [`newland-cem200.md`](newland-cem200.md).
 
 **Źródła i pewność.** (1) Instrukcja „Scanner Settings.pdf” ze strony
 [docs.sunmi.com](https://docs.sunmi.com/read/en-US/xzfmeghjk546) (rozdz. 7–12, numery stron drukowane), (2) próby z 1–2 grudnia
