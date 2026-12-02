@@ -61,9 +61,11 @@ internal object Cem200Settings {
     private fun preamble(name: String) =
         ScannerOption.choice(Key.of(name), linkedMapOf("none" to 0, "system" to 1, "country" to 2), "system")
 
+    val EAN13_CHECK_DIGIT = Key.of("E13CHK")
+
     val options: ScannerOptionTable<Key> = linkedMapOf(
         "EAN13" to linkedMapOf(
-            "transmitCheckDigit" to transmitCheckDigit("E13CHK"),
+            "transmitCheckDigit" to transmitCheckDigit(EAN13_CHECK_DIGIT.toString()),
             "addOn2" to switch("E13AD2"),
             "addOn5" to switch("E13AD5"),
             "requireAddOn" to switch("E13REQ"),

@@ -57,6 +57,7 @@ include(":plugins:dymo:plugin-dymo-m10-lib")
 include(":plugins:dymo:plugin-dymo-bundle")
 
 include(":plugins:newland:plugin-newland-scanner-cem200-lib")
+include(":plugins:newland:plugin-newland-bundle")
 
 include(":plugins:sunmi:plugin-sunmi-bundle")
 include(":plugins:sunmi:plugin-sunmi-printer-lib")

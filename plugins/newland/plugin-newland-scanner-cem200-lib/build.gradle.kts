@@ -34,9 +34,17 @@ android {
 dependencies {
     implementation(project(":service:hal-contract"))
     implementation(project(":plugins:common:usb-scanner-lib"))
+    implementation(project(":plugins:common:scan-feedback-lib"))
+    implementation(libs.androidx.core.ktx)
+    implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotlin.test)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.junit)
+    testImplementation(libs.junit.vintage.engine)
+    testImplementation(libs.robolectric)
 }
 
 tasks.withType<Test> { useJUnitPlatform() }
