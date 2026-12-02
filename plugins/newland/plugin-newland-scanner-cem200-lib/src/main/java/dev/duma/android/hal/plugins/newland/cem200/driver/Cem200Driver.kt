@@ -20,7 +20,12 @@ internal class Cem200Driver(context: Context, private val listener: Listener) {
         fun onError(code: String, message: String) {}
     }
 
-    private class Connection(override val device: UsbDevice, val controller: Cem200Controller, val info: Cem200Controller.DeviceInfo) :
+    private class Connection(
+        override val device: UsbDevice,
+        val link: Cem200Link,
+        val controller: Cem200Controller,
+        val info: Cem200Controller.DeviceInfo,
+    ) :
         UsbScannerLifecycle.Connection
 
     private val app = context.applicationContext
@@ -29,6 +34,8 @@ internal class Cem200Driver(context: Context, private val listener: Listener) {
     private val prefs = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
 
     @Volatile private var stateValue = State.DISCONNECTED
+    /** The controller [UsbScannerLifecycle.Connector.connect] is preparing. */
+    @Volatile private var connecting: Cem200Controller? = null
     val state: State get() = stateValue
 
     /** Keep the scanner's own beep off: the device beeps instead. Takes effect on the next connection. */
@@ -44,17 +51,27 @@ internal class Cem200Driver(context: Context, private val listener: Listener) {
                 val link = Cem200UsbLink.open(usb, device, onMessage = { controller?.onMessage(it) }, onFramingError = { error("hid_framing", it) })
                 val store = Store("${device.vendorId}:${device.productId}:${device.serialNumberOrNull()}")
                 controller = Cem200Controller(link, store, controllerEvents)
+                connecting = controller
                 return try {
-                    Connection(device, controller, controller.initialize(muteScannerBeep))
+                    Connection(device, link, controller, controller.initialize(muteScannerBeep))
                 } catch (e: Throwable) {
                     controller.release()
                     throw e
+                } finally {
+                    connecting = null
                 }
             }
 
-            override suspend fun disconnect(connection: Connection) = connection.controller.release()
+            override suspend fun disconnect(connection: Connection, reason: UsbScannerLifecycle.Release) = when (reason) {
+                UsbScannerLifecycle.Release.CLOSE -> connection.controller.release()
+                UsbScannerLifecycle.Release.DETACHED -> connection.link.close()
+            }
 
             override fun detached(connection: Connection) = connection.controller.detached()
+
+            override fun detachedWhileConnecting(device: UsbDevice) {
+                connecting?.detached()
+            }
         },
         object : UsbScannerLifecycle.Listener {
             override fun onLink(link: UsbScannerLifecycle.Link) = publish(

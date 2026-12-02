@@ -1,33 +1,25 @@
 package dev.duma.android.hal.plugins.sunmi.scanner.ss2222.driver
 
-import android.app.PendingIntent
-import android.content.BroadcastReceiver
 import android.content.Context
-import android.content.Intent
-import android.content.IntentFilter
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
-import androidx.core.content.ContextCompat
+import dev.duma.android.hal.plugins.common.usbscanner.Reenumerating
+import dev.duma.android.hal.plugins.common.usbscanner.ReportedFailure
+import dev.duma.android.hal.plugins.common.usbscanner.ScannerException
+import dev.duma.android.hal.plugins.common.usbscanner.UsbScannerLifecycle
 import dev.duma.android.hal.plugins.sunmi.scanner.ss2222.BuildConfig
 import dev.duma.android.hal.plugins.sunmi.scanner.ss2222.Ss2222Parameters
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.launch
-import kotlinx.coroutines.runBlocking
-import kotlinx.coroutines.sync.Mutex
-import kotlinx.coroutines.sync.withLock
-import kotlinx.coroutines.withTimeoutOrNull
 
 /** How the scanner presents itself on USB (`F2 01`); see docs/spec/sunmi-ss2222-protocol.md. */
 enum class UsbMode {
@@ -38,34 +30,10 @@ enum class UsbMode {
     DATA,
 }
 
-internal enum class PermissionDisposition { STALE, DENIED, GRANTED }
-internal enum class ScannerMultiplicity { NONE, SINGLE, AMBIGUOUS }
-
-internal fun evaluatePermissionResult(
-    expectedGeneration: Int,
-    expectedDeviceId: Int,
-    expectedDeviceName: String,
-    resultGeneration: Int,
-    resultDeviceId: Int,
-    resultDeviceName: String,
-    isScanner: Boolean,
-    granted: Boolean,
-    hasPermission: Boolean,
-): PermissionDisposition = when {
-    resultGeneration != expectedGeneration ||
-        resultDeviceId != expectedDeviceId ||
-        resultDeviceName != expectedDeviceName ||
-        !isScanner -> PermissionDisposition.STALE
-    !granted || !hasPermission -> PermissionDisposition.DENIED
-    else -> PermissionDisposition.GRANTED
-}
-
-internal fun scannerMultiplicity(count: Int): ScannerMultiplicity = when (count) {
-    0 -> ScannerMultiplicity.NONE
-    1 -> ScannerMultiplicity.SINGLE
-    else -> ScannerMultiplicity.AMBIGUOUS
-}
-
+/**
+ * The SS2222 as the plugin sees it. Finding, permission, hot-plug and closing are [UsbScannerLifecycle]'s; this adds the
+ * SSI session ([Ss2222Controller]) and the scanner's two USB identities.
+ */
 class Ss2222Driver(
     context: Context,
     private val listener: Listener,
@@ -95,45 +63,35 @@ class Ss2222Driver(
     }
 
     class DriverException(
-        val code: String,
+        code: String,
         message: String,
         cause: Throwable? = null,
-    ) : Exception(message, cause)
+    ) : ScannerException(code, message, cause)
 
-    private data class PermissionRequest(
-        val generation: Int,
-        val deviceId: Int,
-        val deviceName: String,
-    )
+    private class Connection(
+        override val device: UsbDevice,
+        val transport: AndroidUsbMessageTransport,
+    ) : UsbScannerLifecycle.Connection
 
     private val app = context.applicationContext
     private val usb = app.getSystemService(Context.USB_SERVICE) as UsbManager
     private val main = Handler(Looper.getMainLooper())
-    private val job = SupervisorJob()
-    private val scope = CoroutineScope(job + Dispatchers.IO)
-    private val wantOpen = AtomicBoolean(false)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val closing = AtomicBoolean(false)
-    private val permissionGeneration = AtomicInteger(0)
-    private val lifecycleGeneration = AtomicLong(0)
-    private val permissionAction = "${app.packageName}.SS2222_USB_PERMISSION.${hashCode()}"
-    private val receiverLock = Any()
-    private val closeLock = Any()
-    private val connectMutex = Mutex()
+    /** Changes with every transport opened or let go: a code posted for an older one is dropped. */
+    private val transportGeneration = AtomicLong(0)
 
     @Volatile
     private var stateValue = State.DISCONNECTED
     @Volatile
     private var deviceInfoValue: DeviceInfo? = null
+    /** The transport being prepared or open: set before [UsbScannerLifecycle] knows the connection. */
     @Volatile
     private var activeTransport: AndroidUsbMessageTransport? = null
-    @Volatile
-    private var permissionRequest: PermissionRequest? = null
-    @Volatile
-    private var receiversRegistered = false
-    @Volatile
-    private var requireHotplug = false
-    @Volatile
-    private var invalidatedDeviceKey: String? = null
+        set(value) {
+            field = value
+            transportGeneration.incrementAndGet()
+        }
     @Volatile
     private var closed = false
 
@@ -154,10 +112,6 @@ class Ss2222Driver(
     /** The USB mode of the open scanner, or null when none is open. */
     val usbMode: UsbMode? get() = activeTransport?.mode
 
-    /** Until this uptime, a scanner leaving the bus is an intended mode switch: report CONNECTING. */
-    @Volatile
-    private var modeSwitchUntilMs = 0L
-
     /** See [Ss2222Controller.keepScanningEnabled]. */
     var keepScanningEnabled: Boolean
         get() = controller.keepScanningEnabled
@@ -176,13 +130,10 @@ class Ss2222Driver(
 
             override fun onBarcode(source: MessageTransport, raw: ByteArray) {
                 val android = source as? AndroidUsbMessageTransport ?: return
-                val generation = lifecycleGeneration.get()
+                val generation = transportGeneration.get()
                 if (activeTransport !== android) return
                 main.post {
-                    if (
-                        generation == lifecycleGeneration.get() &&
-                        activeTransport === android && !closed
-                    ) {
+                    if (generation == transportGeneration.get() && activeTransport === android && !closed) {
                         listener.onBarcode(raw.copyOf())
                     }
                 }
@@ -200,12 +151,12 @@ class Ss2222Driver(
             }
 
             override fun onRevision(packet: SsiCodec.Packet) {
-                val generation = lifecycleGeneration.get()
+                val generation = transportGeneration.get()
                 val info = parseRevision(packet.data)
                 if (info.model != EXPECTED_MODEL) {
                     throw DriverException("unexpected_model", "Expected $EXPECTED_MODEL, got ${info.model}")
                 }
-                if (generation != lifecycleGeneration.get() || activeTransport == null || closing.get()) {
+                if (generation != transportGeneration.get() || activeTransport == null || closing.get()) {
                     throw DriverException("device_disconnected", "Scanner changed while reading revision")
                 }
                 deviceInfoValue = info
@@ -214,30 +165,86 @@ class Ss2222Driver(
             override fun onTransportInvalidated(transport: MessageTransport) {
                 val android = transport as? AndroidUsbMessageTransport ?: return
                 if (activeTransport === android) activeTransport = null
-                requireHotplug = true
-                invalidatedDeviceKey = android.deviceKey
-                val stillAttached = usb.deviceList.values.any {
-                    "${it.deviceId}:${it.deviceName}" == android.deviceKey
-                }
-                if (!stillAttached) {
-                    requireHotplug = false
-                    invalidatedDeviceKey = null
-                    publishState(State.DISCONNECTED)
-                }
+                // The SSI session is lost: wait for a replug (or the scanner's own re-enumeration out of data mode).
+                lifecycle.awaitReplug(android.device)
             }
         },
     )
 
-    fun open() {
-        if (closing.get() || closed) {
-            publishError("closing", "This driver instance is closing and cannot be reopened")
-            return
-        }
-        if (!wantOpen.compareAndSet(false, true)) return
-        lifecycleGeneration.incrementAndGet()
-        registerReceivers()
-        scope.launch { discoverAndConnect() }
-    }
+    private val lifecycle: UsbScannerLifecycle<Connection> = UsbScannerLifecycle(
+        app, TAG, ::isScanner,
+        object : UsbScannerLifecycle.Connector<Connection> {
+            override suspend fun connect(device: UsbDevice): Connection {
+                val transport = AndroidUsbMessageTransport.open(usb, device, usbCallbacks)
+                activeTransport = transport
+                val wanted = if (preferDataMode) UsbMode.DATA else UsbMode.KEYBOARD_HID
+                val switchTo = if (transport.mode != wanted) usbModeValue(wanted) else null
+                if (switchTo != null) lifecycle.expectReenumeration(MODE_SWITCH_TIMEOUT_MS)
+                try {
+                    controller.initialize(transport, switchTo)
+                } catch (e: Throwable) {
+                    lifecycle.cancelReenumeration()
+                    if (activeTransport === transport) activeTransport = null
+                    // A close in progress hands the scanner back through the controller, which still holds it.
+                    if (!closing.get()) transport.close()
+                    // The controller has reported it, or it was cut short by a detach, a close or an invalidation.
+                    throw ReportedFailure(e)
+                }
+                if (switchTo != null) {
+                    // The scanner is re-enumerating under its other identity; the attach broadcast opens it.
+                    if (activeTransport === transport) activeTransport = null
+                    transport.close()
+                    throw Reenumerating(MODE_SWITCH_TIMEOUT_MS)
+                }
+                return Connection(device, transport)
+            }
+
+            override suspend fun disconnect(connection: Connection, reason: UsbScannerLifecycle.Release) {
+                if (reason == UsbScannerLifecycle.Release.CLOSE) controller.controlledClose()
+                if (activeTransport === connection.transport) activeTransport = null
+                connection.transport.close()
+            }
+
+            override fun detached(connection: Connection) {
+                if (activeTransport === connection.transport) activeTransport = null
+                controller.onDetached(connection.transport)
+            }
+
+            // Fails the command initialize() waits on at once, instead of letting it time out and invalidate.
+            override fun detachedWhileConnecting(device: UsbDevice) {
+                val transport = activeTransport?.takeIf { it.device.deviceName == device.deviceName } ?: return
+                activeTransport = null
+                controller.onDetached(transport)
+            }
+
+            // Before close waits for a connect in progress: the controller aborts it and hands the scanner back.
+            override suspend fun closing() = controller.controlledClose()
+
+            override fun closed() {
+                activeTransport = null
+                deviceInfoValue = null
+                stateValue = State.DISCONNECTED
+                closed = true
+                main.post { listener.onStateChanged(State.DISCONNECTED) }
+                scope.cancel()
+            }
+        },
+        object : UsbScannerLifecycle.Listener {
+            override fun onLink(link: UsbScannerLifecycle.Link) = when (link) {
+                UsbScannerLifecycle.Link.DISCONNECTED -> publishState(State.DISCONNECTED)
+                UsbScannerLifecycle.Link.WAITING_FOR_PERMISSION -> publishState(State.WAITING_FOR_PERMISSION)
+                UsbScannerLifecycle.Link.CONNECTING -> publishState(State.CONNECTING)
+                // The controller reports IDLE once the scanner is prepared, and the session states after it.
+                UsbScannerLifecycle.Link.CONNECTED -> Unit
+                UsbScannerLifecycle.Link.ERROR -> publishState(State.ERROR)
+            }
+
+            override fun onError(code: String, message: String) = publishError(code, message)
+        },
+        retryFailedConnect = false,
+    )
+
+    fun open() = lifecycle.open()
 
     /** Starts a scan after the scanner acknowledges E9. Only one active scan is allowed. */
     suspend fun start(singleShot: Boolean) = controller.start(singleShot)
@@ -262,156 +269,31 @@ class Ss2222Driver(
     /** Returns the complete, checksum-validated SSI REPLY_REVISION packet. */
     suspend fun queryRevision(): ByteArray = controller.queryRevision()
 
+    /**
+     * Hands the scanner back (parameters restored, scanning enabled, keyboard mode) in the background; the caller waits
+     * at most [UsbScannerLifecycle.CLOSE_WAIT_MS]. The next driver waits for all of it before it opens the scanner.
+     */
     fun close() {
-        synchronized(closeLock) {
-            if (closed) return
-            if (!closing.compareAndSet(false, true)) return
-            wantOpen.set(false)
-            lifecycleGeneration.incrementAndGet()
-            permissionGeneration.incrementAndGet()
-            permissionRequest = null
-            // Not bound to this driver's scope, which is cancelled at the end. The next driver waits for
-            // it, see [discoverAndConnect].
-            val cleanup = chainClose {
-                try {
-                    controller.controlledClose()
-                    // Barrier against an open/initialize path which started before close().
-                    withTimeoutOrNull(CONNECT_BARRIER_TIMEOUT_MS) {
-                        connectMutex.withLock { }
-                    }
-                    activeTransport?.close()
-                } finally {
-                    activeTransport = null
-                    unregisterReceivers()
-                    deviceInfoValue = null
-                    stateValue = State.DISCONNECTED
-                    closed = true
-                    main.post {
-                        if (closed) listener.onStateChanged(State.DISCONNECTED)
-                    }
-                    scope.cancel()
-                }
-            }
-            // Usually done well within that. A scanner busy typing a code out answers only afterwards, which
-            // takes seconds, and the caller is the main thread: finish in the background then.
-            runBlocking(Dispatchers.IO) { withTimeoutOrNull(CLOSE_WAIT_MS) { cleanup.join() } }
-        }
+        if (!closing.compareAndSet(false, true)) return
+        lifecycle.close()
     }
 
-    private suspend fun discoverAndConnect() {
-        // A previous driver may still be handing the same scanner back.
-        lastClose?.join()
-        connectMutex.withLock { discoverAndConnectLocked() }
-    }
-
-    private suspend fun discoverAndConnectLocked() {
-        if (!wantOpen.get() || closing.get() || requireHotplug) return
-        val matches = usb.deviceList.values.filter(::isScanner)
-        when (scannerMultiplicity(matches.size)) {
-            ScannerMultiplicity.NONE -> publishState(State.DISCONNECTED)
-            ScannerMultiplicity.AMBIGUOUS -> {
-                permissionGeneration.incrementAndGet()
-                permissionRequest = null
-                lifecycleGeneration.incrementAndGet()
-                activeTransport?.let { active ->
-                    controller.controlledClose()
-                    if (activeTransport === active) activeTransport = null
-                }
-                publishState(State.ERROR)
-                publishError("ambiguous_device", "More than one SS2222 scanner is attached")
-            }
-            ScannerMultiplicity.SINGLE -> {
-                if (activeTransport == null && permissionRequest == null) {
-                    connectOrRequestPermissionLocked(matches.single())
-                }
-            }
-        }
-    }
-
-    private suspend fun connectOrRequestPermissionLocked(device: UsbDevice) {
-        if (!wantOpen.get() || closing.get() || requireHotplug || activeTransport != null) return
-        if (!usb.hasPermission(device)) {
-            requestPermission(device)
-            return
-        }
-        val generation = lifecycleGeneration.incrementAndGet()
-        publishState(State.CONNECTING, generation)
-        val transport = try {
-            AndroidUsbMessageTransport.open(usb, device, usbCallbacks)
-        } catch (e: Throwable) {
-            if (generation == lifecycleGeneration.get() && wantOpen.get() && !closing.get()) {
-                publishState(State.ERROR, generation)
-                val driver = e as? DriverException
-                publishError(
-                    driver?.code ?: "usb_open_failed",
-                    e.message ?: "Could not open scanner",
-                    generation,
-                )
-            }
-            return
-        }
-        if (!wantOpen.get() || closing.get() || generation != lifecycleGeneration.get()) {
-            transport.close()
-            return
-        }
-        activeTransport = transport
+    private suspend fun applyPreferredUsbMode() = lifecycle.exclusive { connection ->
+        val active = connection?.transport ?: return@exclusive
         val wanted = if (preferDataMode) UsbMode.DATA else UsbMode.KEYBOARD_HID
-        val switchTo = if (transport.mode != wanted) usbModeValue(wanted) else null
-        if (switchTo != null) expectModeSwitch()
-        try {
-            controller.initialize(transport, switchTo)
-        } catch (_: Throwable) {
-            modeSwitchUntilMs = 0L
-            if (activeTransport === transport) activeTransport = null
-            return
-        }
-        if (switchTo != null) {
-            // The scanner is re-enumerating under its other identity; the hotplug receiver opens it.
-            if (activeTransport === transport) activeTransport = null
-            transport.close()
-        }
-    }
-
-    private suspend fun applyPreferredUsbMode() = connectMutex.withLock {
-        val active = activeTransport ?: return@withLock
-        val wanted = if (preferDataMode) UsbMode.DATA else UsbMode.KEYBOARD_HID
-        if (active.mode == wanted || closing.get() || !wantOpen.get()) return@withLock
-        expectModeSwitch()
+        if (active.mode == wanted || closing.get()) return@exclusive
+        lifecycle.expectReenumeration(MODE_SWITCH_TIMEOUT_MS)
         try {
             controller.switchUsbMode(usbModeValue(wanted))
         } catch (e: Throwable) {
-            modeSwitchUntilMs = 0L
+            lifecycle.cancelReenumeration()
             val driver = e as? DriverException
             publishError(driver?.code ?: "usb_mode_failed", e.message ?: "Could not switch the scanner's USB mode")
-            return@withLock
+            return@exclusive
         }
         if (activeTransport === active) activeTransport = null
+        lifecycle.reenumerating(connection, MODE_SWITCH_TIMEOUT_MS)
         active.close()
-    }
-
-    /** Reports CONNECTING across the coming re-enumeration; gives up after [MODE_SWITCH_TIMEOUT_MS]. */
-    private fun expectModeSwitch() {
-        modeSwitchUntilMs = SystemClock.elapsedRealtime() + MODE_SWITCH_TIMEOUT_MS
-        main.postDelayed({
-            if (modeSwitchUntilMs != 0L && SystemClock.elapsedRealtime() >= modeSwitchUntilMs) {
-                modeSwitchUntilMs = 0L
-                if (activeTransport == null && wantOpen.get() && !closing.get()) {
-                    scope.launch { discoverAndConnect() }
-                }
-            }
-        }, MODE_SWITCH_TIMEOUT_MS + 50)
-    }
-
-    private fun requestPermission(device: UsbDevice) {
-        val generation = permissionGeneration.incrementAndGet()
-        permissionRequest = PermissionRequest(generation, device.deviceId, device.deviceName)
-        publishState(State.WAITING_FOR_PERMISSION)
-        val intent = Intent(permissionAction)
-            .setPackage(app.packageName)
-            .putExtra(EXTRA_PERMISSION_GENERATION, generation)
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or
-            if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-        usb.requestPermission(device, PendingIntent.getBroadcast(app, generation, intent, flags))
     }
 
     private val usbCallbacks = object : AndroidUsbMessageTransport.Callbacks {
@@ -424,128 +306,17 @@ class Ss2222Driver(
         }
     }
 
-    private val permissionReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != permissionAction) return
-            val request = permissionRequest ?: return
-            val generation = intent.getIntExtra(EXTRA_PERMISSION_GENERATION, -1)
-            val device = intent.usbDevice() ?: return
-            when (
-                evaluatePermissionResult(
-                    request.generation,
-                    request.deviceId,
-                    request.deviceName,
-                    generation,
-                    device.deviceId,
-                    device.deviceName,
-                    isScanner(device),
-                    intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false),
-                    usb.hasPermission(device),
-                )
-            ) {
-                PermissionDisposition.STALE -> return
-                PermissionDisposition.DENIED -> {
-                    permissionRequest = null
-                    publishState(State.DISCONNECTED)
-                    publishError("permission_denied", "USB permission was denied")
-                    return
-                }
-                PermissionDisposition.GRANTED -> permissionRequest = null
-            }
-            scope.launch { discoverAndConnect() }
-        }
-    }
-
-    private val hotplugReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context, intent: Intent) {
-            val device = intent.usbDevice() ?: return
-            if (!isScanner(device)) return
-            when (intent.action) {
-                UsbManager.ACTION_USB_DEVICE_DETACHED -> handleDetach(device)
-                UsbManager.ACTION_USB_DEVICE_ATTACHED -> if (wantOpen.get()) {
-                    scope.launch { discoverAndConnect() }
-                }
-            }
-        }
-    }
-
-    private fun handleDetach(device: UsbDevice) {
-        val key = "${device.deviceId}:${device.deviceName}"
-        val active = activeTransport
-        if (active != null && active.deviceKey == key) {
-            activeTransport = null
-            lifecycleGeneration.incrementAndGet()
-            controller.onDetached(active)
-            scope.launch { active.close() }
-        } else {
-            lifecycleGeneration.incrementAndGet()
-        }
-        if (requireHotplug && invalidatedDeviceKey == key) {
-            requireHotplug = false
-            invalidatedDeviceKey = null
-            publishState(State.DISCONNECTED)
-        }
-        permissionRequest?.takeIf { it.deviceId == device.deviceId && it.deviceName == device.deviceName }
-            ?.let { permissionRequest = null }
-        if (wantOpen.get() && !closing.get() && !requireHotplug) {
-            scope.launch { discoverAndConnect() }
-        }
-    }
-
-    private fun registerReceivers() = synchronized(receiverLock) {
-        if (receiversRegistered) return
-        val permissionFilter = IntentFilter(permissionAction)
-        val hotplugFilter = IntentFilter().apply {
-            addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
-            addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
-        }
-        ContextCompat.registerReceiver(
-            app,
-            permissionReceiver,
-            permissionFilter,
-            ContextCompat.RECEIVER_NOT_EXPORTED,
-        )
-        ContextCompat.registerReceiver(
-            app,
-            hotplugReceiver,
-            hotplugFilter,
-            ContextCompat.RECEIVER_EXPORTED,
-        )
-        receiversRegistered = true
-    }
-
-    private fun unregisterReceivers() = synchronized(receiverLock) {
-        if (!receiversRegistered) return
-        try {
-            app.unregisterReceiver(permissionReceiver)
-        } catch (_: IllegalArgumentException) { }
-        try {
-            app.unregisterReceiver(hotplugReceiver)
-        } catch (_: IllegalArgumentException) { }
-        receiversRegistered = false
-    }
-
-    private fun publishState(newState: State, generation: Long = lifecycleGeneration.get()) {
-        if (generation != lifecycleGeneration.get() || closed) return
-        if (newState == State.DISCONNECTED && SystemClock.elapsedRealtime() < modeSwitchUntilMs) return
-        if (newState == State.IDLE || newState == State.ERROR) modeSwitchUntilMs = 0L
+    private fun publishState(newState: State) {
+        if (closed) return
         if (stateValue == newState) return
         Log.i(TAG, "State $stateValue -> $newState")
         stateValue = newState
-        main.post {
-            if (generation == lifecycleGeneration.get() && !closed) {
-                listener.onStateChanged(newState)
-            }
-        }
+        main.post { if (!closed) listener.onStateChanged(newState) }
     }
 
-    private fun publishError(
-        code: String,
-        message: String,
-        generation: Long = lifecycleGeneration.get(),
-    ) {
+    private fun publishError(code: String, message: String) {
         main.post {
-            if (generation == lifecycleGeneration.get() && !closed) {
+            if (!closed) {
                 Log.w(TAG, "$code: $message")
                 listener.onError(code, message)
             }
@@ -558,35 +329,11 @@ class Ss2222Driver(
         throw DriverException("invalid_parameter", "Parameter $operation rejected: ${e.message}", e)
     }
 
-    @Suppress("DEPRECATION")
-    private fun Intent.usbDevice(): UsbDevice? = getParcelableExtra(UsbManager.EXTRA_DEVICE)
-
     companion object {
         private const val TAG = "SS2222"
         const val VENDOR_ID = 0x324F
         const val PRODUCT_ID = 0x0113
         private const val EXPECTED_MODEL = "SS2222"
-        private const val EXTRA_PERMISSION_GENERATION = "generation"
-        private const val CONNECT_BARRIER_TIMEOUT_MS = 3_500L
-        /** Longest [close] keeps its caller waiting. */
-        private const val CLOSE_WAIT_MS = 500L
-        private val closingScope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-
-        /**
-         * The latest close. Each one waits for those before it: a driver closed while it was still
-         * waiting to connect is done at once, and must not hide an earlier one that is not.
-         */
-        @Volatile
-        internal var lastClose: Job? = null
-
-        @Synchronized
-        private fun chainClose(cleanup: suspend () -> Unit): Job {
-            val previous = lastClose
-            return closingScope.launch {
-                previous?.join()
-                cleanup()
-            }.also { lastClose = it }
-        }
         private const val MODE_SWITCH_TIMEOUT_MS = 8_000L
         /** The scanner in TTDATA mode (`F2 01` = 0C): its engine maker's own USB identity. */
         const val DATA_VENDOR_ID = 0xAF99
