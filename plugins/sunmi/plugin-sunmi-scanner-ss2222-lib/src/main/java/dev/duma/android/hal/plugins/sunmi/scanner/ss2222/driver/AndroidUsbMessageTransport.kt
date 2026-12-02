@@ -33,7 +33,6 @@ internal class AndroidUsbMessageTransport private constructor(
         fun onFramingError(transport: AndroidUsbMessageTransport, message: String)
     }
 
-    val deviceKey: String = "${device.deviceId}:${device.deviceName}"
     private val running = AtomicBoolean(true)
     private val closed = AtomicBoolean(false)
     private val scanEpoch = AtomicLong(0)

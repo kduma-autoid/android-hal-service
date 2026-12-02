@@ -11,7 +11,7 @@ Urządzenie, protokół komend, raporty i wszystkie parametry opisuje specyfikac
 [`newland-cem200-protocol.md`](newland-cem200-protocol.md) ze zrzutem [`newland-cem200-params.tsv`](newland-cem200-params.tsv).
 
 Provider `barcodeScanner` ma priorytet **105**: za SS2222 (110), przed skanerem wbudowanym (100). Dostępność jest
-zgłaszana po otwarciu i przygotowaniu skanera. Dwa podłączone CEM200 to błąd `ambiguous_device`.
+zgłaszana po otwarciu i przygotowaniu skanera. Dwa podłączone CEM200 to błąd `ambiguous_device` (otwarty jest wtedy oddawany).
 
 ## Połączenie
 
