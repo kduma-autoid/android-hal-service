@@ -223,12 +223,12 @@ internal fun SmallContent(state: SurfaceState, wide: Boolean = false) {
     val context = LocalContext.current
     val crashed = state.status == SurfaceStatus.Crashed
     val (line1, line2) = when (state.status) {
-        SurfaceStatus.Running -> context.getString(R.string.app_name) to context.getString(R.string.widget_status_running)
+        SurfaceStatus.Running -> context.getString(R.string.tile_label) to context.getString(R.string.widget_status_running)
         SurfaceStatus.NeedsAttention ->
-            context.getString(R.string.app_name) to context.getString(R.string.widget_running_to_check, state.attention)
+            context.getString(R.string.tile_label) to context.getString(R.string.widget_running_to_check, state.attention)
         SurfaceStatus.Stopped -> context.getString(R.string.widget_status_stopped) to context.getString(R.string.widget_tap_to_start)
         SurfaceStatus.Crashed -> context.getString(R.string.widget_status_crashed) to context.getString(R.string.widget_tap_to_start)
-        SurfaceStatus.Starting -> context.getString(R.string.app_name) to context.getString(R.string.widget_status_starting)
+        SurfaceStatus.Starting -> context.getString(R.string.tile_label) to context.getString(R.string.widget_status_starting)
     }
     // A wide-but-short widget (2x1 on a wide-celled launcher) has room for one more line; no button, the whole widget is the tap target.
     val detail = if (!wide) null else when (state.status) {
@@ -292,7 +292,7 @@ internal fun MediumContent(state: SurfaceState, roomy: Boolean = true) {
             BrandTile(24.dp, dimmed = !state.running)
             Spacer(GlanceModifier.width(8.dp))
             Text(
-                context.getString(R.string.app_name),
+                context.getString(R.string.tile_label),
                 modifier = GlanceModifier.defaultWeight(),
                 style = TextStyle(color = fg, fontSize = 14.sp, fontWeight = FontWeight.Medium),
                 maxLines = 1,
