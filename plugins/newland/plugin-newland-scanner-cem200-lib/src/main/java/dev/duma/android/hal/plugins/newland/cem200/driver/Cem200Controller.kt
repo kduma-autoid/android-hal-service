@@ -161,8 +161,9 @@ internal class Cem200Controller(
                 throw e
             }
         } else {
-            // Sense mode reads each code presented to it once, as the scanner does from the factory.
-            write(mapOf(Control.SCAN_MODE to Control.MODE_SENSE))
+            // Continuous mode, not the factory Sense mode: Sense does not notice codes on a screen (a rolling QR code
+            // was not read at all). The reread timeout keeps a code in view from being reported again.
+            write(mapOf(Control.REREAD_TIMEOUT to 1, Control.SCAN_MODE to Control.MODE_CONTINUOUS))
             session = Session.CONTINUOUS
         }
     }

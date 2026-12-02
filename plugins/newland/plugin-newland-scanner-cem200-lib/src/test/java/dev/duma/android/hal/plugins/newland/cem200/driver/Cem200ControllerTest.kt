@@ -13,7 +13,7 @@ import kotlin.test.assertTrue
 private class FakeScanner(var feature: Int = 0, val model: String = "NLS-CEM200-SM") : Cem200Link {
     lateinit var controller: Cem200Controller
     val factory = mutableMapOf(
-        "AIDENA" to 0, "SCNMOD" to 2, "ORTSET" to 10000, "GRBENA" to 1, "TSUENA" to 1, "E13ENA" to 1, "E13CHK" to 2, "EA8EXP" to 0,
+        "AIDENA" to 0, "SCNMOD" to 2, "ORTSET" to 10000, "GRBENA" to 1, "TSUENA" to 1, "E13ENA" to 1, "E13CHK" to 2, "EA8EXP" to 0, "RRDENA" to 1,
     )
     val values = factory.toMutableMap()
     val sent = mutableListOf<String>()
@@ -148,7 +148,8 @@ class Cem200ControllerTest {
         controller.stop()
         assertEquals(listOf(1, 0), scanner.triggers)
         controller.start(single = false)
-        assertEquals(2, scanner.values["SCNMOD"])
+        assertEquals(3, scanner.values["SCNMOD"])
+        assertEquals(1, scanner.values["RRDENA"])
         controller.stop()
         assertEquals(0, scanner.values["SCNMOD"])
     }

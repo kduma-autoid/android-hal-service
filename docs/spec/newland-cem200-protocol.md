@@ -98,6 +98,10 @@ Sesja Level (`SCNMOD0`) daje **jeden kod na `SCNTRG1`** ✔; potem skaner czeka 
 (ms, fabrycznie `10000`): przy `3000` kod pokazany po 1,5 s został odczytany, po 4 s już nie ✔. **`ORTSET0` = bez limitu** (kod po
 12 s odczytany) ✔. Drugie `SCNTRG1` w trakcie sesji **nie przedłuża jej** ✔. `SCNTRG0` kończy sesję ✔.
 
+Kody z ekranu (rolling QR, 8 klatek po 300 ms): w trybie **Sense** (`SCNMOD2`) skaner nie przeczytał w 8 s **nic**, w trybie
+**Continuous** (`SCNMOD3`) w 10 s 56 odczytów, wszystkie klatki ✔. Powtórki tego samego kodu wstrzymuje reread timeout
+(`RRDENA1`, `RRDDUR300` ms, `RRDREN1`: licznik odnawia się, dopóki kod jest w kadrze; wszystko fabrycznie).
+
 ### 4.2 Symbologie i opcje
 
 AIM (`AIDENA1`): `]E0` EAN-13/UPC-A/UPC-E, `]E4` EAN-8 (także z dodatkiem), `]E3` EAN-13 z dodatkiem, `]C0` Code 128, `]Q1` QR,

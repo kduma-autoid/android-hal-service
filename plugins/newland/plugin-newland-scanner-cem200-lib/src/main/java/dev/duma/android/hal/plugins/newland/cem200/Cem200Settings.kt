@@ -114,6 +114,8 @@ internal object Cem200Settings {
         val SESSION_TIMEOUT = Key.of("ORTSET")
         val AIM_ID = Key.of("AIDENA")
         val GOOD_READ_BEEP = Key.of("GRBENA")
+        /** Do not report the same code again while it stays in view (factory: on, 300 ms, renewed while seen). */
+        val REREAD_TIMEOUT = Key.of("RRDENA")
 
         const val MODE_LEVEL = 0
         const val MODE_SENSE = 2
@@ -129,6 +131,7 @@ internal object Cem200Settings {
             SESSION_TIMEOUT to { it in 0..MAX_TIMEOUT },
             AIM_ID to { it in 0..1 },
             GOOD_READ_BEEP to { it in 0..1 },
+            REREAD_TIMEOUT to { it in 0..1 },
         )
     }
 
