@@ -160,6 +160,8 @@ private fun Gap(w: Dp) = Spacer(GlanceModifier.width(w))
 @Composable
 private fun VGap(h: Dp) = Spacer(GlanceModifier.height(h))
 
+private fun top(dp: Dp) = GlanceModifier.fillMaxWidth().padding(top = dp)
+
 private val SurfaceState.crashed get() = status == SurfaceStatus.Crashed
 
 private val SurfaceState.stopped get() = status == SurfaceStatus.Stopped || status == SurfaceStatus.Crashed
@@ -227,6 +229,8 @@ private fun subtitle(context: Context, state: SurfaceState): String = when {
 @Composable
 private fun Header(state: SurfaceState, brand: Dp, titleSize: Int, withButton: Boolean = true) {
     val context = LocalContext.current
+    // One Column so the parent counts a single child (RemoteViews allow at most 10 children per container).
+    Column(modifier = GlanceModifier.fillMaxWidth()) {
     Row(modifier = GlanceModifier.fillMaxWidth().clickable(link(ShortcutTarget.OVERVIEW)), verticalAlignment = Alignment.CenterVertically) {
         BrandTile(brand, dimmed = !state.running)
         Gap(10.dp)
@@ -246,8 +250,8 @@ private fun Header(state: SurfaceState, brand: Dp, titleSize: Int, withButton: B
         }
     }
     if (state.status == SurfaceStatus.Starting) {
-        VGap(6.dp)
-        LinearProgressIndicator(modifier = GlanceModifier.fillMaxWidth())
+        LinearProgressIndicator(modifier = GlanceModifier.fillMaxWidth().padding(top = 6.dp))
+    }
     }
 }
 
@@ -296,6 +300,8 @@ private fun AttentionRow(item: WidgetAttention, withBody: Boolean, rowHeight: Dp
 @Composable
 private fun AttentionSection(data: WidgetData, max: Int, withBody: Boolean, rowHeight: Dp, title: Boolean = true) {
     val context = LocalContext.current
+    // Title + at most 3 rows + "+N": always one Column, so it counts as one child of its parent.
+    Column(modifier = GlanceModifier.fillMaxWidth()) {
     if (title) SectionTitle(context.getString(R.string.attention_title), ShortcutTarget.OVERVIEW, withChevron = false)
     if (data.attention.isEmpty()) {
         Row(modifier = GlanceModifier.fillMaxWidth().height(rowHeight), verticalAlignment = Alignment.CenterVertically) {
@@ -306,6 +312,7 @@ private fun AttentionSection(data: WidgetData, max: Int, withBody: Boolean, rowH
     } else {
         data.attention.take(max).forEach { AttentionRow(it, withBody, rowHeight) }
         if (data.attention.size > max) MoreLink(data.attention.size - max, ShortcutTarget.OVERVIEW)
+    }
     }
 }
 
@@ -334,12 +341,9 @@ private fun DeviceStrip(devices: List<WidgetDevice>, max: Int = 8) {
     val overflow = devices.size > max
     val shown = if (overflow) devices.take(max - 1) else devices
     Row(modifier = GlanceModifier.fillMaxWidth().height(32.dp), verticalAlignment = Alignment.CenterVertically) {
-        shown.forEachIndexed { i, d ->
-            if (i > 0) Gap(8.dp)
-            DeviceIcon(d)
-        }
+        // Spacing is padding, not Spacers (they count toward the 10-children limit): at most 8 children.
+        shown.forEach { d -> Box(modifier = GlanceModifier.padding(end = 8.dp)) { DeviceIcon(d) } }
         if (overflow) {
-            Gap(8.dp)
             MoreLinkInline(devices.size - shown.size)
         }
     }
@@ -412,9 +416,10 @@ private fun DeviceGrid(devices: List<WidgetDevice>, maxTiles: Int, tileHeight: D
     val overflow = devices.size > maxTiles
     val shown = if (overflow) devices.take(maxTiles - 1) else devices
     val cells: List<Pair<WidgetDevice?, Int>> = shown.map { it to 0 } + if (overflow) listOf(null to (devices.size - shown.size)) else emptyList()
+    // A Column of at most 3 Rows of at most 5 children.
+    Column(modifier = GlanceModifier.fillMaxWidth()) {
     cells.chunked(2).forEachIndexed { row, pair ->
-        if (row > 0) VGap(8.dp)
-        Row(modifier = GlanceModifier.fillMaxWidth()) {
+        Row(modifier = GlanceModifier.fillMaxWidth().padding(top = if (row > 0) 8.dp else 0.dp)) {
             pair.forEachIndexed { i, (device, more) ->
                 if (i > 0) Gap(8.dp)
                 val cell = GlanceModifier.defaultWeight()
@@ -425,6 +430,7 @@ private fun DeviceGrid(devices: List<WidgetDevice>, maxTiles: Int, tileHeight: D
                 Spacer(GlanceModifier.defaultWeight())
             }
         }
+    }
     }
 }
 
@@ -502,6 +508,7 @@ private fun RequestRow(r: WidgetRequest, compact: Boolean) {
 private fun RequestsSection(data: WidgetData, max: Int, compact: Boolean) {
     if (!data.showRequests) return
     val context = LocalContext.current
+    Column(modifier = GlanceModifier.fillMaxWidth()) {
     SectionTitle(context.getString(R.string.widget_recent_requests), ShortcutTarget.ACCESS_REQUESTS)
     if (data.requests.isEmpty()) {
         Text(
@@ -512,6 +519,7 @@ private fun RequestsSection(data: WidgetData, max: Int, compact: Boolean) {
         )
     } else {
         data.requests.take(max).forEach { RequestRow(it, compact) }
+    }
     }
 }
 
@@ -531,50 +539,56 @@ private fun Surface(state: SurfaceState, padding: Dp, content: @Composable Colum
 
 // ---------------------------------------------------------------- TallNarrow (1x2: 177x365)
 
+/*
+ * RemoteViews allow at most 10 direct children per Row/Column/Box and Spacers count. Every layout below is a short
+ * list of section Columns (each with its own bounded children), spacing is padding, and leftover height stays at the
+ * bottom instead of a weighted Spacer. HalWidgetTranslationTest translates every layout to real RemoteViews.
+ */
+
 @Composable
 internal fun TallNarrowContent(state: SurfaceState, data: WidgetData) {
     val context = LocalContext.current
     Surface(state, 12.dp) {
-        Row(modifier = GlanceModifier.fillMaxWidth().clickable(link(ShortcutTarget.OVERVIEW)), verticalAlignment = Alignment.CenterVertically) {
-            BrandTile(28.dp, dimmed = !state.running)
-            Gap(8.dp)
-            Text(context.getString(R.string.tile_label), style = ts(foreground(state), 14, bold = true), maxLines = 1)
-        }
-        VGap(8.dp)
-        StatusChip(state)
-        VGap(4.dp)
-        Text(
-            subtitle(context, state),
-            style = ts(foregroundVariant(state), 12, mono = state.running || state.status == SurfaceStatus.Starting),
-            maxLines = 1,
-        )
-        if (state.status == SurfaceStatus.Starting) {
-            VGap(6.dp)
-            LinearProgressIndicator(modifier = GlanceModifier.fillMaxWidth())
-        }
-        VGap(8.dp)
-        if (state.running) {
-            if (data.attention.isNotEmpty()) {
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth().height(28.dp).clickable(link(ShortcutTarget.OVERVIEW)),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    icon(R.drawable.widget_ic_warning, 18.dp, warningText)
-                    Gap(6.dp)
-                    Text(
-                        attentionText(context, data.attention.size),
-                        modifier = GlanceModifier.defaultWeight(),
-                        style = ts(GlanceTheme.colors.onSurface, 13),
-                        maxLines = 1,
-                    )
-                }
-                VGap(8.dp)
+        Column(modifier = GlanceModifier.fillMaxWidth()) {
+            Row(modifier = GlanceModifier.fillMaxWidth().clickable(link(ShortcutTarget.OVERVIEW)), verticalAlignment = Alignment.CenterVertically) {
+                BrandTile(28.dp, dimmed = !state.running)
+                Gap(8.dp)
+                Text(context.getString(R.string.tile_label), style = ts(foreground(state), 14, bold = true), maxLines = 1)
             }
-            data.devices.take(MAX_ROWS_TALL).forEach { DeviceRow(it) }
-            if (data.devices.size > MAX_ROWS_TALL) MoreLink(data.devices.size - MAX_ROWS_TALL, ShortcutTarget.HARDWARE_INTERFACES)
+            Box(modifier = GlanceModifier.padding(top = 8.dp)) { StatusChip(state) }
+            Text(
+                subtitle(context, state),
+                modifier = GlanceModifier.padding(top = 4.dp),
+                style = ts(foregroundVariant(state), 12, mono = state.running || state.status == SurfaceStatus.Starting),
+                maxLines = 1,
+            )
+            if (state.status == SurfaceStatus.Starting) {
+                LinearProgressIndicator(modifier = GlanceModifier.fillMaxWidth().padding(top = 6.dp))
+            }
         }
-        Spacer(GlanceModifier.defaultWeight())
-        PrimaryAction(state, fillWidth = true)
+        if (state.running) {
+            // At most: attention row, 4 devices, "+N".
+            Column(modifier = top(8.dp)) {
+                if (data.attention.isNotEmpty()) {
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth().height(28.dp).clickable(link(ShortcutTarget.OVERVIEW)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        icon(R.drawable.widget_ic_warning, 18.dp, warningText)
+                        Gap(6.dp)
+                        Text(
+                            attentionText(context, data.attention.size),
+                            modifier = GlanceModifier.defaultWeight(),
+                            style = ts(GlanceTheme.colors.onSurface, 13),
+                            maxLines = 1,
+                        )
+                    }
+                }
+                data.devices.take(MAX_ROWS_TALL).forEach { DeviceRow(it) }
+                if (data.devices.size > MAX_ROWS_TALL) MoreLink(data.devices.size - MAX_ROWS_TALL, ShortcutTarget.HARDWARE_INTERFACES)
+            }
+        }
+        Box(modifier = GlanceModifier.fillMaxWidth().padding(top = 8.dp)) { PrimaryAction(state, fillWidth = true) }
     }
 }
 
@@ -607,36 +621,36 @@ internal fun WideShortContent(state: SurfaceState, data: WidgetData, withStrip: 
     val context = LocalContext.current
     Surface(state, 12.dp) {
         Header(state, brand = 28.dp, titleSize = 14)
-        VGap(6.dp)
-        when {
-            state.running -> {
-                val first = data.attention.firstOrNull()
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth().height(24.dp).clickable(link(first?.target ?: ShortcutTarget.OVERVIEW)),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    if (first != null) {
-                        icon(R.drawable.widget_ic_warning, 18.dp, warningText)
-                        Gap(8.dp)
-                        Text(attentionTexts(context, first).first, modifier = GlanceModifier.defaultWeight(), style = ts(GlanceTheme.colors.onSurface, 13), maxLines = 1)
-                        if (data.attention.size > 1) {
+        Column(modifier = top(6.dp)) {
+            when {
+                state.running -> {
+                    val first = data.attention.firstOrNull()
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth().height(24.dp).clickable(link(first?.target ?: ShortcutTarget.OVERVIEW)),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        if (first != null) {
+                            icon(R.drawable.widget_ic_warning, 18.dp, warningText)
                             Gap(8.dp)
-                            Text("+${data.attention.size - 1}", style = ts(GlanceTheme.colors.primary, 12), maxLines = 1)
+                            Text(attentionTexts(context, first).first, modifier = GlanceModifier.defaultWeight(), style = ts(GlanceTheme.colors.onSurface, 13), maxLines = 1)
+                            if (data.attention.size > 1) {
+                                Gap(8.dp)
+                                Text("+${data.attention.size - 1}", style = ts(GlanceTheme.colors.primary, 12), maxLines = 1)
+                            }
+                            icon(R.drawable.widget_ic_chevron, 16.dp, GlanceTheme.colors.onSurfaceVariant)
+                        } else {
+                            icon(R.drawable.widget_ic_check, 18.dp, successText)
+                            Gap(8.dp)
+                            Text(context.getString(R.string.attention_empty), style = ts(GlanceTheme.colors.onSurface, 13), maxLines = 1)
                         }
-                        icon(R.drawable.widget_ic_chevron, 16.dp, GlanceTheme.colors.onSurfaceVariant)
-                    } else {
-                        icon(R.drawable.widget_ic_check, 18.dp, successText)
-                        Gap(8.dp)
-                        Text(context.getString(R.string.attention_empty), style = ts(GlanceTheme.colors.onSurface, 13), maxLines = 1)
+                    }
+                    if (withStrip && data.devices.isNotEmpty()) {
+                        Box(modifier = GlanceModifier.padding(top = 6.dp)) { DeviceStrip(data.devices) }
                     }
                 }
-                if (withStrip && data.devices.isNotEmpty()) {
-                    VGap(6.dp)
-                    DeviceStrip(data.devices)
-                }
+                // Stopped, crashed, starting: the header already says why; one hint instead of hardware.
+                else -> if (withStrip) HardwareUnavailable(state)
             }
-            // Stopped, crashed, starting: the header already says why; one hint instead of hardware.
-            else -> if (withStrip) HardwareUnavailable(state)
         }
     }
 }
@@ -645,23 +659,21 @@ internal fun WideShortContent(state: SurfaceState, data: WidgetData, withStrip: 
 
 @Composable
 internal fun MediumContent(state: SurfaceState, data: WidgetData, heightDp: Float) {
-    val context = LocalContext.current
     // Height decides how much fits: 300+ everything, 230+ without the footer rows, below that attention and devices only.
     val withFooter = heightDp >= 300
     val withRequests = heightDp >= 230 && data.showRequests
     Surface(state, 14.dp) {
         Header(state, brand = 28.dp, titleSize = 14)
-        VGap(6.dp)
-        if (state.running) {
-            AttentionSection(data, max = 2, withBody = true, rowHeight = 44.dp)
-            VGap(4.dp)
-            if (data.devices.isNotEmpty()) DeviceStrip(data.devices)
-            if (withFooter && data.plugins > 0 && data.pluginIssues > 0) PluginsRow(data)
-        } else {
-            HardwareUnavailable(state)
+        Column(modifier = top(6.dp)) {
+            if (state.running) {
+                AttentionSection(data, max = 2, withBody = true, rowHeight = 44.dp)
+                if (data.devices.isNotEmpty()) Box(modifier = GlanceModifier.padding(top = 4.dp)) { DeviceStrip(data.devices) }
+                if (withFooter && data.plugins > 0 && data.pluginIssues > 0) PluginsRow(data)
+            } else {
+                HardwareUnavailable(state)
+            }
         }
-        Spacer(GlanceModifier.defaultWeight())
-        if (withRequests) RequestsSection(data, max = 2, compact = true)
+        if (withRequests) Box(modifier = top(8.dp)) { RequestsSection(data, max = 2, compact = true) }
         if (withFooter && state.running) TokensRow(data)
     }
 }
@@ -676,24 +688,20 @@ internal fun LargeContent(state: SurfaceState, data: WidgetData) {
     val iconSize = if (data.showRequests) 24.dp else 32.dp
     Surface(state, 16.dp) {
         Header(state, brand = 32.dp, titleSize = 16)
-        VGap(12.dp)
-        Row(modifier = GlanceModifier.fillMaxWidth().defaultWeight()) {
-            Column(modifier = GlanceModifier.defaultWeight().fillMaxSize()) {
-                if (state.running) {
-                    AttentionSection(data, max = 3, withBody = true, rowHeight = 52.dp)
-                    Spacer(GlanceModifier.defaultWeight())
-                }
-                RequestsSection(data, max = 3, compact = false)
+        Row(modifier = top(12.dp)) {
+            Column(modifier = GlanceModifier.defaultWeight()) {
+                if (state.running) AttentionSection(data, max = 3, withBody = true, rowHeight = 52.dp)
+                if (data.showRequests) Box(modifier = top(if (state.running) 12.dp else 0.dp)) { RequestsSection(data, max = 3, compact = false) }
             }
             Gap(16.dp)
-            Column(modifier = GlanceModifier.defaultWeight().fillMaxSize()) {
+            Column(modifier = GlanceModifier.defaultWeight()) {
                 SectionTitle(context.getString(R.string.widget_hardware), ShortcutTarget.HARDWARE_INTERFACES)
                 if (state.running) {
                     DeviceGrid(data.devices, maxTiles = 6, tileHeight = tileHeight, iconSize = iconSize)
-                    VGap(8.dp)
-                    if (data.plugins > 0) PluginsRow(data)
-                    Spacer(GlanceModifier.defaultWeight())
-                    TokensRow(data)
+                    Column(modifier = top(8.dp)) {
+                        if (data.plugins > 0) PluginsRow(data)
+                        TokensRow(data)
+                    }
                 } else {
                     HardwareUnavailable(state)
                 }

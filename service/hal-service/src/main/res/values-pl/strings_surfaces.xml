@@ -40,8 +40,8 @@
 
     <!-- Duże układy widżetu (usprawnienie #13b) -->
     <string name="widget_hardware">Sprzęt</string>
-    <string name="widget_hardware_stopped">Uruchom usługę, aby zobaczyć sprzęt.</string>
-    <string name="widget_hardware_starting">Czekam na usługę…</string>
+    <string name="widget_hardware_stopped">Uruchom serwis, aby zobaczyć sprzęt.</string>
+    <string name="widget_hardware_starting">Czekam na serwis…</string>
     <string name="widget_recent_requests">Ostatnie prośby</string>
     <string name="widget_no_requests">Brak próśb</string>
     <string name="widget_more">+%1$d więcej</string>
