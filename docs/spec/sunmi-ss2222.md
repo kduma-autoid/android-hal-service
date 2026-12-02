@@ -3,6 +3,8 @@
 `sunmi.scanner.ss2222` obsługuje jeden skaner USB (`324F:0113`, w trybie danych `AF99:8001`) przez Android USB Host API
 (minSdk 24). Moduł `plugins/sunmi/plugin-sunmi-scanner-ss2222-lib` dostarcza AAR;
 HAL Sunmi i `plugin-sunmi-bundle` zawierają go w wariantach `stable` i `development`.
+Części niezależne od SS2222 (parametry JSON, tabela AIM, opcje symbologii, składanie raportów HID, treść zdarzenia
+`barcode`, typy błędów sterownika) są w module `plugins/common/usb-scanner-lib`, wspólnym dla skanerów USB.
 
 Tryby USB skanera, protokół SSI, parametry i pomiary czasów opisuje osobna specyfikacja referencyjna
 [`sunmi-ss2222-protocol.md`](sunmi-ss2222-protocol.md).
