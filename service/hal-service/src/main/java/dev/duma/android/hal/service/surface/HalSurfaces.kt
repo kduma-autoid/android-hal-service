@@ -6,8 +6,6 @@ import android.content.Intent
 import android.service.quicksettings.TileService
 import android.util.Log
 import androidx.glance.appwidget.updateAll
-import dev.duma.android.hal.service.BuildConfig
-import dev.duma.android.hal.service.service.DashboardActivity
 import dev.duma.android.hal.service.service.HalServiceControl
 import dev.duma.android.hal.service.service.ServiceStopLog
 import dev.duma.android.hal.service.ui.shell.MainActivity
@@ -136,25 +134,17 @@ object HalSurfaces {
         markStarting(context)
     }
 
-    /** The app's front door: the new UI in development builds, the classic dashboard otherwise. */
-    fun openAppIntent(context: Context): Intent = openAppIntent(context, BuildConfig.DEVELOPMENT)
-
-    internal fun openAppIntent(context: Context, development: Boolean): Intent =
-        Intent(context, if (development) MainActivity::class.java else DashboardActivity::class.java)
-            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    /** The app's front door: [MainActivity]. */
+    fun openAppIntent(context: Context): Intent =
+        Intent(context, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
     /**
-     * A widget tap that opens screen [key] ([ShortcutTarget]). Development builds route inside [MainActivity]; stable
-     * builds have no new UI, so every link opens [DashboardActivity]. The data URI makes each target's intent
+     * A widget tap that opens screen [key] ([ShortcutTarget]), routed inside [MainActivity]. The data URI makes each target's intent
      * different for `PendingIntent` matching (extras are ignored there), so taps never reuse each other's target.
      */
-    fun deepLinkIntent(context: Context, key: String, development: Boolean = BuildConfig.DEVELOPMENT): Intent =
-        openAppIntent(context, development)
+    fun deepLinkIntent(context: Context, key: String): Intent =
+        openAppIntent(context)
             .setData(android.net.Uri.Builder().scheme("hal-widget").authority("open").appendQueryParameter("t", key).build())
-            .apply {
-                if (development) {
-                    putExtra(MainActivity.EXTRA_TARGET, key)
-                    addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                }
-            }
+            .putExtra(MainActivity.EXTRA_TARGET, key)
+            .addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
 }

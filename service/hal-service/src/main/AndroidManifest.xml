@@ -50,28 +50,27 @@
                 android:resource="@xml/hal_keyboard_filter_service" />
         </service>
 
-        <activity
-            android:name=".service.DashboardActivity"
-            android:exported="true">
-            <intent-filter>
-                <action android:name="android.intent.action.MAIN" />
-                <category android:name="android.intent.category.LAUNCHER" />
-            </intent-filter>
-        </activity>
-
-        <!-- New Compose UI. No launcher filter: reached from the old dashboard's drawer in development builds. -->
+        <!-- The Compose UI: the only UI of the app, in every variant. -->
         <activity
             android:name=".ui.shell.MainActivity"
             android:exported="false"
             android:windowSoftInputMode="adjustResize" />
 
-        <activity
-            android:name=".service.PluginDetailActivity"
-            android:exported="false" />
-
-        <activity
-            android:name=".service.InterfaceDetailActivity"
-            android:exported="false" />
+        <!-- The launcher used to be the View-based DashboardActivity. The alias keeps its component name
+             (dev.duma.android.hal.service/.service.DashboardActivity) working for pinned launcher shortcuts and
+             kiosk/MDM configs. No class of that name exists any more. Also carries the static app shortcuts. -->
+        <activity-alias
+            android:name=".service.DashboardActivity"
+            android:exported="true"
+            android:targetActivity=".ui.shell.MainActivity">
+            <intent-filter>
+                <action android:name="android.intent.action.MAIN" />
+                <category android:name="android.intent.category.LAUNCHER" />
+            </intent-filter>
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
+        </activity-alias>
 
         <activity
             android:name=".auth.GrantPermissionActivity"

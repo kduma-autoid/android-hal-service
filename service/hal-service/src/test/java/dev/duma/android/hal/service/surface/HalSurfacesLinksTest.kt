@@ -2,7 +2,6 @@ package dev.duma.android.hal.service.surface
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
-import dev.duma.android.hal.service.service.DashboardActivity
 import dev.duma.android.hal.service.ui.shell.MainActivity
 import dev.duma.android.hal.service.ui.shell.ShortcutTarget
 import org.junit.Assert.assertEquals
@@ -19,19 +18,12 @@ import org.robolectric.annotation.Config
 class HalSurfacesLinksTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
-    @Test fun `development builds route inside MainActivity with the target key`() {
-        val i = HalSurfaces.deepLinkIntent(context, "access/requests", development = true)
+    @Test fun `links route inside MainActivity with the target key`() {
+        val i = HalSurfaces.deepLinkIntent(context, "access/requests")
         assertEquals(MainActivity::class.java.name, i.component!!.className)
         assertEquals("access/requests", i.getStringExtra(MainActivity.EXTRA_TARGET))
         assertTrue(i.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK != 0)
         assertTrue(i.flags and android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP != 0)
-    }
-
-    @Test fun `stable builds open the classic dashboard, which is the only activity there`() {
-        val i = HalSurfaces.deepLinkIntent(context, "access/requests", development = false)
-        assertEquals(DashboardActivity::class.java.name, i.component!!.className)
-        assertFalse(i.hasExtra(MainActivity.EXTRA_TARGET))
-        assertTrue(i.flags and android.content.Intent.FLAG_ACTIVITY_NEW_TASK != 0)
     }
 
     @Test fun `every target gets an intent PendingIntent matching tells apart`() {
@@ -40,17 +32,15 @@ class HalSurfacesLinksTest {
             ShortcutTarget.HARDWARE_PLUGINS, ShortcutTarget.HARDWARE_PLUGINS_ISSUES, ShortcutTarget.ACCESS_REQUESTS,
             ShortcutTarget.ACCESS_TOKENS, "settings/device-setup#Overlay", "connections/server",
         )
-        for (dev in listOf(true, false)) {
-            val intents = keys.map { HalSurfaces.deepLinkIntent(context, it, dev) }
-            for (a in intents.indices) for (b in a + 1 until intents.size) {
-                assertFalse("${keys[a]} vs ${keys[b]} (dev=$dev)", intents[a].filterEquals(intents[b]))
-            }
+        val intents = keys.map { HalSurfaces.deepLinkIntent(context, it) }
+        for (a in intents.indices) for (b in a + 1 until intents.size) {
+            assertFalse("${keys[a]} vs ${keys[b]}", intents[a].filterEquals(intents[b]))
         }
     }
 
     @Test fun `the same target gives the same intent`() {
         assertTrue(
-            HalSurfaces.deepLinkIntent(context, "overview", true).filterEquals(HalSurfaces.deepLinkIntent(context, "overview", true)),
+            HalSurfaces.deepLinkIntent(context, "overview").filterEquals(HalSurfaces.deepLinkIntent(context, "overview")),
         )
     }
 
