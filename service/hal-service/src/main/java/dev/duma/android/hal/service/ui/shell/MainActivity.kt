@@ -14,8 +14,8 @@ import dev.duma.android.hal.service.ui.state.HalStateRepository
 import dev.duma.android.hal.service.ui.theme.HalTheme
 
 /**
- * Entry point of the new Compose UI. Reachable from the old dashboard's drawer ("Try new UI", development
- * builds only); it has no launcher intent filter yet.
+ * The app's only activity UI (Compose), in every variant. The launcher entry is the `.service.DashboardActivity`
+ * activity-alias in the manifest, which keeps the old launcher component name working.
  */
 class MainActivity : ComponentActivity() {
     private var newTarget by mutableStateOf<DeepLinkRequest?>(null)
@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        // Like DashboardActivity.autoStartService: opening the UI brings the service up.
+        // Opening the UI brings the service up.
         if (savedInstanceState == null && !HalService.isServiceRunning) HalStateRepository.get(this).start()
         setContent { HalTheme { HalApp(initialTarget = intent.getStringExtra(EXTRA_TARGET), newTarget = newTarget) } }
     }

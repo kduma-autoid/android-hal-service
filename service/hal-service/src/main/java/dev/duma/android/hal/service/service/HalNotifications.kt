@@ -7,7 +7,6 @@ import android.content.Context
 import android.content.Intent
 import android.os.Build
 import androidx.core.app.NotificationCompat
-import dev.duma.android.hal.service.BuildConfig
 import dev.duma.android.hal.service.R
 import dev.duma.android.hal.service.auth.GrantActionReceiver
 import dev.duma.android.hal.service.auth.OperatorDisplay
@@ -53,13 +52,12 @@ object HalNotifications {
     }
 
     /**
-     * Foreground notification. Tapping it opens the app: the new [MainActivity] in development builds (where it
-     * is reachable), the classic [DashboardActivity] launcher in stable builds. "Stop" goes to the running
+     * Foreground notification. Tapping it opens the app ([MainActivity]). "Stop" goes to the running
      * service as [HalService.ACTION_STOP] (spike #12 verifies this from the notification on Android 12+).
      */
     fun foreground(context: Context, host: String, port: Int): android.app.Notification {
         createChannels(context)
-        val open = Intent(context, if (BuildConfig.DEVELOPMENT) MainActivity::class.java else DashboardActivity::class.java)
+        val open = Intent(context, MainActivity::class.java)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         val contentIntent = PendingIntent.getActivity(context, 0, open, PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
         val stop = PendingIntent.getService(

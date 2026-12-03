@@ -16,16 +16,8 @@
         <item name="android:statusBarColor">@color/hal_status_bar</item>
     </style>
 
-    <style name="Theme.HALService.Transparent" parent="Theme.Material3.DayNight.Dialog">
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:windowNoTitle">true</item>
-        <item name="android:windowContentOverlay">@null</item>
-        <item name="android:backgroundDimEnabled">true</item>
-    </style>
-
     <!-- Host of the grant dialog: a full-screen, see-through window. Compose draws the scrim and the card
-         itself (the platform dialog theme above would shrink the window to a dialog). -->
+         itself. -->
     <style name="Theme.HALService.GrantHost" parent="Theme.Material3.DayNight.NoActionBar">
         <item name="android:windowIsTranslucent">true</item>
         <item name="android:windowBackground">@android:color/transparent</item>
@@ -35,13 +27,4 @@
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
-
-    <!-- The stable build's AlertDialog fallback runs on the same host but, unlike Compose, has no scrim of its
-         own, so the window dims what is behind it as the former Transparent theme did. -->
-    <style name="Theme.HALService.GrantHost.Legacy" parent="Theme.HALService.GrantHost">
-        <item name="android:backgroundDimEnabled">true</item>
-    </style>
-
-    <!-- White-on-brand app bar: makes the hamburger/back icons and overflow light in both modes. -->
-    <style name="ThemeOverlay.HALService.Toolbar" parent="ThemeOverlay.Material3.Dark" />
 </resources>

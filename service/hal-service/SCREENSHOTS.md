@@ -4,7 +4,7 @@ Roborazzi + Robolectric render the UI to PNGs without a device. They are **opt-i
 `./gradlew test` (and CI) skips them and writes nothing.
 
 ```
-# new Compose components (ComponentsScreenshotTest) and the old View UI (CurrentUiScreenshotTest)
+# every Compose screenshot test (ComponentsScreenshotTest, Stage2/35, Hardware, Grant, ...)
 ./gradlew :service:hal-service:testGenericDevelopmentDebugUnitTest -Phal.screenshots=true
 
 # only one class
@@ -14,8 +14,7 @@ Roborazzi + Robolectric render the UI to PNGs without a device. They are **opt-i
 ./gradlew ... -Phal.screenshots=true -Phal.screenshots.dir=/abs/path
 ```
 
-Output layout: `<root>/stage0/<name>-<device>-<light|dark>.png` (Compose, subdir chosen per test class) and
-`<root>/current/<name>-<cfg>.png` (old UI).
+Output layout: `<root>/<subdir>/<name>-<device>-<light|dark>.png` (subdir chosen per test class).
 
 Writing a Compose screenshot test: extend `ComposeScreenshotTest("subdir")` and call
 `captureScreen("name", ScreenshotDevice.Phone | PhoneTall | Pos | Flex3, dark = false) { Screen(...) }`.

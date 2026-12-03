@@ -20,5 +20,4 @@
     <string name="shell_stop_body">Aplikacje stracą dostęp do sprzętu, dopóki go nie uruchomisz ponownie. Serwis uruchamia się automatycznie po restarcie urządzenia.</string>
     <string name="shell_cancel">Anuluj</string>
     <string name="shell_copied">Skopiowano</string>
-    <string name="shell_try_new_ui">Wypróbuj nowy interfejs</string>
 </resources>

@@ -9,8 +9,7 @@ import java.net.Inet4Address
 import java.util.Collections
 
 /**
- * Start/stop of [HalService] and the LAN lookup, shared by the classic DashboardActivity and the new
- * Compose UI so both drive the service the same way.
+ * Start/stop of [HalService] and the LAN lookup, used by the Compose UI.
  */
 object HalServiceControl {
 

@@ -15,15 +15,4 @@
         <item name="android:colorBackground">@color/hal_surface</item>
         <item name="android:statusBarColor">@color/hal_status_bar</item>
     </style>
-
-    <style name="Theme.HALService.Transparent" parent="Theme.Material3.DayNight.Dialog">
-        <item name="android:windowIsTranslucent">true</item>
-        <item name="android:windowBackground">@android:color/transparent</item>
-        <item name="android:windowNoTitle">true</item>
-        <item name="android:windowContentOverlay">@null</item>
-        <item name="android:backgroundDimEnabled">true</item>
-    </style>
-
-    <!-- White-on-brand app bar: makes the hamburger/back icons and overflow light in both modes. -->
-    <style name="ThemeOverlay.HALService.Toolbar" parent="ThemeOverlay.Material3.Dark" />
 </resources>

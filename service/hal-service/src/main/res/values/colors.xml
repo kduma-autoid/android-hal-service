@@ -1,9 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="black">#FF000000</color>
-    <color name="white">#FFFFFFFF</color>
-
-    <!-- Brand palette (spec 5.1, seed #4C5CF5). Mirrors ui/theme/HalColors.kt for the XML screens. -->
+    <!-- Brand palette (spec 5.1, seed #4C5CF5). Mirrors ui/theme/HalColors.kt. -->
     <color name="hal_primary">#FF4C5CF5</color>
     <color name="hal_on_primary">#FFFFFFFF</color>
     <color name="hal_primary_container">#FFDEE0FF</color>
@@ -16,8 +13,6 @@
     <color name="hal_on_surface">#FF1B1B21</color>
     <color name="hal_on_surface_variant">#FF45464F</color>
 
-    <!-- Colour of the programmatic app bars / drawer header of the old screens (white text on top). -->
-    <color name="hal_toolbar">#FF4C5CF5</color>
     <color name="hal_status_bar">#FF2F33C9</color>
 
     <!-- Home-screen widget (improvement #13): brand tile gradient and state badge colours; mirror halColors(). -->

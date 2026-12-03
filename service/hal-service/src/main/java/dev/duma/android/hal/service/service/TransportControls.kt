@@ -1,9 +1,8 @@
 package dev.duma.android.hal.service.service
 
 /**
- * Runtime switch of the Android Intent command transport, shared by the classic DashboardActivity and the
- * new Connections screen. The flag lives in `IntentTransport.Companion` and is reached by reflection, as
- * the dashboard always did, so a build without that module simply has no switch ([isIntentEnabled] null).
+ * Runtime switch of the Android Intent command transport, used by the Connections screen.
+ * The flag lives in `IntentTransport.Companion` and is reached by reflection, so a build without that module simply has no switch ([isIntentEnabled] null).
  */
 object TransportControls {
     private const val INTENT_CLASS = "dev.duma.android.hal.transport.intent.IntentTransport"
