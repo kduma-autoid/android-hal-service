@@ -19,11 +19,13 @@ class SettingsViewModel(
     initialWidgetRequests: Boolean = true,
     /** Stores the switch and refreshes the widget. */
     private val storeWidgetRequests: (Boolean) -> Unit = {},
+    /** The saved server settings (port, network access); read again with every snapshot. */
+    private val readServer: () -> Pair<Int, Boolean> = { 8400 to false },
 ) : ViewModel() {
 
     private val widgetRequests = MutableStateFlow(initialWidgetRequests)
 
-    val uiState: StateFlow<SettingsUiState> = combine(repository.snapshot, widgetRequests) { s, widget -> map(s, about, widget) }
+    val uiState: StateFlow<SettingsUiState> = combine(repository.snapshot, widgetRequests) { s, widget -> map(s, about, widget, readServer()) }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), SettingsUiState(about = about, widgetShowRequests = initialWidgetRequests))
 
     fun setWidgetShowRequests(show: Boolean) {
@@ -38,7 +40,7 @@ class SettingsViewModel(
     fun refresh() = repository.refresh()
 
     companion object {
-        fun map(s: HalSnapshot, about: AboutInfo, widgetShowRequests: Boolean = true): SettingsUiState {
+        fun map(s: HalSnapshot, about: AboutInfo, widgetShowRequests: Boolean = true, server: Pair<Int, Boolean> = 8400 to false): SettingsUiState {
             val d = s.device
             fun ui(row: SetupRow, granted: Boolean) = SetupRowUi(
                 row,
@@ -56,6 +58,8 @@ class SettingsViewModel(
                 keyboardPlugins = keyboardUsers,
                 about = about,
                 widgetShowRequests = widgetShowRequests,
+                serverPort = server.first,
+                serverNetwork = server.second,
             )
         }
     }

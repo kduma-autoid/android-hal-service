@@ -86,6 +86,9 @@ object PreviewHalState {
     val starting = stopped.copy(service = ServiceState.Starting)
     val failed = stopped.copy(service = ServiceState.Failed)
 
+    /** The user pressed Stop: the hero says "Stopped by you today at ...". */
+    val stoppedByUser = stopped.copy(lastStop = LastStop(StopReason.User, STOPPED_AT))
+
     /** Improvement #2 (UI only until the backend records exit reasons). */
     val stoppedUnexpectedly = stopped.copy(
         lastStop = LastStop(StopReason.Error, STOPPED_AT, "Address already in use: 127.0.0.1:8400"),

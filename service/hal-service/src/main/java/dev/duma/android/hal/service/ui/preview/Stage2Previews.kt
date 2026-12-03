@@ -6,7 +6,10 @@ import dev.duma.android.hal.service.ui.onboarding.OnboardingScreen
 import dev.duma.android.hal.service.ui.overview.OverviewCallbacks
 import dev.duma.android.hal.service.ui.overview.OverviewMapper
 import dev.duma.android.hal.service.ui.overview.OverviewScreen
+import dev.duma.android.hal.service.ui.settings.SecurityCallbacks
+import dev.duma.android.hal.service.ui.settings.SecurityUiState
 import dev.duma.android.hal.service.ui.settings.SettingsCallbacks
+import dev.duma.android.hal.service.ui.settings.SettingsGroup
 import dev.duma.android.hal.service.ui.settings.SettingsScreen
 import dev.duma.android.hal.service.ui.settings.SettingsViewModel
 import dev.duma.android.hal.service.ui.shell.HalMainScaffold
@@ -28,6 +31,10 @@ internal fun OverviewPreviewContent(snapshot: dev.duma.android.hal.service.ui.st
 @Composable
 private fun OverviewRunningPreview() = HalTheme { OverviewPreviewContent() }
 
+@Preview(name = "Overview stopped", widthDp = 411, heightDp = 891)
+@Composable
+private fun OverviewStoppedPreview() = HalTheme { OverviewPreviewContent(PreviewHalState.stoppedByUser) }
+
 @Preview(name = "Overview stopped unexpectedly", widthDp = 411, heightDp = 891)
 @Composable
 private fun OverviewUnexpectedPreview() = HalTheme { OverviewPreviewContent(PreviewHalState.stoppedUnexpectedly) }
@@ -36,14 +43,38 @@ private fun OverviewUnexpectedPreview() = HalTheme { OverviewPreviewContent(Prev
 @Composable
 private fun OverviewWidePreview() = HalTheme { OverviewPreviewContent() }
 
-@Preview(name = "Settings", widthDp = 411, heightDp = 891)
 @Composable
-private fun SettingsPreview() = HalTheme {
+internal fun SettingsPreviewContent(
+    group: SettingsGroup? = null,
+    snapshot: dev.duma.android.hal.service.ui.state.HalSnapshot = PreviewHalState.allGood,
+    security: SecurityUiState = SecurityUiState(),
+    development: Boolean = true,
+    server: Pair<Int, Boolean> = 8400 to false,
+    highlight: dev.duma.android.hal.service.ui.state.SetupRow? = null,
+) {
     SettingsScreen(
-        SettingsViewModel.map(PreviewHalState.setupNeeded, PreviewHalState.about),
-        SettingsCallbacks(), ShellUiState(), ShellCallbacks(),
+        state = SettingsViewModel.map(snapshot, PreviewHalState.about.copy(development = development), true, server),
+        security = security,
+        callbacks = SettingsCallbacks(),
+        securityCallbacks = SecurityCallbacks(),
+        shell = ShellUiState(),
+        shellCallbacks = ShellCallbacks(),
+        group = group,
+        highlight = highlight,
     )
 }
+
+@Preview(name = "Settings hub", widthDp = 411, heightDp = 891)
+@Composable
+private fun SettingsPreview() = HalTheme { SettingsPreviewContent() }
+
+@Preview(name = "Settings device setup", widthDp = 411, heightDp = 891)
+@Composable
+private fun SettingsDeviceSetupPreview() = HalTheme { SettingsPreviewContent(SettingsGroup.DeviceSetup, PreviewHalState.setupNeeded) }
+
+@Preview(name = "Settings flex3", widthDp = 1506, heightDp = 847)
+@Composable
+private fun SettingsWidePreview() = HalTheme { SettingsPreviewContent(SettingsGroup.Security) }
 
 @Preview(name = "Onboarding", widthDp = 411, heightDp = 891)
 @Composable

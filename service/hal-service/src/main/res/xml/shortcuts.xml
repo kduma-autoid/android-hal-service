@@ -1,0 +1,15 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Static launcher shortcut of every build (round 9): the web demo is a test tool, so stable builds, which still use the
+     classic dashboard as their only UI, reach it from a long press on the app icon. Development builds add more. -->
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="demo"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_demo"
+        android:shortcutShortLabel="@string/shortcut_demo_short"
+        android:shortcutLongLabel="@string/shortcut_demo_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://hal.duma.dev/" />
+    </shortcut>
+</shortcuts>

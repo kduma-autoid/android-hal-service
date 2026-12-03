@@ -4,6 +4,7 @@ import dev.duma.android.hal.service.ui.access.AccessTab
 import dev.duma.android.hal.service.ui.access.RequestFilter
 import dev.duma.android.hal.service.ui.hardware.HardwareRef
 import dev.duma.android.hal.service.ui.hardware.HardwareTab
+import dev.duma.android.hal.service.ui.settings.SettingsGroup
 import dev.duma.android.hal.service.ui.state.SetupRow
 
 /**
@@ -12,8 +13,13 @@ import dev.duma.android.hal.service.ui.state.SetupRow
  *
  * - legacy keys of the app shortcuts: [TOKENS], [DEVICE_SETUP], [DIAGNOSTICS];
  * - path keys (the widget): `overview`, `hardware/interface/<id>`, `hardware/interfaces`,
- *   `hardware/plugin/<id>`, `hardware/plugins`, `access/requests[?filter=not_shown]`,
- *   `access/tokens`, `settings/device-setup[#<SetupRow>]`, `connections`, `connections/server`.
+ *   `hardware/plugin/<id>`, `hardware/plugins`, `access/requests[?filter=not_shown]`, `access/tokens`,
+ *   `settings/<group>` (`device-setup[#<SetupRow>]`, `security`, `widget`, `developer`, `about`),
+ *   `settings/developer/server`, `connections`.
+ *
+ * Round 9 moved the targets: [DEVICE_SETUP] and `settings/device-setup` open the group "Device and permissions" of
+ * the Settings hub (the stable target of onboarding, "Needs attention" and the tile's long press), and Server settings
+ * moved from Connections to Settings -> For developers (`connections/server` of older widgets still works).
  */
 object ShortcutTarget {
     const val TOKENS = "tokens"
@@ -28,6 +34,10 @@ object ShortcutTarget {
     const val ACCESS_REQUESTS = "access/requests"
     const val ACCESS_TOKENS = "access/tokens"
     const val SETTINGS_DEVICE_SETUP = "settings/device-setup"
+    const val SETTINGS_SERVER = "settings/developer/server"
+
+    /** Written by widgets of rounds 1 to 8. */
+    private const val LEGACY_CONNECTIONS_SERVER = "connections/server"
 
     fun interfaceKey(id: String) = "hardware/interface/$id"
 
@@ -44,13 +54,14 @@ object ShortcutTarget {
             is HardwareRef.Plugin -> "hardware/plugin/${ref.id}"
             null -> if (target.tab == HardwareTab.Interfaces) HARDWARE_INTERFACES else HARDWARE_PLUGINS
         }
-        NavTarget.ServerSettings -> "connections/server"
+        NavTarget.ServerSettings -> SETTINGS_SERVER
         is NavTarget.Access -> when (target.tab) {
             AccessTab.Requests ->
                 if (target.filter == RequestFilter.NotShown) "$ACCESS_REQUESTS?filter=not_shown" else ACCESS_REQUESTS
             else -> ACCESS_TOKENS
         }
         is NavTarget.DeviceSetup -> "$SETTINGS_DEVICE_SETUP#${target.row.name}"
+        is NavTarget.Settings -> "settings/${target.group.key}"
     }
 
     /** Moves a fresh [nav] to the screen named by [key]; unknown or null keys leave it where it is. */
@@ -58,7 +69,7 @@ object ShortcutTarget {
         when (key) {
             null -> return
             TOKENS, ACCESS_TOKENS -> nav.open(NavTarget.Access(AccessTab.Tokens))
-            DEVICE_SETUP -> nav.push(Screen.Settings)
+            DEVICE_SETUP, SETTINGS_DEVICE_SETUP -> nav.open(NavTarget.Settings(SettingsGroup.DeviceSetup))
             DIAGNOSTICS -> nav.push(Screen.Diagnostics)
             OVERVIEW -> nav.select(MainDestination.Overview)
             HARDWARE_INTERFACES -> nav.open(NavTarget.Hardware(HardwareTab.Interfaces))
@@ -66,13 +77,14 @@ object ShortcutTarget {
             ACCESS_REQUESTS -> nav.open(NavTarget.Access(AccessTab.Requests))
             "$ACCESS_REQUESTS?filter=not_shown" -> nav.open(NavTarget.Access(AccessTab.Requests, RequestFilter.NotShown))
             "connections" -> nav.select(MainDestination.Connections)
-            "connections/server" -> nav.open(NavTarget.ServerSettings)
-            SETTINGS_DEVICE_SETUP -> nav.push(Screen.Settings)
+            SETTINGS_SERVER, LEGACY_CONNECTIONS_SERVER -> nav.open(NavTarget.ServerSettings)
             else -> when {
                 key.startsWith("$SETTINGS_DEVICE_SETUP#") -> {
                     val row = SetupRow.entries.firstOrNull { it.name == key.substringAfter('#') }
-                    nav.push(Screen.Settings, row)
+                    nav.openSettings(SettingsGroup.DeviceSetup, row)
                 }
+                key.startsWith("settings/") ->
+                    SettingsGroup.fromKey(key.removePrefix("settings/"))?.let { nav.open(NavTarget.Settings(it)) }
                 key.startsWith("hardware/interface/") ->
                     nav.open(NavTarget.Hardware(HardwareTab.Interfaces, HardwareRef.Interface(key.removePrefix("hardware/interface/"))))
                 key.startsWith("hardware/plugin/") ->

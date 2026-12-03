@@ -10,6 +10,7 @@ import dev.duma.android.hal.service.ui.access.RequestFilter
 import dev.duma.android.hal.service.ui.hardware.HardwareRef
 import dev.duma.android.hal.service.ui.hardware.HardwareTab
 import dev.duma.android.hal.service.ui.hardware.PluginFilter
+import dev.duma.android.hal.service.ui.settings.SettingsGroup
 import dev.duma.android.hal.service.ui.state.SetupRow
 
 /** The four top-level destinations (spec 4.1). Settings is not one of them. */
@@ -23,18 +24,24 @@ sealed interface NavTarget {
     /** Hardware on [tab], opening [ref] when given (an interface or plugin detail page). */
     data class Hardware(val tab: HardwareTab, val ref: HardwareRef? = null, val filter: PluginFilter? = null) : NavTarget
 
-    /** Connections -> Server settings (development builds). */
+    /** Settings -> For developers -> Server settings (development builds). */
     data object ServerSettings : NavTarget
 
     /** Access on [tab]; for Requests, with [filter] applied. */
     data class Access(val tab: AccessTab, val filter: RequestFilter = RequestFilter.All) : NavTarget
 
-    /** Settings -> Device setup, with [row] scrolled into view and highlighted. */
+    /** Settings -> Device and permissions, with [row] scrolled into view and highlighted. */
     data class DeviceSetup(val row: SetupRow) : NavTarget
+
+    /** One group of Settings (a page on a phone, the detail pane on a wide window). */
+    data class Settings(val group: SettingsGroup) : NavTarget
 }
 
-/** Screens pushed over the main destinations. */
-enum class Screen { Settings, Diagnostics, BroadcastEvents, ServerSettings }
+/**
+ * Screens pushed over the main destinations. [Settings] is the hub of five groups; [SettingsPage] is one group
+ * ([AppNavState.settingsGroup]) pushed over the hub on a phone, or on its own when a link points straight at it.
+ */
+enum class Screen { Settings, SettingsPage, Diagnostics, BroadcastEvents, ServerSettings }
 
 /**
  * Simple state-based navigation: the selected main destination plus a back stack of pushed screens.
@@ -49,6 +56,7 @@ class AppNavState(
     accessTab: AccessTab = AccessTab.Tokens,
     accessOpened: AccessRef? = null,
     requestFilter: RequestFilter = RequestFilter.All,
+    settingsGroup: SettingsGroup = SettingsGroup.DeviceSetup,
 ) {
     var destination by mutableStateOf(destination)
         private set
@@ -68,7 +76,7 @@ class AppNavState(
     var hardwareStack by mutableStateOf(hardwareStack)
         private set
 
-    /** Tokens, Sign-in or Requests of the Access destination. */
+    /** Tokens or Requests of the Access destination. */
     var accessTab by mutableStateOf(accessTab)
         private set
 
@@ -78,6 +86,10 @@ class AppNavState(
 
     /** Decision filter of the Requests tab. */
     var requestFilter by mutableStateOf(requestFilter)
+        private set
+
+    /** The Settings group a page shows; on a wide window also the selected row of the hub. */
+    var settingsGroup by mutableStateOf(settingsGroup)
         private set
 
     /**
@@ -101,6 +113,18 @@ class AppNavState(
     fun push(s: Screen, highlight: SetupRow? = null) {
         if (top != s) stack = stack + s
         this.highlight = highlight
+    }
+
+    /** A group was picked in the hub of a wide window: the detail pane changes, nothing is pushed. */
+    fun selectSettingsGroup(group: SettingsGroup) {
+        settingsGroup = group
+        highlight = null
+    }
+
+    /** A group's page: pushed over the hub (or over whatever a link came from, which Back then returns to). */
+    fun openSettings(group: SettingsGroup, highlight: SetupRow? = null) {
+        settingsGroup = group
+        push(Screen.SettingsPage, highlight)
     }
 
     fun selectHardwareTab(tab: HardwareTab) {
@@ -147,9 +171,10 @@ class AppNavState(
             target.ref?.let(::showHardware)
             target.filter?.let { pluginFilter = it; pluginFilterNonce++ }
         }
-        is NavTarget.DeviceSetup -> push(Screen.Settings, target.row)
+        is NavTarget.DeviceSetup -> openSettings(SettingsGroup.DeviceSetup, target.row)
+        is NavTarget.Settings -> openSettings(target.group)
         NavTarget.ServerSettings -> {
-            select(MainDestination.Connections)
+            openSettings(SettingsGroup.Developer)
             push(Screen.ServerSettings)
         }
         is NavTarget.Access -> {
@@ -192,24 +217,26 @@ class AppNavState(
     companion object {
         val Saver = listSaver<AppNavState, String>(
             // destination, highlight, hardware tab, hardware stack size, access tab, opened access page, request filter,
-            // hardware stack..., then the screen stack
+            // settings group, hardware stack..., then the screen stack
             save = {
                 listOf(
                     it.destination.name, it.highlight?.name.orEmpty(), it.hardwareTab.name, it.hardwareStack.size.toString(),
-                    it.accessTab.name, it.accessOpened?.encode().orEmpty(), it.requestFilter.name,
+                    it.accessTab.name, it.accessOpened?.encode().orEmpty(), it.requestFilter.name, it.settingsGroup.name,
                 ) + it.hardwareStack.map(HardwareRef::encode) + it.stack.map(Screen::name)
             },
             restore = { l ->
                 val n = l[3].toInt()
                 AppNavState(
                     MainDestination.valueOf(l[0]),
-                    l.drop(7 + n).map(Screen::valueOf),
+                    l.drop(8 + n).mapNotNull { name -> Screen.entries.firstOrNull { it.name == name } },
                     l[1].takeIf { it.isNotEmpty() }?.let(SetupRow::valueOf),
                     HardwareTab.valueOf(l[2]),
-                    l.subList(7, 7 + n).mapNotNull(HardwareRef::decode),
-                    AccessTab.valueOf(l[4]),
+                    l.subList(8, 8 + n).mapNotNull(HardwareRef::decode),
+                    // A state saved by an older build may name a tab that is gone (Sign-in).
+                    AccessTab.entries.firstOrNull { it.name == l[4] } ?: AccessTab.Tokens,
                     l[5].takeIf { it.isNotEmpty() }?.let(AccessRef::decode),
                     RequestFilter.valueOf(l[6]),
+                    SettingsGroup.entries.firstOrNull { it.name == l[7] } ?: SettingsGroup.DeviceSetup,
                 )
             },
         )

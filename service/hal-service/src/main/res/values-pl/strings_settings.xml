@@ -1,7 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
     <string name="settings_title">Ustawienia</string>
-    <string name="settings_device_setup">Konfiguracja urządzenia</string>
     <string name="settings_notifications_title">Powiadomienia</string>
     <string name="settings_notifications_body">Pokazują prośby o dostęp i stan serwisu.</string>
     <string name="settings_overlay_title">Wyświetlanie nad innymi aplikacjami</string>
@@ -33,7 +32,6 @@
     <string name="settings_variant_development">Development</string>
     <string name="settings_variant_stable">Stable</string>
     <string name="settings_variant_format">%1$s · %2$s</string>
-    <string name="settings_web_demo">Otwórz demo w przeglądarce</string>
     <string name="settings_no_browser">Brak przeglądarki</string>
     <string name="settings_diagnostics_title">Raport diagnostyczny</string>
     <string name="settings_diagnostics_body">Skopiuj lub udostępnij stan urządzenia do wsparcia.</string>
@@ -48,7 +46,47 @@
     <string name="help_keyboard_note">Polecenie zastępuje listę włączonych usług dostępności. Jeśli inne usługi są już włączone, dopisz ten komponent do listy.</string>
     <string name="help_close">Zamknij</string>
 
-    <string name="settings_widget">Widżet</string>
     <string name="settings_widget_requests_title">Pokazuj ostatnie prośby o dostęp na widżecie</string>
     <string name="settings_widget_requests_body">Nazwy aplikacji i decyzje są widoczne na ekranie głównym. Wyłącz, jeśli ekran widzą inne osoby.</string>
+
+    <string name="settings_sec_requests">Prośby o dostęp</string>
+    <string name="settings_sec_super_title">Zezwalaj na uprawnienia super w prośbach</string>
+    <string name="settings_sec_super_body">Pozwala osobie przy urządzeniu zatwierdzać wrażliwe metody. Gdy wyłączone, mogą je przyznać tylko klucze serwisowe.</string>
+    <string name="settings_sec_super_dialog_title">Zezwolić na uprawnienia super w prośbach?</string>
+    <string name="settings_sec_super_dialog_body">Osoby korzystające z urządzenia będą mogły zatwierdzać dostęp do wrażliwych metod, np. surowych poleceń drukarki albo zapisu kart.</string>
+    <string name="settings_sec_super_allow">Zezwól</string>
+    <string name="settings_sec_device_key">Klucz urządzenia</string>
+    <string name="settings_sec_device_key_title">Logowanie kluczem urządzenia</string>
+    <string name="settings_sec_device_key_body">Aplikacje mogą uzyskać token za pomocą JWT podpisanego kluczem tego urządzenia (HS256).</string>
+    <string name="settings_sec_key_label">Klucz urządzenia</string>
+    <string name="settings_sec_key_show">Pokaż klucz</string>
+    <string name="settings_sec_key_hide">Ukryj klucz</string>
+    <string name="settings_sec_key_copy">Kopiuj klucz</string>
+    <string name="settings_sec_key_masked">Ukryty klucz</string>
+    <string name="settings_sec_key_note">Unikalny dla tego urządzenia. Każdy, kto go zna, może sam przyznać sobie dostęp — udostępniaj go tylko zaufanym aplikacjom.</string>
+    <string name="settings_sec_key_copied">Skopiowano klucz urządzenia</string>
+
+    <string name="settings_group_device">Urządzenie i uprawnienia</string>
+    <string name="settings_group_security">Bezpieczeństwo</string>
+    <string name="settings_group_widget">Widżet i kafel</string>
+    <string name="settings_group_developer">Dla programistów</string>
+    <string name="settings_summary_device_ok">Wszystko przyznane</string>
+    <plurals name="settings_summary_device_missing">
+        <item quantity="one">%d rzecz do ustawienia</item>
+        <item quantity="few">%d rzeczy do ustawienia</item>
+        <item quantity="many">%d rzeczy do ustawienia</item>
+        <item quantity="other">%d rzeczy do ustawienia</item>
+    </plurals>
+    <string name="settings_summary_security">Super: %1$s · Klucz: %2$s</string>
+    <string name="settings_summary_widget">Prośby na widżecie: %1$s</string>
+    <string name="settings_on_short">wł.</string>
+    <string name="settings_off_short">wył.</string>
+    <string name="settings_dev_summary_local">Port %1$d · tylko lokalne</string>
+    <string name="settings_dev_summary_network">Port %1$d · dostęp z sieci</string>
+    <string name="settings_server_title">Ustawienia serwera</string>
+    <string name="settings_api_docs_title">Dokumentacja API</string>
+    <string name="settings_api_docs_body">Opis protokołu na GitHubie</string>
+    <string name="settings_tile_title">Kafel Szybkich ustawień</string>
+    <string name="settings_tile_body">Dodaj kafel HAL Service w panelu Szybkich ustawień, aby uruchamiać i zatrzymywać serwis. Przytrzymaj kafel, aby otworzyć Urządzenie i uprawnienia.</string>
+    <string name="settings_group_open">Otwórz: %1$s</string>
 </resources>

@@ -16,7 +16,7 @@ import dev.duma.android.hal.service.ui.access.AccessTab
 import dev.duma.android.hal.service.ui.access.RequestFilter
 import dev.duma.android.hal.service.ui.access.RequestMapper
 import dev.duma.android.hal.service.ui.access.RequestsUiState
-import dev.duma.android.hal.service.ui.access.SignInUiState
+import dev.duma.android.hal.service.ui.settings.SecurityUiState
 import dev.duma.android.hal.service.ui.access.TokenMapper
 import dev.duma.android.hal.service.ui.access.TokensUiState
 import dev.duma.android.hal.service.ui.access.effectiveAccessRef
@@ -60,12 +60,12 @@ object PreviewConnections {
         host = "127.0.0.1", port = 8400, broadcastEvents = 3,
     )
 
-    fun state(broadcastOn: Boolean = false, intentOn: Boolean = true, development: Boolean = true, lan: Boolean = false): ConnectionsUiState =
-        ConnectionsMapper.map(transports(broadcastOn, intentOn), ServerFacts(false, 8400, lan), development)
+    fun state(broadcastOn: Boolean = false, intentOn: Boolean = true): ConnectionsUiState =
+        ConnectionsMapper.map(transports(broadcastOn, intentOn))
 
-    val stopped: ConnectionsUiState = ConnectionsMapper.map(null, ServerFacts(false, 8400, false), true)
+    val stopped: ConnectionsUiState = ConnectionsMapper.map(null)
 
-    val empty: ConnectionsUiState = ConnectionsMapper.map(transports(false).copy(commands = emptyList(), events = emptyList()), ServerFacts(false, 8400, false), true)
+    val empty: ConnectionsUiState = ConnectionsMapper.map(transports(false).copy(commands = emptyList(), events = emptyList()))
 
     fun broadcast(masterOn: Boolean): BroadcastUiState = ConnectionsMapper.mapBroadcast(
         BroadcastFacts(
@@ -139,9 +139,9 @@ object PreviewAccess {
     val requests = RequestsUiState(true, RequestMapper.list(requestEntities))
     val noRequests = RequestsUiState(true, emptyList())
 
-    val signInOff = SignInUiState(superAllowed = false, deviceKeyEnabled = false)
-    val signInKeyHidden = SignInUiState(superAllowed = true, deviceKeyEnabled = true)
-    val signInKeyShown = SignInUiState(superAllowed = true, deviceKeyEnabled = true, keyShown = true, deviceKey = PreviewData.DEVICE_KEY)
+    val securityOff = SecurityUiState(superAllowed = false, deviceKeyEnabled = false)
+    val securityKeyHidden = SecurityUiState(superAllowed = true, deviceKeyEnabled = true)
+    val securityKeyShown = SecurityUiState(superAllowed = true, deviceKeyEnabled = true, keyShown = true, deviceKey = PreviewData.DEVICE_KEY)
 }
 
 private val previewShell = ShellUiState(OverviewService.Running, attentionBadge = true)
@@ -157,14 +157,13 @@ internal fun AccessPreviewContent(
     tab: AccessTab = AccessTab.Tokens,
     tokens: TokensUiState = PreviewAccess.tokens,
     requests: RequestsUiState = PreviewAccess.requests,
-    signIn: SignInUiState = PreviewAccess.signInKeyHidden,
     filter: RequestFilter = RequestFilter.All,
     selected: AccessRef? = null,
     wide: Boolean = false,
 ) {
     val effective = effectiveAccessRef(tab, selected, tokens, requests, filter)
     HalMainScaffold(MainDestination.Access, previewShell, ShellCallbacks()) { pad ->
-        AccessScreen(tab, tokens, requests, signIn, filter, effective.takeIf { wide }, wide, PreviewAccess.NOW, AccessCallbacks(), pad)
+        AccessScreen(tab, tokens, requests, filter, effective.takeIf { wide }, wide, PreviewAccess.NOW, AccessCallbacks(), pad)
     }
 }
 
@@ -202,10 +201,6 @@ private fun TokensPreview() = HalTheme { AccessPreviewContent() }
 @Preview(name = "Token detail", widthDp = 411, heightDp = 891)
 @Composable
 private fun TokenDetailPreview() = HalTheme { AccessDetailPreviewContent(AccessRef.Token(3)) }
-
-@Preview(name = "Sign-in", widthDp = 411, heightDp = 891)
-@Composable
-private fun SignInPreview() = HalTheme { AccessPreviewContent(AccessTab.SignIn) }
 
 @Preview(name = "Requests", widthDp = 411, heightDp = 891)
 @Composable

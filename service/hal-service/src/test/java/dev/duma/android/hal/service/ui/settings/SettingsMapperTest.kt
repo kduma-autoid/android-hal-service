@@ -26,6 +26,21 @@ class SettingsMapperTest {
         assertFalse(SettingsViewModel.map(PreviewHalState.running, about, widgetShowRequests = false).widgetShowRequests)
     }
 
+    @Test fun `the hub summarises how many rows still need granting`() {
+        assertEquals(0, SettingsViewModel.map(PreviewHalState.allGood, about).missing)
+        // Notifications granted, overlay restricted, keyboard filter off: restricted counts as not granted.
+        assertEquals(2, SettingsViewModel.map(PreviewHalState.restricted, about).missing)
+        assertEquals(3, SettingsViewModel.map(PreviewHalState.setupNeeded, about).missing)
+    }
+
+    @Test fun `the Developer group summary carries the saved server settings`() {
+        val ui = SettingsViewModel.map(PreviewHalState.running, about, server = 9000 to true)
+        assertEquals(9000, ui.serverPort)
+        assertTrue(ui.serverNetwork)
+        assertEquals(8400, SettingsViewModel.map(PreviewHalState.running, about).serverPort)
+        assertFalse(SettingsViewModel.map(PreviewHalState.running, about).serverNetwork)
+    }
+
     @Test fun `notifications row is hidden below Android 13`() {
         assertNull(SettingsViewModel.map(PreviewHalState.setupNeededNoNotifications, about).notifications)
     }

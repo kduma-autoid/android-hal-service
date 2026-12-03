@@ -49,11 +49,11 @@ class OverviewViewModelTest {
         vm.uiState.onEach { }.launchIn(backgroundScope)
         advanceTimeBy(100)
         assertEquals(OverviewService.Running, vm.uiState.value.service)
-        assertEquals(2, vm.uiState.value.attention.size)
+        assertEquals(1, vm.uiState.value.attention.size)
         source.snapshot = PreviewHalState.lan
         advanceTimeBy(1_100)
         assertEquals("0.0.0.0:8400", vm.uiState.value.address)
-        assertEquals(3, vm.uiState.value.attention.size)
+        assertEquals(2, vm.uiState.value.attention.size)
     }
 
     @Test fun `shell asks for confirmation before stopping`() = runTest(dispatcher) {

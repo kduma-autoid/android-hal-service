@@ -5,6 +5,7 @@ import dev.duma.android.hal.service.ui.access.RequestFilter
 import dev.duma.android.hal.service.ui.hardware.HardwareRef
 import dev.duma.android.hal.service.ui.hardware.HardwareTab
 import dev.duma.android.hal.service.ui.hardware.PluginFilter
+import dev.duma.android.hal.service.ui.settings.SettingsGroup
 import dev.duma.android.hal.service.ui.state.SetupRow
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -61,19 +62,39 @@ class ShortcutTargetTest {
         assertEquals(AccessTab.Tokens, nav(ShortcutTarget.TOKENS).accessTab)
     }
 
-    @Test fun `device setup with and without a row`() {
-        assertEquals(Screen.Settings, nav("settings/device-setup").top)
-        assertNull(nav("settings/device-setup").highlight)
-        assertEquals(Screen.Settings, nav(ShortcutTarget.DEVICE_SETUP).top)
+    @Test fun `device setup is the Device and permissions group of Settings, with and without a row`() {
+        // The stable target of onboarding, Needs attention, the tile's long press and the widget (round 9).
+        for (key in listOf("settings/device-setup", ShortcutTarget.DEVICE_SETUP)) {
+            val n = nav(key)
+            assertEquals(Screen.SettingsPage, n.top)
+            assertEquals(SettingsGroup.DeviceSetup, n.settingsGroup)
+            assertNull(n.highlight)
+        }
         val n = nav("settings/device-setup#KeyboardFilter")
-        assertEquals(Screen.Settings, n.top)
+        assertEquals(Screen.SettingsPage, n.top)
+        assertEquals(SettingsGroup.DeviceSetup, n.settingsGroup)
         assertEquals(SetupRow.KeyboardFilter, n.highlight)
         assertNull(nav("settings/device-setup#Bogus").highlight)
     }
 
-    @Test fun `connections and its server settings`() {
+    @Test fun `every other group has its own link`() {
+        SettingsGroup.entries.forEach { g ->
+            val n = nav("settings/${g.key}")
+            assertEquals(Screen.SettingsPage, n.top)
+            assertEquals(g, n.settingsGroup)
+            assertEquals("settings/${g.key}", ShortcutTarget.keyOf(NavTarget.Settings(g)))
+        }
+        assertNull(nav("settings/nonsense").top)
+    }
+
+    @Test fun `server settings moved from Connections to For developers`() {
         assertEquals(MainDestination.Connections, nav("connections").destination)
-        assertEquals(Screen.ServerSettings, nav("connections/server").top)
+        val n = nav("settings/developer/server")
+        assertEquals(listOf(Screen.SettingsPage, Screen.ServerSettings), n.stack)
+        assertEquals(SettingsGroup.Developer, n.settingsGroup)
+        assertEquals(ShortcutTarget.SETTINGS_SERVER, ShortcutTarget.keyOf(NavTarget.ServerSettings))
+        // Widgets placed by an older build still carry the old key.
+        assertEquals(listOf(Screen.SettingsPage, Screen.ServerSettings), nav("connections/server").stack)
     }
 
     @Test fun `a link while another screen is open replaces it`() {
@@ -92,6 +113,7 @@ class ShortcutTargetTest {
             NavTarget.Access(AccessTab.Requests, RequestFilter.NotShown),
             NavTarget.Access(AccessTab.Tokens),
             NavTarget.DeviceSetup(SetupRow.Overlay),
+            NavTarget.Settings(SettingsGroup.Security),
             NavTarget.ServerSettings,
         )
         targets.forEach { t ->
@@ -104,6 +126,7 @@ class ShortcutTargetTest {
             assertEquals(t.toString(), direct.accessTab, viaKey.accessTab)
             assertEquals(t.toString(), direct.requestFilter, viaKey.requestFilter)
             assertEquals(t.toString(), direct.highlight, viaKey.highlight)
+            assertEquals(t.toString(), direct.settingsGroup, viaKey.settingsGroup)
             assertEquals(t.toString(), direct.pluginFilter, viaKey.pluginFilter)
         }
     }

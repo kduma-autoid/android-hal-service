@@ -39,6 +39,7 @@ import dev.duma.android.hal.service.ui.connections.AndroidConnectionsBackend
 import dev.duma.android.hal.service.ui.connections.BroadcastEventsHost
 import dev.duma.android.hal.service.ui.connections.ConnectionsBackend
 import dev.duma.android.hal.service.ui.connections.ConnectionsListHost
+import dev.duma.android.hal.service.ui.connections.ConnectionsMapper
 import dev.duma.android.hal.service.ui.connections.ConnectionsMessages
 import dev.duma.android.hal.service.ui.connections.ConnectionsViewModel
 import dev.duma.android.hal.service.ui.connections.ServerSettingsHost
@@ -64,6 +65,11 @@ import dev.duma.android.hal.service.ui.overview.OverviewCallbacks
 import dev.duma.android.hal.service.ui.overview.OverviewScreen
 import dev.duma.android.hal.service.ui.overview.OverviewViewModel
 import dev.duma.android.hal.service.ui.settings.AboutInfo
+import dev.duma.android.hal.service.ui.settings.AndroidSecurityBackend
+import dev.duma.android.hal.service.ui.settings.SecurityBackend
+import dev.duma.android.hal.service.ui.settings.SecurityHost
+import dev.duma.android.hal.service.ui.settings.SecurityViewModel
+import dev.duma.android.hal.service.ui.settings.SettingsGroup
 import dev.duma.android.hal.service.ui.settings.SettingsCallbacks
 import dev.duma.android.hal.service.ui.settings.SettingsScreen
 import dev.duma.android.hal.service.ui.settings.SettingsViewModel
@@ -89,13 +95,18 @@ private class HalViewModelFactory(
     private val hardware: HardwareBackend,
     private val connections: ConnectionsBackend,
     private val access: AccessBackend,
+    private val security: SecurityBackend,
     private val appContext: Context,
 ) : ViewModelProvider.Factory {
     @Suppress("UNCHECKED_CAST")
     override fun <T : ViewModel> create(modelClass: Class<T>): T = when (modelClass) {
         ShellViewModel::class.java -> ShellViewModel(repository)
         OverviewViewModel::class.java -> OverviewViewModel(repository)
-        SettingsViewModel::class.java -> SettingsViewModel(repository, about, HalSurfaces.showRequestsOnWidget(appContext), { HalSurfaces.setShowRequestsOnWidget(appContext, it) })
+        SettingsViewModel::class.java -> SettingsViewModel(
+            repository, about, HalSurfaces.showRequestsOnWidget(appContext), { HalSurfaces.setShowRequestsOnWidget(appContext, it) },
+            readServer = { ConnectionsMapper.serverSummary(connections.readServer()) },
+        )
+        SecurityViewModel::class.java -> SecurityViewModel(security)
         HardwareViewModel::class.java -> HardwareViewModel(hardware, onChanged = repository::refresh)
         ConnectionsViewModel::class.java -> ConnectionsViewModel(connections, onChanged = repository::refresh)
         AccessViewModel::class.java -> AccessViewModel(
@@ -107,6 +118,15 @@ private class HalViewModelFactory(
         else -> error("Unknown ViewModel $modelClass")
     } as T
 }
+
+/** The web demo: a test tool for every build, not a developer feature. */
+const val WEB_DEMO_URL = "https://hal.duma.dev/"
+
+/**
+ * The API reference. `GET /api/describe` needs a Bearer token, so it cannot be opened in a browser; the protocol
+ * document in the repository is public and says the same.
+ */
+const val API_DOCS_URL = "https://github.com/kduma-autoid/android-hal-service/blob/main/docs/spec/protocol-http.md"
 
 /** A link delivered to an already running [MainActivity]; [seq] is new for every delivery. */
 data class DeepLinkRequest(val key: String?, val seq: Int)
@@ -127,10 +147,11 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
             namer = ResourceInterfaceNamer(app),
         )
     }
-    val factory = remember { HalViewModelFactory(repository, about, hardwareBackend, AndroidConnectionsBackend(context), AndroidAccessBackend(context), context.applicationContext) }
+    val factory = remember { HalViewModelFactory(repository, about, hardwareBackend, AndroidConnectionsBackend(context), AndroidAccessBackend(context), AndroidSecurityBackend(context), context.applicationContext) }
     val shellVm: ShellViewModel = viewModel(factory = factory)
     val overviewVm: OverviewViewModel = viewModel(factory = factory)
     val settingsVm: SettingsViewModel = viewModel(factory = factory)
+    val securityVm: SecurityViewModel = viewModel(factory = factory)
     val diagnosticsVm: DiagnosticsViewModel = viewModel(factory = factory)
     val hardwareVm: HardwareViewModel = viewModel(factory = factory)
     val connectionsVm: ConnectionsViewModel = viewModel(factory = factory)
@@ -175,14 +196,17 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
             if (!SystemSettingsLauncher.accessibility(context)) {
                 settingsVm.markRestricted(SetupRow.KeyboardFilter)
                 showMessage(context.getString(R.string.settings_cant_open))
-                nav.push(Screen.Settings, SetupRow.KeyboardFilter)
+                nav.openSettings(SettingsGroup.DeviceSetup, SetupRow.KeyboardFilter)
             }
         }
-        val openWebDemo = {
-            val ok = SystemSettingsLauncher.launch(context, Intent(Intent.ACTION_VIEW, "https://hal.duma.dev/".toUri()))
+        val openUrl: (String) -> Unit = { url ->
+            val ok = SystemSettingsLauncher.launch(context, Intent(Intent.ACTION_VIEW, url.toUri()))
             if (!ok) showMessage(context.getString(R.string.settings_no_browser))
         }
-        val openDeviceSetup = { nav.push(Screen.Settings, SetupRow.Overlay) }
+        val openWebDemo: () -> Unit = { openUrl(WEB_DEMO_URL) }
+        val openApiDocs: () -> Unit = { openUrl(API_DOCS_URL) }
+        val openDeviceSetup: () -> Unit = { nav.open(NavTarget.DeviceSetup(SetupRow.Overlay)) }
+        val openPolicies: () -> Unit = { nav.open(NavTarget.Settings(SettingsGroup.Security)) }
         ConnectionsMessages(connectionsVm, nav, showMessage)
         AccessMessages(accessVm, nav, wide, showMessage)
         when {
@@ -190,25 +214,33 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
                 val finish = { OnboardingPrefs.markDone(context); onboarding = false }
                 OnboardingScreen(settings, onSetup = setupActions, onSkip = finish, onDone = finish)
             }
-            nav.top == Screen.Settings -> SettingsScreen(
-                state = settings,
-                callbacks = SettingsCallbacks(
-                    onBack = { nav.back() },
-                    onSetup = setupActions,
-                    onOpenWebDemo = openWebDemo,
-                    onOpenDiagnostics = { nav.push(Screen.Diagnostics) },
-                    onHowTo = { helpRow = it.name },
-                    onDismissHelp = { helpRow = null },
-                    onTryAgain = { row -> helpRow = null; setupActions(row) },
-                    onWidgetShowRequests = settingsVm::setWidgetShowRequests,
-                ),
-                shell = shell,
-                shellCallbacks = shellCallbacks,
-                highlight = nav.highlight,
-                helpRow = helpRow?.let(SetupRow::valueOf),
-                packageName = context.packageName,
-                snackbarHostState = snackbar,
-            )
+            nav.top == Screen.Settings || nav.top == Screen.SettingsPage -> SecurityHost(securityVm, showMessage) { security, securityCallbacks ->
+                SettingsScreen(
+                    state = settings,
+                    security = security,
+                    callbacks = SettingsCallbacks(
+                        onBack = { nav.back() },
+                        onSetup = setupActions,
+                        onOpenDiagnostics = { nav.push(Screen.Diagnostics) },
+                        // A phone opens the group as a page, a wide window shows it beside the hub.
+                        onSelectGroup = { if (wide) nav.selectSettingsGroup(it) else nav.openSettings(it) },
+                        onOpenServerSettings = { nav.push(Screen.ServerSettings) },
+                        onOpenApiDocs = openApiDocs,
+                        onHowTo = { helpRow = it.name },
+                        onDismissHelp = { helpRow = null },
+                        onTryAgain = { row -> helpRow = null; setupActions(row) },
+                        onWidgetShowRequests = settingsVm::setWidgetShowRequests,
+                    ),
+                    securityCallbacks = securityCallbacks,
+                    shell = shell,
+                    shellCallbacks = shellCallbacks,
+                    group = nav.settingsGroup.takeIf { wide || nav.top == Screen.SettingsPage },
+                    highlight = nav.highlight,
+                    helpRow = helpRow?.let(SetupRow::valueOf),
+                    packageName = context.packageName,
+                    snackbarHostState = snackbar,
+                )
+            }
             nav.top == Screen.Diagnostics -> {
                 val state by diagnosticsVm.uiState.collectAsStateWithLifecycle()
                 DiagnosticsScreen(state, DiagnosticsCallbacks(onBack = { nav.back() }, onShare = { shareText(context, it) }))
@@ -238,9 +270,9 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
                         )
                     }
                     MainDestination.Hardware -> HardwareListHost(nav, hardwareVm, padding, onStart = shellVm::start, onKeyboardSettings = openKeyboardSettings)
-                    MainDestination.Connections -> ConnectionsListHost(nav, connectionsVm, padding, onStart = shellVm::start, onOpenWebDemo = openWebDemo)
+                    MainDestination.Connections -> ConnectionsListHost(nav, connectionsVm, padding, onStart = shellVm::start)
                     MainDestination.Access -> AccessListHost(
-                        nav, accessVm, padding, wide, showMessage, onStart = shellVm::start, onOpenDeviceSetup = openDeviceSetup,
+                        nav, accessVm, padding, wide, onStart = shellVm::start, onOpenDeviceSetup = openDeviceSetup, onOpenPolicies = openPolicies,
                     )
                 }
             }

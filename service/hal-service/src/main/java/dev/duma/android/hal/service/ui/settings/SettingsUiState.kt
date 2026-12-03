@@ -22,16 +22,27 @@ data class SettingsUiState(
     val about: AboutInfo = AboutInfo("", "generic", false),
     /** "Show recent access requests on the widget" (privacy switch, default on). */
     val widgetShowRequests: Boolean = true,
+    /** Saved server settings, for the Developer group's summary. */
+    val serverPort: Int = 8400,
+    val serverNetwork: Boolean = false,
 ) {
     val rows: List<SetupRowUi> get() = listOfNotNull(notifications, overlay, keyboardFilter)
+
+    /** Rows that are not granted (restricted ones included): what "Device and permissions" summarises. */
+    val missing: Int get() = rows.count { it.status != SetupStatus.Granted }
 }
 
 data class SettingsCallbacks(
     val onBack: () -> Unit = {},
     /** Open the Android screen for the row (or request the permission). */
     val onSetup: (SetupRow) -> Unit = {},
-    val onOpenWebDemo: () -> Unit = {},
     val onOpenDiagnostics: () -> Unit = {},
+    /** A group of the hub was picked (a page on a phone, the detail pane on a wide window). */
+    val onSelectGroup: (SettingsGroup) -> Unit = {},
+    /** Developer -> Server settings, a screen of its own. */
+    val onOpenServerSettings: () -> Unit = {},
+    /** Developer -> API documentation, in the browser. */
+    val onOpenApiDocs: () -> Unit = {},
     /** Opens the "How to turn it on" sheet for a restricted row. */
     val onHowTo: (SetupRow) -> Unit = {},
     val onDismissHelp: () -> Unit = {},

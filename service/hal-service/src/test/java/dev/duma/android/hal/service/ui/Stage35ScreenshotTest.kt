@@ -13,7 +13,6 @@ import dev.duma.android.hal.service.ui.access.RevokeDialogPreview
 import dev.duma.android.hal.service.ui.connections.BroadcastCallbacks
 import dev.duma.android.hal.service.ui.connections.BroadcastEventsScreen
 import dev.duma.android.hal.service.ui.connections.ConnectionsMapper
-import dev.duma.android.hal.service.ui.connections.HttpEndpointsSheetPreview
 import dev.duma.android.hal.service.ui.connections.ServerSettingsCallbacks
 import dev.duma.android.hal.service.ui.connections.ServerSettingsScreen
 import dev.duma.android.hal.service.ui.overview.OverviewService
@@ -28,7 +27,7 @@ import dev.duma.android.hal.service.ui.shell.ShellCallbacks
 import dev.duma.android.hal.service.ui.shell.ShellUiState
 import org.junit.Test
 
-/** Stages 3 and 5: Connections (with its sub-screens) and Access (tokens, sign-in, requests), every state. */
+/** Stages 3 and 5: Connections (with its sub-screens) and Access (tokens, requests; the policies moved to Settings), every state. */
 class Stage35ScreenshotTest : ComposeScreenshotTest("") {
     private val phone = ScreenshotDevice.Phone
     private val shell = ShellUiState(OverviewService.Running, attentionBadge = true)
@@ -56,15 +55,6 @@ class Stage35ScreenshotTest : ComposeScreenshotTest("") {
     }
 
     @Test fun connectionsEmpty() = captureScreen("connections-empty", phone) { ConnectionsPreviewContent(PreviewConnections.empty) }
-
-    @Test fun connectionsStableBuild() =
-        captureScreen("connections-stable", phone) { ConnectionsPreviewContent(PreviewConnections.state(development = false)) }
-
-    @Test fun httpEndpointsSheet() {
-        for (dark in listOf(false, true)) captureScreen("http-endpoints-sheet", phone, dark) {
-            Box(Modifier.fillMaxSize()) { ConnectionsPreviewContent(); HttpEndpointsSheetPreview(PreviewConnections.state().httpBaseUrl) }
-        }
-    }
 
     @Composable
     private fun Broadcast(master: Boolean, empty: Boolean = false) =
@@ -138,24 +128,6 @@ class Stage35ScreenshotTest : ComposeScreenshotTest("") {
     @Test fun revokeDialog() {
         for (dark in listOf(false, true)) captureScreen("revoke-dialog", phone, dark) {
             Box(Modifier.fillMaxSize()) { AccessDetailPreviewContent(AccessRef.Token(3)); RevokeDialogPreview("Acme Cashier") }
-        }
-    }
-
-    // ------------------------------------------------------------------ Access: sign-in
-
-    @Test fun signIn() {
-        both("signin-key-hidden") { AccessPreviewContent(AccessTab.SignIn) }
-        both("signin-key-shown") { AccessPreviewContent(AccessTab.SignIn, signIn = PreviewAccess.signInKeyShown) }
-        both("signin-off") { AccessPreviewContent(AccessTab.SignIn, signIn = PreviewAccess.signInOff) }
-        captureScreen("signin-key-shown", ScreenshotDevice.Pos) { AccessPreviewContent(AccessTab.SignIn, signIn = PreviewAccess.signInKeyShown, wide = true) }
-    }
-
-    @Test fun superDialog() {
-        for (dark in listOf(false, true)) captureScreen("signin-super-dialog", phone, dark) {
-            Box(Modifier.fillMaxSize()) {
-                AccessPreviewContent(AccessTab.SignIn, signIn = PreviewAccess.signInOff)
-                dev.duma.android.hal.service.ui.access.SuperPermissionsDialogPreview()
-            }
         }
     }
 

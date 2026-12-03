@@ -27,6 +27,8 @@ import dev.duma.android.hal.service.ui.shell.HalMainScaffold
 import dev.duma.android.hal.service.ui.shell.MainDestination
 import dev.duma.android.hal.service.ui.shell.ShellCallbacks
 import dev.duma.android.hal.service.ui.shell.ShellUiState
+import dev.duma.android.hal.service.ui.preview.SettingsPreviewContent
+import dev.duma.android.hal.service.ui.settings.SettingsGroup
 import dev.duma.android.hal.service.ui.shell.StopDialogPreview
 import dev.duma.android.hal.service.ui.state.HalSnapshot
 import dev.duma.android.hal.service.ui.state.SetupRow
@@ -70,28 +72,24 @@ class Stage2ScreenshotTest : ComposeScreenshotTest("") {
     }
 
     @Composable
-    private fun Settings(s: HalSnapshot, wide: Boolean, highlight: SetupRow? = null) {
-        val state = SettingsViewModel.map(s, PreviewHalState.about)
-        val shell = ShellUiState(OverviewMapper.map(s).service)
-        SettingsScreen(state, SettingsCallbacks(), shell, ShellCallbacks(), highlight = highlight)
-    }
+    private fun Settings(s: HalSnapshot, group: SettingsGroup?, highlight: SetupRow? = null) =
+        SettingsPreviewContent(group, s, highlight = highlight)
 
     @Test fun settingsSetupNeeded() {
-        for (dark in listOf(false, true)) captureScreen("settings-setup-needed", phone, dark) { Settings(PreviewHalState.setupNeeded, false) }
-        captureScreen("settings-setup-needed", ScreenshotDevice.Pos) { Settings(PreviewHalState.setupNeeded, true) }
+        for (dark in listOf(false, true)) captureScreen("settings-setup-needed", phone, dark) { Settings(PreviewHalState.setupNeeded, SettingsGroup.DeviceSetup) }
+        captureScreen("settings-setup-needed", ScreenshotDevice.Pos) { Settings(PreviewHalState.setupNeeded, SettingsGroup.DeviceSetup) }
     }
 
     @Test fun settingsAllowed() {
-        captureScreen("settings-allowed", phone) { Settings(PreviewHalState.allGood, false) }
-        captureScreen("settings-allowed", phone, dark = true) { Settings(PreviewHalState.allGood, false) }
+        captureScreen("settings-allowed", phone) { Settings(PreviewHalState.allGood, SettingsGroup.DeviceSetup) }
+        captureScreen("settings-allowed", phone, dark = true) { Settings(PreviewHalState.allGood, SettingsGroup.DeviceSetup) }
     }
 
     @Test fun settingsRestrictedSheet() {
-        captureScreen("settings-restricted", phone) { Settings(PreviewHalState.restricted, false) }
+        captureScreen("settings-restricted", phone) { Settings(PreviewHalState.restricted, SettingsGroup.DeviceSetup) }
         for (d in listOf(ScreenshotDevice.Flex3, phone)) captureScreen("settings-restricted-sheet", d) {
-            val state = SettingsViewModel.map(PreviewHalState.restricted, PreviewHalState.about)
             Box(Modifier.fillMaxSize()) {
-                SettingsScreen(state, SettingsCallbacks(), ShellUiState(OverviewMapper.map(PreviewHalState.restricted).service), ShellCallbacks(), showSheet = false)
+                SettingsPreviewContent(SettingsGroup.DeviceSetup, PreviewHalState.restricted)
                 Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.32f)))
                 Box(Modifier.fillMaxSize(), Alignment.BottomCenter) {
                     Surface(
@@ -108,7 +106,7 @@ class Stage2ScreenshotTest : ComposeScreenshotTest("") {
         }
     }
 
-    @Test fun settingsHighlight() = captureScreen("settings-highlight", phone) { Settings(PreviewHalState.setupNeeded, false, SetupRow.KeyboardFilter) }
+    @Test fun settingsHighlight() = captureScreen("settings-highlight", phone) { Settings(PreviewHalState.setupNeeded, SettingsGroup.DeviceSetup, SetupRow.KeyboardFilter) }
 
     @Test fun onboarding() {
         for (dark in listOf(false, true)) captureScreen("onboarding", phone, dark) {

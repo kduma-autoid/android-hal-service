@@ -57,6 +57,10 @@
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
+            <!-- Static app shortcuts: the web demo everywhere; development builds replace the file with more. -->
+            <meta-data
+                android:name="android.app.shortcuts"
+                android:resource="@xml/shortcuts" />
         </activity>
 
         <!-- New Compose UI. No launcher filter: reached from the old dashboard's drawer in development builds. -->

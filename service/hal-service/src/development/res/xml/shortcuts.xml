@@ -1,6 +1,17 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Static launcher shortcuts (improvement #8b): Tokens, Device setup, Diagnostics report. Development builds only. -->
+<!-- Static launcher shortcuts (improvement #8b): Tokens, Device setup, Diagnostics report (they open the new UI, which only
+     development builds ship) and the web demo (round 9, every build). This file replaces the one in main for development. -->
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="demo"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_demo"
+        android:shortcutShortLabel="@string/shortcut_demo_short"
+        android:shortcutLongLabel="@string/shortcut_demo_long">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:data="https://hal.duma.dev/" />
+    </shortcut>
     <shortcut
         android:shortcutId="tokens"
         android:enabled="true"

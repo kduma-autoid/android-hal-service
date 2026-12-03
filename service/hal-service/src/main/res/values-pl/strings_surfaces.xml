@@ -34,7 +34,7 @@
     <string name="shortcut_tokens_short">Tokeny</string>
     <string name="shortcut_tokens_long">Tokeny dostępu</string>
     <string name="shortcut_setup_short">Konfiguracja</string>
-    <string name="shortcut_setup_long">Konfiguracja urządzenia</string>
+    <string name="shortcut_setup_long">Urządzenie i uprawnienia</string>
     <string name="shortcut_report_short">Diagnostyka</string>
     <string name="shortcut_report_long">Raport diagnostyczny</string>
 
@@ -61,4 +61,6 @@
     </plurals>
     <string name="widget_device_unavailable">Niedostępny</string>
     <string name="widget_device_ready">Gotowe: %1$d z %2$d</string>
+    <string name="shortcut_demo_short">Demo</string>
+    <string name="shortcut_demo_long">Wypróbuj w demo</string>
 </resources>

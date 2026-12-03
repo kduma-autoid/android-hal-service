@@ -369,7 +369,7 @@ private fun AttentionCard(items: List<AttentionItem>, callbacks: OverviewCallbac
                 val (title, body) = attentionTexts(item)
                 val target = stringResource(
                     when (item.target) {
-                        is NavTarget.DeviceSetup -> R.string.attention_target_device_setup
+                        is NavTarget.DeviceSetup, is NavTarget.Settings -> R.string.attention_target_device_setup
                         is NavTarget.Hardware -> R.string.attention_target_hardware
                         is NavTarget.Destination ->
                             if ((item.target as NavTarget.Destination).destination == MainDestination.Connections) R.string.attention_target_connections

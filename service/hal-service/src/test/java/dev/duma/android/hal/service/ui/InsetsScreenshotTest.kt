@@ -13,7 +13,6 @@ import androidx.test.core.app.ApplicationProvider
 import dev.duma.android.hal.service.ui.access.AccessRef
 import dev.duma.android.hal.service.ui.access.AccessTab
 import dev.duma.android.hal.service.ui.connections.ConnectionsMapper
-import dev.duma.android.hal.service.ui.connections.HttpEndpointsSheetPreview
 import dev.duma.android.hal.service.ui.connections.ServerSettingsCallbacks
 import dev.duma.android.hal.service.ui.connections.ServerSettingsScreen
 import dev.duma.android.hal.service.ui.diagnostics.DiagnosticsCallbacks
@@ -37,6 +36,8 @@ import dev.duma.android.hal.service.ui.preview.AccessDetailPreviewContent
 import dev.duma.android.hal.service.ui.preview.AccessPreviewContent
 import dev.duma.android.hal.service.ui.preview.ConnectionsPreviewContent
 import dev.duma.android.hal.service.ui.preview.OverviewPreviewContent
+import dev.duma.android.hal.service.ui.preview.SettingsPreviewContent
+import dev.duma.android.hal.service.ui.settings.SettingsGroup
 import dev.duma.android.hal.service.ui.preview.PreviewConnections
 import dev.duma.android.hal.service.ui.preview.PreviewHalState
 import dev.duma.android.hal.service.ui.settings.HowToContent
@@ -76,11 +77,10 @@ class InsetsScreenshotTest : ComposeScreenshotTest("") {
 
     @Test fun diagnostics() = both("diagnostics") { DiagnosticsScreen(DiagnosticsViewModel.mapFor(PreviewHalState.running), DiagnosticsCallbacks()) }
 
-    @Test fun settings() = both("settings") {
-        SettingsScreen(
-            SettingsViewModel.map(PreviewHalState.setupNeeded, PreviewHalState.about), SettingsCallbacks(),
-            ShellUiState(OverviewMapper.map(PreviewHalState.setupNeeded).service), ShellCallbacks(),
-        )
+    @Test fun settings() {
+        cap("settings-hub", phone) { SettingsPreviewContent() }
+        cap("settings", phone) { SettingsPreviewContent(SettingsGroup.DeviceSetup, PreviewHalState.setupNeeded) }
+        cap("settings", flex3) { SettingsPreviewContent(SettingsGroup.Security) }
     }
 
     @Test fun restrictedSheetContent() = cap("restricted-sheet", phone) {
@@ -95,10 +95,6 @@ class InsetsScreenshotTest : ComposeScreenshotTest("") {
     @Test fun overview() = both("overview") { OverviewPreviewContent(PreviewHalState.running) }
 
     @Test fun connections() = both("connections") { ConnectionsPreviewContent() }
-
-    @Test fun httpSheet() = cap("http-sheet", phone) {
-        Box(Modifier.fillMaxSize()) { ConnectionsPreviewContent(); HttpEndpointsSheetPreview(PreviewConnections.state().httpBaseUrl) }
-    }
 
     @Test fun serverSettings() = both("server-settings") {
         ServerSettingsScreen(

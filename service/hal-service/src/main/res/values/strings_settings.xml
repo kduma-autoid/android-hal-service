@@ -2,7 +2,6 @@
 <resources>
     <!-- Settings screen (ui/settings), shared device-setup rows and the help sheet. -->
     <string name="settings_title">Settings</string>
-    <string name="settings_device_setup">Device setup</string>
     <string name="settings_notifications_title">Notifications</string>
     <string name="settings_notifications_body">Shows access requests and service status.</string>
     <string name="settings_overlay_title">Show over other apps</string>
@@ -32,8 +31,6 @@
     <string name="settings_variant_development">Development</string>
     <string name="settings_variant_stable">Stable</string>
     <string name="settings_variant_format">%1$s · %2$s</string>
-    <string name="settings_web_demo">Open web demo</string>
-    <string name="settings_web_demo_host" translatable="false">hal.duma.dev</string>
     <string name="settings_no_browser">No browser available</string>
     <string name="settings_diagnostics_title">Diagnostics report</string>
     <string name="settings_diagnostics_body">Copy or share the device state for support.</string>
@@ -48,7 +45,45 @@
     <string name="help_keyboard_note">The command replaces the list of enabled accessibility services. Append the component if other services are already on.</string>
     <string name="help_close">Close</string>
 
-    <string name="settings_widget">Widget</string>
     <string name="settings_widget_requests_title">Show recent access requests on the widget</string>
     <string name="settings_widget_requests_body">Client names and decisions are visible on the home screen. Turn off if others can see this screen.</string>
+
+    <string name="settings_sec_requests">Access requests</string>
+    <string name="settings_sec_super_title">Allow super permissions in requests</string>
+    <string name="settings_sec_super_body">Lets a person on this device approve sensitive methods. When off, only a service key can grant them.</string>
+    <string name="settings_sec_super_dialog_title">Allow super permissions in requests?</string>
+    <string name="settings_sec_super_dialog_body">People using this device will be able to approve access to sensitive methods, such as raw printer commands or writing cards.</string>
+    <string name="settings_sec_super_allow">Allow</string>
+    <string name="settings_sec_device_key">Device key</string>
+    <string name="settings_sec_device_key_title">Sign in with device key</string>
+    <string name="settings_sec_device_key_body">Apps can get a token with a JWT signed by this device\'s key (HS256).</string>
+    <string name="settings_sec_key_label">Device key</string>
+    <string name="settings_sec_key_show">Show key</string>
+    <string name="settings_sec_key_hide">Hide key</string>
+    <string name="settings_sec_key_copy">Copy key</string>
+    <string name="settings_sec_key_masked">Hidden key</string>
+    <string name="settings_sec_key_note">Unique to this device. Anyone with this key can grant themselves access — share it only with apps you trust.</string>
+    <string name="settings_sec_key_copied">Device key copied</string>
+
+    <string name="settings_group_device">Device and permissions</string>
+    <string name="settings_group_security">Security</string>
+    <string name="settings_group_widget">Widget and tile</string>
+    <string name="settings_group_developer">For developers</string>
+    <string name="settings_summary_device_ok">Everything granted</string>
+    <plurals name="settings_summary_device_missing">
+        <item quantity="one">%d thing to set up</item>
+        <item quantity="other">%d things to set up</item>
+    </plurals>
+    <string name="settings_summary_security">Super: %1$s · Key: %2$s</string>
+    <string name="settings_summary_widget">Requests on the widget: %1$s</string>
+    <string name="settings_on_short">on</string>
+    <string name="settings_off_short">off</string>
+    <string name="settings_dev_summary_local">Port %1$d · local only</string>
+    <string name="settings_dev_summary_network">Port %1$d · network access</string>
+    <string name="settings_server_title">Server settings</string>
+    <string name="settings_api_docs_title">API documentation</string>
+    <string name="settings_api_docs_body">Protocol reference on GitHub</string>
+    <string name="settings_tile_title">Quick Settings tile</string>
+    <string name="settings_tile_body">Add the HAL Service tile in the Quick Settings panel to start and stop the service. Press and hold it to open Device and permissions.</string>
+    <string name="settings_group_open">Open %1$s</string>
 </resources>
