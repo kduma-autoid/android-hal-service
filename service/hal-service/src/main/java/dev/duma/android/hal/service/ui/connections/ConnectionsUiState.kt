@@ -25,9 +25,6 @@ data class TransportRowUi(
     val on: Boolean get() = if (toggleable) enabled else running
 }
 
-@Immutable
-data class ServerSummary(val port: Int, val networkAccess: Boolean)
-
 /** [running] is false while the service is stopped: there are no transports to list then. */
 @Immutable
 data class ConnectionsUiState(
@@ -37,22 +34,8 @@ data class ConnectionsUiState(
     val events: List<TransportRowUi> = emptyList(),
     /** Events the Broadcast transport forwards. */
     val broadcastSelected: Int = 0,
-    /** Base address of the HTTP API ("http://127.0.0.1:8400/api"). */
-    val httpBaseUrl: String = "",
-    /** Development builds only: Server settings and the web demo. */
-    val development: Boolean = false,
-    val server: ServerSummary = ServerSummary(8400, false),
 ) {
     val isEmpty: Boolean get() = commands.isEmpty() && events.isEmpty()
-}
-
-/** One of the five calls of the HTTP API (the list is fixed and matches the server). */
-enum class HttpEndpoint(val verb: String, val path: String) {
-    Token("POST", "/api/token"),
-    Execute("POST", "/api/execute"),
-    Health("GET", "/api/health"),
-    Status("GET", "/api/status"),
-    Describe("GET", "/api/describe"),
 }
 
 // ------------------------------------------------------------------ broadcast events
@@ -72,7 +55,7 @@ data class BroadcastUiState(
     val selected: Int get() = groups.sumOf { g -> g.events.count { it.enabled } }
 }
 
-// ------------------------------------------------------------------ server settings (development builds)
+// ------------------------------------------------------------------ server settings (development builds, Settings -> For developers)
 
 /** What the form edits. [portText] is what the field shows; it may be empty or invalid while typing. */
 @Immutable
@@ -105,8 +88,5 @@ sealed interface ConnectionsMessage {
 data class ConnectionsCallbacks(
     val onStart: () -> Unit = {},
     val onToggle: (TransportRowUi, Boolean) -> Unit = { _, _ -> },
-    val onOpenEndpoints: () -> Unit = {},
     val onOpenBroadcast: () -> Unit = {},
-    val onOpenServerSettings: () -> Unit = {},
-    val onOpenWebDemo: () -> Unit = {},
 )

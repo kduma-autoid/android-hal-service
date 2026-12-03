@@ -38,7 +38,7 @@ class ConnectionsViewModel(
     private val ticks = merge(flow { while (true) { emit(Unit); delay(pollMillis) } }, refreshes)
 
     val uiState: StateFlow<ConnectionsUiState> = ticks
-        .map { ConnectionsMapper.map(backend.readTransports(), backend.readServer(), backend.development) }
+        .map { ConnectionsMapper.map(backend.readTransports()) }
         .distinctUntilChanged()
         .flowOn(io)
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), ConnectionsUiState())

@@ -44,8 +44,6 @@ interface ConnectionsBackend {
 
     fun readServer(): ServerFacts
 
-    val development: Boolean
-
     /** Switches a toggleable command or event transport. */
     fun setTransportEnabled(id: String, enabled: Boolean)
 

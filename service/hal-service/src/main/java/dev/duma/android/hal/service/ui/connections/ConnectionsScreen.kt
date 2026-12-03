@@ -24,15 +24,14 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.Send
 import androidx.compose.material.icons.outlined.CellTower
-import androidx.compose.material.icons.outlined.ChevronRight
+import androidx.compose.material.icons.outlined.ContentCopy
 import androidx.compose.material.icons.outlined.Http
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Link
-import androidx.compose.material.icons.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.SwapHoriz
-import androidx.compose.material.icons.outlined.Tune
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
@@ -52,12 +51,12 @@ import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.duma.android.hal.service.R
 import dev.duma.android.hal.service.ui.components.CenteredColumn
-import dev.duma.android.hal.service.ui.components.DevBadge
 import dev.duma.android.hal.service.ui.components.EmptyState
 import dev.duma.android.hal.service.ui.components.SectionHeader
 import dev.duma.android.hal.service.ui.components.ServiceStoppedState
 import dev.duma.android.hal.service.ui.components.Status
 import dev.duma.android.hal.service.ui.components.StatusLabel
+import dev.duma.android.hal.service.ui.components.rememberCopyWithMessage
 import dev.duma.android.hal.service.ui.shell.Breakpoints
 import dev.duma.android.hal.service.ui.shell.LocalComfortable
 import dev.duma.android.hal.service.ui.shell.windowWidthDp
@@ -66,10 +65,9 @@ import dev.duma.android.hal.service.ui.shell.windowWidthDp
 private val MaxWidth = 1040.dp
 
 /**
- * Connections (spec 6.2): transports split into Commands and Events, the toggles that exist, and in
- * development builds the Development section. One column below 840dp; from there two cards side by side.
- * While the service is stopped the lists are replaced by [ServiceStoppedState], but the Development rows
- * stay: a bad port is fixed there, and it is why the service may not start.
+ * Connections (spec 6.2, round 9): transports split into Commands and Events and the toggles that exist; nothing
+ * else (Server settings live in Settings -> For developers, the web demo on the Overview). One column below 840dp;
+ * from there two cards side by side. While the service is stopped the lists are replaced by [ServiceStoppedState].
  */
 @Composable
 fun ConnectionsScreen(
@@ -103,14 +101,6 @@ fun ConnectionsScreen(
                             }
                         }
                     }
-                    if (state.development) {
-                        OutlinedCard(Modifier.fillMaxWidth()) {
-                            Column(Modifier.padding(bottom = 8.dp)) {
-                                SectionHeader(stringResource(R.string.conn_development), top = 16.dp) { DevBadge() }
-                                DevelopmentRows(state, callbacks)
-                            }
-                        }
-                    }
                 }
             }
             else -> LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 16.dp)) {
@@ -132,10 +122,6 @@ fun ConnectionsScreen(
                         }
                     }
                 }
-                if (state.development) {
-                    item { SectionHeader(stringResource(R.string.conn_development)) { DevBadge() } }
-                    item { Column { DevelopmentRows(state, callbacks) } }
-                }
             }
         }
     }
@@ -144,26 +130,6 @@ fun ConnectionsScreen(
 @Composable
 private fun Hint(text: String) =
     Text(text, Modifier.padding(horizontal = 16.dp), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-
-@Composable
-private fun DevelopmentRows(state: ConnectionsUiState, callbacks: ConnectionsCallbacks) {
-    val summary = if (state.server.networkAccess) R.string.conn_server_summary_network else R.string.conn_server_summary_local
-    ListItem(
-        modifier = Modifier.rowHeight().clickable(onClick = callbacks.onOpenServerSettings),
-        colors = transparent(),
-        leadingContent = { Icon(Icons.Outlined.Tune, null) },
-        headlineContent = { Text(stringResource(R.string.conn_server_settings)) },
-        supportingContent = { Text(stringResource(summary, state.server.port)) },
-        trailingContent = { Icon(Icons.Outlined.ChevronRight, null) },
-    )
-    ListItem(
-        modifier = Modifier.rowHeight().clickable(onClick = callbacks.onOpenWebDemo),
-        colors = transparent(),
-        leadingContent = { Icon(Icons.Outlined.OpenInNew, null) },
-        headlineContent = { Text(stringResource(R.string.conn_web_demo)) },
-        supportingContent = { Text(stringResource(R.string.conn_web_demo_host)) },
-    )
-}
 
 @Composable
 private fun transparent() = ListItemDefaults.colors(containerColor = Color.Transparent)
@@ -253,14 +219,29 @@ private fun TransportRow(row: TransportRowUi, state: ConnectionsUiState, callbac
             supportingContent = { Text(text) },
             trailingContent = { Switch(checked = row.enabled, onCheckedChange = null) },
         )
-        row.kind == TransportKind.Http -> ListItem(
-            modifier = Modifier.rowHeight().clickable(onClick = callbacks.onOpenEndpoints),
-            colors = colors,
-            leadingContent = leading,
-            headlineContent = { Text(name) },
-            supportingContent = { Text(text) },
-            trailingContent = { Icon(Icons.Outlined.ChevronRight, null) },
-        )
+        row.kind == TransportKind.Http -> {
+            // The address is what a developer needs from this row, so it carries a copy action instead of a chevron.
+            val copy = rememberCopyWithMessage()
+            val url = row.url.orEmpty()
+            ListItem(
+                modifier = Modifier.rowHeight(),
+                colors = colors,
+                leadingContent = leading,
+                headlineContent = { Text(name) },
+                supportingContent = { Text(text) },
+                trailingContent = {
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        if (row.running) StatusLabel(Status.Ok, stringResource(R.string.conn_running))
+                        else StatusLabel(Status.Neutral, stringResource(R.string.conn_stopped))
+                        if (url.isNotEmpty()) {
+                            IconButton(onClick = { copy(url) }) {
+                                Icon(Icons.Outlined.ContentCopy, stringResource(R.string.conn_copy_address, name))
+                            }
+                        }
+                    }
+                },
+            )
+        }
         else -> ListItem(
             modifier = Modifier.rowHeight(),
             colors = colors,

@@ -5,7 +5,6 @@
     <string name="conn_commands_hint">Jak aplikacje wywołują sprzęt</string>
     <string name="conn_events">Zdarzenia</string>
     <string name="conn_events_hint">Jak aplikacje odbierają zdarzenia sprzętu</string>
-    <string name="conn_development">Programistyczne</string>
 
     <string name="conn_t_aidl_apps">Aplikacje na Androidzie</string>
     <string name="conn_t_http">HTTP REST</string>
@@ -34,18 +33,7 @@
     <string name="conn_save_failed">Nie udało się zapisać ustawień serwera. Spróbuj ponownie.</string>
     <string name="conn_saved_restarting">Zapisano. Restartuję serwer…</string>
 
-    <string name="conn_server_settings">Ustawienia serwera</string>
-    <string name="conn_server_summary_local">Port %1$d · Tylko lokalnie</string>
-    <string name="conn_server_summary_network">Port %1$d · Dostęp z sieci</string>
-    <string name="conn_web_demo">Otwórz demo w przeglądarce</string>
 
-    <string name="conn_http_title">Endpointy HTTP</string>
-    <string name="conn_http_base_url">Adres bazowy</string>
-    <string name="conn_http_token">Poproś o token</string>
-    <string name="conn_http_execute">Wywołaj metodę sprzętu</string>
-    <string name="conn_http_health">Kontrola działania</string>
-    <string name="conn_http_status">Stan serwisu</string>
-    <string name="conn_http_describe">Opis API</string>
 
     <string name="conn_bc_title">Zdarzenia broadcastu</string>
     <string name="conn_bc_master">Wysyłaj zdarzenia jako broadcasty Androida</string>
@@ -70,4 +58,5 @@
     <string name="conn_srv_save">Zapisz i uruchom ponownie</string>
     <string name="conn_srv_saving">Restartuję…</string>
     <string name="conn_srv_note">Zapis restartuje serwer. Połączone aplikacje rozłączą się na chwilę.</string>
+    <string name="conn_copy_address">Kopiuj adres: %1$s</string>
 </resources>

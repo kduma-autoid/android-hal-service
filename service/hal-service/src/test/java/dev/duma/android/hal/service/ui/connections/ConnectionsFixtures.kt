@@ -12,7 +12,6 @@ class FakeConnectionsBackend : ConnectionsBackend {
         ),
     )
     var server = ServerFacts(false, 8400, false)
-    override var development = true
     var failWrites = false
     var failSave = false
     var busyPorts = setOf<Int>()

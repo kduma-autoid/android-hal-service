@@ -17,9 +17,12 @@ object ConnectionsMapper {
     /** `0.0.0.0` is not an address to call: show localhost, like Overview. */
     fun displayHost(host: String): String = if (host == ServerConfig.ALL_INTERFACES) "localhost" else host
 
-    fun map(facts: TransportFacts?, server: ServerFacts, development: Boolean): ConnectionsUiState {
-        val summary = ServerSummary(if (server.customPort) server.port else ServerConfig.DEFAULT_PORT, server.lan)
-        if (facts == null) return ConnectionsUiState(loaded = true, running = false, development = development, server = summary)
+    /** The port the server uses and whether it listens on the network, for Settings -> For developers. */
+    fun serverSummary(server: ServerFacts): Pair<Int, Boolean> =
+        (if (server.customPort) server.port else ServerConfig.DEFAULT_PORT) to server.lan
+
+    fun map(facts: TransportFacts?): ConnectionsUiState {
+        if (facts == null) return ConnectionsUiState(loaded = true, running = false)
         val host = displayHost(facts.host)
         fun row(f: TransportFact): TransportRowUi {
             val kind = kindOf(f.id)
@@ -37,9 +40,6 @@ object ConnectionsMapper {
             commands = facts.commands.map(::row),
             events = facts.events.map(::row),
             broadcastSelected = facts.broadcastEvents,
-            httpBaseUrl = "http://$host:${facts.port}/api",
-            development = development,
-            server = summary,
         )
     }
 

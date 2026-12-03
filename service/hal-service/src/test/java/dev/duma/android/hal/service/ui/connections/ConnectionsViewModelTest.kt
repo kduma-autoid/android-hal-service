@@ -148,7 +148,7 @@ class ConnectionsViewModelTest {
         assertEquals(listOf<ConnectionsMessage>(ConnectionsMessage.SavedRestarting), messages)
         assertFalse(vm.server.value.dirty)
         assertFalse(vm.server.value.saving)
-        assertEquals(9000, vm.uiState.value.server.port)
+        assertEquals(9000 to true, ConnectionsMapper.serverSummary(backend.readServer()))
     }
 
     @Test fun `with the custom port off an unfinished port text is ignored but a port is not lost`() = runTest(dispatcher) {

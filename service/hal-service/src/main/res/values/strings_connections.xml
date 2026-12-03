@@ -6,7 +6,6 @@
     <string name="conn_commands_hint">How apps call hardware</string>
     <string name="conn_events">Events</string>
     <string name="conn_events_hint">How apps receive hardware events</string>
-    <string name="conn_development">Development</string>
 
     <string name="conn_t_aidl">AIDL (Binder)</string>
     <string name="conn_t_aidl_apps">Android apps</string>
@@ -37,20 +36,8 @@
     <string name="conn_saved_restarting">Saved. Restarting server…</string>
 
     <!-- Development rows -->
-    <string name="conn_server_settings">Server settings</string>
-    <string name="conn_server_summary_local">Port %1$d · Local only</string>
-    <string name="conn_server_summary_network">Port %1$d · Network access</string>
-    <string name="conn_web_demo">Open web demo</string>
-    <string name="conn_web_demo_host" translatable="false">hal.duma.dev</string>
 
     <!-- HTTP endpoints sheet -->
-    <string name="conn_http_title">HTTP endpoints</string>
-    <string name="conn_http_base_url">Base URL</string>
-    <string name="conn_http_token">Request a token</string>
-    <string name="conn_http_execute">Run a hardware method</string>
-    <string name="conn_http_health">Health check</string>
-    <string name="conn_http_status">Service status</string>
-    <string name="conn_http_describe">API description</string>
 
     <!-- Broadcast events -->
     <string name="conn_bc_title">Broadcast events</string>
@@ -77,4 +64,5 @@
     <string name="conn_srv_save">Save and restart</string>
     <string name="conn_srv_saving">Restarting…</string>
     <string name="conn_srv_note">Saving restarts the server. Connected apps are disconnected briefly.</string>
+    <string name="conn_copy_address">Copy %1$s address</string>
 </resources>

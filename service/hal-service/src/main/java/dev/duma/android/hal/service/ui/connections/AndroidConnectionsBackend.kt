@@ -16,8 +16,6 @@ import dev.duma.android.hal.service.service.TransportControls
 class AndroidConnectionsBackend(context: Context) : ConnectionsBackend {
     private val app = context.applicationContext
 
-    override val development: Boolean get() = BuildConfig.DEVELOPMENT
-
     private fun serverConfig() = HalService.serverConfig ?: ServerConfig(app)
 
     override fun readTransports(): TransportFacts? {
