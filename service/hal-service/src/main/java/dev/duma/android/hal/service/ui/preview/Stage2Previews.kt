@@ -57,7 +57,7 @@ internal fun SettingsPreviewContent(
         security = security,
         callbacks = SettingsCallbacks(),
         securityCallbacks = SecurityCallbacks(),
-        shell = ShellUiState(),
+        shell = ShellUiState(dev.duma.android.hal.service.ui.overview.OverviewService.Running),
         shellCallbacks = ShellCallbacks(),
         group = group,
         highlight = highlight,
