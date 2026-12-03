@@ -1,4 +1,4 @@
-package dev.duma.android.hal.service.ui.access
+package dev.duma.android.hal.service.ui.settings
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -8,7 +8,6 @@ import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.text.selection.SelectionContainer
 import androidx.compose.material.icons.Icons
@@ -37,58 +36,59 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.unit.dp
 import dev.duma.android.hal.service.R
-import dev.duma.android.hal.service.ui.components.CenteredColumn
 import dev.duma.android.hal.service.ui.components.SectionHeader
 import dev.duma.android.hal.service.ui.shell.LocalComfortable
 import dev.duma.android.hal.service.ui.theme.HalType
 
 private const val MASK = "••••••••••••••••••••••"
 
+data class SecurityCallbacks(
+    /** Switch for super permissions; turning it on is confirmed first, by the host. */
+    val onSuperAllowed: (Boolean) -> Unit = {},
+    val onDeviceKeyEnabled: (Boolean) -> Unit = {},
+    val onToggleKey: () -> Unit = {},
+    val onCopyKey: () -> Unit = {},
+)
+
 /**
- * Access -> Sign-in (spec 6.8): super permissions in requests, and the device key. Works while the service
- * is stopped. Turning super permissions on is confirmed by [confirmSuper] (shown by the host through
- * [SuperPermissionsDialog]); turning it off is not.
+ * Settings -> Security (moved from Access -> Sign-in): super permissions in requests, and the device key. Works while
+ * the service is stopped. Turning super permissions on is confirmed by [SuperPermissionsDialog], shown by the host;
+ * turning it off is not. The content is a plain column: the page around it scrolls.
  */
 @Composable
-fun SignInContent(state: SignInUiState, callbacks: AccessCallbacks, modifier: Modifier = Modifier) {
+fun SecurityContent(state: SecurityUiState, callbacks: SecurityCallbacks, modifier: Modifier = Modifier) {
     val min = if (LocalComfortable.current) 72.dp else 56.dp
-    CenteredColumn(840.dp, modifier) {
-        LazyColumn(Modifier.fillMaxSize()) {
-            item { SectionHeader(stringResource(R.string.access_si_requests), top = 8.dp) }
-            item {
-                ListItem(
-                    modifier = Modifier.defaultMinSize(minHeight = min)
-                        .toggleable(value = state.superAllowed, role = Role.Switch, onValueChange = callbacks.onSuperAllowed),
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = { Icon(Icons.Outlined.AdminPanelSettings, null) },
-                    headlineContent = { Text(stringResource(R.string.access_si_super_title)) },
-                    supportingContent = { Text(stringResource(R.string.access_si_super_body)) },
-                    trailingContent = { Switch(checked = state.superAllowed, onCheckedChange = null) },
-                )
-            }
-            item { SectionHeader(stringResource(R.string.access_si_device_key)) }
-            item {
-                ListItem(
-                    modifier = Modifier.defaultMinSize(minHeight = min)
-                        .toggleable(value = state.deviceKeyEnabled, role = Role.Switch, onValueChange = callbacks.onDeviceKeyEnabled),
-                    colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = { Icon(Icons.Outlined.Key, null) },
-                    headlineContent = { Text(stringResource(R.string.access_si_device_key_title)) },
-                    supportingContent = { Text(stringResource(R.string.access_si_device_key_body)) },
-                    trailingContent = { Switch(checked = state.deviceKeyEnabled, onCheckedChange = null) },
-                )
-            }
-            if (state.deviceKeyEnabled) item { DeviceKeyCard(state, callbacks) }
-        }
+    Column(modifier.fillMaxWidth()) {
+        SectionHeader(stringResource(R.string.settings_sec_requests), top = 8.dp)
+        ListItem(
+            modifier = Modifier.defaultMinSize(minHeight = min)
+                .toggleable(value = state.superAllowed, role = Role.Switch, onValueChange = callbacks.onSuperAllowed),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            leadingContent = { Icon(Icons.Outlined.AdminPanelSettings, null) },
+            headlineContent = { Text(stringResource(R.string.settings_sec_super_title)) },
+            supportingContent = { Text(stringResource(R.string.settings_sec_super_body)) },
+            trailingContent = { Switch(checked = state.superAllowed, onCheckedChange = null) },
+        )
+        SectionHeader(stringResource(R.string.settings_sec_device_key))
+        ListItem(
+            modifier = Modifier.defaultMinSize(minHeight = min)
+                .toggleable(value = state.deviceKeyEnabled, role = Role.Switch, onValueChange = callbacks.onDeviceKeyEnabled),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            leadingContent = { Icon(Icons.Outlined.Key, null) },
+            headlineContent = { Text(stringResource(R.string.settings_sec_device_key_title)) },
+            supportingContent = { Text(stringResource(R.string.settings_sec_device_key_body)) },
+            trailingContent = { Switch(checked = state.deviceKeyEnabled, onCheckedChange = null) },
+        )
+        if (state.deviceKeyEnabled) DeviceKeyCard(state, callbacks)
     }
 }
 
 @Composable
-private fun DeviceKeyCard(state: SignInUiState, callbacks: AccessCallbacks) {
-    val masked = stringResource(R.string.access_si_key_masked)
+private fun DeviceKeyCard(state: SecurityUiState, callbacks: SecurityCallbacks) {
+    val masked = stringResource(R.string.settings_sec_key_masked)
     OutlinedCard(Modifier.padding(16.dp).fillMaxWidth()) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-            Text(stringResource(R.string.access_si_key_label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.settings_sec_key_label), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
             Row(verticalAlignment = Alignment.CenterVertically) {
                 if (state.keyShown && state.deviceKey != null) {
                     SelectionContainer(Modifier.weight(1f)) { Text(state.deviceKey, style = HalType.monoBody) }
@@ -98,25 +98,25 @@ private fun DeviceKeyCard(state: SignInUiState, callbacks: AccessCallbacks) {
                 IconButton(callbacks.onToggleKey) {
                     Icon(
                         if (state.keyShown) Icons.Outlined.VisibilityOff else Icons.Outlined.Visibility,
-                        stringResource(if (state.keyShown) R.string.access_si_key_hide else R.string.access_si_key_show),
+                        stringResource(if (state.keyShown) R.string.settings_sec_key_hide else R.string.settings_sec_key_show),
                     )
                 }
-                IconButton(callbacks.onCopyKey) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.access_si_key_copy)) }
+                IconButton(callbacks.onCopyKey) { Icon(Icons.Outlined.ContentCopy, stringResource(R.string.settings_sec_key_copy)) }
             }
-            Text(stringResource(R.string.access_si_key_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+            Text(stringResource(R.string.settings_sec_key_note), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
     }
 }
 
-/** Confirmation before super permissions can be approved in the dialog (spec 6.8). */
+/** Confirmation before super permissions can be approved in the dialog. */
 @Composable
 fun SuperPermissionsDialog(onConfirm: () -> Unit, onDismiss: () -> Unit) {
     AlertDialog(
         onDismissRequest = onDismiss,
         icon = { Icon(Icons.Outlined.AdminPanelSettings, null) },
-        title = { Text(stringResource(R.string.access_si_super_dialog_title)) },
-        text = { Text(stringResource(R.string.access_si_super_dialog_body)) },
-        confirmButton = { TextButton(onConfirm) { Text(stringResource(R.string.access_si_super_allow)) } },
+        title = { Text(stringResource(R.string.settings_sec_super_dialog_title)) },
+        text = { Text(stringResource(R.string.settings_sec_super_dialog_body)) },
+        confirmButton = { TextButton(onConfirm) { Text(stringResource(R.string.settings_sec_super_allow)) } },
         dismissButton = { TextButton(onDismiss) { Text(stringResource(R.string.shell_cancel)) } },
     )
 }
@@ -133,11 +133,11 @@ fun SuperPermissionsDialogPreview() {
         ) {
             Column(Modifier.padding(24.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 Icon(Icons.Outlined.AdminPanelSettings, null, tint = MaterialTheme.colorScheme.secondary)
-                Text(stringResource(R.string.access_si_super_dialog_title), style = MaterialTheme.typography.headlineSmall)
-                Text(stringResource(R.string.access_si_super_dialog_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(stringResource(R.string.settings_sec_super_dialog_title), style = MaterialTheme.typography.headlineSmall)
+                Text(stringResource(R.string.settings_sec_super_dialog_body), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp, Alignment.End)) {
                     TextButton({}) { Text(stringResource(R.string.shell_cancel)) }
-                    TextButton({}) { Text(stringResource(R.string.access_si_super_allow)) }
+                    TextButton({}) { Text(stringResource(R.string.settings_sec_super_allow)) }
                 }
             }
         }

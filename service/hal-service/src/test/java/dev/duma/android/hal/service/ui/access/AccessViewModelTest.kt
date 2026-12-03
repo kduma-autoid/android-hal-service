@@ -122,41 +122,4 @@ class AccessViewModelTest {
         runCurrent()
         assertEquals(2, vm.requests.value.items.size)
     }
-
-    @Test fun `super permissions and the device key are written through and re-read`() = runTest(dispatcher) {
-        val vm = vm()
-        runCurrent()
-        assertFalse(vm.signIn.value.superAllowed)
-        vm.setSuperAllowed(true)
-        vm.setDeviceKeyEnabled(true)
-        runCurrent()
-        assertTrue(vm.signIn.value.superAllowed)
-        assertTrue(vm.signIn.value.deviceKeyEnabled)
-        assertEquals(listOf("super=true", "key=true"), backend.calls)
-    }
-
-    @Test fun `the key is held in state only while it is shown`() = runTest(dispatcher) {
-        backend.facts = SignInFacts(false, true)
-        val vm = vm()
-        runCurrent()
-        assertNull(vm.signIn.value.deviceKey)
-        vm.showKey(); runCurrent()
-        assertEquals("SECRET-KEY", vm.signIn.value.deviceKey)
-        assertTrue(vm.signIn.value.keyShown)
-        vm.hideKey(); runCurrent()
-        assertNull(vm.signIn.value.deviceKey)
-        assertFalse(vm.signIn.value.keyShown)
-        assertEquals("SECRET-KEY", vm.deviceKeyForCopy())
-    }
-
-    @Test fun `turning the device key off masks it again`() = runTest(dispatcher) {
-        backend.facts = SignInFacts(false, true)
-        val vm = vm()
-        vm.showKey(); runCurrent()
-        vm.setDeviceKeyEnabled(false); runCurrent()
-        assertFalse(vm.signIn.value.keyShown)
-        assertNull(vm.signIn.value.deviceKey)
-        vm.setDeviceKeyEnabled(true); runCurrent()
-        assertFalse(vm.signIn.value.keyShown)
-    }
 }

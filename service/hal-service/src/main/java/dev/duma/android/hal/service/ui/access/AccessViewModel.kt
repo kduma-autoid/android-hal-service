@@ -24,8 +24,7 @@ import kotlinx.coroutines.launch
 /**
  * Access state. Tokens and the request log are live database queries, so a revoke (or a request that
  * resolves while the screen is open) shows up without a refresh; the token list is re-evaluated every
- * [tickMillis] so expiry texts and expired tokens stay right. Sign-in settings are preferences, re-read
- * after each write. Revoking is two steps: [requestRevoke] opens the confirmation (state in [pendingRevoke]),
+ * [tickMillis] so expiry texts and expired tokens stay right. Revoking is two steps: [requestRevoke] opens the confirmation (state in [pendingRevoke]),
  * [confirmRevoke] does it.
  */
 class AccessViewModel(
@@ -75,42 +74,4 @@ class AccessViewModel(
             onChanged()
         }
     }
-
-    // ------------------------------------------------------------------ sign-in
-
-    private val facts = MutableStateFlow(backend.readSignIn())
-    private val keyShown = MutableStateFlow(false)
-    private val revealedKey = MutableStateFlow<String?>(null)
-
-    val signIn: StateFlow<SignInUiState> = combine(facts, keyShown, revealedKey) { f, shown, key ->
-        SignInUiState(f.superAllowed, f.deviceKeyEnabled, keyShown = shown && f.deviceKeyEnabled, deviceKey = key.takeIf { shown && f.deviceKeyEnabled })
-    }.stateIn(viewModelScope, SharingStarted.Eagerly, SignInUiState())
-
-    /** Re-reads the preferences (the classic dashboard can change them too). */
-    fun refreshSignIn() { facts.value = backend.readSignIn() }
-
-    fun setSuperAllowed(allowed: Boolean) {
-        backend.setSuperAllowed(allowed)
-        refreshSignIn()
-    }
-
-    fun setDeviceKeyEnabled(enabled: Boolean) {
-        backend.setDeviceKeyEnabled(enabled)
-        if (!enabled) hideKey()
-        refreshSignIn()
-    }
-
-    fun showKey() {
-        revealedKey.value = backend.deviceKey()
-        keyShown.value = true
-    }
-
-    /** Masks the key again and forgets it. Called on Hide and whenever the screen stops. */
-    fun hideKey() {
-        keyShown.value = false
-        revealedKey.value = null
-    }
-
-    /** The key for the clipboard. Not kept in any state. */
-    fun deviceKeyForCopy(): String = backend.deviceKey()
 }

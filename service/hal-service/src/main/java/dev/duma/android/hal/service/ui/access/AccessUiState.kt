@@ -5,8 +5,8 @@ import dev.duma.android.hal.service.auth.AccessDecision
 import dev.duma.android.hal.service.auth.GrantChannel
 import dev.duma.android.hal.service.ui.grant.GrantPermissionRow
 
-/** The tabs of Access (spec 6.7, 6.8 and improvement #11). */
-enum class AccessTab { Tokens, SignIn, Requests }
+/** The tabs of Access: who has a token and who asked (spec 6.7, improvement #11). Policies live in Settings -> Security. */
+enum class AccessTab { Tokens, Requests }
 
 enum class ClientTypeUi { Android, Web, Service }
 
@@ -90,17 +90,6 @@ data class RequestsUiState(val loaded: Boolean = false, val items: List<RequestU
     fun count(filter: RequestFilter) = items.count { RequestMapper.matches(filter, it.decision) }
 }
 
-// ------------------------------------------------------------------ sign-in
-
-/** [deviceKey] is only filled while the key is revealed. */
-@Immutable
-data class SignInUiState(
-    val superAllowed: Boolean = false,
-    val deviceKeyEnabled: Boolean = false,
-    val keyShown: Boolean = false,
-    val deviceKey: String? = null,
-)
-
 sealed interface AccessMessage {
     data class Revoked(val id: Long, val name: String) : AccessMessage
     data class RevokeFailed(val name: String) : AccessMessage
@@ -117,12 +106,9 @@ data class AccessCallbacks(
     val onBack: () -> Unit = {},
     /** "Back to tokens" of a page that is gone. */
     val onCloseDetail: () -> Unit = {},
-    /** Switch for super permissions; turning it on is confirmed first, by the screen. */
-    val onSuperAllowed: (Boolean) -> Unit = {},
-    val onDeviceKeyEnabled: (Boolean) -> Unit = {},
-    val onToggleKey: () -> Unit = {},
-    val onCopyKey: () -> Unit = {},
     val onOpenDeviceSetup: () -> Unit = {},
+    /** "Access policies" link at the top of the list pane: Settings -> Security. */
+    val onOpenPolicies: () -> Unit = {},
 )
 
 /** Which page of Access is open: the detail of a token or of a logged request. Saved as `t:<id>` / `r:<id>`. */

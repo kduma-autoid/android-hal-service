@@ -2,7 +2,9 @@
 
 package dev.duma.android.hal.service.ui.access
 
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -16,10 +18,16 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.Error
 import androidx.compose.material.icons.outlined.History
+import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Key
+import androidx.compose.material.icons.outlined.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
+import androidx.compose.material3.Icon
 import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.ListItem
+import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.PrimaryTabRow
 import androidx.compose.material3.Scaffold
@@ -33,6 +41,7 @@ import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import dev.duma.android.hal.service.R
@@ -56,7 +65,6 @@ val AccessDetailMaxWidth = 840.dp
  */
 fun effectiveAccessRef(tab: AccessTab, opened: AccessRef?, tokens: TokensUiState, requests: RequestsUiState, filter: RequestFilter, previousTokens: List<TokenUi>? = null): AccessRef? =
     when (tab) {
-        AccessTab.SignIn -> null
         AccessTab.Tokens -> {
             val items = (tokens as? TokensUiState.Ready)?.items.orEmpty()
             val open = (opened as? AccessRef.Token)?.id
@@ -89,22 +97,21 @@ private fun AccessTabs(tab: AccessTab, tokens: TokensUiState, callbacks: AccessC
             onClick = { callbacks.onSelectTab(AccessTab.Tokens) },
             text = { Text(if (count != null) stringResource(R.string.access_tab_tokens, count) else stringResource(R.string.access_tab_tokens_plain)) },
         )
-        Tab(selected = tab == AccessTab.SignIn, onClick = { callbacks.onSelectTab(AccessTab.SignIn) }, text = { Text(stringResource(R.string.access_tab_signin)) })
         Tab(selected = tab == AccessTab.Requests, onClick = { callbacks.onSelectTab(AccessTab.Requests) }, text = { Text(stringResource(R.string.access_tab_requests)) })
     }
 }
 
 /**
- * The Access destination inside the main scaffold: Tokens | Sign-in | Requests tabs. Narrow windows show
- * the list only (a detail page is a screen of its own, see [AccessDetailScreen]); wide ones put Tokens and
- * Requests in list-detail, 360dp list and a detail pane of at most 840dp. Sign-in is one centred column.
+ * The Access destination inside the main scaffold: Tokens | Requests tabs. Narrow windows show the list only (a
+ * detail page is a screen of its own, see [AccessDetailScreen]); wide ones put both tabs in the same list-detail,
+ * a 360dp list and a detail pane of at most 840dp, so the layout never jumps between tabs. A link row at the top
+ * of the list leads to the access policies in Settings -> Security.
  */
 @Composable
 fun AccessScreen(
     tab: AccessTab,
     tokens: TokensUiState,
     requests: RequestsUiState,
-    signIn: SignInUiState,
     filter: RequestFilter,
     selected: AccessRef?,
     wide: Boolean,
@@ -114,10 +121,12 @@ fun AccessScreen(
     modifier: Modifier = Modifier,
 ) {
     @Composable
-    fun ListContent(inset: Boolean, mod: Modifier) = when (tab) {
-        AccessTab.Tokens -> TokenList(tokens, (selected as? AccessRef.Token)?.id.takeIf { wide }, inset, callbacks, mod)
-        AccessTab.Requests -> RequestList(requests, filter, (selected as? AccessRef.Request)?.id.takeIf { wide }, inset, now, callbacks, mod)
-        AccessTab.SignIn -> SignInContent(signIn, callbacks, mod)
+    fun ListContent(inset: Boolean, mod: Modifier) = Column(mod) {
+        PoliciesLink(callbacks.onOpenPolicies)
+        when (tab) {
+            AccessTab.Tokens -> TokenList(tokens, (selected as? AccessRef.Token)?.id.takeIf { wide }, inset, callbacks, Modifier.weight(1f))
+            AccessTab.Requests -> RequestList(requests, filter, (selected as? AccessRef.Request)?.id.takeIf { wide }, inset, now, callbacks, Modifier.weight(1f))
+        }
     }
 
     @Composable
@@ -125,7 +134,7 @@ fun AccessScreen(
         if (tab == AccessTab.Tokens && tokens == TokensUiState.Loading) LinearProgressIndicator(Modifier.fillMaxWidth())
     }
 
-    if (!wide || tab == AccessTab.SignIn) {
+    if (!wide) {
         Column(modifier.fillMaxSize().padding(padding)) {
             AccessTabs(tab, tokens, callbacks)
             Loading()
@@ -143,6 +152,24 @@ fun AccessScreen(
         Box(Modifier.weight(1f).fillMaxHeight().padding(start = 8.dp)) {
             AccessDetailPage(selected, tab, tokens, requests, callbacks, Modifier.widthIn(max = AccessDetailMaxWidth), titleInPane = true)
         }
+    }
+}
+
+/** "Access policies": a link row (chevron only) to Settings -> Security, where super permissions and the device key live. */
+@Composable
+private fun PoliciesLink(onClick: () -> Unit) {
+    val title = stringResource(R.string.access_policies_title)
+    Column {
+        ListItem(
+            modifier = Modifier
+                .defaultMinSize(minHeight = if (LocalComfortable.current) 72.dp else 56.dp)
+                .clickable(onClickLabel = stringResource(R.string.access_policies_open), onClick = onClick),
+            colors = ListItemDefaults.colors(containerColor = Color.Transparent),
+            leadingContent = { Icon(Icons.Outlined.Shield, null) },
+            headlineContent = { Text(title) },
+            trailingContent = { Icon(Icons.Outlined.ChevronRight, null) },
+        )
+        HorizontalDivider()
     }
 }
 

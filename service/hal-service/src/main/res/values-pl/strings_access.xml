@@ -3,7 +3,6 @@
     <string name="access_title">Dostęp</string>
     <string name="access_tab_tokens">Tokeny %1$d</string>
     <string name="access_tab_tokens_plain">Tokeny</string>
-    <string name="access_tab_signin">Logowanie</string>
     <string name="access_tab_requests">Prośby</string>
 
     <string name="access_full_access">Pełny dostęp</string>
@@ -81,22 +80,6 @@
     <string name="access_revoked">Cofnięto dostęp: %1$s</string>
     <string name="access_revoke_failed">Nie udało się cofnąć dostępu: %1$s. Spróbuj ponownie.</string>
 
-    <string name="access_si_requests">Prośby o dostęp</string>
-    <string name="access_si_super_title">Zezwalaj na uprawnienia super w prośbach</string>
-    <string name="access_si_super_body">Pozwala osobie przy urządzeniu zatwierdzać wrażliwe metody. Gdy wyłączone, mogą je przyznać tylko klucze serwisowe.</string>
-    <string name="access_si_super_dialog_title">Zezwolić na uprawnienia super w prośbach?</string>
-    <string name="access_si_super_dialog_body">Osoby korzystające z urządzenia będą mogły zatwierdzać dostęp do wrażliwych metod, np. surowych poleceń drukarki albo zapisu kart.</string>
-    <string name="access_si_super_allow">Zezwól</string>
-    <string name="access_si_device_key">Klucz urządzenia</string>
-    <string name="access_si_device_key_title">Logowanie kluczem urządzenia</string>
-    <string name="access_si_device_key_body">Aplikacje mogą uzyskać token za pomocą JWT podpisanego kluczem tego urządzenia (HS256).</string>
-    <string name="access_si_key_label">Klucz urządzenia</string>
-    <string name="access_si_key_show">Pokaż klucz</string>
-    <string name="access_si_key_hide">Ukryj klucz</string>
-    <string name="access_si_key_copy">Kopiuj klucz</string>
-    <string name="access_si_key_masked">Ukryty klucz</string>
-    <string name="access_si_key_note">Unikalny dla tego urządzenia. Każdy, kto go zna, może sam przyznać sobie dostęp — udostępniaj go tylko zaufanym aplikacjom.</string>
-    <string name="access_si_key_copied">Skopiowano klucz urządzenia</string>
 
     <string name="access_rq_filter_all">Wszystkie %1$d</string>
     <string name="access_rq_filter_allowed">Zezwolone %1$d</string>
@@ -154,4 +137,6 @@
     <string name="attention_requests_body">Serwis nie mógł pokazać okna, więc aplikacja dostała przekroczenie czasu.</string>
     <string name="attention_target_requests">Prośby o dostęp</string>
     <string name="attention_target_server_settings">Ustawienia serwera</string>
+    <string name="access_policies_title">Zasady przyznawania dostępu</string>
+    <string name="access_policies_open">Otwórz Ustawienia, Bezpieczeństwo</string>
 </resources>

@@ -30,12 +30,13 @@ class AccessNavigationTest {
         assertNull(nav.accessOpened)
     }
 
-    @Test fun `the LAN link opens Server settings over Connections and Back returns`() {
+    @Test fun `the LAN link opens Server settings over For developers and Back unwinds both`() {
         val nav = AppNavState()
         nav.open(NavTarget.ServerSettings)
-        assertEquals(MainDestination.Connections, nav.destination)
         assertEquals(Screen.ServerSettings, nav.top)
         assertTrue(nav.canGoBack(wide = false))
+        assertTrue(nav.goBack(wide = false))
+        assertEquals(Screen.SettingsPage, nav.top)
         assertTrue(nav.goBack(wide = false))
         assertNull(nav.top)
         assertFalse(nav.canGoBack(wide = false))
@@ -56,7 +57,7 @@ class AccessNavigationTest {
         val nav = AppNavState()
         nav.showAccess(AccessRef.Request(9))
         assertEquals(AccessTab.Requests, nav.accessTab)
-        nav.selectAccessTab(AccessTab.SignIn)
+        nav.selectAccessTab(AccessTab.Tokens)
         assertNull(nav.accessOpened)
     }
 

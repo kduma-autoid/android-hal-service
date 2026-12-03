@@ -32,41 +32,17 @@ import dev.duma.android.hal.service.ui.shell.ShellCallbacks
 import dev.duma.android.hal.service.ui.shell.ShellUiState
 import kotlinx.coroutines.delay
 
-private tailrec fun Context.activity(): Activity? = when (this) {
-    is Activity -> this
-    is ContextWrapper -> baseContext.activity()
-    else -> null
-}
-
-/**
- * Puts the device key on the clipboard marked sensitive (`EXTRA_IS_SENSITIVE`, API 33+; older versions
- * use the same extra as a plain key, which keyboards that know it respect). Android 13+ confirms by itself.
- */
-fun copySensitive(context: Context, label: String, text: String): Boolean {
-    val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-    val clip = ClipData.newPlainText(label, text)
-    clip.description.extras = PersistableBundle().apply {
-        putBoolean(if (Build.VERSION.SDK_INT >= 33) ClipDescription.EXTRA_IS_SENSITIVE else "android.content.extra.IS_SENSITIVE", true)
-    }
-    cm.setPrimaryClip(clip)
-    return Build.VERSION.SDK_INT < Build.VERSION_CODES.TIRAMISU
-}
-
 @Composable
 private fun rememberAccessCallbacks(
     nav: AppNavState,
     vm: AccessViewModel,
     onStart: () -> Unit,
     onOpenDeviceSetup: () -> Unit,
-    onSuper: (Boolean) -> Unit,
-    onToggleKey: () -> Unit,
-    onCopyKey: () -> Unit,
+    onOpenPolicies: () -> Unit,
 ): AccessCallbacks {
     val start = rememberUpdatedState(onStart)
     val setup = rememberUpdatedState(onOpenDeviceSetup)
-    val superCb = rememberUpdatedState(onSuper)
-    val toggle = rememberUpdatedState(onToggleKey)
-    val copy = rememberUpdatedState(onCopyKey)
+    val policies = rememberUpdatedState(onOpenPolicies)
     return remember(nav, vm) {
         AccessCallbacks(
             onSelectTab = nav::selectAccessTab,
@@ -77,43 +53,27 @@ private fun rememberAccessCallbacks(
             onStart = { start.value() },
             onBack = { nav.closeAccess() },
             onCloseDetail = nav::closeAccess,
-            onSuperAllowed = { superCb.value(it) },
-            onDeviceKeyEnabled = vm::setDeviceKeyEnabled,
-            onToggleKey = { toggle.value() },
-            onCopyKey = { copy.value() },
             onOpenDeviceSetup = { setup.value() },
+            onOpenPolicies = { policies.value() },
         )
     }
 }
 
-/** The Access destination in the main scaffold: tabs, and list-detail for Tokens and Requests on wide windows. */
+/** The Access destination in the main scaffold: Tokens and Requests tabs, both list-detail on wide windows. */
 @Composable
 fun AccessListHost(
     nav: AppNavState,
     vm: AccessViewModel,
     padding: PaddingValues,
     wide: Boolean,
-    showMessage: (String) -> Unit,
     onStart: () -> Unit,
     onOpenDeviceSetup: () -> Unit,
+    onOpenPolicies: () -> Unit,
 ) {
-    val context = LocalContext.current
     val tokens by vm.tokens.collectAsStateWithLifecycle()
     val requests by vm.requests.collectAsStateWithLifecycle()
-    val signIn by vm.signIn.collectAsStateWithLifecycle()
     val now by produceState(System.currentTimeMillis()) { while (true) { delay(30_000); value = System.currentTimeMillis() } }
-    var confirmSuper by rememberSaveable { mutableStateOf(false) }
     var previous by remember { mutableStateOf<List<TokenUi>?>(null) }
-    val copied = stringResource(R.string.access_si_key_copied)
-
-    LaunchedEffect(Unit) { vm.refreshSignIn() }
-    // The key is masked again whenever the app goes to the background, and the window cannot be captured while it shows.
-    LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.hideKey() }
-    val window = context.activity()?.window
-    DisposableEffect(signIn.keyShown, window) {
-        if (signIn.keyShown) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { if (signIn.keyShown) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
-    }
 
     val effective = effectiveAccessRef(nav.accessTab, nav.accessOpened, tokens, requests, nav.requestFilter, previous)
     val readyTokens = (tokens as? TokensUiState.Ready)?.items
@@ -123,19 +83,11 @@ fun AccessListHost(
         if (wide && nav.accessOpened != null && effective != null && effective != nav.accessOpened) nav.showAccess(effective)
     }
 
-    val callbacks = rememberAccessCallbacks(
-        nav, vm, onStart, onOpenDeviceSetup,
-        onSuper = { on -> if (on) confirmSuper = true else vm.setSuperAllowed(false) },
-        onToggleKey = { if (vm.signIn.value.keyShown) vm.hideKey() else vm.showKey() },
-        onCopyKey = { if (copySensitive(context, "HAL Device Key", vm.deviceKeyForCopy())) showMessage(copied) },
-    )
+    val callbacks = rememberAccessCallbacks(nav, vm, onStart, onOpenDeviceSetup, onOpenPolicies)
     AccessScreen(
-        tab = nav.accessTab, tokens = tokens, requests = requests, signIn = signIn, filter = nav.requestFilter,
+        tab = nav.accessTab, tokens = tokens, requests = requests, filter = nav.requestFilter,
         selected = effective.takeIf { wide }, wide = wide, now = now, callbacks = callbacks, padding = padding,
     )
-    if (confirmSuper) {
-        SuperPermissionsDialog(onConfirm = { confirmSuper = false; vm.setSuperAllowed(true) }, onDismiss = { confirmSuper = false })
-    }
 }
 
 /** A token or request detail on its own screen, for narrow windows. */
@@ -152,7 +104,7 @@ fun AccessDetailHost(
     val tokens by vm.tokens.collectAsStateWithLifecycle()
     val requests by vm.requests.collectAsStateWithLifecycle()
     val ref = nav.accessOpened ?: return
-    val callbacks = rememberAccessCallbacks(nav, vm, onStart, onOpenDeviceSetup, {}, {}, {})
+    val callbacks = rememberAccessCallbacks(nav, vm, onStart, onOpenDeviceSetup, onOpenPolicies = {})
     AccessDetailScreen(ref, tokens, requests, shell, shellCallbacks, callbacks, snackbarHostState = snackbarHostState)
 }
 

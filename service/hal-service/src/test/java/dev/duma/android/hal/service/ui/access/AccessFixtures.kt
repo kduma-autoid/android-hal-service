@@ -28,11 +28,8 @@ fun requestEntity(
 class FakeAccessBackend : AccessBackend {
     val tokenFlow = MutableStateFlow<List<TokenEntity>>(emptyList())
     val requestFlow = MutableStateFlow<List<AccessRequestEntity>>(emptyList())
-    var facts = SignInFacts(superAllowed = false, deviceKeyEnabled = false)
-    var key = "SECRET-KEY"
     var revokeFails = false
     val revoked = mutableListOf<Long>()
-    val calls = mutableListOf<String>()
 
     override fun tokens(): Flow<List<TokenEntity>> = tokenFlow
     override fun requests(): Flow<List<AccessRequestEntity>> = requestFlow
@@ -41,8 +38,4 @@ class FakeAccessBackend : AccessBackend {
         revoked += id
         tokenFlow.value = tokenFlow.value.filterNot { it.id == id }
     }
-    override fun readSignIn() = facts
-    override fun setSuperAllowed(allowed: Boolean) { calls += "super=$allowed"; facts = facts.copy(superAllowed = allowed) }
-    override fun setDeviceKeyEnabled(enabled: Boolean) { calls += "key=$enabled"; facts = facts.copy(deviceKeyEnabled = enabled) }
-    override fun deviceKey() = key
 }

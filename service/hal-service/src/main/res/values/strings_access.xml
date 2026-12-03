@@ -4,7 +4,6 @@
     <string name="access_title">Access</string>
     <string name="access_tab_tokens">Tokens %1$d</string>
     <string name="access_tab_tokens_plain">Tokens</string>
-    <string name="access_tab_signin">Sign-in</string>
     <string name="access_tab_requests">Requests</string>
 
     <!-- Tokens: list -->
@@ -80,22 +79,6 @@
     <string name="access_revoke_failed">Couldn\'t revoke access for %1$s. Try again.</string>
 
     <!-- Sign-in -->
-    <string name="access_si_requests">Access requests</string>
-    <string name="access_si_super_title">Allow super permissions in requests</string>
-    <string name="access_si_super_body">Lets a person on this device approve sensitive methods. When off, only a service key can grant them.</string>
-    <string name="access_si_super_dialog_title">Allow super permissions in requests?</string>
-    <string name="access_si_super_dialog_body">People using this device will be able to approve access to sensitive methods, such as raw printer commands or writing cards.</string>
-    <string name="access_si_super_allow">Allow</string>
-    <string name="access_si_device_key">Device key</string>
-    <string name="access_si_device_key_title">Sign in with device key</string>
-    <string name="access_si_device_key_body">Apps can get a token with a JWT signed by this device\'s key (HS256).</string>
-    <string name="access_si_key_label">Device key</string>
-    <string name="access_si_key_show">Show key</string>
-    <string name="access_si_key_hide">Hide key</string>
-    <string name="access_si_key_copy">Copy key</string>
-    <string name="access_si_key_masked">Hidden key</string>
-    <string name="access_si_key_note">Unique to this device. Anyone with this key can grant themselves access — share it only with apps you trust.</string>
-    <string name="access_si_key_copied">Device key copied</string>
 
     <!-- Requests -->
     <string name="access_rq_filter_all">All %1$d</string>
@@ -152,4 +135,6 @@
     <string name="attention_requests_body">HAL Service could not show the dialog, so the app got a timeout.</string>
     <string name="attention_target_requests">Access requests</string>
     <string name="attention_target_server_settings">Server settings</string>
+    <string name="access_policies_title">Access policies</string>
+    <string name="access_policies_open">Open Settings, Security</string>
 </resources>
