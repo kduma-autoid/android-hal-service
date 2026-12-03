@@ -22,5 +22,4 @@
     <string name="shell_stop_body">Apps lose access to hardware until you start it again. It starts automatically after a restart of the device.</string>
     <string name="shell_cancel">Cancel</string>
     <string name="shell_copied">Copied</string>
-    <string name="shell_try_new_ui">Try new UI</string>
 </resources>

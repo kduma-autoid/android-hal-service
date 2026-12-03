@@ -112,7 +112,7 @@ class AndroidHalSource(private val context: Context) : HalSource {
         val required = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         return DeviceSetup(
             notificationsRequired = required,
-            // Same check as DashboardActivity's Security tab; below Android 13 there is nothing to grant.
+            // Notification permission check; below Android 13 there is nothing to grant.
             notificationsGranted = !required ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
             overlayGranted = Settings.canDrawOverlays(context),

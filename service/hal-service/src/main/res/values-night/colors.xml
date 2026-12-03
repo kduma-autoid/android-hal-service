@@ -12,8 +12,6 @@
     <color name="hal_on_surface">#FFE4E1E9</color>
     <color name="hal_on_surface_variant">#FFC6C5D0</color>
 
-    <!-- primary is light in dark mode, so the white-text app bar uses the dark primary container. -->
-    <color name="hal_toolbar">#FF293CA0</color>
     <color name="hal_status_bar">#FF1B2A80</color>
 
     <color name="widget_brand_start">#FF5A69F2</color>

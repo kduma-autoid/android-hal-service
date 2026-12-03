@@ -24,8 +24,8 @@ import kotlinx.coroutines.channels.BufferOverflow
  * and "failed to start" phases, which the service statics cannot express, and the set of device-setup
  * rows found to be restricted.
  *
- * Start follows what DashboardActivity does: `startForegroundService`, then wait for
- * `HalService.isServiceRunning` (Dashboard polls 10 x 500 ms; here the same 5 s budget decides "Failed").
+ * Start is `startForegroundService`, then wait for
+ * `HalService.isServiceRunning` (a 5 s budget decides "Failed").
  */
 class HalStateRepository(
     private val source: HalSource,
