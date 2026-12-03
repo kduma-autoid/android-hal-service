@@ -101,23 +101,21 @@ class HalService : Service() {
     private var aidlBinder: IBinder? = null
     private lateinit var stopLog: ServiceStopLog
 
-    /** Compose overlay window when enabled and not known to fail here, otherwise (or on any failure) the platform dialog. */
+    /** Compose overlay window when not known to fail here, otherwise (or on any failure) the platform dialog. */
     private fun showOverlay(
         clientId: String, packageName: String?, origin: String?, permissions: List<String>?,
         deferred: CompletableDeferred<GrantDecision>, deadline: Long,
     ): () -> Unit {
-        if (BuildConfig.GRANT_COMPOSE_UI) {
-            if (GrantOverlayFallback.legacyForced(this)) {
-                Log.i(OVERLAY_TAG, "Legacy overlay dialog (Compose window failed earlier: ${GrantOverlayFallback.failure(this)})")
-            } else {
-                try {
-                    val dismiss = GrantOverlayWindow.show(this, clientId, packageName, origin, permissions, deferred, deadline)
-                    Log.i(OVERLAY_TAG, "Compose overlay window used")
-                    return dismiss
-                } catch (t: Throwable) {
-                    Log.e(OVERLAY_TAG, "Compose overlay window failed, falling back to the legacy dialog", t)
-                    GrantOverlayFallback.record(this, "${t.javaClass.simpleName}: ${t.message}")
-                }
+        if (GrantOverlayFallback.legacyForced(this)) {
+            Log.i(OVERLAY_TAG, "Legacy overlay dialog (Compose window failed earlier: ${GrantOverlayFallback.failure(this)})")
+        } else {
+            try {
+                val dismiss = GrantOverlayWindow.show(this, clientId, packageName, origin, permissions, deferred, deadline)
+                Log.i(OVERLAY_TAG, "Compose overlay window used")
+                return dismiss
+            } catch (t: Throwable) {
+                Log.e(OVERLAY_TAG, "Compose overlay window failed, falling back to the legacy dialog", t)
+                GrantOverlayFallback.record(this, "${t.javaClass.simpleName}: ${t.message}")
             }
         }
         Log.i(OVERLAY_TAG, "Legacy overlay dialog used")
@@ -380,7 +378,7 @@ class HalService : Service() {
             tokenManager.cleanExpired()
         }
 
-        // 18. Expose state for DashboardActivity
+        // 18. Expose state for the UI
         Companion.transportRegistry = transportRegistry
         Companion.pluginRegistry = pluginRegistry
         Companion.tokenDao = db.tokenDao()
