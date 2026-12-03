@@ -59,4 +59,6 @@
         <item quantity="many">%d z problemami</item>
         <item quantity="other">%d z problemami</item>
     </plurals>
+    <string name="widget_device_unavailable">Niedostępny</string>
+    <string name="widget_device_ready">Gotowe: %1$d z %2$d</string>
 </resources>

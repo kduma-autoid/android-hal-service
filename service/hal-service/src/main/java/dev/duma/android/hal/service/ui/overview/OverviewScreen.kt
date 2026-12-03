@@ -1,6 +1,13 @@
 package dev.duma.android.hal.service.ui.overview
 
 import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.material.icons.automirrored.outlined.OpenInNew
+import androidx.compose.ui.text.style.TextAlign
+import dev.duma.android.hal.service.ui.state.InterfaceHintKind
+import dev.duma.android.hal.service.ui.state.Severity
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
@@ -21,16 +28,11 @@ import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
-import androidx.compose.material.icons.outlined.Description
 import androidx.compose.material.icons.outlined.Error
 import androidx.compose.material.icons.outlined.Key
 import androidx.compose.material.icons.outlined.Lan
 import androidx.compose.material.icons.outlined.Memory
 import androidx.compose.material.icons.outlined.PlayArrow
-import androidx.compose.material.icons.outlined.Schema
-import androidx.compose.material.icons.outlined.Block
-import androidx.compose.material.icons.outlined.Stop
-import androidx.compose.material.icons.outlined.StopCircle
 import androidx.compose.material.icons.outlined.Warning
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -108,18 +110,42 @@ fun OverviewScreen(
 @Composable
 private fun OneColumn(state: OverviewUiState, callbacks: OverviewCallbacks, padding: PaddingValues, modifier: Modifier) {
     CenteredColumn(720.dp, modifier.padding(padding)) {
+        if (!state.running) {
+            NotRunning(state, callbacks)
+            return@CenteredColumn
+        }
         LazyColumn(
             Modifier.fillMaxSize(),
             contentPadding = PaddingValues(16.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp),
         ) {
             item { StatusCard(state, callbacks) }
-            if (state.service == OverviewService.StoppedUnexpectedly) item { DiagnosticsLink(callbacks) }
             if (state.attention.isNotEmpty()) item { AttentionCard(state.attention, callbacks) }
-            if (state.running) {
-                item { ConnectCard(state, showListening = false) }
-                item { SummaryCard(state.summary, callbacks, includeInterfaces = true) }
-            }
+            item { ConnectCard(state, showListening = false, onOpenDemo = callbacks.onOpenDemo) }
+            item { SummaryCard(state.summary, callbacks, includeInterfaces = true) }
+        }
+    }
+}
+
+/**
+ * Round 9, variant A: every state but Running is one centred hero (the column is at most 480dp wide, also on a
+ * tablet). What does not depend on the service (permissions) follows below it; with nothing to say the hero is
+ * centred in the window.
+ */
+@Composable
+private fun NotRunning(state: OverviewUiState, callbacks: OverviewCallbacks) {
+    if (state.attention.isEmpty()) {
+        Box(Modifier.fillMaxSize(), Alignment.Center) {
+            ServiceHero(state, callbacks, Modifier.widthIn(max = 480.dp))
+        }
+    } else {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(16.dp),
+        ) {
+            ServiceHero(state, callbacks, Modifier.widthIn(max = 480.dp).padding(top = 24.dp))
+            AttentionCard(state.attention, callbacks, Modifier.widthIn(max = 480.dp))
         }
     }
 }
@@ -127,17 +153,18 @@ private fun OneColumn(state: OverviewUiState, callbacks: OverviewCallbacks, padd
 @Composable
 private fun TwoColumns(state: OverviewUiState, callbacks: OverviewCallbacks, padding: PaddingValues, modifier: Modifier) {
     CenteredColumn(1040.dp, modifier.padding(padding)) {
+        if (!state.running) {
+            NotRunning(state, callbacks)
+            return@CenteredColumn
+        }
         Row(Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 16.dp), horizontalArrangement = Arrangement.spacedBy(24.dp)) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 StatusCard(state, callbacks)
-                if (state.service == OverviewService.StoppedUnexpectedly) DiagnosticsLink(callbacks)
                 if (state.attention.isNotEmpty()) AttentionCard(state.attention, callbacks)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (state.running) {
-                    ConnectCard(state, showListening = false)
-                    SummaryCard(state.summary, callbacks, includeInterfaces = true)
-                }
+                ConnectCard(state, showListening = false, onOpenDemo = callbacks.onOpenDemo)
+                SummaryCard(state.summary, callbacks, includeInterfaces = true)
             }
         }
     }
@@ -147,22 +174,20 @@ private fun TwoColumns(state: OverviewUiState, callbacks: OverviewCallbacks, pad
 @Composable
 private fun ThreeColumns(state: OverviewUiState, callbacks: OverviewCallbacks, padding: PaddingValues, modifier: Modifier) {
     CenteredColumn(1320.dp, modifier.padding(padding)) {
+        if (!state.running) {
+            NotRunning(state, callbacks)
+            return@CenteredColumn
+        }
         Row(Modifier.fillMaxSize().padding(24.dp), horizontalArrangement = Arrangement.spacedBy(16.dp)) {
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                // The app bar says "Stopped"/"Couldn't start" but not why, so those states keep their card.
-                if (!state.running) {
-                    StatusCard(state, callbacks)
-                    if (state.service == OverviewService.StoppedUnexpectedly) DiagnosticsLink(callbacks)
-                } else {
-                    ConnectCard(state, showListening = true)
-                    SummaryCard(state.summary, callbacks, includeInterfaces = false)
-                }
+                ConnectCard(state, showListening = true, onOpenDemo = callbacks.onOpenDemo)
+                SummaryCard(state.summary, callbacks, includeInterfaces = false)
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 if (state.attention.isNotEmpty()) AttentionCard(state.attention, callbacks) else NothingToAttendCard()
             }
             Column(Modifier.weight(1f).verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(16.dp)) {
-                if (state.running) InterfacesCard(state.interfaces, callbacks)
+                InterfacesCard(state.interfaces, callbacks)
             }
         }
     }
@@ -170,101 +195,127 @@ private fun ThreeColumns(state: OverviewUiState, callbacks: OverviewCallbacks, p
 
 // ------------------------------------------------------------------ status
 
+/** The running state: green card with the address and Stop. Every other state is a [ServiceHero]. */
 @Composable
 internal fun StatusCard(state: OverviewUiState, callbacks: OverviewCallbacks, modifier: Modifier = Modifier) {
-    val scheme = MaterialTheme.colorScheme
     val hal = HalTheme.colors
-    val (container, content) = when (state.service) {
-        OverviewService.Running -> hal.successContainer to hal.onSuccessContainer
-        OverviewService.Stopped -> scheme.surfaceContainerHighest to scheme.onSurface
-        OverviewService.StoppedUnexpectedly, OverviewService.Failed -> scheme.errorContainer to scheme.onErrorContainer
-        OverviewService.Starting -> scheme.surfaceContainerHigh to scheme.onSurface
-    }
-    val icon = when (state.service) {
-        OverviewService.Running -> Icons.Outlined.CheckCircle
-        OverviewService.Stopped -> Icons.Outlined.StopCircle
-        OverviewService.Starting -> Icons.Outlined.PlayArrow
-        OverviewService.Failed, OverviewService.StoppedUnexpectedly -> Icons.Outlined.Error
-    }
-    val title = stringResource(
-        when (state.service) {
-            OverviewService.Running -> R.string.shell_status_running
-            OverviewService.Stopped -> R.string.shell_status_stopped
-            OverviewService.Starting -> R.string.shell_status_starting
-            OverviewService.Failed -> R.string.shell_status_failed
-            OverviewService.StoppedUnexpectedly -> R.string.shell_status_unexpected
-        },
-    )
+    val container = hal.successContainer
+    val content = hal.onSuccessContainer
     Card(
         modifier.fillMaxWidth().semantics(mergeDescendants = true) { liveRegion = LiveRegionMode.Polite },
         colors = CardDefaults.cardColors(containerColor = container, contentColor = content),
     ) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(horizontalArrangement = Arrangement.spacedBy(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Icon(icon, null, Modifier.size(40.dp))
+                Icon(Icons.Outlined.CheckCircle, null, Modifier.size(40.dp))
                 Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text(title, style = MaterialTheme.typography.headlineSmall)
-                    StatusBody(state)
+                    Text(stringResource(R.string.shell_status_running), style = MaterialTheme.typography.headlineSmall)
+                    val text = stringResource(R.string.overview_listening, state.address)
+                    Text(monoSpan(text, state.address), style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            if (state.service == OverviewService.Starting) {
-                LinearProgressIndicator(Modifier.fillMaxWidth(), color = content, trackColor = content.copy(alpha = 0.2f))
-            }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.End) {
-                val button = Modifier.heightIn(min = if (LocalComfortable.current) 56.dp else 40.dp)
-                when (state.service) {
-                    OverviewService.Running -> OutlinedButton(
-                        onClick = callbacks.onStop,
-                        modifier = button,
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = content),
-                        border = BorderStroke(1.dp, content),
-                    ) {
-                        Icon(Icons.Filled.Stop, null, Modifier.size(ButtonDefaults.IconSize))
-                        Text(stringResource(R.string.shell_action_stop), Modifier.padding(start = ButtonDefaults.IconSpacing))
-                    }
-                    OverviewService.Stopped, OverviewService.StoppedUnexpectedly -> Button(onClick = callbacks.onStart, modifier = button) {
-                        Icon(Icons.Filled.PlayArrow, null, Modifier.size(ButtonDefaults.IconSize))
-                        Text(stringResource(R.string.ui_service_start), Modifier.padding(start = ButtonDefaults.IconSpacing))
-                    }
-                    OverviewService.Starting -> Button(onClick = {}, enabled = false, modifier = button) {
-                        Text(stringResource(R.string.shell_status_starting))
-                    }
-                    OverviewService.Failed -> Button(onClick = callbacks.onStart, modifier = button) {
-                        Text(stringResource(R.string.shell_action_retry))
-                    }
+                OutlinedButton(
+                    onClick = callbacks.onStop,
+                    modifier = Modifier.heightIn(min = if (LocalComfortable.current) 56.dp else 40.dp),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = content),
+                    border = BorderStroke(1.dp, content),
+                ) {
+                    Icon(Icons.Filled.Stop, null, Modifier.size(ButtonDefaults.IconSize))
+                    Text(stringResource(R.string.shell_action_stop), Modifier.padding(start = ButtonDefaults.IconSpacing))
                 }
             }
         }
     }
 }
 
+/**
+ * Stopped, starting, failed and stopped-unexpectedly (round 9, variant A): a large icon in a circle, a title, one
+ * sentence, the Start button in the middle and the cause with its time from the stop log. An unexpected stop or a
+ * failed start uses the same layout in the error tone, with the stored message and a link to the diagnostics report.
+ */
 @Composable
-private fun StatusBody(state: OverviewUiState) {
-    when (state.service) {
-        OverviewService.Running -> {
-            val text = stringResource(R.string.overview_listening, state.address)
-            Text(monoSpan(text, state.address), style = MaterialTheme.typography.bodyMedium)
+internal fun ServiceHero(state: OverviewUiState, callbacks: OverviewCallbacks, modifier: Modifier = Modifier) {
+    val scheme = MaterialTheme.colorScheme
+    val error = state.service == OverviewService.StoppedUnexpectedly || state.service == OverviewService.Failed
+    val starting = state.service == OverviewService.Starting
+    val tint = if (error) scheme.error else scheme.onSurfaceVariant
+    val title = stringResource(
+        when (state.service) {
+            OverviewService.StoppedUnexpectedly -> R.string.overview_hero_unexpected_title
+            OverviewService.Failed -> R.string.shell_status_failed
+            OverviewService.Starting -> R.string.shell_status_starting
+            else -> R.string.overview_hero_stopped_title
+        },
+    )
+    val body = stringResource(
+        when (state.service) {
+            OverviewService.Failed -> R.string.overview_failed_body
+            OverviewService.Starting -> R.string.overview_starting_body
+            else -> R.string.overview_stopped_body
+        },
+    )
+    Column(
+        modifier.fillMaxWidth().padding(horizontal = 24.dp).semantics { liveRegion = LiveRegionMode.Polite },
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(12.dp),
+    ) {
+        Box(Modifier.size(96.dp).background(scheme.surfaceContainerHigh, CircleShape), Alignment.Center) {
+            Icon(
+                when {
+                    error -> Icons.Outlined.Error
+                    starting -> Icons.Outlined.PlayArrow
+                    else -> Icons.Filled.Stop
+                },
+                null, Modifier.size(64.dp), tint = tint,
+            )
         }
-        OverviewService.Stopped -> Text(stringResource(R.string.overview_stopped_body), style = MaterialTheme.typography.bodyMedium)
-        OverviewService.Starting -> Text(stringResource(R.string.overview_starting_body), style = MaterialTheme.typography.bodyMedium)
-        OverviewService.Failed -> Text(stringResource(R.string.overview_failed_body), style = MaterialTheme.typography.bodyMedium)
-        OverviewService.StoppedUnexpectedly -> {
-            val stop = state.lastStop
-            if (stop != null) {
-                val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(stop.atMillis))
-                val text = if (stop.today) stringResource(R.string.overview_unexpected_today, time)
-                else stringResource(
-                    R.string.overview_unexpected_at,
-                    DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(stop.atMillis)),
+        Text(title, Modifier.padding(top = 8.dp), style = MaterialTheme.typography.headlineSmall, textAlign = TextAlign.Center)
+        Text(body, style = MaterialTheme.typography.bodyMedium, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        val stop = state.lastStop
+        if (state.service == OverviewService.StoppedUnexpectedly && stop?.error != null) {
+            Text(stop.error, style = HalType.monoSmall, color = scheme.error, textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis)
+        }
+        if (starting) {
+            LinearProgressIndicator(Modifier.fillMaxWidth().padding(top = 8.dp))
+        } else {
+            val retry = state.service == OverviewService.Failed
+            Button(
+                onClick = callbacks.onStart,
+                modifier = Modifier.padding(top = 8.dp).heightIn(min = 56.dp).widthIn(min = 220.dp),
+            ) {
+                if (!retry) Icon(Icons.Filled.PlayArrow, null, Modifier.size(ButtonDefaults.IconSize))
+                Text(
+                    stringResource(if (retry) R.string.shell_action_retry else R.string.ui_service_start),
+                    Modifier.padding(start = if (retry) 0.dp else ButtonDefaults.IconSpacing),
+                    style = MaterialTheme.typography.labelLarge,
                 )
-                Text(text, style = MaterialTheme.typography.bodyMedium)
-                if (stop.error != null) {
-                    Text(stop.error, style = HalType.monoSmall, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                }
-            } else {
-                Text(stringResource(R.string.overview_stopped_body), style = MaterialTheme.typography.bodyMedium)
             }
         }
+        if (state.service == OverviewService.StoppedUnexpectedly || state.service == OverviewService.Failed) {
+            TextButton(onClick = callbacks.onOpenDiagnostics) {
+                Text(stringResource(R.string.overview_hero_diagnostics))
+                Icon(Icons.Outlined.ChevronRight, null, Modifier.size(18.dp))
+            }
+        }
+        if (stop != null && state.service != OverviewService.Starting) {
+            Text(stopLine(state.service, stop), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+        if (state.service != OverviewService.Starting) {
+            Text(stringResource(R.string.overview_hero_autostart), style = MaterialTheme.typography.bodySmall, color = scheme.onSurfaceVariant, textAlign = TextAlign.Center)
+        }
+    }
+}
+
+@Composable
+private fun stopLine(service: OverviewService, stop: LastStopUi): String {
+    val time = DateFormat.getTimeInstance(DateFormat.SHORT).format(Date(stop.atMillis))
+    val dateTime = DateFormat.getDateTimeInstance(DateFormat.SHORT, DateFormat.SHORT).format(Date(stop.atMillis))
+    return when {
+        stop.byUser && stop.today -> stringResource(R.string.overview_stopped_by_you_today, time)
+        stop.byUser -> stringResource(R.string.overview_stopped_by_you_at, dateTime)
+        stop.today -> stringResource(R.string.overview_stopped_at_today, time)
+        else -> stringResource(R.string.overview_stopped_at, dateTime)
     }
 }
 
@@ -272,25 +323,12 @@ private fun StatusBody(state: OverviewUiState) {
 private fun monoSpan(text: String, mono: String): AnnotatedString {
     val style = HalType.monoBody.toSpanStyle()
     return buildAnnotatedString {
-    val i = text.indexOf(mono)
-    if (i < 0) append(text) else {
-        append(text.substring(0, i))
-        withStyle(style) { append(mono) }
-        append(text.substring(i + mono.length))
-    }
-    }
-}
-
-@Composable
-private fun DiagnosticsLink(callbacks: OverviewCallbacks) {
-    OutlinedCard(Modifier.fillMaxWidth()) {
-        LinkRow(
-            Icons.Outlined.Description,
-            stringResource(R.string.settings_diagnostics_title),
-            stringResource(R.string.settings_diagnostics_body),
-            onClick = callbacks.onOpenDiagnostics,
-            onClickLabel = stringResource(R.string.attention_open, stringResource(R.string.settings_diagnostics_title)),
-        )
+        val i = text.indexOf(mono)
+        if (i < 0) append(text) else {
+            append(text.substring(0, i))
+            withStyle(style) { append(mono) }
+            append(text.substring(i + mono.length))
+        }
     }
 }
 
@@ -359,9 +397,14 @@ private fun attentionTexts(item: AttentionItem): Pair<String, String> = when (it
         if (item.restricted) stringResource(R.string.attention_restricted)
         else if (item.extraCount == 0) stringResource(R.string.attention_keyboard_one, item.args[0])
         else pluralStringResource(R.plurals.attention_keyboard_more, item.extraCount, item.args[0], item.extraCount)
-    AttentionKind.InterfaceNoProvider -> stringResource(R.string.attention_interface_title, item.args[0]) to
-        if (item.args[1].isEmpty()) stringResource(R.string.attention_interface_body_none, item.args[2])
-        else stringResource(R.string.attention_interface_body, item.args[1], item.args[2])
+    AttentionKind.InterfaceProviderOff -> stringResource(R.string.attention_interface_off_title, item.args[0]) to
+        stringResource(R.string.attention_interface_off_body, item.args[1], item.args[2])
+    AttentionKind.InterfaceWanted -> stringResource(R.string.attention_interface_wanted_title, item.args[0]) to
+        stringResource(R.string.attention_interface_wanted_body, item.args[1], item.args[2])
+    AttentionKind.PluginProblems -> {
+        val n = item.args[0].toInt()
+        pluralStringResource(R.plurals.attention_plugins_title, n, n) to stringResource(R.string.attention_plugins_body)
+    }
     AttentionKind.LanReachable -> stringResource(R.string.attention_lan_title) to stringResource(R.string.attention_lan_body)
     AttentionKind.RequestsNotShown -> {
         val n = item.args[0].toInt()
@@ -383,7 +426,7 @@ private fun NothingToAttendCard() {
 // ------------------------------------------------------------------ connect
 
 @Composable
-private fun ConnectCard(state: OverviewUiState, showListening: Boolean, modifier: Modifier = Modifier) {
+private fun ConnectCard(state: OverviewUiState, showListening: Boolean, onOpenDemo: () -> Unit, modifier: Modifier = Modifier) {
     val copy = rememberCopyWithMessage()
     OutlinedCard(modifier.fillMaxWidth()) {
         Column(Modifier.padding(bottom = 4.dp)) {
@@ -404,6 +447,8 @@ private fun ConnectCard(state: OverviewUiState, showListening: Boolean, modifier
                 SubLabel(stringResource(R.string.connect_on_network))
                 EndpointRows(state.connect.network, copy)
             }
+            HorizontalDivider(Modifier.padding(horizontal = 16.dp, vertical = 4.dp))
+            DemoRow(onOpenDemo)
         }
     }
 }
@@ -420,6 +465,19 @@ private fun EndpointRows(endpoints: List<Endpoint>, copy: (String) -> Unit) {
     }
 }
 
+/** The web demo is a test tool, not a developer feature, so it sits next to the addresses it uses (round 9). */
+@Composable
+private fun DemoRow(onClick: () -> Unit) {
+    LinkRow(
+        Icons.AutoMirrored.Outlined.OpenInNew,
+        stringResource(R.string.overview_demo_title),
+        stringResource(R.string.overview_demo_host),
+        onClick = onClick,
+        onClickLabel = stringResource(R.string.overview_demo_open),
+        iconTint = MaterialTheme.colorScheme.primary,
+    )
+}
+
 @Composable
 private fun SubLabel(text: String) =
     Text(text, Modifier.padding(horizontal = 16.dp, vertical = 4.dp), style = MaterialTheme.typography.labelLarge, color = MaterialTheme.colorScheme.onSurfaceVariant)
@@ -430,14 +488,8 @@ private fun SubLabel(text: String) =
 private fun SummaryCard(summary: SummaryUi, callbacks: OverviewCallbacks, includeInterfaces: Boolean, modifier: Modifier = Modifier) {
     OutlinedCard(modifier.fillMaxWidth()) {
         Column {
-            SummaryRow(Icons.Outlined.Memory, R.string.summary_plugins, pluginsText(summary.plugins)) {
+            SummaryRow(Icons.Outlined.Memory, R.string.summary_hardware, hardwareText(summary, includeInterfaces)) {
                 callbacks.onNavigate(NavTarget.Hardware(HardwareTab.Plugins))
-            }
-            if (includeInterfaces) {
-                HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                SummaryRow(Icons.Outlined.Schema, R.string.summary_interfaces, interfacesText(summary)) {
-                    callbacks.onNavigate(NavTarget.Hardware(HardwareTab.Interfaces))
-                }
             }
             HorizontalDivider(Modifier.padding(horizontal = 16.dp))
             SummaryRow(Icons.Outlined.Key, R.string.summary_access, accessText(summary)) {
@@ -457,27 +509,16 @@ private fun SummaryRow(icon: ImageVector, title: Int, body: String, onClick: () 
     LinkRow(icon, name, body, onClick, stringResource(R.string.attention_open, name))
 }
 
+/** "2 of 6 interfaces available · 7 plugins working"; a problem count is added only when there is one. */
 @Composable
-private fun pluginsText(c: PluginCounts): String {
+private fun hardwareText(s: SummaryUi, includeInterfaces: Boolean): String {
     val parts = buildList {
-        if (c.active > 0) add(pluralStringResource(R.plurals.summary_plugins_active, c.active, c.active))
-        if (c.experimental > 0) add(pluralStringResource(R.plurals.summary_plugins_experimental, c.experimental, c.experimental))
-        if (c.notConnected > 0) add(pluralStringResource(R.plurals.summary_plugins_not_connected, c.notConnected, c.notConnected))
-        if (c.notSupported > 0) add(pluralStringResource(R.plurals.summary_plugins_not_supported, c.notSupported, c.notSupported))
+        if (includeInterfaces && s.interfacesTotal > 0) add(stringResource(R.string.summary_interfaces_available, s.interfacesAvailable, s.interfacesTotal))
+        if (s.plugins.working > 0) add(pluralStringResource(R.plurals.summary_plugins_working, s.plugins.working, s.plugins.working))
+        val problems = s.plugins.problems + s.interfaceProblems.size
+        if (problems > 0) add(pluralStringResource(R.plurals.summary_problems, problems, problems))
     }
     return if (parts.isEmpty()) stringResource(R.string.summary_plugins_none) else parts.joinToString(" · ")
-}
-
-@Composable
-private fun interfacesText(s: SummaryUi): String {
-    if (s.interfacesTotal == 0) return stringResource(R.string.summary_interfaces_none)
-    val ready = stringResource(R.string.summary_interfaces_ready, s.interfacesReady, s.interfacesTotal)
-    val problems = when (s.interfaceProblems.size) {
-        0 -> null
-        1 -> stringResource(R.string.summary_interface_problem, s.interfaceProblems[0])
-        else -> pluralStringResource(R.plurals.summary_interface_problems, s.interfaceProblems.size, s.interfaceProblems.size)
-    }
-    return listOfNotNull(ready, problems).joinToString(" · ")
 }
 
 @Composable
@@ -509,11 +550,13 @@ private fun InterfacesCard(rows: List<InterfaceRowUi>, callbacks: OverviewCallba
                 }
             }
             rows.take(MAX_INTERFACE_ROWS).forEach { row ->
-                val support = when {
-                    row.ready == 0 && row.brokenProviderName != null -> stringResource(R.string.interfaces_not_connected, row.brokenProviderName)
-                    row.ready == 0 -> stringResource(R.string.interfaces_nothing_provides)
-                    else -> stringResource(R.string.interfaces_ready, row.defaultProviderName ?: row.id, row.ready, row.total)
+                val support = when (row.hint.kind) {
+                    InterfaceHintKind.None -> stringResource(R.string.interfaces_ready, row.defaultProviderName ?: row.id, row.ready, row.total)
+                    InterfaceHintKind.Connect -> stringResource(R.string.interfaces_hint_connect, row.hint.providerName.orEmpty())
+                    InterfaceHintKind.SwitchedOff -> stringResource(R.string.interfaces_hint_switched_off, row.hint.providerName.orEmpty())
+                    InterfaceHintKind.NothingProvides -> stringResource(R.string.interfaces_hint_nothing)
                 }
+                val muted = row.severity == Severity.State
                 ListItem(
                     modifier = Modifier
                         .defaultMinSize(minHeight = if (LocalComfortable.current) 72.dp else 56.dp)
@@ -521,12 +564,18 @@ private fun InterfacesCard(rows: List<InterfaceRowUi>, callbacks: OverviewCallba
                             callbacks.onNavigate(NavTarget.Hardware(HardwareTab.Interfaces, HardwareRef.Interface(row.id)))
                         },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-                    leadingContent = { IconCircle(deviceIcon(row.id)) },
+                    leadingContent = {
+                        if (muted) {
+                            IconCircle(deviceIcon(row.id), container = MaterialTheme.colorScheme.surfaceContainerHigh, content = MaterialTheme.colorScheme.onSurfaceVariant)
+                        } else IconCircle(deviceIcon(row.id))
+                    },
                     headlineContent = { Text(row.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                     supportingContent = {
                         Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
                             Text(support, maxLines = 2, overflow = TextOverflow.Ellipsis)
-                            if (row.ready == 0) StatusLabel(Status.Error, stringResource(R.string.interfaces_no_provider), icon = Icons.Outlined.Block)
+                            if (row.severity == Severity.Problem) {
+                                StatusLabel(Status.Warning, stringResource(R.string.interfaces_provider_off), icon = Icons.Outlined.Warning)
+                            }
                         }
                     },
                     trailingContent = { Icon(Icons.Outlined.ChevronRight, null) },

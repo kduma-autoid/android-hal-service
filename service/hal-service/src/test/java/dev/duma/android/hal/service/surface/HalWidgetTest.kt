@@ -25,7 +25,7 @@ class HalWidgetTest {
     private val data = WidgetData(
         attention = listOf(
             WidgetAttention(AttentionKind.KeyboardFilterOff, listOf("MSR605X"), 1, false, "settings/device-setup#KeyboardFilter"),
-            WidgetAttention(AttentionKind.InterfaceNoProvider, listOf("Light", "Sunmi Status Light", "light"), 0, false, "hardware/interface/light"),
+            WidgetAttention(AttentionKind.InterfaceProviderOff, listOf("Light", "Sunmi Status Light", "light"), 0, false, "hardware/interface/light"),
         ),
         devices = listOf(
             WidgetDevice("light", "Light", 0, 1), WidgetDevice("printer", "Printer", 3, 5), WidgetDevice("scale", "Scale", 1, 1),
@@ -113,9 +113,9 @@ class HalWidgetTest {
         onNode(hasText("Open")).assertExists()
         onNode(hasText("Needs attention")).assertExists()
         onNode(hasText("Keyboard filter is off")).assertExists()
-        onNode(hasText("Light has no working provider")).assertExists()
+        onNode(hasText("Light: its provider is switched off")).assertExists()
         onNode(hasText("Hardware")).assertExists()
-        onNode(hasText("No provider")).assertExists()
+        onNode(hasText("Unavailable")).assertExists()
         onNode(hasText("3 of 5 ready")).assertExists()
         onNode(hasText("17 plugins · 4 with issues")).assertExists()
         onNode(hasText("Recent requests")).assertExists()
@@ -187,7 +187,7 @@ class HalWidgetTest {
     @Test fun `medium running shows two attention rows, the strip, requests and tokens`() = render(attentionState, DpSize(397.dp, 480.dp), data) {
         onNode(hasText("Open")).assertExists()
         onNode(hasText("Keyboard filter is off")).assertExists()
-        onNode(hasText("Light has no working provider")).assertExists()
+        onNode(hasText("Light: its provider is switched off")).assertExists()
         onNode(hasText("17 plugins · 4 with issues")).assertExists()
         onNode(hasText("Recent requests")).assertExists()
         onNode(hasText("pos-frontend")).assertExists()
@@ -198,7 +198,7 @@ class HalWidgetTest {
 
     @Test fun `medium at 365 dp drops the footer instead of cutting it`() = render(attentionState, MEDIUM_SIZE, data) {
         onNode(hasText("Keyboard filter is off")).assertExists()
-        onNode(hasText("Light has no working provider")).assertExists()
+        onNode(hasText("Light: its provider is switched off")).assertExists()
         onNode(hasText("4 tokens · 1 with full access")).assertDoesNotExist()
         onNode(hasText("17 plugins · 4 with issues")).assertDoesNotExist()
     }

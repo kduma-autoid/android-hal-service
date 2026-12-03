@@ -80,10 +80,10 @@ fun PluginStatusLabel(status: PluginStatus, modifier: Modifier = Modifier) {
     val text = pluginStatusText(status)
     when (status) {
         PluginStatus.Active -> StatusLabel(Status.Ok, text, modifier)
-        PluginStatus.Experimental, PluginStatus.ExperimentalOff ->
-            StatusLabel(Status.Warning, text, modifier, icon = Icons.Outlined.Science)
+        PluginStatus.Experimental -> StatusLabel(Status.Info, text, modifier, icon = Icons.Outlined.Science)
+        PluginStatus.ExperimentalOff -> StatusLabel(Status.Neutral, text, modifier, icon = Icons.Outlined.Science)
         PluginStatus.NotConnected -> StatusLabel(Status.Neutral, text, modifier, icon = Icons.Outlined.UsbOff)
-        PluginStatus.NotSupported -> StatusLabel(Status.Error, text, modifier, icon = Icons.Outlined.Block)
+        PluginStatus.NotSupported -> StatusLabel(Status.Neutral, text, modifier, icon = Icons.Outlined.Block)
         PluginStatus.ContractIgnored -> StatusLabel(Status.Warning, text, modifier)
     }
 }

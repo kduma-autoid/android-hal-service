@@ -5,8 +5,6 @@
     <string name="overview_stopped_body">Apps can\'t reach hardware until you start the service.</string>
     <string name="overview_starting_body">Waiting for the service to respond.</string>
     <string name="overview_failed_body">The service didn\'t respond. Try again.</string>
-    <string name="overview_unexpected_today">Today at %1$s. Apps can\'t reach hardware.</string>
-    <string name="overview_unexpected_at">%1$s. Apps can\'t reach hardware.</string>
 
     <string name="attention_title">Needs attention</string>
     <string name="attention_empty">Nothing needs attention</string>
@@ -22,12 +20,8 @@
         <item quantity="one">%1$s and %2$d more may type into other apps.</item>
         <item quantity="other">%1$s and %2$d more may type into other apps.</item>
     </plurals>
-    <string name="attention_interface_title">%1$s has no working provider</string>
-    <string name="attention_interface_body">%1$s is not connected. Apps calling %2$s.* will fail.</string>
-    <string name="attention_interface_body_none">Nothing provides it on this device. Apps calling %1$s.* will fail.</string>
     <string name="attention_lan_title">Service is reachable from the network</string>
     <string name="attention_lan_body">Any device on this network can connect.</string>
-    <string name="attention_target_device_setup">Device setup</string>
     <string name="attention_target_hardware">Hardware</string>
     <string name="attention_target_connections">Connections</string>
 
@@ -37,34 +31,9 @@
     <string name="connect_this_device">This device</string>
     <string name="connect_on_network">On the network</string>
 
-    <string name="summary_plugins">Plugins</string>
-    <string name="summary_interfaces">Interfaces</string>
     <string name="summary_access">Access</string>
     <string name="summary_connections">Connections</string>
-    <plurals name="summary_plugins_active">
-        <item quantity="one">%d active</item>
-        <item quantity="other">%d active</item>
-    </plurals>
-    <plurals name="summary_plugins_experimental">
-        <item quantity="one">%d experimental</item>
-        <item quantity="other">%d experimental</item>
-    </plurals>
-    <plurals name="summary_plugins_not_connected">
-        <item quantity="one">%d not connected</item>
-        <item quantity="other">%d not connected</item>
-    </plurals>
-    <plurals name="summary_plugins_not_supported">
-        <item quantity="one">%d not supported</item>
-        <item quantity="other">%d not supported</item>
-    </plurals>
-    <string name="summary_plugins_none">No plugins</string>
-    <string name="summary_interfaces_ready">%1$d of %2$d ready</string>
     <string name="summary_interfaces_none">No interfaces</string>
-    <string name="summary_interface_problem">%1$s has no provider</string>
-    <plurals name="summary_interface_problems">
-        <item quantity="one">%d has no provider</item>
-        <item quantity="other">%d have no provider</item>
-    </plurals>
     <plurals name="summary_tokens">
         <item quantity="one">%d token</item>
         <item quantity="other">%d tokens</item>
@@ -81,12 +50,48 @@
 
     <string name="interfaces_title">Interfaces</string>
     <string name="interfaces_see_all">See all</string>
-    <string name="interfaces_no_provider">No provider</string>
-    <string name="interfaces_ready">%1$s · %2$d of %3$d ready</string>
-    <string name="interfaces_not_connected">%1$s · not connected</string>
-    <string name="interfaces_nothing_provides">No provider installed</string>
     <plurals name="interfaces_more">
         <item quantity="one">+%d more</item>
         <item quantity="other">+%d more</item>
     </plurals>
+
+    <string name="overview_hero_stopped_title">Service is stopped</string>
+    <string name="overview_hero_unexpected_title">Service stopped unexpectedly</string>
+    <string name="overview_hero_diagnostics">Diagnostics report</string>
+    <string name="overview_hero_autostart">It starts by itself after the device restarts.</string>
+    <string name="overview_stopped_by_you_today">Stopped by you today at %1$s</string>
+    <string name="overview_stopped_by_you_at">Stopped by you on %1$s</string>
+    <string name="overview_stopped_at_today">Stopped today at %1$s</string>
+    <string name="overview_stopped_at">Stopped on %1$s</string>
+    <string name="overview_demo_title">Try it in the demo</string>
+    <string name="overview_demo_host" translatable="false">hal.duma.dev</string>
+    <string name="overview_demo_open">Open the web demo</string>
+
+    <string name="attention_interface_off_title">%1$s: its provider is switched off</string>
+    <string name="attention_interface_off_body">%1$s is ready but switched off. Apps calling %2$s.* will fail until you turn it on.</string>
+    <string name="attention_interface_wanted_title">%1$s has no provider</string>
+    <string name="attention_interface_wanted_body">%1$s has access to it, but nothing provides it. Apps calling %2$s.* will fail.</string>
+    <plurals name="attention_plugins_title">
+        <item quantity="one">%d plugin has a problem</item>
+        <item quantity="other">%d plugins have problems</item>
+    </plurals>
+    <string name="attention_plugins_body">A plugin app failed to connect or a contract was ignored.</string>
+    <string name="attention_target_device_setup">Device and permissions</string>
+
+    <string name="summary_hardware">Hardware</string>
+    <string name="summary_interfaces_available">%1$d of %2$d interfaces available</string>
+    <plurals name="summary_plugins_working">
+        <item quantity="one">%d plugin working</item>
+        <item quantity="other">%d plugins working</item>
+    </plurals>
+    <plurals name="summary_problems">
+        <item quantity="one">%d problem</item>
+        <item quantity="other">%d problems</item>
+    </plurals>
+    <string name="summary_plugins_none">No plugins</string>
+    <string name="interfaces_hint_connect">Connect %1$s</string>
+    <string name="interfaces_hint_switched_off">%1$s is switched off</string>
+    <string name="interfaces_hint_nothing">Nothing provides it on this device</string>
+    <string name="interfaces_provider_off">Provider off</string>
+    <string name="interfaces_ready">%1$s · %2$d of %3$d ready</string>
 </resources>

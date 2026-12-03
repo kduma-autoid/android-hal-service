@@ -9,16 +9,20 @@ import dev.duma.android.hal.service.ui.state.HalSnapshot
 import dev.duma.android.hal.service.ui.state.PluginKind
 import dev.duma.android.hal.service.ui.state.ServiceState
 
-/** Shape-coded state of a device: circle with a check, triangle with !, octagon with a cross (never colour alone). */
-enum class DeviceBadge { Ready, Partial, Missing }
+/**
+ * Shape-coded state of a device (never colour alone): circle with a check, triangle with !, octagon with a cross,
+ * and a grey circle with a dash. Only [Partial] and [Problem] are warnings; [Unavailable] is a neutral description
+ * of absent hardware and never counts toward "needs attention".
+ */
+enum class DeviceBadge { Ready, Partial, Problem, Unavailable }
 
-/** One interface tile / icon of the widget. */
-data class WidgetDevice(val id: String, val name: String, val ready: Int, val total: Int) {
+/** One interface tile / icon of the widget. [switchedOff] = present providers the user switched off. */
+data class WidgetDevice(val id: String, val name: String, val ready: Int, val total: Int, val switchedOff: Int = 0) {
     val badge: DeviceBadge
         get() = when {
-            ready <= 0 -> DeviceBadge.Missing
-            ready < total -> DeviceBadge.Partial
-            else -> DeviceBadge.Ready
+            ready > 0 -> if (switchedOff > 0) DeviceBadge.Partial else DeviceBadge.Ready
+            switchedOff > 0 -> DeviceBadge.Problem
+            else -> DeviceBadge.Unavailable
         }
 }
 
@@ -42,6 +46,7 @@ data class WidgetData(
     /** Problems first, then by name. */
     val devices: List<WidgetDevice> = emptyList(),
     val plugins: Int = 0,
+    /** Plugins with a refused contract plus plugin apps that failed; absent hardware does not count. */
     val pluginIssues: Int = 0,
     val tokens: Int = 0,
     val fullAccessTokens: Int = 0,
@@ -72,7 +77,7 @@ object WidgetMapper {
             } else emptyList(),
             devices = if (running) devices(snapshot) else emptyList(),
             plugins = if (running) plugins.size else 0,
-            pluginIssues = if (running) plugins.count { it.kind == PluginKind.NotConnected || it.kind == PluginKind.NotSupported } else 0,
+            pluginIssues = if (running) OverviewMapper.pluginProblems(snapshot) else 0,
             tokens = if (running) snapshot.tokenCount else 0,
             fullAccessTokens = if (running) snapshot.fullAccessTokenCount else 0,
             requests = if (showRequests) requests.take(RECENT_REQUESTS).map(::request) else emptyList(),
@@ -80,10 +85,17 @@ object WidgetMapper {
         )
     }
 
-    /** Missing first, then partial, then ready, each by name. */
+    /** Problems first, then partial, then ready, then unavailable; each by name. */
     fun devices(snapshot: HalSnapshot): List<WidgetDevice> =
-        snapshot.interfaces.map { WidgetDevice(it.id, it.name, it.ready, it.total) }
-            .sortedWith(compareBy({ it.badge.ordinal.let { o -> 2 - o } }, { it.name.lowercase() }))
+        snapshot.interfaces.map { WidgetDevice(it.id, it.name, it.ready, it.total, it.switchedOff) }
+            .sortedWith(compareBy({ rank(it.badge) }, { it.name.lowercase() }))
+
+    private fun rank(b: DeviceBadge) = when (b) {
+        DeviceBadge.Problem -> 0
+        DeviceBadge.Partial -> 1
+        DeviceBadge.Ready -> 2
+        DeviceBadge.Unavailable -> 3
+    }
 
     private fun request(e: AccessRequestEntity) = WidgetRequest(
         e.clientId,

@@ -4,15 +4,8 @@
     <string name="hw_tab_interfaces">Interfejsy %1$d</string>
     <string name="hw_tab_plugins_plain">Pluginy</string>
     <string name="hw_tab_interfaces_plain">Interfejsy</string>
-    <string name="hw_filter_all">Wszystkie %1$d</string>
-    <string name="hw_filter_active">Aktywne %1$d</string>
-    <string name="hw_filter_issues">Problemy %1$d</string>
     <string name="hw_filter_experimental">Eksperymentalne %1$d</string>
-    <string name="hw_group_active">Aktywne · %1$d</string>
     <string name="hw_group_experimental">Eksperymentalne · %1$d</string>
-    <string name="hw_group_contract_ignored">Kontrakt zignorowany · %1$d</string>
-    <string name="hw_group_not_connected">Niepodłączone · %1$d</string>
-    <string name="hw_group_not_supported">Nieobsługiwane na tym urządzeniu · %1$d</string>
 
     <string name="hw_status_active">Aktywny</string>
     <string name="hw_status_experimental">Eksperymentalny</string>
@@ -53,7 +46,6 @@
     <string name="hw_select_interface">Wybierz interfejs</string>
     <string name="hw_select_body">Szczegóły pojawią się tutaj.</string>
 
-    <string name="hw_interface_no_provider">Brak dostawcy</string>
     <string name="hw_interface_default">Domyślny: %1$s · %2$s</string>
     <plurals name="hw_providers_ready">
         <item quantity="one">Gotowi dostawcy: %1$d z %2$d</item>
@@ -201,4 +193,13 @@
     <string name="hw_open_app_info">Otwórz informacje o aplikacji</string>
     <string name="hw_about_app_status">Połączenie z aplikacją</string>
     <string name="hw_about_last_connected">Ostatnio połączono %1$s</string>
+
+    <string name="hw_group_problem">Wymaga uwagi · %1$d</string>
+    <string name="hw_group_working">Działa · %1$d</string>
+    <string name="hw_group_connectable">Można podłączyć · %1$d</string>
+    <string name="hw_group_not_applicable">Nie dla tego urządzenia · %1$d</string>
+    <string name="hw_expand">Rozwiń</string>
+    <string name="hw_collapse">Zwiń</string>
+    <string name="hw_if_group_available">Dostępne · %1$d</string>
+    <string name="hw_if_group_unavailable">Niedostępne na tym urządzeniu · %1$d</string>
 </resources>

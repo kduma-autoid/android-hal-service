@@ -29,7 +29,6 @@ class AndroidHalSource(private val context: Context) : HalSource {
 
     /** Tokens are read from Room, which is heavier than the statics, so they are refreshed less often. */
     private var tokensAt = 0L
-    private var tokenCounts = 0 to 0
     private var notShownAt = 0L
     private var notShown = 0
     private var dirtyExitResolved = false
@@ -47,10 +46,14 @@ class AndroidHalSource(private val context: Context) : HalSource {
         val experimental = registry?.getExperimentalPluginIds().orEmpty()
 
         val plugins = descriptors.map { d ->
+            // Same precedence as the Hardware list: a pure definer whose contracts are all honoured has nothing of its own.
+            val held = registry?.heldInterfaces(d.pluginId).orEmpty()
+            val contractIgnored = d.definesInterfaces.any { it.interfaceId !in held }
             val kind = when {
-                d.isInterfaceDefinerOnly -> PluginKind.InterfaceDefiner
+                d.isInterfaceDefinerOnly && !contractIgnored -> PluginKind.InterfaceDefiner
                 d.pluginId in unsupported -> PluginKind.NotSupported
                 d.pluginId in unavailable -> PluginKind.NotConnected
+                contractIgnored -> PluginKind.ContractIgnored
                 d.pluginId in experimental ->
                     if (HalService.experimentalConfig?.isPluginEnabled(d.pluginId) == true) PluginKind.Experimental
                     else PluginKind.ExperimentalOff
@@ -66,6 +69,7 @@ class AndroidHalSource(private val context: Context) : HalSource {
             val impls = registry!!.getAllInterfaceImplementors(contract.interfaceId)
             // Same notion of "ready" as Hardware: an experimental provider the user has not opted in to does not count.
             val ready = impls.filter { HardwareMapper.isReady(it, HalService.experimentalConfig) }
+            val switchedOff = impls.filter { it.available && it.supported && !it.enabled }
             val definerName = registry.definerForInterface(contract.interfaceId)?.let { names[it] }
             InterfaceFact(
                 id = contract.interfaceId,
@@ -74,6 +78,8 @@ class AndroidHalSource(private val context: Context) : HalSource {
                 ready = ready.size,
                 defaultProviderName = impls.firstOrNull { it.isDefault }?.let { names[it.pluginId] ?: it.pluginId },
                 brokenProviderName = impls.firstOrNull { it.supported && !it.available }?.let { names[it.pluginId] ?: it.pluginId },
+                switchedOff = switchedOff.size,
+                switchedOffProviderName = switchedOff.firstOrNull()?.let { names[it.pluginId] ?: it.pluginId },
             )
         }.sortedBy { it.id }
 
@@ -81,7 +87,8 @@ class AndroidHalSource(private val context: Context) : HalSource {
         val event = transports?.getEventTransports().orEmpty()
         val broadcast = event.firstOrNull { it.transportId.contains("broadcast", ignoreCase = true) }
 
-        val (tokens, full) = readTokens()
+        val tokenFacts = readTokens()
+        val bundleProblems = registry?.let { HardwareMapper.bundleApps(it.bundleStates.snapshot()).count { app -> app.isIssue } } ?: 0
         // A process that died while the service ran (OOM kill, native crash, ...) is classified here, on the
         // first read of the next process; crashes and startup failures were recorded by the service itself.
         // That can mean an ActivityManager IPC (API 30+), so once per process and off the main thread.
@@ -98,8 +105,10 @@ class AndroidHalSource(private val context: Context) : HalSource {
             device = readDevice(),
             plugins = plugins,
             interfaces = interfaces,
-            tokenCount = tokens,
-            fullAccessTokenCount = full,
+            tokenCount = tokenFacts.count,
+            fullAccessTokenCount = tokenFacts.full,
+            tokenGrants = tokenFacts.grants,
+            bundleAppProblems = bundleProblems,
             transportsOn = command.count { it.isRunning } + event.count { it.isRunning },
             transportsTotal = command.size + event.size,
             broadcastOn = broadcast?.isRunning,
@@ -121,19 +130,29 @@ class AndroidHalSource(private val context: Context) : HalSource {
         )
     }
 
-    private suspend fun readTokens(): Pair<Int, Int> {
-        val dao = HalService.tokenDao ?: return 0 to 0
+    private class TokenFacts(val count: Int, val full: Int, val grants: List<TokenGrant>)
+
+    private var tokenFacts = TokenFacts(0, 0, emptyList())
+
+    private suspend fun readTokens(): TokenFacts {
+        val dao = HalService.tokenDao ?: return TokenFacts(0, 0, emptyList())
         val now = System.currentTimeMillis()
         if (now - tokensAt > TOKEN_REFRESH_MS) {
-            tokenCounts = try {
+            tokenFacts = try {
                 val all = dao.getAll()
-                all.size to all.count { "*" in dev.duma.android.hal.service.auth.parsePermissions(it.permissions) }
+                val parsed = all.map { it to dev.duma.android.hal.service.auth.parsePermissions(it.permissions) }
+                TokenFacts(
+                    all.size,
+                    parsed.count { "*" in it.second },
+                    parsed.filter { (t, perms) -> "*" !in perms && (t.expiresAt == null || t.expiresAt > now) }
+                        .map { (t, perms) -> TokenGrant(t.clientId, perms) },
+                )
             } catch (_: Exception) {
-                tokenCounts
+                tokenFacts
             }
             tokensAt = now
         }
-        return tokenCounts
+        return tokenFacts
     }
 
     /** Requests of the last 24 h that no one could see (improvement #11); same refresh rate as the token counts. */

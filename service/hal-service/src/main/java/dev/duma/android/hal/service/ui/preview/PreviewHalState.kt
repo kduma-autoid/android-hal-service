@@ -47,6 +47,7 @@ object PreviewHalState {
     )
 
     val interfaces = listOf(
+        // Not plugged in: a neutral state, never a warning.
         InterfaceFact("light", "Light", total = 1, ready = 0, brokenProviderName = "Sunmi Status Light"),
         InterfaceFact("barcodeScanner", "Barcode Scanner", 1, 1, "Sunmi Scanner"),
         InterfaceFact("demo", "Demo", 2, 2, "[Demo] Alpha (uppercase)"),
@@ -57,7 +58,7 @@ object PreviewHalState {
 
     private val grantedDevice = DeviceSetup(notificationsGranted = true, overlayGranted = true, keyboardFilterEnabled = false)
 
-    /** The V2A-01 state: running, keyboard filter off, Light without provider. */
+    /** The V2A-01 state: running, keyboard filter off, Light not plugged in. */
     val running = HalSnapshot(
         service = ServiceState.Running,
         device = grantedDevice,
@@ -73,7 +74,12 @@ object PreviewHalState {
     /** Everything on, every interface served. */
     val allGood = running.copy(
         device = grantedDevice.copy(keyboardFilterEnabled = true),
-        interfaces = interfaces.map { if (it.ready == 0) it.copy(total = 1, ready = 1, defaultProviderName = "Sunmi Status Light", brokenProviderName = null) else it },
+    )
+
+    /** Round 9 problems: the only ready printer provider is switched off, and a plugin app failed to connect. */
+    val problems = allGood.copy(
+        interfaces = interfaces.map { if (it.id == "printer") it.copy(total = 1, ready = 0, switchedOff = 1, switchedOffProviderName = "Sunmi Printer") else it },
+        bundleAppProblems = 1,
     )
 
     val stopped = running.copy(service = ServiceState.Stopped, plugins = emptyList(), interfaces = emptyList(), tokenCount = 0, fullAccessTokenCount = 0, transportsOn = 0, transportsTotal = 0, broadcastOn = null)

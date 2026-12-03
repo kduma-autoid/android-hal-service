@@ -229,7 +229,7 @@ private fun hasBanner(ui: PluginDetailUi) = ui.status != PluginStatus.Active && 
 private fun StatusBanner(ui: PluginDetailUi) {
     when {
         ui.status == PluginStatus.NotSupported ->
-            Banner(Status.Error, stringResource(R.string.hw_banner_not_supported_title), stringResource(R.string.hw_banner_not_supported_body))
+            Banner(Status.Neutral, stringResource(R.string.hw_banner_not_supported_title), stringResource(R.string.hw_banner_not_supported_body))
         ui.status == PluginStatus.NotConnected ->
             Banner(Status.Neutral, stringResource(R.string.hw_banner_not_connected_title), stringResource(R.string.hw_banner_not_connected_body))
         ui.status == PluginStatus.ContractIgnored ->

@@ -31,18 +31,18 @@ class ShortcutTargetTest {
         assertEquals(HardwareRef.Interface("vendor.scanner/2"), nav(ShortcutTarget.interfaceKey("vendor.scanner/2")).hardwareTop)
     }
 
-    @Test fun `plugins with the issues filter`() {
+    @Test fun `the retired issues link of older widgets opens the plugin list`() {
         val n = nav("hardware/plugins?filter=issues")
         assertEquals(MainDestination.Hardware, n.destination)
         assertEquals(HardwareTab.Plugins, n.hardwareTab)
-        assertEquals(PluginFilter.Issues, n.pluginFilter)
-        assertEquals(1, n.pluginFilterNonce)
-        assertEquals(PluginFilter.All, nav("hardware/plugins").pluginFilter)
+        assertEquals(PluginFilter.All, n.pluginFilter)
     }
 
     @Test fun `the same filter link twice changes the nonce so the list applies it again`() {
-        val n = nav("hardware/plugins?filter=issues")
-        ShortcutTarget.apply(n, "hardware/plugins?filter=issues")
+        val n = AppNavState()
+        n.open(NavTarget.Hardware(HardwareTab.Plugins, filter = PluginFilter.Experimental))
+        n.open(NavTarget.Hardware(HardwareTab.Plugins, filter = PluginFilter.Experimental))
+        assertEquals(PluginFilter.Experimental, n.pluginFilter)
         assertEquals(2, n.pluginFilterNonce)
     }
 
@@ -88,7 +88,6 @@ class ShortcutTargetTest {
             NavTarget.Destination(MainDestination.Overview),
             NavTarget.Hardware(HardwareTab.Interfaces, HardwareRef.Interface("light")),
             NavTarget.Hardware(HardwareTab.Interfaces),
-            NavTarget.Hardware(HardwareTab.Plugins, filter = PluginFilter.Issues),
             NavTarget.Hardware(HardwareTab.Plugins, HardwareRef.Plugin("p")),
             NavTarget.Access(AccessTab.Requests, RequestFilter.NotShown),
             NavTarget.Access(AccessTab.Tokens),

@@ -239,7 +239,7 @@ fun ProviderRow(
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
                 Text(p.pluginId, style = HalType.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 if (!p.supported) {
-                    StatusLabel(Status.Error, stringResource(R.string.hw_status_not_supported), icon = Icons.Outlined.Block, modifier = Modifier.padding(top = 4.dp))
+                    StatusLabel(Status.Neutral, stringResource(R.string.hw_status_not_supported), icon = Icons.Outlined.Block, modifier = Modifier.padding(top = 4.dp))
                 }
                 if (p.supported) {
                     LabelRow(verticalAlignmentCenter = true) {

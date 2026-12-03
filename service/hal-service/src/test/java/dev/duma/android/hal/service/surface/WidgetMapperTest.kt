@@ -27,7 +27,12 @@ class WidgetMapperTest {
         interfaces = listOf(
             InterfaceFact("scale", "Scale", 1, 1),
             InterfaceFact("printer", "Printer", 5, 3),
-            InterfaceFact("light", "Light", 1, 0),
+            // Not plugged in: neutral, never a problem.
+            InterfaceFact("light", "Light", 1, 0, brokenProviderName = "Status Light"),
+            // Its only ready provider is switched off: the one real problem.
+            InterfaceFact("drawer", "Drawer", 1, 0, switchedOff = 1, switchedOffProviderName = "Sunmi Drawer"),
+            // Some providers on, one switched off: a warning on the icon, but ready.
+            InterfaceFact("card", "Card Reader", 2, 1, switchedOff = 1, switchedOffProviderName = "MSR"),
             InterfaceFact("barcodeScanner", "Barcode Scanner", 1, 1),
         ),
         tokenCount = 4, fullAccessTokenCount = 1,
@@ -36,24 +41,40 @@ class WidgetMapperTest {
     private fun request(client: String, decision: AccessDecision, at: Long) =
         AccessRequestEntity(1, at, client, null, null, "*", decision.name, "Overlay", 0)
 
-    @Test fun `devices sort problems first, then partial, then by name`() {
+    @Test fun `devices sort problems first, then partial, then ready, then unavailable`() {
         val d = WidgetMapper.map(running, emptyList(), true).devices
-        assertEquals(listOf("light", "printer", "barcodeScanner", "scale"), d.map { it.id })
-        assertEquals(listOf(DeviceBadge.Missing, DeviceBadge.Partial, DeviceBadge.Ready, DeviceBadge.Ready), d.map { it.badge })
+        assertEquals(listOf("drawer", "card", "barcodeScanner", "printer", "scale", "light"), d.map { it.id })
+        assertEquals(
+            listOf(DeviceBadge.Problem, DeviceBadge.Partial, DeviceBadge.Ready, DeviceBadge.Ready, DeviceBadge.Ready, DeviceBadge.Unavailable),
+            d.map { it.badge },
+        )
     }
 
-    @Test fun `plugin counts leave out interface definers and count unavailable ones as issues`() {
-        val d = WidgetMapper.map(running, emptyList(), true)
-        assertEquals(3, d.plugins)
+    @Test fun `absent hardware does not make the widget ask for attention`() {
+        val absentOnly = running.copy(interfaces = listOf(InterfaceFact("light", "Light", 1, 0, brokenProviderName = "Status Light"), InterfaceFact("printer", "Printer", 0, 0)))
+        val d = WidgetMapper.map(absentOnly, emptyList(), true)
+        assertTrue(d.attention.isEmpty())
+        assertEquals(0, d.pluginIssues)
+        assertEquals(listOf(DeviceBadge.Unavailable, DeviceBadge.Unavailable), d.devices.map { it.badge })
+    }
+
+    @Test fun `plugin counts leave out interface definers and count only real problems as issues`() {
+        val withProblems = running.copy(
+            plugins = running.plugins + PluginFact("combo", "Combo", PluginKind.ContractIgnored),
+            bundleAppProblems = 1,
+        )
+        val d = WidgetMapper.map(withProblems, emptyList(), true)
+        assertEquals(4, d.plugins)
         assertEquals(2, d.pluginIssues)
+        assertEquals(0, WidgetMapper.map(running, emptyList(), true).pluginIssues)
         assertEquals(4, d.tokens)
         assertEquals(1, d.fullAccessTokens)
     }
 
     @Test fun `attention rows carry the deep link of the Overview row`() {
         val d = WidgetMapper.map(running, emptyList(), true)
-        assertEquals(listOf(AttentionKind.InterfaceNoProvider), d.attention.map { it.kind })
-        assertEquals("hardware/interface/light", d.attention.single().target)
+        assertEquals(listOf(AttentionKind.InterfaceProviderOff), d.attention.map { it.kind })
+        assertEquals("hardware/interface/drawer", d.attention.single().target)
     }
 
     @Test fun `a stopped service shows no hardware, tokens or attention, but keeps requests`() {

@@ -78,7 +78,7 @@ class HardwareAppsScreenshotTest : ComposeScreenshotTest("") {
             t.discovered(c("com.vendor.scan"), "vendor.scan", "Scanner plugin app", "3.0.0")
             t.failed(c("com.vendor.scan"), BundleErrorKind.NotKept)
         }
-        both("hw-apps-failed") { Main(h, PluginFilter.Issues) }
+        both("hw-apps-failed") { Main(h, PluginFilter.All) }
         both("hw-apps-all") { Main(h) }
     }
 

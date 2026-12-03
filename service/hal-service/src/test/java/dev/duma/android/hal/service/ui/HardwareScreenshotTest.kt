@@ -92,14 +92,14 @@ class HardwareScreenshotTest : ComposeScreenshotTest("") {
 
     @Test fun pluginsFilters() {
         val h = hw()
-        for (f in listOf(PluginFilter.Issues, PluginFilter.Experimental)) {
+        for (f in listOf(PluginFilter.Experimental)) {
             captureScreen("hw-plugins-filter-${f.name.lowercase()}", phone) { Main(h, HardwareTab.Plugins, false, initial = HardwareInitialState(filter = f)) }
         }
     }
 
     @Test fun pluginsFilterNoMatch() {
         val h = hw { builtIn(FakePlugin("only", "Only", groups = listOf(dev.duma.android.hal.contract.DescriptorGroup(methods = listOf(method("only.x")))))) }
-        captureScreen("hw-plugins-filter-empty", phone) { Main(h, HardwareTab.Plugins, false, initial = HardwareInitialState(filter = PluginFilter.Issues)) }
+        captureScreen("hw-plugins-filter-empty", phone) { Main(h, HardwareTab.Plugins, false, initial = HardwareInitialState(filter = PluginFilter.Experimental)) }
     }
 
     @Test fun pluginsStoppedAndEmpty() {

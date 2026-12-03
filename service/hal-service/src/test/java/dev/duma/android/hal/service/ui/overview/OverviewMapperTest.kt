@@ -10,9 +10,14 @@ import dev.duma.android.hal.service.ui.state.HalSnapshot
 import dev.duma.android.hal.service.ui.state.LastStop
 import dev.duma.android.hal.service.ui.state.PluginFact
 import dev.duma.android.hal.service.ui.state.PluginKind
+import dev.duma.android.hal.service.ui.state.InterfaceHint
+import dev.duma.android.hal.service.ui.state.InterfaceHintKind
 import dev.duma.android.hal.service.ui.state.ServiceState
+import dev.duma.android.hal.service.ui.state.Severity
 import dev.duma.android.hal.service.ui.state.SetupRow
 import dev.duma.android.hal.service.ui.state.StopReason
+import dev.duma.android.hal.service.ui.state.TokenGrant
+import dev.duma.android.hal.service.ui.state.permissionCoversInterface
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
@@ -71,10 +76,55 @@ class OverviewMapperTest {
         assertEquals(0, OverviewMapper.attention(s).first { it.kind == AttentionKind.KeyboardFilterOff }.extraCount)
     }
 
-    @Test fun `an interface without working provider links to its interface page and names the broken provider`() {
-        val item = OverviewMapper.attention(PreviewHalState.running).first { it.kind == AttentionKind.InterfaceNoProvider }
-        assertEquals(listOf("Light", "Sunmi Status Light", "light"), item.args)
-        assertEquals(NavTarget.Hardware(HardwareTab.Interfaces, HardwareRef.Interface("light")), item.target)
+    @Test fun `an interface nothing provides is a state, not attention`() {
+        // Light is not plugged in, Printer has an unsupported provider only: neither raises a row.
+        val kinds = kinds(PreviewHalState.running)
+        assertFalse(AttentionKind.InterfaceProviderOff in kinds)
+        assertFalse(AttentionKind.InterfaceWanted in kinds)
+        assertEquals(listOf(AttentionKind.KeyboardFilterOff), kinds)
+    }
+
+    @Test fun `an interface whose only ready provider is switched off links to its page and names the provider`() {
+        val item = OverviewMapper.attention(PreviewHalState.problems).first { it.kind == AttentionKind.InterfaceProviderOff }
+        assertEquals(listOf("Printer", "Sunmi Printer", "printer"), item.args)
+        assertEquals(NavTarget.Hardware(HardwareTab.Interfaces, HardwareRef.Interface("printer")), item.target)
+    }
+
+    @Test fun `failed plugin apps and refused contracts are one problem row that links to the plugin list`() {
+        val s = PreviewHalState.allGood.copy(
+            bundleAppProblems = 1,
+            plugins = PreviewHalState.plugins + PluginFact("combo", "Combo", PluginKind.ContractIgnored),
+        )
+        val item = OverviewMapper.attention(s).single()
+        assertEquals(AttentionKind.PluginProblems, item.kind)
+        assertEquals(listOf("2"), item.args)
+        assertEquals(NavTarget.Hardware(HardwareTab.Plugins), item.target)
+    }
+
+    @Test fun `not connected and not supported plugins never raise attention`() {
+        val s = PreviewHalState.allGood
+        assertTrue(s.plugins.any { it.kind == PluginKind.NotConnected } && s.plugins.any { it.kind == PluginKind.NotSupported })
+        assertEquals(emptyList<AttentionKind>(), kinds(s))
+    }
+
+    @Test fun `a token with access to an interface nothing provides raises the cheap extension row`() {
+        val s = PreviewHalState.allGood.copy(
+            interfaces = PreviewHalState.interfaces.map { if (it.id == "printer") it.copy(total = 1, ready = 0) else it },
+            tokenGrants = listOf(TokenGrant("pos-frontend", listOf("printer.print", "scale"))),
+        )
+        val item = OverviewMapper.attention(s).single()
+        assertEquals(AttentionKind.InterfaceWanted, item.kind)
+        // Printer has nothing ready (a state) and the token may use it; scale is ready so it stays silent.
+        assertEquals(listOf("Printer", "pos-frontend", "printer"), item.args)
+    }
+
+    @Test fun `token permissions cover an interface by prefix`() {
+        assertTrue(permissionCoversInterface("printer", "printer"))
+        assertTrue(permissionCoversInterface("printer.*", "printer"))
+        assertTrue(permissionCoversInterface("printer.print", "printer"))
+        assertFalse(permissionCoversInterface("printerx", "printer"))
+        assertFalse(permissionCoversInterface("scale", "printer"))
+        assertFalse(permissionCoversInterface("*", "printer"))
     }
 
     @Test fun `LAN bind adds a row that links to Server settings`() {
@@ -84,19 +134,22 @@ class OverviewMapperTest {
     }
 
     @Test fun `rows are ordered by weight`() {
-        val s = PreviewHalState.lan.copy(device = DeviceSetup())
+        val s = PreviewHalState.problems.copy(host = "0.0.0.0", device = DeviceSetup())
         assertEquals(
             listOf(
                 AttentionKind.NotificationsOff, AttentionKind.OverlayOff, AttentionKind.KeyboardFilterOff,
-                AttentionKind.InterfaceNoProvider, AttentionKind.LanReachable,
+                AttentionKind.PluginProblems, AttentionKind.InterfaceProviderOff, AttentionKind.LanReachable,
             ),
             kinds(s),
         )
     }
 
-    @Test fun `interface and LAN rows disappear while the service is stopped`() {
-        val s = PreviewHalState.lan.copy(service = ServiceState.Stopped, interfaces = emptyList())
-        assertEquals(listOf(AttentionKind.KeyboardFilterOff), kinds(s))
+    @Test fun `only permission rows remain while the service is stopped`() {
+        val s = PreviewHalState.problems.copy(
+            service = ServiceState.Stopped, device = DeviceSetup(), requestsNotShown = 3,
+            plugins = PreviewHalState.plugins + PluginFact("combo", "Combo", PluginKind.ContractIgnored),
+        )
+        assertEquals(listOf(AttentionKind.NotificationsOff, AttentionKind.OverlayOff, AttentionKind.KeyboardFilterOff), kinds(s))
     }
 
     @Test fun `restricted rows are flagged`() {
@@ -106,12 +159,13 @@ class OverviewMapperTest {
 
     // ------------------------------------------------------------ summary
 
-    @Test fun `summary counts match the V2A mockup`() {
+    @Test fun `summary counts follow the severity model`() {
         val s = map(PreviewHalState.running).summary
-        assertEquals(PluginCounts(active = 11, experimental = 2, notConnected = 2, notSupported = 2), s.plugins)
-        assertEquals(5, s.interfacesReady)
+        // 11 active + 1 opted-in experimental work; the opted-out one is neither working nor a problem.
+        assertEquals(PluginCounts(working = 12, connectable = 2, notApplicable = 2, problems = 0), s.plugins)
+        assertEquals(5, s.interfacesAvailable)
         assertEquals(6, s.interfacesTotal)
-        assertEquals(listOf("Light"), s.interfaceProblems)
+        assertEquals(emptyList<String>(), s.interfaceProblems)
         assertEquals(4, s.tokens)
         assertEquals(1, s.fullAccessTokens)
         assertEquals(6, s.transportsOn)
@@ -119,16 +173,26 @@ class OverviewMapperTest {
         assertTrue(s.broadcastOff)
     }
 
-    @Test fun `interface definers are not counted as plugins`() {
-        val s = PreviewHalState.running.copy(plugins = PreviewHalState.plugins + PluginFact("interface.printer", "[Interface] Printer", PluginKind.InterfaceDefiner))
-        assertEquals(11, map(s).summary.plugins.active)
+    @Test fun `summary counts problems separately`() {
+        val s = map(PreviewHalState.problems).summary
+        assertEquals(1, s.plugins.problems)
+        assertEquals(listOf("Printer"), s.interfaceProblems)
+        assertEquals(4, s.interfacesAvailable)
     }
 
-    @Test fun `interfaces list puts problems first then sorts by name`() {
+    @Test fun `interface definers are not counted as plugins`() {
+        val s = PreviewHalState.running.copy(plugins = PreviewHalState.plugins + PluginFact("interface.printer", "[Interface] Printer", PluginKind.InterfaceDefiner))
+        assertEquals(12, map(s).summary.plugins.working)
+    }
+
+    @Test fun `interfaces list puts problems first, then available, then unavailable`() {
         assertEquals(
-            listOf("Light", "Barcode Scanner", "Demo", "Magnetic Card Reader", "Printer", "Scale"),
-            map(PreviewHalState.running).interfaces.map { it.name },
+            listOf("Printer", "Barcode Scanner", "Demo", "Magnetic Card Reader", "Scale", "Light"),
+            map(PreviewHalState.problems).interfaces.map { it.name },
         )
+        val light = map(PreviewHalState.running).interfaces.last()
+        assertEquals(Severity.State, light.severity)
+        assertEquals(InterfaceHint(InterfaceHintKind.Connect, "Sunmi Status Light"), light.hint)
     }
 
     @Test fun `summary and connect are empty while stopped`() {
@@ -175,13 +239,14 @@ class OverviewMapperTest {
         val s = PreviewHalState.stopped.copy(lastStop = LastStop(StopReason.User, PreviewHalState.STOPPED_AT))
         val ui = map(s)
         assertEquals(OverviewService.Stopped, ui.service)
-        assertNull(ui.lastStop)
+        // The hero says "Stopped by you today at ..." from the stop log.
+        assertEquals(LastStopUi(PreviewHalState.STOPPED_AT, today = true, byUser = true), ui.lastStop)
     }
 
     @Test fun `a system or error stop is stopped unexpectedly with time and error`() {
         val ui = map(PreviewHalState.stoppedUnexpectedly)
         assertEquals(OverviewService.StoppedUnexpectedly, ui.service)
-        assertEquals(LastStopUi(PreviewHalState.STOPPED_AT, today = true, error = "Address already in use: 127.0.0.1:8400"), ui.lastStop)
+        assertEquals(LastStopUi(PreviewHalState.STOPPED_AT, today = true, error = "Address already in use: 127.0.0.1:8400", byUser = false), ui.lastStop)
         val system = map(PreviewHalState.stopped.copy(lastStop = LastStop(StopReason.System, PreviewHalState.STOPPED_AT)))
         assertEquals(OverviewService.StoppedUnexpectedly, system.service)
     }

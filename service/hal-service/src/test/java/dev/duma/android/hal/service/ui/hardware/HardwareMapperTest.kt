@@ -13,6 +13,9 @@ import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.printerWi
 import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.scaleContract
 import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.scannerContract
 import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.ss2222
+import dev.duma.android.hal.service.ui.state.InterfaceHint
+import dev.duma.android.hal.service.ui.state.InterfaceHintKind
+import dev.duma.android.hal.service.ui.state.Severity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -95,15 +98,24 @@ class HardwareMapperTest {
         val plugins = hw.lists().plugins
         assertEquals(listOf("Alpha", "Lost", "Mid", "Nope", "Zed"), plugins.items.map { it.name })
         assertEquals(5, plugins.count(PluginFilter.All))
-        assertEquals(2, plugins.count(PluginFilter.Active))
-        assertEquals(2, plugins.count(PluginFilter.Issues))
+        assertEquals(2, plugins.working)
+        assertEquals(0, plugins.problems)
         assertEquals(1, plugins.count(PluginFilter.Experimental))
+        // Absent hardware is not a problem: not connected is a state, not supported is not applicable.
         assertEquals(
-            listOf(PluginGroup.Active to listOf("Alpha", "Zed"), PluginGroup.Experimental to listOf("Mid"), PluginGroup.NotConnected to listOf("Lost"), PluginGroup.NotSupported to listOf("Nope")),
+            listOf(PluginGroup.Working to listOf("Alpha", "Zed"), PluginGroup.Connectable to listOf("Lost"), PluginGroup.NotApplicable to listOf("Nope")),
             plugins.sections(PluginFilter.All).map { it.group to it.items.map { i -> i.name } },
         )
-        assertEquals(listOf(PluginGroup.NotConnected, PluginGroup.NotSupported), plugins.sections(PluginFilter.Issues).map { it.group })
-        assertEquals(listOf("Alpha", "Zed"), plugins.sections(PluginFilter.Active).single().items.map { it.name })
+        assertEquals(listOf(Severity.Ok, Severity.State, Severity.NotApplicable), listOf("Alpha", "Lost", "Nope").map { n -> plugins.items.first { it.name == n }.status.severity })
+        // An opted-out experimental plugin hides behind the chip and shows only there.
+        assertEquals(listOf("Mid"), plugins.sections(PluginFilter.Experimental).single().items.map { it.name })
+    }
+
+    @Test fun `an opted-in experimental plugin works, an opted-out one has no section`() {
+        assertEquals(PluginGroup.Working, PluginStatus.Experimental.group)
+        assertNull(PluginStatus.ExperimentalOff.group)
+        assertEquals(PluginGroup.Problem, PluginStatus.ContractIgnored.group)
+        assertEquals(Severity.Problem, PluginStatus.ContractIgnored.severity)
     }
 
     @Test fun `a row knows its source, version and counts`() {
@@ -126,25 +138,43 @@ class HardwareMapperTest {
 
     // ------------------------------------------------------------------ interface list
 
-    @Test fun `interfaces list shows the registry default, readiness and problems first`() {
+    @Test fun `interfaces list shows the registry default, available first and a neutral hint for the rest`() {
         hw.printerWith5Providers()
         hw.builtIn(definer(lightContract, "Light"))
         hw.builtIn(FakePlugin("sunmi.light", "Sunmi Status Light", binds = listOf(InterfaceBinding("light")), groups = emptyList()))
         hw.registry.setPluginAvailability("sunmi.light", false)
 
         val list = hw.lists().interfaces.items
-        assertEquals(listOf("light", "printer"), list.map { it.id })
-        val light = list[0]
+        assertEquals(listOf("printer", "light"), list.map { it.id })
+        val light = list[1]
         assertEquals("Light", light.name)
         assertEquals(0, light.ready)
         assertEquals(1, light.total)
         assertNull(light.defaultProviderName)
-        val printer = list[1]
+        // Nothing is ready only because the device is not plugged in: a state, not a problem.
+        assertEquals(Severity.State, light.severity)
+        assertEquals(InterfaceHint(InterfaceHintKind.Connect, "Sunmi Status Light"), light.hint)
+        val printer = list[0]
         assertEquals("Printer", printer.name)
         // sunmi, bt, usb (off), legacy (not connected), label (unsupported): 2 are ready.
         assertEquals(2, printer.ready)
         assertEquals(5, printer.total)
         assertEquals("Sunmi Printer", printer.defaultProviderName)
+    }
+
+    @Test fun `an interface whose only ready provider is switched off is a problem and leads the list`() {
+        hw.builtIn(definer(lightContract, "Light"))
+        hw.builtIn(FakePlugin("std.light", "Standard Light", binds = listOf(InterfaceBinding("light", 1))))
+        hw.builtIn(definer(contract("gadget", listOf(method("gadget.go"))), "Gadget"))
+        hw.registry.setInterfaceEnabled("light", "std.light", false)
+
+        val list = hw.lists().interfaces.items
+        assertEquals(listOf("light", "gadget"), list.map { it.id })
+        assertEquals(Severity.Problem, list[0].severity)
+        assertEquals(InterfaceHint(InterfaceHintKind.SwitchedOff, "Standard Light"), list[0].hint)
+        // Nothing provides it at all: neutral.
+        assertEquals(Severity.State, list[1].severity)
+        assertEquals(InterfaceHintKind.NothingProvides, list[1].hint.kind)
     }
 
     @Test fun `an experimental provider without opt-in is not ready and never the default`() {
@@ -534,7 +564,7 @@ class HardwareMapperTest {
         assertEquals(BundleAppState.NoPlugin, apps.first { it.packageName == "com.none" }.state)
     }
 
-    @Test fun `the Issues filter counts and shows apps with a problem`() {
+    @Test fun `apps with a problem count as problems and lead the list`() {
         hw.builtIn(ss2222())
         val t = hw.registry.bundleStates
         t.discovered(comp("com.ok"), "ok", "Ok", null); t.connected(comp("com.ok"))
@@ -543,11 +573,11 @@ class HardwareMapperTest {
         t.discovered(comp("com.gone"), "gone", "Gone", null); t.connected(comp("com.gone")); t.disconnected(comp("com.gone"))
 
         val plugins = hw.lists().plugins
-        assertEquals(2, plugins.issues)
-        assertEquals(listOf("com.bad", "com.gone"), plugins.appsFor(PluginFilter.Issues).map { it.packageName })
-        assertEquals(3, plugins.appsFor(PluginFilter.All).size)
-        assertTrue(plugins.appsFor(PluginFilter.Active).isEmpty())
-        assertTrue(plugins.appsFor(PluginFilter.Experimental).isEmpty())
+        assertEquals(2, plugins.problems)
+        assertEquals(listOf("com.bad", "com.gone"), plugins.problemApps(PluginFilter.All).map { it.packageName })
+        assertEquals(1, plugins.otherApps(PluginFilter.All).size)
+        assertTrue(plugins.problemApps(PluginFilter.Experimental).isEmpty())
+        assertTrue(plugins.otherApps(PluginFilter.Experimental).isEmpty())
     }
 
     @Test fun `an external plugin detail carries its app, a built-in does not`() {
@@ -602,8 +632,8 @@ class HardwareMapperTest {
     @Test fun `a package with a rejected duplicate counts as one issue`() {
         sunmiBundle()
         val plugins = hw.lists().plugins
-        assertEquals(1, plugins.issues)
-        assertEquals(listOf("dev.sunmi"), plugins.appsFor(PluginFilter.Issues).map { it.packageName })
+        assertEquals(1, plugins.problems)
+        assertEquals(listOf("dev.sunmi"), plugins.problemApps(PluginFilter.All).map { it.packageName })
     }
 
     @Test fun `a rejected duplicate seen as the subject is not compatible`() {

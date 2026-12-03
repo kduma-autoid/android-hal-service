@@ -3,6 +3,8 @@ package dev.duma.android.hal.service.ui.hardware
 import dev.duma.android.hal.service.plugin.BundleErrorKind
 import dev.duma.android.hal.service.ui.components.EventDocUi
 import dev.duma.android.hal.service.ui.components.MethodDocUi
+import dev.duma.android.hal.service.ui.state.InterfaceHint
+import dev.duma.android.hal.service.ui.state.Severity
 
 enum class HardwareTab { Plugins, Interfaces }
 
@@ -29,11 +31,12 @@ enum class SourceKind { BuiltIn, External, Unknown }
 
 /**
  * One state per plugin, by precedence: NotSupported > NotConnected > ContractIgnored > Experimental
- * (opted in or not) > Active. The list groups by it.
+ * (opted in or not) > Active. The list groups by its [group] and [severity].
  */
 enum class PluginStatus { Active, Experimental, ExperimentalOff, NotConnected, NotSupported, ContractIgnored }
 
-enum class PluginFilter { All, Active, Issues, Experimental }
+/** [Experimental] shows every experimental plugin, opted in or not; they are left out of the other sections. */
+enum class PluginFilter { All, Experimental }
 
 data class PluginListItem(
     val id: String,
@@ -47,19 +50,33 @@ data class PluginListItem(
     val keyboardFilterOff: Boolean = false,
 )
 
-enum class PluginGroup { Active, Experimental, ContractIgnored, NotConnected, NotSupported }
+/**
+ * Sections of the plugin list, in display order (round 9). [Problem] is the only warning: a contract the registry
+ * refused. [Working] is active plus opted-in experimental; [Connectable] is not connected (neutral);
+ * [NotApplicable] is not supported (muted, collapsed); [Experimental] exists only under the Experimental filter.
+ */
+enum class PluginGroup { Problem, Working, Connectable, NotApplicable, Experimental }
 
-val PluginStatus.group: PluginGroup
+val PluginStatus.severity: Severity
     get() = when (this) {
-        PluginStatus.Active -> PluginGroup.Active
-        PluginStatus.Experimental, PluginStatus.ExperimentalOff -> PluginGroup.Experimental
-        PluginStatus.ContractIgnored -> PluginGroup.ContractIgnored
-        PluginStatus.NotConnected -> PluginGroup.NotConnected
-        PluginStatus.NotSupported -> PluginGroup.NotSupported
+        PluginStatus.ContractIgnored -> Severity.Problem
+        PluginStatus.NotConnected -> Severity.State
+        PluginStatus.NotSupported -> Severity.NotApplicable
+        PluginStatus.Active, PluginStatus.Experimental, PluginStatus.ExperimentalOff -> Severity.Ok
     }
 
-val PluginStatus.isIssue: Boolean
-    get() = this == PluginStatus.NotConnected || this == PluginStatus.NotSupported || this == PluginStatus.ContractIgnored
+/** The section a plugin sits in without a filter; an opted-out experimental plugin has none (it is behind the chip). */
+val PluginStatus.group: PluginGroup?
+    get() = when (this) {
+        PluginStatus.Active, PluginStatus.Experimental -> PluginGroup.Working
+        PluginStatus.ExperimentalOff -> null
+        PluginStatus.ContractIgnored -> PluginGroup.Problem
+        PluginStatus.NotConnected -> PluginGroup.Connectable
+        PluginStatus.NotSupported -> PluginGroup.NotApplicable
+    }
+
+val PluginStatus.isExperimental: Boolean
+    get() = this == PluginStatus.Experimental || this == PluginStatus.ExperimentalOff
 
 data class PluginSection(val group: PluginGroup, val items: List<PluginListItem>)
 
@@ -98,40 +115,34 @@ data class BundleAppUi(
 }
 
 data class PluginListUi(val items: List<PluginListItem> = emptyList(), val apps: List<BundleAppUi> = emptyList()) {
-    val active get() = items.count { it.status == PluginStatus.Active }
-    /**
-     * Issues = plugins in a problem status + apps with at least one problem service. An app counts once however
-     * many of its services failed, so the number matches the rows the Issues filter shows.
-     */
-    val issues get() = items.count { it.status.isIssue } + apps.count { it.isIssue }
+    val working get() = items.count { it.status.group == PluginGroup.Working }
 
-    /** Apps shown under [filter]: all of them in All, the ones with a problem in Issues, none otherwise. */
-    fun appsFor(filter: PluginFilter): List<BundleAppUi> = when (filter) {
-        PluginFilter.All -> apps
-        PluginFilter.Issues -> apps.filter { it.isIssue }
-        else -> emptyList()
-    }
-    val experimental get() = items.count { it.status.group == PluginGroup.Experimental }
+    /**
+     * Problems = plugins with a refused contract + apps with at least one problem service. An app counts once however
+     * many of its services failed. Absent hardware (not connected, not supported) is not a problem.
+     */
+    val problems get() = items.count { it.status.severity == Severity.Problem } + apps.count { it.isIssue }
+
+    val experimental get() = items.count { it.status.isExperimental }
 
     fun count(filter: PluginFilter) = when (filter) {
         PluginFilter.All -> items.size
-        PluginFilter.Active -> active
-        PluginFilter.Issues -> issues
         PluginFilter.Experimental -> experimental
     }
 
-    fun matches(filter: PluginFilter, item: PluginListItem) = when (filter) {
-        PluginFilter.All -> true
-        PluginFilter.Active -> item.status == PluginStatus.Active
-        PluginFilter.Issues -> item.status.isIssue
-        PluginFilter.Experimental -> item.status.group == PluginGroup.Experimental
-    }
+    /** Apps with a problem (shown with the problems) and the others (shown last); neither under the Experimental filter. */
+    fun problemApps(filter: PluginFilter): List<BundleAppUi> = if (filter == PluginFilter.All) apps.filter { it.isIssue } else emptyList()
 
-    /** Items matching [filter], grouped by state in display order; empty groups are left out. */
-    fun sections(filter: PluginFilter): List<PluginSection> =
-        PluginGroup.entries.mapNotNull { g ->
-            items.filter { it.status.group == g && matches(filter, it) }.takeIf { it.isNotEmpty() }?.let { PluginSection(g, it) }
+    fun otherApps(filter: PluginFilter): List<BundleAppUi> = if (filter == PluginFilter.All) apps.filter { !it.isIssue } else emptyList()
+
+    /** Sections in display order; empty ones are left out. */
+    fun sections(filter: PluginFilter): List<PluginSection> = when (filter) {
+        PluginFilter.Experimental ->
+            items.filter { it.status.isExperimental }.takeIf { it.isNotEmpty() }?.let { listOf(PluginSection(PluginGroup.Experimental, it)) }.orEmpty()
+        PluginFilter.All -> PluginGroup.entries.filter { it != PluginGroup.Experimental }.mapNotNull { g ->
+            items.filter { it.status.group == g }.takeIf { it.isNotEmpty() }?.let { PluginSection(g, it) }
         }
+    }
 }
 
 data class InterfaceListItem(
@@ -142,7 +153,14 @@ data class InterfaceListItem(
     val total: Int,
     /** Name of the provider the registry marks `isDefault`. */
     val defaultProviderName: String?,
-)
+    /** Present and supported providers the user switched off. */
+    val switchedOff: Int = 0,
+    /** What to tell the user while nothing is ready: neutral unless a switch is involved. */
+    val hint: InterfaceHint = InterfaceHint.None,
+) {
+    val severity: Severity get() = if (ready > 0) Severity.Ok else if (switchedOff > 0) Severity.Problem else Severity.State
+    val available: Boolean get() = ready > 0
+}
 
 data class InterfaceListUi(val items: List<InterfaceListItem> = emptyList())
 

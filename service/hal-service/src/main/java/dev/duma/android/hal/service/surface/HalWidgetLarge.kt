@@ -66,9 +66,14 @@ internal fun attentionTexts(context: Context, item: WidgetAttention): Pair<Strin
         item.extraCount == 0 -> context.getString(R.string.attention_keyboard_one, item.args[0])
         else -> context.resources.getQuantityString(R.plurals.attention_keyboard_more, item.extraCount, item.args[0], item.extraCount)
     }
-    AttentionKind.InterfaceNoProvider -> context.getString(R.string.attention_interface_title, item.args[0]) to
-        if (item.args[1].isEmpty()) context.getString(R.string.attention_interface_body_none, item.args[2])
-        else context.getString(R.string.attention_interface_body, item.args[1], item.args[2])
+    AttentionKind.InterfaceProviderOff -> context.getString(R.string.attention_interface_off_title, item.args[0]) to
+        context.getString(R.string.attention_interface_off_body, item.args[1], item.args[2])
+    AttentionKind.InterfaceWanted -> context.getString(R.string.attention_interface_wanted_title, item.args[0]) to
+        context.getString(R.string.attention_interface_wanted_body, item.args[1], item.args[2])
+    AttentionKind.PluginProblems -> {
+        val n = item.args[0].toInt()
+        context.resources.getQuantityString(R.plurals.attention_plugins_title, n, n) to context.getString(R.string.attention_plugins_body)
+    }
     AttentionKind.LanReachable -> context.getString(R.string.attention_lan_title) to context.getString(R.string.attention_lan_body)
     AttentionKind.RequestsNotShown -> {
         val n = item.args[0].toIntOrNull() ?: 0
@@ -92,12 +97,16 @@ internal fun deviceIconRes(interfaceId: String): Int = when (interfaceId) {
 internal fun badgeRes(badge: DeviceBadge): Int = when (badge) {
     DeviceBadge.Ready -> R.drawable.widget_badge_running
     DeviceBadge.Partial -> R.drawable.widget_badge_attention
-    DeviceBadge.Missing -> R.drawable.widget_badge_crashed
+    DeviceBadge.Problem -> R.drawable.widget_badge_crashed
+    DeviceBadge.Unavailable -> R.drawable.widget_badge_unavailable
 }
 
 internal fun deviceStatusText(context: Context, d: WidgetDevice): String =
-    if (d.ready <= 0) context.getString(R.string.interfaces_no_provider)
-    else context.getString(R.string.summary_interfaces_ready, d.ready, d.total)
+    when (d.badge) {
+        DeviceBadge.Problem -> context.getString(R.string.interfaces_provider_off)
+        DeviceBadge.Unavailable -> context.getString(R.string.widget_device_unavailable)
+        else -> context.getString(R.string.widget_device_ready, d.ready, d.total)
+    }
 
 /** Absolute time, because the widget is static between updates ("2 min ago" would soon be untrue): "09:12", other days "29 Nov". */
 internal fun absoluteTime(context: Context, atMillis: Long, nowMillis: Long = System.currentTimeMillis()): String {
@@ -437,7 +446,7 @@ private fun DeviceGrid(devices: List<WidgetDevice>, maxTiles: Int, tileHeight: D
 @Composable
 private fun PluginsRow(data: WidgetData) {
     val context = LocalContext.current
-    val key = if (data.pluginIssues > 0) ShortcutTarget.HARDWARE_PLUGINS_ISSUES else ShortcutTarget.HARDWARE_PLUGINS
+    val key = ShortcutTarget.HARDWARE_PLUGINS
     Row(modifier = GlanceModifier.fillMaxWidth().height(28.dp).clickable(link(key)), verticalAlignment = Alignment.CenterVertically) {
         icon(R.drawable.widget_ic_memory, 18.dp, GlanceTheme.colors.onSurfaceVariant)
         Gap(8.dp)

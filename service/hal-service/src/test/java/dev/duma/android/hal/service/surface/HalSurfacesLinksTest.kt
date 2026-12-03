@@ -37,7 +37,7 @@ class HalSurfacesLinksTest {
     @Test fun `every target gets an intent PendingIntent matching tells apart`() {
         val keys = listOf(
             ShortcutTarget.OVERVIEW, ShortcutTarget.interfaceKey("printer"), ShortcutTarget.interfaceKey("light"),
-            ShortcutTarget.HARDWARE_PLUGINS, ShortcutTarget.HARDWARE_PLUGINS_ISSUES, ShortcutTarget.ACCESS_REQUESTS,
+            ShortcutTarget.HARDWARE_PLUGINS, ShortcutTarget.ACCESS_REQUESTS,
             ShortcutTarget.ACCESS_TOKENS, "settings/device-setup#Overlay", "connections/server",
         )
         for (dev in listOf(true, false)) {

@@ -232,6 +232,7 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
                                 onStop = shellVm::requestStop,
                                 onNavigate = nav::open,
                                 onOpenDiagnostics = { nav.push(Screen.Diagnostics) },
+                                onOpenDemo = openWebDemo,
                             ),
                             padding,
                         )

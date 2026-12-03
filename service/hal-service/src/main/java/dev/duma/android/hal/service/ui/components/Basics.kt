@@ -112,6 +112,7 @@ fun SectionHeader(
     modifier: Modifier = Modifier,
     top: Dp = 24.dp,
     horizontal: Dp = 16.dp,
+    color: Color = MaterialTheme.colorScheme.primary,
     trailing: (@Composable () -> Unit)? = null,
 ) {
     Row(
@@ -122,7 +123,7 @@ fun SectionHeader(
         Text(
             text,
             style = MaterialTheme.typography.titleSmall,
-            color = MaterialTheme.colorScheme.primary,
+            color = color,
             modifier = Modifier.semantics { heading() },
         )
         trailing?.invoke()

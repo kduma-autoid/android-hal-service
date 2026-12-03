@@ -5,15 +5,8 @@
     <string name="hw_tab_interfaces">Interfaces %1$d</string>
     <string name="hw_tab_plugins_plain">Plugins</string>
     <string name="hw_tab_interfaces_plain">Interfaces</string>
-    <string name="hw_filter_all">All %1$d</string>
-    <string name="hw_filter_active">Active %1$d</string>
-    <string name="hw_filter_issues">Issues %1$d</string>
     <string name="hw_filter_experimental">Experimental %1$d</string>
-    <string name="hw_group_active">Active · %1$d</string>
     <string name="hw_group_experimental">Experimental · %1$d</string>
-    <string name="hw_group_contract_ignored">Contract ignored · %1$d</string>
-    <string name="hw_group_not_connected">Not connected · %1$d</string>
-    <string name="hw_group_not_supported">Not supported on this device · %1$d</string>
 
     <!-- Status labels -->
     <string name="hw_status_active">Active</string>
@@ -57,7 +50,6 @@
     <string name="hw_select_body">Its details show up here.</string>
 
     <!-- Interface list -->
-    <string name="hw_interface_no_provider">No provider</string>
     <string name="hw_interface_default">Default: %1$s · %2$s</string>
     <plurals name="hw_providers_ready">
         <item quantity="one">%1$d of %2$d provider ready</item>
@@ -208,4 +200,13 @@
     <string name="hw_open_app_info">Open app info</string>
     <string name="hw_about_app_status">App connection</string>
     <string name="hw_about_last_connected">Last connected %1$s</string>
+
+    <string name="hw_group_problem">Needs attention · %1$d</string>
+    <string name="hw_group_working">Working · %1$d</string>
+    <string name="hw_group_connectable">Can be connected · %1$d</string>
+    <string name="hw_group_not_applicable">Not for this device · %1$d</string>
+    <string name="hw_expand">Expand</string>
+    <string name="hw_collapse">Collapse</string>
+    <string name="hw_if_group_available">Available · %1$d</string>
+    <string name="hw_if_group_unavailable">Unavailable on this device · %1$d</string>
 </resources>

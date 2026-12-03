@@ -8,7 +8,7 @@ enum class StopReason { User, System, Error }
 /** Why and when the service last stopped (improvement #2). Null while the backend records nothing. */
 data class LastStop(val reason: StopReason, val atMillis: Long, val error: String? = null)
 
-enum class PluginKind { Active, Experimental, ExperimentalOff, NotConnected, NotSupported, InterfaceDefiner }
+enum class PluginKind { Active, Experimental, ExperimentalOff, NotConnected, NotSupported, InterfaceDefiner, ContractIgnored }
 
 data class PluginFact(
     val id: String,
@@ -28,7 +28,14 @@ data class InterfaceFact(
     val defaultProviderName: String? = null,
     /** Name of a provider that exists but is not connected (explains "no working provider"). */
     val brokenProviderName: String? = null,
+    /** Providers that are present and supported but switched off by the user (they would be ready otherwise). */
+    val switchedOff: Int = 0,
+    /** Name of the first of those, for the "switched off" text. */
+    val switchedOffProviderName: String? = null,
 )
+
+/** An active token that is not full access and what it may use. Only the names matter for "somebody wants this interface". */
+data class TokenGrant(val name: String, val permissions: List<String>)
 
 /** Rows of Settings -> Device setup, also the targets of "Needs attention". */
 enum class SetupRow { Notifications, Overlay, KeyboardFilter }
@@ -55,6 +62,10 @@ data class HalSnapshot(
     val interfaces: List<InterfaceFact> = emptyList(),
     val tokenCount: Int = 0,
     val fullAccessTokenCount: Int = 0,
+    /** Active tokens without `*`, for the "somebody has access to an interface nothing provides" rule. */
+    val tokenGrants: List<TokenGrant> = emptyList(),
+    /** Plugin apps (bundles) that failed to bind or lost their plugin; real problems, unlike absent hardware. */
+    val bundleAppProblems: Int = 0,
     val transportsOn: Int = 0,
     val transportsTotal: Int = 0,
     /** Null when there is no broadcast transport. */

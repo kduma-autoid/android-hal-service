@@ -14,6 +14,8 @@ import dev.duma.android.hal.service.plugin.BundleRecord
 import dev.duma.android.hal.service.plugin.PluginRegistry
 import dev.duma.android.hal.service.ui.components.EventDocUi
 import dev.duma.android.hal.service.ui.components.MethodDocUi
+import dev.duma.android.hal.service.ui.state.InterfaceHint
+import dev.duma.android.hal.service.ui.state.Severity
 
 /**
  * Reads the real [PluginRegistry] into the Hardware UI models and writes user changes back through the
@@ -59,14 +61,22 @@ class HardwareMapper(
 
         val interfaces = reg.getRegisteredInterfaces().map { contract ->
             val impls = reg.getAllInterfaceImplementors(contract.interfaceId)
+            val ready = impls.count { isReady(it, experimental()) }
+            val switchedOff = impls.filter { it.available && it.supported && !it.enabled }
             InterfaceListItem(
                 id = contract.interfaceId,
                 name = interfaceName(reg, facts, contract.interfaceId),
-                ready = impls.count { isReady(it, experimental()) },
+                ready = ready,
                 total = impls.size,
                 defaultProviderName = impls.firstOrNull { it.isDefault }?.let { facts.nameOf(it.pluginId) },
+                switchedOff = switchedOff.size,
+                hint = InterfaceHint.of(
+                    ready,
+                    switchedOff.firstOrNull()?.let { facts.nameOf(it.pluginId) },
+                    impls.firstOrNull { it.supported && !it.available }?.let { facts.nameOf(it.pluginId) },
+                ),
             )
-        }.sortedWith(compareBy({ it.ready > 0 }, { it.name.lowercase() }))
+        }.sortedWith(compareBy({ it.severity != Severity.Problem }, { !it.available }, { it.name.lowercase() }))
         return HardwareListsUi(PluginListUi(plugins, bundleApps(reg.bundleStates.snapshot())), InterfaceListUi(interfaces))
     }
 

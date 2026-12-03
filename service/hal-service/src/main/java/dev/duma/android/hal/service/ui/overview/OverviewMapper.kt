@@ -9,6 +9,11 @@ import dev.duma.android.hal.service.ui.shell.NavTarget
 import dev.duma.android.hal.service.ui.state.HalSnapshot
 import dev.duma.android.hal.service.ui.state.InterfaceFact
 import dev.duma.android.hal.service.ui.state.PluginKind
+import dev.duma.android.hal.service.ui.state.Severity
+import dev.duma.android.hal.service.ui.state.available
+import dev.duma.android.hal.service.ui.state.hint
+import dev.duma.android.hal.service.ui.state.permissionCoversInterface
+import dev.duma.android.hal.service.ui.state.severity
 import dev.duma.android.hal.service.ui.state.ServiceState
 import dev.duma.android.hal.service.ui.state.SetupRow
 import dev.duma.android.hal.service.ui.state.StopReason
@@ -35,12 +40,17 @@ object OverviewMapper {
             attention = attention(s),
             summary = if (running) summary(s) else SummaryUi(),
             interfaces = if (running) interfaceRows(s.interfaces) else emptyList(),
-            lastStop = s.lastStop?.takeIf { service == OverviewService.StoppedUnexpectedly }
-                ?.let { LastStopUi(it.atMillis, sameDay(it.atMillis, now, zone), it.error) },
+            lastStop = s.lastStop?.takeIf { s.service == ServiceState.Stopped }
+                ?.let { LastStopUi(it.atMillis, sameDay(it.atMillis, now, zone), it.error, byUser = it.reason == StopReason.User) },
         )
     }
 
-    /** Needs attention, in order of weight. Interface and LAN rows only exist while the service runs. */
+    /**
+     * Needs attention, in order of weight: real problems only (round 9). Absent hardware is not one, so an interface
+     * without a provider is listed only when a provider exists and is switched off, or (cheap extension) when an
+     * active token may use an interface nothing provides. While the service is not running only the rows that do not
+     * depend on it remain: permissions and the keyboard filter.
+     */
     fun attention(s: HalSnapshot): List<AttentionItem> = buildList {
         val d = s.device
         if (d.notificationsRequired && !d.notificationsGranted) {
@@ -59,25 +69,35 @@ object OverviewMapper {
                 ),
             )
         }
+        if (s.service != ServiceState.Running) return@buildList
         // Requests that never reached a person: only worth a row while the cause (no overlay) still stands.
         if (s.requestsNotShown > 0 && !d.overlayGranted) {
             add(AttentionItem(AttentionKind.RequestsNotShown, NavTarget.Access(AccessTab.Requests, RequestFilter.NotShown), args = listOf(s.requestsNotShown.toString())))
         }
-        if (s.service == ServiceState.Running) {
-            interfaceRows(s.interfaces).filter { it.ready == 0 }.forEach {
-                add(
-                    AttentionItem(
-                        AttentionKind.InterfaceNoProvider,
-                        NavTarget.Hardware(HardwareTab.Interfaces, HardwareRef.Interface(it.id)),
-                        args = listOf(it.name, it.brokenProviderName.orEmpty(), it.id),
-                    ),
-                )
-            }
-            if (s.boundToAllInterfaces) {
-                add(AttentionItem(AttentionKind.LanReachable, NavTarget.ServerSettings))
+        val pluginProblems = pluginProblems(s)
+        if (pluginProblems > 0) {
+            add(AttentionItem(AttentionKind.PluginProblems, NavTarget.Hardware(HardwareTab.Plugins), args = listOf(pluginProblems.toString())))
+        }
+        s.interfaces.forEach { i ->
+            val target = NavTarget.Hardware(HardwareTab.Interfaces, HardwareRef.Interface(i.id))
+            when (i.severity) {
+                Severity.Problem ->
+                    add(AttentionItem(AttentionKind.InterfaceProviderOff, target, args = listOf(i.name, i.switchedOffProviderName.orEmpty(), i.id)))
+                Severity.State -> {
+                    val wanted = s.tokenGrants.firstOrNull { g -> g.permissions.any { permissionCoversInterface(it, i.id) } }
+                    if (wanted != null) add(AttentionItem(AttentionKind.InterfaceWanted, target, args = listOf(i.name, wanted.name, i.id)))
+                }
+                else -> Unit
             }
         }
+        if (s.boundToAllInterfaces) {
+            add(AttentionItem(AttentionKind.LanReachable, NavTarget.ServerSettings))
+        }
     }
+
+    /** Plugins whose contract was refused plus plugin apps that failed: the plugin-side problems. */
+    fun pluginProblems(s: HalSnapshot): Int =
+        s.plugins.count { it.kind.severity == Severity.Problem } + s.bundleAppProblems
 
     fun connect(s: HalSnapshot): ConnectUi {
         fun endpoints(host: String) = listOf(
@@ -93,17 +113,17 @@ object OverviewMapper {
 
     fun summary(s: HalSnapshot): SummaryUi {
         val plugins = s.plugins.filter { it.kind != PluginKind.InterfaceDefiner }
-        val interfaces = interfaceRows(s.interfaces)
+        val interfaces = s.interfaces
         return SummaryUi(
             plugins = PluginCounts(
-                active = plugins.count { it.kind == PluginKind.Active },
-                experimental = plugins.count { it.kind == PluginKind.Experimental || it.kind == PluginKind.ExperimentalOff },
-                notConnected = plugins.count { it.kind == PluginKind.NotConnected },
-                notSupported = plugins.count { it.kind == PluginKind.NotSupported },
+                working = plugins.count { it.kind == PluginKind.Active || it.kind == PluginKind.Experimental },
+                connectable = plugins.count { it.kind == PluginKind.NotConnected },
+                notApplicable = plugins.count { it.kind == PluginKind.NotSupported },
+                problems = pluginProblems(s),
             ),
-            interfacesReady = interfaces.count { it.ready > 0 },
+            interfacesAvailable = interfaces.count { it.available },
             interfacesTotal = interfaces.size,
-            interfaceProblems = interfaces.filter { it.ready == 0 }.map { it.name },
+            interfaceProblems = interfaces.filter { it.severity == Severity.Problem }.map { it.name },
             tokens = s.tokenCount,
             fullAccessTokens = s.fullAccessTokenCount,
             transportsOn = s.transportsOn,
@@ -112,10 +132,12 @@ object OverviewMapper {
         )
     }
 
-    /** Problems first, then by name. */
+    /** Problems first, then available, then unavailable; each by name. */
     fun interfaceRows(list: List<InterfaceFact>): List<InterfaceRowUi> =
-        list.map { InterfaceRowUi(it.id, it.name, it.defaultProviderName, it.brokenProviderName, it.ready, it.total) }
-            .sortedWith(compareBy({ it.ready > 0 }, { it.name }))
+        list.map { InterfaceRowUi(it.id, it.name, it.defaultProviderName, it.ready, it.total, it.severity, it.hint) }
+            .sortedWith(compareBy({ rank(it.severity) }, { it.name }))
+
+    private fun rank(s: Severity) = when (s) { Severity.Problem -> 0; Severity.Ok -> 1; else -> 2 }
 
     private fun sameDay(a: Long, b: Long, zone: TimeZone): Boolean {
         val ca = Calendar.getInstance(zone).apply { timeInMillis = a }
