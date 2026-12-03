@@ -81,6 +81,8 @@ class ServiceStopLog(
     private val clock: () -> Long = System::currentTimeMillis,
     private val pid: Int = Process.myPid(),
     private val exitReasons: () -> List<ExitInfo> = { emptyList() },
+    /** When the installed build was last replaced (`PackageInfo.lastUpdateTime`); 0 when unknown. */
+    private val lastUpdateTime: () -> Long = { 0L },
 ) {
     /** The service came up in this process: it is "running" until [markStoppedCleanly] or a recorded failure. */
     fun markStarted() {
@@ -134,6 +136,10 @@ class ServiceStopLog(
         val deadPid = prefs.getInt(KEY_RUNNING_PID, -1)
         if (deadPid == -1 || deadPid == pid) return
         val since = prefs.getLong(KEY_RUNNING_SINCE, 0L)
+        // The package was replaced after the service came up: this process died because of the update, and
+        // PackageReplacedReceiver (which runs after HalApplication already refreshed the surfaces, i.e. after
+        // the first caller of this function) still needs the marker to know the service has to come back.
+        if (since > 0L && runCatching(lastUpdateTime).getOrDefault(0L) >= since) return
         val exit = StopClassifier.pickExit(runCatching(exitReasons).getOrDefault(emptyList()), deadPid, since)
         val editor = prefs.edit().remove(KEY_RUNNING_PID).remove(KEY_RUNNING_SINCE)
         val result = if (exit == null) {
@@ -194,6 +200,9 @@ class ServiceStopLog(
             return ServiceStopLog(
                 app.getSharedPreferences(PREFS, Context.MODE_PRIVATE),
                 exitReasons = { historicalExits(app) },
+                lastUpdateTime = {
+                    app.packageManager.getPackageInfo(app.packageName, 0).lastUpdateTime
+                },
             )
         }
 

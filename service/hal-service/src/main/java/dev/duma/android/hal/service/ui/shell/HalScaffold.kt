@@ -14,6 +14,8 @@ import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.automirrored.outlined.ArrowBack
 import androidx.compose.material.icons.filled.Dashboard
 import androidx.compose.material.icons.filled.Key
@@ -37,6 +39,7 @@ import androidx.compose.material3.NavigationBar
 import androidx.compose.material3.NavigationBarItem
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
+import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
@@ -217,8 +220,8 @@ private fun ServiceActions(service: OverviewService, callbacks: ShellCallbacks) 
     val buttonModifier = Modifier.padding(horizontal = 8.dp).heightIn(min = 48.dp)
     when (service) {
         OverviewService.Running -> OutlinedButton(onClick = callbacks.onStop, modifier = buttonModifier) {
-            Icon(Icons.Outlined.Stop, null, Modifier.size(18.dp))
-            Text(stringResource(R.string.shell_action_stop), Modifier.padding(start = 8.dp))
+            Icon(Icons.Filled.Stop, null, Modifier.size(ButtonDefaults.IconSize))
+            Text(stringResource(R.string.shell_action_stop), Modifier.padding(start = ButtonDefaults.IconSpacing))
         }
         OverviewService.Starting -> Button(onClick = {}, enabled = false, modifier = buttonModifier) {
             Text(stringResource(R.string.shell_status_starting))
@@ -227,8 +230,8 @@ private fun ServiceActions(service: OverviewService, callbacks: ShellCallbacks) 
             Text(stringResource(R.string.shell_action_retry))
         }
         else -> Button(onClick = callbacks.onStart, modifier = buttonModifier) {
-            Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp))
-            Text(stringResource(R.string.ui_service_start), Modifier.padding(start = 8.dp))
+            Icon(Icons.Filled.PlayArrow, null, Modifier.size(ButtonDefaults.IconSize))
+            Text(stringResource(R.string.ui_service_start), Modifier.padding(start = ButtonDefaults.IconSpacing))
         }
     }
 }

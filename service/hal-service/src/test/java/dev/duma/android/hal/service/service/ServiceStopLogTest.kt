@@ -63,9 +63,11 @@ class ServiceStopLogTest {
     private var now = 1_000L
     private var exits = emptyList<ExitInfo>()
 
+    private var updatedAt = 0L
+
     private fun log(pid: Int) = ServiceStopLog(
         ApplicationProvider.getApplicationContext<Context>().getSharedPreferences("stoplog-test", Context.MODE_PRIVATE),
-        clock = { now }, pid = pid, exitReasons = { exits },
+        clock = { now }, pid = pid, exitReasons = { exits }, lastUpdateTime = { updatedAt },
     )
 
     @Before fun clean() {
@@ -112,6 +114,28 @@ class ServiceStopLogTest {
         val next = log(2)
         next.resolveDirtyExit()
         assertEquals(StopReason.Error, next.lastStop()!!.reason)
+    }
+
+    @Test fun `the first refresh of the process started by an update keeps the marker for the receiver`() {
+        now = 1_000
+        log(1).markStarted()
+        updatedAt = 2_000 // the package was replaced after the service came up
+        val next = log(2)
+        // HalApplication refreshes the surfaces before PackageReplacedReceiver runs
+        next.resolveDirtyExit()
+        assertTrue(next.wasRunning())
+        assertNull(next.lastStop())
+        assertTrue(PackageReplacedReceiver.shouldRestart(next.wasRunning(), next.lastStop()))
+    }
+
+    @Test fun `a kill without an update is still classified`() {
+        now = 1_000
+        log(1).markStarted()
+        updatedAt = 500
+        val next = log(2)
+        next.resolveDirtyExit()
+        assertFalse(next.wasRunning())
+        assertEquals(StopReason.System, next.lastStop()!!.reason)
     }
 
     @Test fun `clean stop leaves nothing to classify`() {

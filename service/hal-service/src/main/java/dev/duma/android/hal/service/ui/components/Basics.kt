@@ -3,7 +3,11 @@ package dev.duma.android.hal.service.ui.components
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.Context
+import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.requiredSize
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -299,17 +303,18 @@ fun IconCircle(
     }
 }
 
-/** Brand tile: gradient square with the "H" mark (spec 5.1). Only as a tile, never as a bar/button background. */
+/**
+ * The real brand mark: the launcher icon's background and foreground layers, composed like an adaptive icon.
+ * The 108 dp canvas shows its central 72 dp, so the layers are drawn 1.5x the tile and clipped to a rounded square.
+ */
 @Composable
 fun BrandTile(modifier: Modifier = Modifier, size: Dp = 40.dp) {
     Box(
-        modifier.size(size).background(
-            Brush.linearGradient(listOf(Color(0xFF7C8CFF), Color(0xFF4C5CF5), Color(0xFF2F33C9))),
-            RoundedCornerShape(size * 0.22f),
-        ),
+        modifier.size(size).clip(RoundedCornerShape(size * 0.22f)),
         Alignment.Center,
     ) {
-        Text("H", color = Color.White, fontWeight = FontWeight.Bold, fontSize = (size.value * 0.5f).sp)
+        Image(painterResource(R.drawable.ic_launcher_background), null, Modifier.requiredSize(size * 1.5f))
+        Image(painterResource(R.drawable.ic_launcher_foreground), null, Modifier.requiredSize(size * 1.5f))
     }
 }
 

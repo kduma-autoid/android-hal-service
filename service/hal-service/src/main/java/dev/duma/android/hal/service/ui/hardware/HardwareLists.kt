@@ -2,6 +2,7 @@
 
 package dev.duma.android.hal.service.ui.hardware
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -226,10 +227,10 @@ fun PluginRow(item: PluginListItem, selected: Boolean, inset: Boolean, onClick: 
                 IconCircle(if (item.source == SourceKind.External) Icons.Outlined.Extension else Icons.Outlined.Memory)
             }
         },
-        headlineContent = { Text(item.name) },
+        headlineContent = { Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(item.id, style = HalType.monoSmall)
+                Text(item.id, style = HalType.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(meta)
                 if (item.status != PluginStatus.Active || item.keyboardFilterOff) {
                     LabelRow(Modifier.padding(top = 4.dp)) {
@@ -281,15 +282,18 @@ fun InterfaceRow(item: InterfaceListItem, selected: Boolean, inset: Boolean, onC
                 container = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.secondaryContainer,
             )
         },
-        headlineContent = { Text(item.name) },
+        headlineContent = { Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(buildAnnotatedString { withStyle(HalType.monoSmall.toSpanStyle()) { append(item.id) } })
+                Text(
+                    buildAnnotatedString { withStyle(HalType.monoSmall.toSpanStyle()) { append(item.id) } },
+                    maxLines = 1, overflow = TextOverflow.Ellipsis,
+                )
                 Text(text)
+                if (noProvider) {
+                    StatusLabel(Status.Error, stringResource(R.string.hw_interface_no_provider), icon = Icons.Outlined.Block, modifier = Modifier.padding(top = 4.dp))
+                }
             }
         },
-        trailingContent = if (noProvider) {
-            { StatusLabel(Status.Error, stringResource(R.string.hw_interface_no_provider), icon = Icons.Outlined.Block) }
-        } else null,
     )
 }

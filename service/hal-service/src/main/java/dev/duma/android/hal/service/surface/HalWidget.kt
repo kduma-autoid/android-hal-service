@@ -109,7 +109,7 @@ fun HalWidgetContent(state: SurfaceState, data: WidgetData = WidgetData.Empty) {
             WidgetLayout.TallNarrow -> TallNarrowContent(state, data)
             WidgetLayout.WideShort -> WideShortContent(state, data, withStrip = height >= SurfaceMapper.STRIP_MIN_HEIGHT_DP)
             WidgetLayout.Medium -> MediumContent(state, data, height)
-            WidgetLayout.Large -> LargeContent(state, data)
+            WidgetLayout.Large -> LargeContent(state, data, height)
         }
     }
 }

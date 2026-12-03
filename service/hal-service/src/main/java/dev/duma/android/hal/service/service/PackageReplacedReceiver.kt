@@ -26,14 +26,18 @@ class PackageReplacedReceiver : BroadcastReceiver() {
         log.markUpdated()
         // The widget still shows what the old process last said: the app process starting for this broadcast
         // refreshes it (HalApplication), and the service pushes again once it is up.
-        if (!shouldRestart(wasRunning, log.lastStop())) return
+        val lastStop = log.lastStop()
+        val restart = shouldRestart(wasRunning, lastStop)
+        Log.i(HAL_RESTART, "update: wasRunning=$wasRunning lastStop=${lastStop?.reason}/${lastStop?.error} restart=$restart")
+        if (!restart) return
         // Android 12+ may refuse a foreground start (ForegroundServiceStartNotAllowedException): never crash here.
         runCatching { HalServiceControl.start(context) }
-            .onFailure { Log.w(TAG, "Could not restart the service after the update", it) }
+            .onSuccess { Log.i(HAL_RESTART, "update: start requested") }
+            .onFailure { Log.w(HAL_RESTART, "update: could not restart the service", it) }
     }
 
     companion object {
-        private const val TAG = "PackageReplaced"
+        private const val HAL_RESTART = "HalRestart"
 
         /** Restart only a service that was running before the update, and not one the user had stopped. */
         fun shouldRestart(wasRunning: Boolean, lastStop: LastStop?): Boolean =

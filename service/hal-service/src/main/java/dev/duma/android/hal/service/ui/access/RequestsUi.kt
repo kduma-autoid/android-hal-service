@@ -1,5 +1,6 @@
 package dev.duma.android.hal.service.ui.access
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -187,10 +188,10 @@ private fun RequestRow(r: RequestUi, selected: Boolean, inset: Boolean, onClick:
             .semantics(mergeDescendants = true) { contentDescription = "${r.clientId}, ${r.identity.orEmpty()}, $meta" },
         colors = ListItemDefaults.colors(containerColor = if (selected) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent),
         leadingContent = { IconCircle(r.decision.icon(), container = container, content = content) },
-        headlineContent = { Text(r.clientId) },
+        headlineContent = { Text(r.clientId, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                if (r.identity != null) Text(r.identity, style = HalType.monoSmall)
+                if (r.identity != null) Text(r.identity, style = HalType.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                 Text(meta)
             }
         },

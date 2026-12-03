@@ -2,6 +2,7 @@
 
 package dev.duma.android.hal.service.ui.access
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -177,16 +178,16 @@ private fun TokenRow(t: TokenUi, selected: Boolean, inset: Boolean, callbacks: A
                         container = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.secondaryContainer,
                     )
                 },
-                headlineContent = { Text(t.name) },
+                headlineContent = { Text(t.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
                 supportingContent = {
                     Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        if (t.identity != null) Text(t.identity, style = HalType.monoSmall)
+                        if (t.identity != null) Text(t.identity, style = HalType.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         Text(summaryText(t))
+                        if (t.fullAccess) {
+                            StatusLabel(Status.Warning, full, icon = Icons.Outlined.AllInclusive, modifier = Modifier.padding(top = 4.dp))
+                        }
                     }
                 },
-                trailingContent = if (t.fullAccess) {
-                    { StatusLabel(Status.Warning, full, icon = Icons.Outlined.AllInclusive) }
-                } else null,
             )
         }
     }

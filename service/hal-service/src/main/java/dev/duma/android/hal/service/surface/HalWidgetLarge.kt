@@ -506,7 +506,7 @@ private fun RequestRow(r: WidgetRequest, compact: Boolean) {
 /** Title + the last [max] requests (or "No requests yet"). Nothing at all when the privacy switch is off. */
 @Composable
 private fun RequestsSection(data: WidgetData, max: Int, compact: Boolean) {
-    if (!data.showRequests) return
+    if (!data.showRequests || max <= 0) return
     val context = LocalContext.current
     Column(modifier = GlanceModifier.fillMaxWidth()) {
     SectionTitle(context.getString(R.string.widget_recent_requests), ShortcutTarget.ACCESS_REQUESTS)
@@ -519,6 +519,7 @@ private fun RequestsSection(data: WidgetData, max: Int, compact: Boolean) {
         )
     } else {
         data.requests.take(max).forEach { RequestRow(it, compact) }
+        if (data.requests.size > max) MoreLink(data.requests.size - max, ShortcutTarget.ACCESS_REQUESTS)
     }
     }
 }
@@ -659,48 +660,49 @@ internal fun WideShortContent(state: SurfaceState, data: WidgetData, withStrip: 
 
 @Composable
 internal fun MediumContent(state: SurfaceState, data: WidgetData, heightDp: Float) {
-    // Height decides how much fits: 300+ everything, 230+ without the footer rows, below that attention and devices only.
-    val withFooter = heightDp >= 300
-    val withRequests = heightDp >= 230 && data.showRequests
+    // The height decides how many rows fit; what does not is "+N more" (WidgetBudget).
+    val plan = WidgetBudget.medium(state, data, heightDp)
     Surface(state, 14.dp) {
         Header(state, brand = 28.dp, titleSize = 14)
         Column(modifier = top(6.dp)) {
             if (state.running) {
-                AttentionSection(data, max = 2, withBody = true, rowHeight = 44.dp)
-                if (data.devices.isNotEmpty()) Box(modifier = GlanceModifier.padding(top = 4.dp)) { DeviceStrip(data.devices) }
-                if (withFooter && data.plugins > 0 && data.pluginIssues > 0) PluginsRow(data)
+                AttentionSection(data, max = plan.attentionRows.coerceAtLeast(1), withBody = true, rowHeight = 44.dp)
+                if (plan.strip) Box(modifier = GlanceModifier.padding(top = 4.dp)) { DeviceStrip(data.devices) }
+                if (plan.pluginsRow) PluginsRow(data)
             } else {
                 HardwareUnavailable(state)
             }
         }
-        if (withRequests) Box(modifier = top(8.dp)) { RequestsSection(data, max = 2, compact = true) }
-        if (withFooter && state.running) TokensRow(data)
+        if (plan.requestRows > 0) Box(modifier = top(8.dp)) { RequestsSection(data, max = plan.requestRows, compact = true) }
+        if (plan.tokens) TokensRow(data)
     }
 }
 
 // ---------------------------------------------------------------- Large (3x2: 616x598)
 
 @Composable
-internal fun LargeContent(state: SurfaceState, data: WidgetData) {
+internal fun LargeContent(state: SurfaceState, data: WidgetData, heightDp: Float) {
     val context = LocalContext.current
-    // Without the Recent requests section Hardware gets the height: taller tiles with bigger icons.
-    val tileHeight = if (data.showRequests) 76.dp else 100.dp
-    val iconSize = if (data.showRequests) 24.dp else 32.dp
+    // Rows are budgeted from the real height (WidgetBudget); what does not fit is "+N more".
+    val plan = WidgetBudget.large(state, data, heightDp)
+    val iconSize = if (plan.tileHeight >= 100f) 32.dp else 24.dp
     Surface(state, 16.dp) {
         Header(state, brand = 32.dp, titleSize = 16)
         Row(modifier = top(12.dp)) {
             Column(modifier = GlanceModifier.defaultWeight()) {
-                if (state.running) AttentionSection(data, max = 3, withBody = true, rowHeight = 52.dp)
-                if (data.showRequests) Box(modifier = top(if (state.running) 12.dp else 0.dp)) { RequestsSection(data, max = 3, compact = false) }
+                if (state.running) AttentionSection(data, max = plan.attentionRows.coerceAtLeast(1), withBody = true, rowHeight = 52.dp)
+                if (plan.showRequests) Box(modifier = top(if (state.running) 12.dp else 0.dp)) { RequestsSection(data, max = plan.requestRows, compact = false) }
             }
             Gap(16.dp)
             Column(modifier = GlanceModifier.defaultWeight()) {
                 SectionTitle(context.getString(R.string.widget_hardware), ShortcutTarget.HARDWARE_INTERFACES)
                 if (state.running) {
-                    DeviceGrid(data.devices, maxTiles = 6, tileHeight = tileHeight, iconSize = iconSize)
-                    Column(modifier = top(8.dp)) {
-                        if (data.plugins > 0) PluginsRow(data)
-                        TokensRow(data)
+                    if (plan.maxTiles > 0) DeviceGrid(data.devices, maxTiles = plan.maxTiles, tileHeight = plan.tileHeight.dp, iconSize = iconSize)
+                    if (plan.plugins || plan.tokens) {
+                        Column(modifier = top(8.dp)) {
+                            if (plan.plugins) PluginsRow(data)
+                            if (plan.tokens) TokensRow(data)
+                        }
                     }
                 } else {
                     HardwareUnavailable(state)

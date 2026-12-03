@@ -184,7 +184,7 @@ class HalWidgetTest {
         onNode(hasText("No requests yet")).assertExists()
     }
 
-    @Test fun `medium running shows two attention rows, the strip, requests and tokens`() = render(attentionState, MEDIUM_SIZE, data) {
+    @Test fun `medium running shows two attention rows, the strip, requests and tokens`() = render(attentionState, DpSize(397.dp, 480.dp), data) {
         onNode(hasText("Open")).assertExists()
         onNode(hasText("Keyboard filter is off")).assertExists()
         onNode(hasText("Light has no working provider")).assertExists()
@@ -194,6 +194,13 @@ class HalWidgetTest {
         onNode(hasText("unknown-client")).assertExists()
         onNode(hasText("kiosk")).assertDoesNotExist() // two rows only
         onNode(hasText("4 tokens · 1 with full access")).assertExists()
+    }
+
+    @Test fun `medium at 365 dp drops the footer instead of cutting it`() = render(attentionState, MEDIUM_SIZE, data) {
+        onNode(hasText("Keyboard filter is off")).assertExists()
+        onNode(hasText("Light has no working provider")).assertExists()
+        onNode(hasText("4 tokens · 1 with full access")).assertDoesNotExist()
+        onNode(hasText("17 plugins · 4 with issues")).assertDoesNotExist()
     }
 
     @Test fun `medium stopped says to start the service`() = render(stopped, MEDIUM_SIZE, data.copy(attention = emptyList(), devices = emptyList())) {

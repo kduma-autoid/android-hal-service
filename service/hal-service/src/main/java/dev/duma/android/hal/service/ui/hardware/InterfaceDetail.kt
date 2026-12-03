@@ -2,6 +2,7 @@
 
 package dev.duma.android.hal.service.ui.hardware
 
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -233,10 +234,13 @@ fun ProviderRow(
         overlineContent = if (p.isDefault) {
             { StatusLabel(Status.Info, stringResource(R.string.hw_provider_default), icon = Icons.Outlined.Star, primary = true) }
         } else null,
-        headlineContent = { Text(p.name) },
+        headlineContent = { Text(p.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                Text(p.pluginId, style = HalType.monoSmall)
+                Text(p.pluginId, style = HalType.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                if (!p.supported) {
+                    StatusLabel(Status.Error, stringResource(R.string.hw_status_not_supported), icon = Icons.Outlined.Block, modifier = Modifier.padding(top = 4.dp))
+                }
                 if (p.supported) {
                     LabelRow(verticalAlignmentCenter = true) {
                         if (p.available) Text(stringResource(R.string.hw_provider_meta, sourceText(p.source), stringResource(R.string.hw_provider_ready)))
@@ -251,17 +255,15 @@ fun ProviderRow(
                 }
             }
         },
-        trailingContent = {
-            if (p.supported) {
+        trailingContent = if (!p.supported) null else ({
+            run {
                 Switch(
                     checked = p.enabled,
                     onCheckedChange = { callbacks.onProviderEnabled(ui.id, p.pluginId, it) },
                     modifier = Modifier.semantics { contentDescription = p.name },
                     thumbContent = if (p.enabled) ({ Icon(Icons.Outlined.Check, null, Modifier.padding(2.dp)) }) else null,
                 )
-            } else {
-                StatusLabel(Status.Error, stringResource(R.string.hw_status_not_supported), icon = Icons.Outlined.Block)
             }
-        },
+        }),
     )
 }

@@ -17,6 +17,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Stop
 import androidx.compose.material.icons.outlined.CheckCircle
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Description
@@ -217,12 +219,12 @@ internal fun StatusCard(state: OverviewUiState, callbacks: OverviewCallbacks, mo
                         colors = ButtonDefaults.outlinedButtonColors(contentColor = content),
                         border = BorderStroke(1.dp, content),
                     ) {
-                        Icon(Icons.Outlined.Stop, null, Modifier.size(18.dp))
-                        Text(stringResource(R.string.shell_action_stop), Modifier.padding(start = 8.dp))
+                        Icon(Icons.Filled.Stop, null, Modifier.size(ButtonDefaults.IconSize))
+                        Text(stringResource(R.string.shell_action_stop), Modifier.padding(start = ButtonDefaults.IconSpacing))
                     }
                     OverviewService.Stopped, OverviewService.StoppedUnexpectedly -> Button(onClick = callbacks.onStart, modifier = button) {
-                        Icon(Icons.Outlined.PlayArrow, null, Modifier.size(18.dp))
-                        Text(stringResource(R.string.ui_service_start), Modifier.padding(start = 8.dp))
+                        Icon(Icons.Filled.PlayArrow, null, Modifier.size(ButtonDefaults.IconSize))
+                        Text(stringResource(R.string.ui_service_start), Modifier.padding(start = ButtonDefaults.IconSpacing))
                     }
                     OverviewService.Starting -> Button(onClick = {}, enabled = false, modifier = button) {
                         Text(stringResource(R.string.shell_status_starting))
@@ -520,12 +522,14 @@ private fun InterfacesCard(rows: List<InterfaceRowUi>, callbacks: OverviewCallba
                         },
                     colors = ListItemDefaults.colors(containerColor = Color.Transparent),
                     leadingContent = { IconCircle(deviceIcon(row.id)) },
-                    headlineContent = { Text(row.name, maxLines = 1) },
-                    supportingContent = { Text(support, maxLines = 2) },
-                    trailingContent = {
-                        if (row.ready == 0) StatusLabel(Status.Error, stringResource(R.string.interfaces_no_provider), icon = Icons.Outlined.Block)
-                        else Icon(Icons.Outlined.ChevronRight, null)
+                    headlineContent = { Text(row.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
+                    supportingContent = {
+                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                            Text(support, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                            if (row.ready == 0) StatusLabel(Status.Error, stringResource(R.string.interfaces_no_provider), icon = Icons.Outlined.Block)
+                        }
                     },
+                    trailingContent = { Icon(Icons.Outlined.ChevronRight, null) },
                 )
             }
             val more = rows.size - MAX_INTERFACE_ROWS
