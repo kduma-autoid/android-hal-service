@@ -34,6 +34,10 @@ enum class MockDevice(
     /** Phone, 1200dp tall: for screens whose interesting part is below the 891dp fold (10b). */
     PhoneMid("phone", "w411dp-h1250dp", "port", "xxhdpi", true),
     Pos("pos", "w1280dp-h800dp", "land", "mdpi", false),
+    /** Round 9 phone: the owner's L3, 360x800dp at xhdpi (720x1600 px). */
+    Phone360("phone", "w360dp-h800dp", "port", "xhdpi", true),
+    /** Round 9 tablet: CPad, 1280x800dp landscape at mdpi. */
+    Tablet("tablet", "w1280dp-h800dp", "land", "mdpi", false),
     /** Sunmi FLEX 3: 1920x1080 px at 204 dpi = 1506x847 dp landscape. */
     Flex3("flex3", "w1506dp-h847dp", "land", "204dpi", false);
 

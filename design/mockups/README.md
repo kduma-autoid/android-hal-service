@@ -19,6 +19,8 @@ PNGs are written to `/home/vercel-sandbox/android-hal-service/.context/ui-review
 - `ui/screens` - stateless `XScreen(state: XUiState)`; `fake/FakeData.kt` - spec 10.1 data.
 - `src/test/.../ProposedMockupsTest.kt` - one test per mockup file.
 
+Round 9 (`Round9MockupsTest`, `ui/round9`, Polish copy, dark only) adds `Phone360` (360x800dp, xhdpi) and `Tablet` (1280x800dp, mdpi) and writes to `.context/ui-review/screens/round9/`.
+
 Devices: `phone` (411x891dp, xxhdpi), `PhoneTall` (same width, 2400dp tall, for `-full` mockups) and `pos`
 (1280x800dp, mdpi, landscape). No fake status/navigation bars are drawn. Expanded layouts (rail, list-detail,
 two columns) are chosen from the window width (>= 840dp), not from the adaptive scaffold.
