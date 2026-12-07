@@ -33,6 +33,7 @@ android {
 
 dependencies {
     implementation(project(":service:hal-contract"))
+    implementation(project(":plugins:common:scan-feedback-lib"))
     implementation(project(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-sunmiscannersdk-sdk"))
     implementation(project(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-common-lib"))
     implementation(libs.androidx.core.ktx)

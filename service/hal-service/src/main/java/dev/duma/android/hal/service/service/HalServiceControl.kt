@@ -1,8 +1,6 @@
 package dev.duma.android.hal.service.service
 
 import android.content.Context
-import android.content.Intent
-import android.os.Build
 import kotlinx.coroutines.delay
 import java.net.NetworkInterface
 import java.net.Inet4Address
@@ -13,18 +11,18 @@ import java.util.Collections
  */
 object HalServiceControl {
 
-    /** Starts the service as a foreground service (plain start below API 26). Idempotent. */
-    fun start(context: Context) {
-        val intent = Intent(context, HalService::class.java)
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(intent)
-        else context.startService(intent)
-    }
+    /** Starts the service as a foreground service. Idempotent; see [HalServiceLauncher]. */
+    fun start(context: Context) = HalServiceLauncher.start(context)
 
-    /** Stops the service and records that the user asked for it (the Overview then shows a neutral "Stopped"). */
+    /**
+     * Stops the service and records that the user asked for it (the Overview then shows a neutral
+     * "Stopped"). A Stop that comes before the service reached the foreground is deferred by
+     * [HalServiceLauncher]; the service records the user stop itself when it carries it out.
+     */
     fun stop(context: Context) {
         // Stopping a service that is not running must not overwrite why it stopped earlier (Error, System).
         if (HalService.isServiceRunning) ServiceStopLog.of(context).recordUserStop()
-        context.stopService(Intent(context, HalService::class.java))
+        HalServiceLauncher.stop(context)
     }
 
     /**

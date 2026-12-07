@@ -1,7 +1,9 @@
 package dev.duma.android.hal.service.ui.shell
 
 import android.content.Intent
+import android.os.Build
 import android.os.Bundle
+import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
@@ -23,9 +25,26 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         enableEdgeToEdge()
         super.onCreate(savedInstanceState)
-        // Opening the UI brings the service up.
+        // Opening the UI brings the service up: only on first creation, never on a recreation. A keyboard
+        // coming or going (a scanner handed back on Stop) recreates the activity, and would start the service
+        // the user has just stopped. Hence no `configChanges` for keyboard/navigation in the manifest either:
+        // recreation is harmless now, and the UI state is saved.
         if (savedInstanceState == null && !HalService.isServiceRunning) HalStateRepository.get(this).start()
         setContent { HalTheme { HalApp(initialTarget = intent.getStringExtra(EXTRA_TARGET), newTarget = newTarget) } }
+        disableDefaultFocusHighlight()
+    }
+
+    /**
+     * A key press (a scanner typing) makes the view that holds the focus draw the platform's default focus
+     * highlight over the whole screen, and touching does not take it away again. Compose draws its own
+     * focus indication on the controls, so the platform one is switched off on the views around it.
+     */
+    private fun disableDefaultFocusHighlight() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        window.decorView.defaultFocusHighlightEnabled = false
+        val content = findViewById<ViewGroup>(android.R.id.content)
+        content.defaultFocusHighlightEnabled = false
+        for (i in 0 until content.childCount) content.getChildAt(i).defaultFocusHighlightEnabled = false
     }
 
     /** The widget (or a shortcut) opened a screen while this activity was already up (it is `singleTop` for them). */

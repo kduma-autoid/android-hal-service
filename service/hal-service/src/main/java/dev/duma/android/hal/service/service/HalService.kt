@@ -6,6 +6,7 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.pm.PackageInfoCompat
 import com.nimbusds.jose.crypto.MACVerifier
@@ -235,6 +236,7 @@ class HalService : Service() {
         // 5. Register vendor-specific plugins (available only in sunmi flavor)
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.printer.SunmiPrinterPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.scanner.SunmiScannerPlugin")
+        tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.scanner.ss2222.SunmiSs2222ScannerPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.statuslight.SunmiStatusLightPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.nfc.SunmiNfcPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.card.SunmiCardPlugin")
@@ -257,6 +259,7 @@ class HalService : Service() {
         // USB peripherals usable on any device flavour.
         tryRegisterPlugin("dev.duma.android.hal.plugins.msr605x.Msr605xPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.dymo.m10.DymoM10Plugin")
+        tryRegisterPlugin("dev.duma.android.hal.plugins.newland.cem200.NewlandCem200ScannerPlugin")
 
         // 6. Discover external plugins (standalone bundle APKs), and keep discovering as apps change
         pluginRegistry.discoverExternal(this)
@@ -410,8 +413,11 @@ class HalService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        if (intent?.action == ACTION_STOP) {
-            // "Stop" in the notification: same meaning as Stop in the app.
+        // Always consume the launcher's pending state, whatever the command is.
+        val stopRequestedWhileStarting = HalServiceLauncher.onStarted()
+        if (intent?.action == ACTION_STOP || stopRequestedWhileStarting) {
+            // "Stop" in the notification, or a Stop that came before the service reached the foreground
+            // (see HalServiceLauncher): same meaning as Stop in the app.
             stopLog.recordUserStop()
             stopSelf()
             return START_NOT_STICKY
@@ -421,6 +427,7 @@ class HalService : Service() {
 
     override fun onDestroy() {
         Log.i(TAG, "HAL Service stopping...")
+        val startedAt = SystemClock.elapsedRealtime()
         Companion.isServiceRunning = false
         Companion.transportRegistry = null
         Companion.pluginRegistry = null
@@ -431,13 +438,22 @@ class HalService : Service() {
         Companion.serverConfig = null
         // onCreate may have given up part way (failed bind), so some of these were never assigned.
         if (::transportRegistry.isInitialized) transportRegistry.stopAll()
+        val transportsStoppedAt = SystemClock.elapsedRealtime()
         if (::ktorServerManager.isInitialized) ktorServerManager.stop()
+        val serverStoppedAt = SystemClock.elapsedRealtime()
         if (::pluginRegistry.isInitialized) pluginRegistry.disconnectAll(this)
         scope.cancel()
         if (::stopLog.isInitialized) stopLog.markStoppedCleanly()
         // Tile and widgets show "stopped" (or why) now rather than at the next panel opening.
         runCatching { HalSurfaces.refresh(this) }
         super.onDestroy()
+        // All of this runs on the main thread: a slow step here is a frozen UI, or an ANR.
+        Log.i(
+            TAG,
+            "HAL Service stopped: transports ${transportsStoppedAt - startedAt} ms, " +
+                "server ${serverStoppedAt - transportsStoppedAt} ms, " +
+                "plugins ${SystemClock.elapsedRealtime() - serverStoppedAt} ms",
+        )
     }
 
     private fun startForegroundNotification(host: String, port: Int) {
