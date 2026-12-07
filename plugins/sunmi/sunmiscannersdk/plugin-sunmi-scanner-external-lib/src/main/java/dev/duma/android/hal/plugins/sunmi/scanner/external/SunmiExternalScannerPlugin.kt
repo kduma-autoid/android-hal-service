@@ -127,6 +127,7 @@ class SunmiExternalScannerPlugin(
     private fun fullDescriptor() = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
         name = "Sunmi: Scanner (External)",
+        description = "External USB or serial scanner modules for Sunmi devices, through the Sunmi LittleFlashScanner SDK.",
         version = version,
         experimental = true,
         capabilities = getCapabilities(),

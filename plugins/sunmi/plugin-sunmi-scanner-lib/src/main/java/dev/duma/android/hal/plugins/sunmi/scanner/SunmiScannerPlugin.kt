@@ -38,6 +38,7 @@ class SunmiScannerPlugin(private val appContext: Context? = null) : BaseHalPlugi
     private fun fullDescriptor(): PluginDescriptor = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
         name = "[DEMO] Sunmi Scanner",
+        description = "Demo stub that returns fixed scan results; no hardware needed.",
         version = version,
         capabilities = getCapabilities(),
         methods = listOf(

@@ -247,7 +247,9 @@ fun PluginRow(item: PluginListItem, selected: Boolean, inset: Boolean, onClick: 
     val quiet = muted || item.status.severity == Severity.State
     val subColor = MaterialTheme.colorScheme.onSurfaceVariant
     val spoken = buildString {
-        append(item.name).append(", ").append(item.id).append(", ").append(meta)
+        append(item.name)
+        item.description?.let { append(", ").append(it) }
+        append(", ").append(item.id).append(", ").append(meta)
         if (item.status != PluginStatus.Active) append(", ").append(status)
         if (item.keyboardFilterOff) append(", ").append(stringResource(R.string.hw_filter_off))
     }
@@ -269,6 +271,7 @@ fun PluginRow(item: PluginListItem, selected: Boolean, inset: Boolean, onClick: 
         headlineContent = { Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis, color = if (muted) subColor else Color.Unspecified) },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                item.description?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 if (item.status == PluginStatus.NotConnected) {
                     // The id and the neutral label share one line; there is nothing to say about methods of an absent device.
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -338,7 +341,9 @@ fun InterfaceRow(item: InterfaceListItem, selected: Boolean, inset: Boolean, onC
     val muted = !item.available
     val subColor = MaterialTheme.colorScheme.onSurfaceVariant
     val spoken = buildString {
-        append(item.name).append(", ").append(item.id).append(", ").append(text)
+        append(item.name)
+        item.description?.let { append(", ").append(it) }
+        append(", ").append(item.id).append(", ").append(text)
         if (problem) append(", ").append(stringResource(R.string.interfaces_provider_off))
     }
     ListItem(
@@ -360,6 +365,7 @@ fun InterfaceRow(item: InterfaceListItem, selected: Boolean, inset: Boolean, onC
         headlineContent = { Text(item.name, maxLines = 2, overflow = TextOverflow.Ellipsis) },
         supportingContent = {
             Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                item.description?.let { Text(it, maxLines = 2, overflow = TextOverflow.Ellipsis) }
                 Text(
                     buildAnnotatedString { withStyle(HalType.monoSmall.toSpanStyle()) { append(item.id) } },
                     maxLines = 1, overflow = TextOverflow.Ellipsis,

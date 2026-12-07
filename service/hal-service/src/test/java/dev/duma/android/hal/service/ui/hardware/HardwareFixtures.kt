@@ -32,11 +32,12 @@ class FakePlugin(
     private val supported: Boolean = true,
     private val settings: List<PluginSetting> = emptyList(),
     private val rules: List<KeyboardFilterRule> = emptyList(),
+    private val description: String? = null,
 ) : HalPlugin {
     val changes = mutableListOf<Pair<String, Boolean>>()
     override fun isSupported() = supported
     override fun getCapabilities() = capabilities
-    override fun getDescriptor() = PluginDescriptor(pluginId, name, version, experimental, capabilities, groups, defines, binds)
+    override fun getDescriptor() = PluginDescriptor(pluginId, name, version, experimental, capabilities, groups, defines, binds, description)
     override fun initialize(pluginContext: PluginContext) {}
     override suspend fun execute(method: String, params: String) = CommandResult.unsupportedMethod(method)
     override fun setEventCallback(callback: HalPluginEventCallback?) {}
@@ -51,8 +52,8 @@ fun method(name: String, permission: String = name, superRequired: Boolean = fal
 fun event(name: String, permission: String = name, experimental: Boolean = false) =
     EventDescriptor(name, "Fires $name.", permission, experimental, """{"event":"$name"}""")
 
-fun contract(id: String, methods: List<MethodDescriptor>, features: List<InterfaceFeature> = emptyList(), events: List<EventDescriptor> = emptyList(), version: Int = 1) =
-    InterfaceContract(id, version, methods, events, features)
+fun contract(id: String, methods: List<MethodDescriptor>, features: List<InterfaceFeature> = emptyList(), events: List<EventDescriptor> = emptyList(), version: Int = 1, description: String? = null) =
+    InterfaceContract(id, version, methods, events, features, description = description)
 
 val usb = { v: Int, p: Int -> KeyboardFilterRule.UsbDevice(v, p) }
 

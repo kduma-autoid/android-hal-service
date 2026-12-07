@@ -26,6 +26,7 @@ class SunmiTmsKioskPlugin(context: Context? = null) : BaseTmsPlugin(context) {
     private fun fullDescriptor() = PluginDescriptor(
         pluginId = pluginId,
         name = "Sunmi: TMS (Kiosk)",
+        description = "Kiosk mode and certificate management through the Sunmi TMS service.",
         version = version,
         experimental = true,
         capabilities = getCapabilities(),

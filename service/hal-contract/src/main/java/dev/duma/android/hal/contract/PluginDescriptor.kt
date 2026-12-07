@@ -18,7 +18,12 @@ data class PluginDescriptor(
     /** Interfaces this plugin registers (defines). Usually a dedicated definer plugin. */
     val definesInterfaces: List<InterfaceContract> = emptyList(),
     /** Interfaces this plugin provides (implements). Each is an explicit provider opt-in. */
-    val interfaces: List<InterfaceBinding> = emptyList()
+    val interfaces: List<InterfaceBinding> = emptyList(),
+    /**
+     * Short, human-readable summary shown next to [name]: what the plugin does and which hardware it
+     * needs, in one or two sentences. Optional; omitted from JSON when null.
+     */
+    val description: String? = null
 ) {
     companion object {
         fun withFlatLists(
@@ -30,7 +35,8 @@ data class PluginDescriptor(
             methods: List<MethodDescriptor> = emptyList(),
             events: List<EventDescriptor> = emptyList(),
             definesInterfaces: List<InterfaceContract> = emptyList(),
-            interfaces: List<InterfaceBinding> = emptyList()
+            interfaces: List<InterfaceBinding> = emptyList(),
+            description: String? = null
         ) = PluginDescriptor(
             pluginId = pluginId,
             name = name,
@@ -39,7 +45,8 @@ data class PluginDescriptor(
             capabilities = capabilities,
             groups = listOf(DescriptorGroup(methods = methods, events = events)),
             definesInterfaces = definesInterfaces,
-            interfaces = interfaces
+            interfaces = interfaces,
+            description = description
         )
     }
 }

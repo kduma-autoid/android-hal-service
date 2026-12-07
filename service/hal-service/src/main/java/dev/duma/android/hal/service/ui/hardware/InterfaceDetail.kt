@@ -98,6 +98,7 @@ fun InterfaceDetailContent(
             } else {
                 InterfaceMeta(ui)
             }
+            ui.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(top = 4.dp)) }
             ui.definedBy?.let { definer ->
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text(stringResource(R.string.hw_defined_by), style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)

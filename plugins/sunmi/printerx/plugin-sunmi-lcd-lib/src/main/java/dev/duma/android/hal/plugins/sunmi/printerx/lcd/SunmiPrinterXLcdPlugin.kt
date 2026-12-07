@@ -25,6 +25,7 @@ class SunmiPrinterXLcdPlugin(context: Context? = null) : BasePrinterXPlugin(cont
     private fun fullDescriptor() = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
         name = "Sunmi: LCD",
+        description = "Shows text on the small customer LCD of Sunmi devices that have one.",
         version = version,
         capabilities = getCapabilities(),
         methods = listOf(

@@ -173,8 +173,11 @@ class {Vendor}{Device}Plugin(private val appContext: Context? = null) : HalPlugi
 
     override fun getCapabilities(): List<String> = listOf("{vendor}.{device}")
 
-    override fun getDescriptor(): PluginDescriptor = PluginDescriptor(
+    override fun getDescriptor(): PluginDescriptor = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
+        name = "{Vendor}: {Device}",
+        // 1-2 zdania po angielsku: co robi i jaki sprzet jest potrzebny (pokazywane pod nazwa)
+        description = "{What it does}. {Which devices or accessories it needs}.",
         version = version,
         capabilities = getCapabilities(),
         methods = listOf(
@@ -319,7 +322,9 @@ Krytyczne elementy kazdego `<service>`:
 - `android:exported="true"`
 - intent-filter: `dev.duma.android.hal.HARDWARE_PLUGIN`
 - meta-data `plugin.id` -- MUSI zgadzac sie z `pluginId` w klasie pluginu
-- meta-data `plugin.label` -- czytelna etykieta
+- meta-data `plugin.label` -- czytelna etykieta, tylko informacyjna: rdzen jej nie czyta. Nazwa
+  i opis widoczne w aplikacji i w `system.describe` pochodza z `PluginDescriptor.name` /
+  `PluginDescriptor.description`
 
 ### 4.3 Klasa serwisu
 
@@ -412,6 +417,7 @@ class {Device}Interface : HalPlugin {
         val {DEVICE}_CONTRACT = InterfaceContract(
             interfaceId = "{device}",
             version = 1,
+            description = "{What the interface is for, without device models}.",
             methods = listOf(
                 MethodDescriptor("{device}.{operacja1}", "Opis", PERMISSION,
                     exampleParameters = "{}", exampleOutput = "{}"),

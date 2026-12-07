@@ -37,7 +37,8 @@ class AidlPluginContextCompatibilityTest {
         override fun isSupported() = true
         override fun getCapabilities() = listOf("test.plugin")
         override fun execute(method: String, jsonParams: String) = CommandResult.Success("{}")
-        override fun getDescriptorJson() = """{"pluginId":"test.plugin","name":"test","version":1,"capabilities":["test.plugin"],"groups":[]}"""
+        var descriptor = """{"pluginId":"test.plugin","name":"test","version":1,"capabilities":["test.plugin"],"groups":[]}"""
+        override fun getDescriptorJson() = descriptor
         override fun registerEventCallback(callback: IPluginEventCallback) { registered = callback }
         override fun unregisterEventCallback(callback: IPluginEventCallback) {
             if (registered === callback) registered = null
@@ -47,6 +48,23 @@ class AidlPluginContextCompatibilityTest {
         override fun getSettingsJson() = "[]"
         override fun onSettingChanged(key: String, value: Boolean) = Unit
         override fun getKeyboardFilterRulesJson() = "[]"
+    }
+
+    @Test
+    fun `descriptor without description decodes to null`() {
+        assertEquals(null, AidlPluginAdapter(FakeHardwarePlugin()).getDescriptor().description)
+    }
+
+    @Test
+    fun `descriptor carries description and tolerates fields from a newer contract`() {
+        val hardware = FakeHardwarePlugin().apply {
+            descriptor = """{"pluginId":"test.plugin","name":"test","description":"A test plugin.","version":1,""" +
+                """"capabilities":["test.plugin"],"groups":[],"futureField":{"x":1},""" +
+                """"definesInterfaces":[{"interfaceId":"t","methods":[],"description":"Test interface.","futureFlag":true}]}"""
+        }
+        val descriptor = AidlPluginAdapter(hardware).getDescriptor()
+        assertEquals("A test plugin.", descriptor.description)
+        assertEquals("Test interface.", descriptor.definesInterfaces.single().description)
     }
 
     @Test

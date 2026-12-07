@@ -315,6 +315,7 @@ class Msr605xPlugin(
     private fun fullDescriptor() = PluginDescriptor(
         pluginId = pluginId,
         name = "MSR605X: Magnetic Card Reader/Writer",
+        description = "Reads and writes magnetic stripe cards with the MSR605X USB reader/writer. Works on any device with USB host support.",
         version = version,
         capabilities = getCapabilities(),
         interfaces = listOf(

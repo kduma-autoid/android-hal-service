@@ -390,6 +390,7 @@ class ServiceCommandHandler(
                     add(buildJsonObject {
                         put("pluginId", desc.pluginId)
                         put("name", desc.name)
+                        desc.description?.let { put("description", it) }
                         put("version", desc.version)
                         if (desc.experimental) {
                             put("experimental", true)
@@ -451,6 +452,7 @@ class ServiceCommandHandler(
                         put("kind", "interface")
                         put("interfaceId", contract.interfaceId)
                         put("version", contract.version)
+                        contract.description?.let { put("description", it) }
                         if (contract.experimental) {
                             put("experimental", true)
                             put("experimentalActive", expUsable)

@@ -392,6 +392,7 @@ class SunmiCameraScannerPlugin internal constructor(
 
     private fun descriptor() = PluginDescriptor(
         pluginId = ID, name = "Sunmi: Scanner (Camera)", version = version,
+        description = "Reads barcodes with the device camera, decoded by Sunmi's camera scanner SDK with no Sunmi UI. On the D3 Mini and T2 Mini this is the built-in scanner.",
         capabilities = getCapabilities(),
         // Lowest of the barcodeScanner providers: a camera reads slower than a scanner head.
         interfaces = listOf(InterfaceBinding("barcodeScanner", priority = 40)),

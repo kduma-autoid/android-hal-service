@@ -19,7 +19,7 @@ import kotlinx.coroutines.sync.withLock
 
 /**
  * HAL plugin wrapping the Sunmi DockerManager/IDockerController SDK.
- * Controls reverse power on the SUNMI FLEX 3 docking station.
+ * Controls reverse power on the SUNMI CPad docking station.
  * Binds directly to the Docker controller service via AIDL.
  *
  * @param context Android Context needed to bind Docker controller service.
@@ -59,6 +59,7 @@ class SunmiDockerPlugin(
     private fun fullDescriptor(): PluginDescriptor = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
         name = "Sunmi: Docker Service",
+        description = "Controls reverse power on the Sunmi CPad docking station.",
         version = version,
         experimental = true,
         capabilities = getCapabilities(),
