@@ -1,5 +1,8 @@
 # Pluginy — implementacja
 
+Urządzenia emulujące klawiaturę (skanery, czytniki kart) zgłaszają się do wspólnego filtra klawiatury HAL:
+[`keyboard-filter.md`](keyboard-filter.md).
+
 ## plugin-sunmi-printer-lib: SunmiPrinterPlugin
 
 Stub — drukarka Sunmi.
@@ -136,7 +139,9 @@ subskrypcja `barcodeScanner.onScan@sunmi.scanner.inner` filtruje konkretny skane
 
 | plugin | priority | build |
 |--------|----------|-------|
-| `sunmi.scanner.inner` (`SunmiInnerScannerPlugin`) | 100 (default) | sunmi stable + development |
+| [`sunmi.scanner.ss2222`](sunmi-ss2222.md) (`SunmiSs2222ScannerPlugin`) | 110 (gdy USB jest gotowe) | sunmi stable + development, Sunmi bundle, AAR |
+| [`newland.scanner.cem200`](newland-cem200.md) (`NewlandCem200ScannerPlugin`) | 105 (gdy USB jest gotowe) | wbudowany w flavor `sunmi`; inne buildy — osobne APK `plugin-newland-bundle` |
+| `sunmi.scanner.inner` (`SunmiInnerScannerPlugin`) | 100 | sunmi stable + development |
 | `sunmi.scanner.external` (`SunmiExternalScannerPlugin`) | 50 | sunmi development (experimental) |
 | `sunmi.scanner.camera` (`SunmiCameraScannerPlugin`) | 40 | sunmi development (experimental) |
 

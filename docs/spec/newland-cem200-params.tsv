@@ -1,0 +1,314 @@
+tag	subtag	current	factory	range	values from the manual's setup codes
+128	DEF				
+128	ENA	1	1	0-1	1=Enable Code 128; 0=Disable Code 128
+128	MIN	1	1	1-127	
+128	MAX	48	48	1-127	
+16K	DEF				
+16K	ENA	0	0	0-1	1=Enable Code 16K; 0=Disable Code 16K
+16K	MIN	1	1	1-127	
+16K	MAX	80	80	1-127	
+232	BAD	3	3	0-8	8=115200; 7=57600; 6=38400; 5=19200; 4=14400; 3=9600; 2=4800; 1=2400; 0=1200
+232	PAR	0	0	0-2	0=None; 1=Even Parity; 2=Odd Parity
+232	STP	0	0	0-1	0=1 Stop Bit; 1=
+232	DAT	0	0	0-1	1=7 Data Bits; 0=8 Data Bits
+AID	ENA	0	0	0-1	0=Disable AIM ID Prefix; 1=Enable AIM ID Prefix
+AIM	DEF				
+AIM	ENA	1	1	0-1	1=Enable AIM 128; 0=Disable AIM 128
+AIM	MIN	1	1	1-127	
+AIM	MAX	48	48	1-127	
+ALL	ENA			0-1	1=Enable All Symbologies; 0=Disable All Symbologies
+ALL	1DC			0-1	1=Enable 1D Symbologies; 0=Disable 1D Symbologies
+ALL	2DC			0-1	1=Enable 2D Symbologies; 0=Disable 2D Symbologies
+ALL	PST			0-1	
+APL	DEF				
+APL	ENA	0	0	0-1	1=Enable Australian Postal; 0=Disable Australian Postal
+ATS	ENA	0	0	0-1	0=Disable Auto Sleep; 1=Enable Auto Sleep
+ATS	DUR	3	3	1-36000	
+AUT	OUR	1	1	0-1	0=Off; 1=On
+AZT	DEF				
+AZT	ENA	0	0	0-1	1=Enable Aztec Code; 0=Disable Aztec Code
+AZT	MIN	1	1	1-65535	
+AZT	MAX	6144	6144	1-65535	
+AZT	MUL	1	1	1-8	
+AZT	MOD	1	1	1-3	
+AZT	ECI	0	0	0-1	0=Disable Aztec ECI Output; 1=Enable Aztec ECI Output
+AZT	ENC	0	0	0-2	0=Default Character Encoding; 1=UTF-8; 2=Automatically Select UTF-8 or Code Page
+AZT	INV	0	0	0-2	
+C11	DEF				
+C11	ENA	0	0	0-1	1=Enable Code 11; 0=Disable Code 11
+C11	MIN	4	4	1-127	
+C11	MAX	48	48	1-127	
+C11	CHK	0	0	0-5	0=Disable; 1=One Check Character, MOD11; 2=Two Check Characters, MOD11/MOD11; 3=Two Check Characters, MOD11/MOD9; 4=One Check Character, MOD11 (Len<=10); 5=One 
+C11	TCK	1	1	0-1	0=Do Not Transmit Code 11 Check Character; 1=Transmit Code 11 Check Character
+C39	DEF				
+C39	ENA	1	1	0-1	1=Enable Code 39; 0=Disable Code 39
+C39	MIN	1	1	1-127	
+C39	MAX	48	48	1-127	
+C39	CHK	0	0	0-2	0=Disable; 1=Do Not Transmit Check Character After Verification; 2=Transmit Check Character After Verification
+C39	TSC	0	0	0-1	0=Do Not Transmit Start/Stop Character; 1=Transmit Start/Stop Character
+C39	ASC	0	0	0-1	0=Disable Code 39 Full ASCII; 1=Enable Code 39 Full ASCII
+C39	E32	0	0	0-1	0=Disable Code 32; 1=Enable Code 32
+C39	S32	0	0	0-1	0=Disable Code 32 Prefix; 1=Enable Code 32 Prefix
+C39	T32	0	0	0-1	0=Do Not Transmit Code 32 Start/Stop Character; 1=Transmit Code 32 Start/Stop Character
+C39	C32	0	0	0-1	0=Do Not Transmit Code 32 Check Character; 1=Transmit Code 32 Check Character
+C49	DEF				
+C49	ENA	0	0	0-1	1=Enable Code 49; 0=Disable Code 49
+C49	MIN	1	1	1-127	
+C49	MAX	80	80	1-127	
+C93	DEF				
+C93	ENA	1	1	0-1	1=Enable Code 93; 0=®C93ENAO
+C93	MIN	1	1	1-127	
+C93	MAX	48	48	1-127	
+CBA	DEF				
+CBA	ENA	0	0	0-1	1=Enable Codabar; 0=Disable Codabar
+CBA	MIN	2	2	1-127	
+CBA	MAX	60	60	1-127	
+CBA	CHK	0	0	0-2	0=Disable; 1=Do Not Transmit Check Character After Verification; 2=Transmit Check Character After Verification
+CBA	TSC	0	0	0-1	0=Do Not Transmit Start/Stop Character; 1=Transmit Start/Stop Character
+CBA	SCF	0	0	0-3	0=ABCDIABCD as the Start/Stop Character; 1=ABCD/TN*E as the Start/Stop Character; 2=abcd/abcd as the Start/Stop Character; 3=
+CHP	DEF				
+CHP	ENA	0	0	0-1	1=Enable China Post 25; 0=Disable China Post 25
+CHP	MIN	1	1	1-127	
+CHP	MAX	48	48	1-127	
+CHP	CHK	0	0	0-2	0=Disable; 1=Do Not Transmit Check Character After Verification; 2=Transmit Check Character After Verification
+CID	ENA	0	0	0-1	0=Disable Code ID Prefix; 1=Enable Code ID Prefix
+CID	DEF				
+CID	002	6A	6A	01-FF	
+CID	003	6A	6A	01-FF	
+CID	004	64	64	01-FF	
+CID	005	64	64	01-FF	
+CID	006	63	63	01-FF	
+CID	007	63	63	01-FF	
+CID	008	65	65	01-FF	
+CID	009	65	65	01-FF	
+CID	010	65	65	01-FF	
+CID	011	76	76	01-FF	
+CID	013	62	62	01-FF	
+CID	015	61	61	01-FF	
+CID	017	69	69	01-FF	
+CID	019	58	58	01-FF	
+CID	020	58	58	01-FF	
+CID	023	67	67	01-FF	
+CID	024	42	42	01-FF	
+CID	025	49	49	01-FF	
+CID	026	66	66	01-FF	
+CID	027	6E	6E	01-FF	
+CID	028	48	48	01-FF	
+CID	029	6D	6D	01-FF	
+CID	031	52	52	01-FF	
+CID	032	72	72	01-FF	
+CID	033	73	73	01-FF	
+CID	034	7A	7A	01-FF	
+CID	035	75	75	01-FF	
+CID	036	78	78	01-FF	
+CID	042	52	52	01-FF	
+CID	043	58	58	01-FF	
+CID	096	50	50	01-FF	
+CID	097	4D	4D	01-FF	
+CID	098	78	78	01-FF	
+CID	099	4C	4C	01-FF	
+CID	100	4B	4B	01-FF	
+CID	101	41	41	01-FF	
+CID	102	4A	4A	01-FF	
+CID	132	58	58	01-FF	
+CID	133	58	58	01-FF	
+CPN	ENA	0	0	0-2	0=Off; 1=Allow Concatenation; 2=Require Concatenation
+CPN	GS1	0	0	0-1	0=GS1 Output Off; 1=GS1 Output On
+CPR	ENA	0	0	0-1	0=Disable Custom Prefix; 1=Enable Custom Prefix
+CPR	SET			00-FF	
+CSU	ENA	0	0	0-1	0=Disable Custom Suffix; 1=Enable Custom Suffix
+CSU	SET			00-FF	
+DET	SET	100	100	1-3000	
+DET	PFN	0	0	0-1	1=Digital Barcode; 0=Printed Barcode
+DMC	DEF				
+DMC	ENA	0	0	0-1	1=Enable Data Matrix; 0=Disable Data Matrix
+DMC	MIN	1	1	1-65535	
+DMC	MAX	6144	6144	1-65535	
+DMC	DOU	0	0	0-2	0=Single Data Matrix Only; 1=Twin Data Matrix Only; 2=Both Single & Twin
+DMC	REC	0	0	0-1	1=Enable Rectangular Barcode; 0=Disable Rectangular Barcode
+DMC	INV	2	2	0-2	0=Decode Regular Data Matrix Barcodes Only; 1=Decode Inverse Data Matrix Barcodes Only; 2=Decode Both
+DMC	ECI	0	0	0-1	0=Disable Data Matrix ECI Output; 1=Enable Data Matrix ECI Output
+DMC	ENC	0	0	0-2	0=Default Character Encoding; 1=UTF-8; 2=Automatically Select UTF-8 or Code Page
+E13	DEF				
+E13	ENA	1	1	0-1	1=Enable EAN-13; 0=Disable EAN-13
+E13	CHK	2	2	1-2	2=Transmit EAN-13 Check Character; 1=Do Not Transmit EAN-13 Check Character
+E13	AD2	0	0	0-1	0=Disable 2-Digit Add-On Code; 1=Enable 2-Digit Add-On Code
+E13	AD5	0	0	0-1	0=Disable 5-Digit Add-On Code; 1=Enable 5-Digit Add-On Code
+E13	REQ	0	0	0-1	0=EAN-13 Add-On Code Not Required; 1=EAN-13 Add-On Code Required
+E13	290	0	0	0-1	0=Do Not Require Add-On Code; 1=Require Ada-On Code
+E13	378	0	0	0-1	0=Do Not Require Add-On Code; 1=Require Add-On Code
+E13	414	0	0	0-1	0=Do Not Require Add-On Code; 1=Require Add-On Code
+E13	434	0	0	0-1	0=Do Not Require Add-On Code; 1=Require Add-On Code
+EA8	DEF				
+EA8	ENA	1	1	0-1	1=Enable EAN-8; 0=Disable EAN-8
+EA8	CHK	2	2	1-2	2=Transmit EAN-8 Check Character; 1=Do Not Transmit EAN-8 Check Character
+EA8	AD2	0	0	0-1	0=Disable 2-Digit Add-On Code; 1=Enable 2-Digit Add-On Code
+EA8	AD5	0	0	0-1	0=Disable 5-Digit Add-On Code; 1=Enable 5-Digit Add-On Code
+EA8	REQ	0	0	0-1	0=EAN-8 Add-On Code Not Required; 1=EAN-8 Add-On Code Required
+EA8	EXP	0	0	0-1	0=Do Not Convert EAN-8 to EAN-13; 1=Convert EAN-8 to EAN-13
+EXP	LVL	2	2	0|2|5	0=Normal Mode; 2=Screen Mode; 5=Barcode Pay Mode
+EXP	LEN	0	0	0-1	
+EXP	LUM	80	80	1-255	
+EXP	EEN	1	1	0-1	
+EXP	EMX	100	100	31-8000	
+EXP	EMN	100	100	31-8000	
+EXP	GEN	1	1	0-1	
+EXP	GMX	16	16	1-33	
+EXP	GMN	16	16	1-33	
+GRB	ENA	1	1	0-1	1=On; 0=Off
+GRB	VLL	20	20	1-20_Low:5|Medium:12|Loud:20	20=Loud; 12=Medium; 5=Low
+GRB	DUR	80	80	20-300_Short:40|Medium:80|Long:120	40=Short (40ms); 80=Medium (80ms); 120=Long (120ms)
+GRB	FRQ	2730	2730	20-20000_Lowest:800|Low:1600|Medium:2730|High:4200	800=Extra Low (800Hz); 2620=(HOZ) MO; 2730=Medium (2730Hz); 4200=
+GRD	ENA	0	0	0-1	1=Enable Good Read Delay; 0=Disable Good Read Delay
+GRD	DUR	500	500	1-3600000	
+GRL	ENA	1	1	0-1	1=On; 0=Off
+GRL	DUR	400	400	1-10000_Short:20|Medium:120|Long:220|Prolonged:320	20=Short (20ms); 120=Medium (120ms); 220=Long (220ms); 320=Prolonged (320ms)
+GRL	CLR	2	2	2	2=Green
+GS1	DEF				
+GS1	ENA	1	1	0-1	1=Enable GS1-128; 0=Disable GS1-128
+GS1	MIN	1	1	1-127	
+GS1	MAX	48	48	1-127	
+GS1	AIP	0	0	0-1	0=Do Not Surround GS1 Al's with Parentheses; 1=Surround GS1 Al's with Parentheses
+I14	DEF				
+I14	ENA	0	0	0-2	0=Disable ITF-14; 1=Enable ITF-14 But Do Not Transmit Check Character; 2=Enable ITF-14 and Transmit Check Character
+I25	DEF				
+I25	ENA	1	1	0-1	1=Enable Interleaved 2 of 5; 0=Disable Interleaved 2 of 5
+I25	MIN	6	6	1-127	
+I25	MAX	80	80	1-127	
+I25	CHK	0	0	0-2	0=Disable; 1=Do Not Transmit Check Character After Verification; 2=Transmit Check Character After Verification
+I25	FBB	0	0	0-2	
+ILG	DEF				
+ILG	ENA	0	0	0-1	1=Enable USPS Intelligent Mail; 0=Disable USPS Intelligent Mail
+ILL	SCN	1	1	0-2	1=Normal; 0=Off; 2=Always On; 2;SCNMOD2;ORTSET2000;=
+ILL	CLR	1	1	1	
+ISB	DEF				
+ISB	ENA	1	1	0-1	1=Enable ISBN; 0=Disable ISBN
+ISB	T10	1	1	0-1	1=ISBN-10; 0=ISBN-13
+ISS	DEF				
+ISS	ENA	1	1	0-1	1=Enable ISSN; 0=Disable ISSN
+IT6	DEF				
+IT6	ENA	0	0	0-2	0=Disable ITF-6; 1=Enable ITF-6 But Do Not Transmit Check Character; 2=Enable ITF-6 and Transmit Check Character
+JPP	DEF				
+JPP	ENA	0	0	0-1	1=Enable Japan Post
+KBW	CTY	0	0	0-19|21-28	0=U.S. (English); 1=Belgium; 2=Brazil; 3=Canada (French); 4=Czechoslovakia; 5=Denmark; 6=Finland (Swedish); 7=France; 8=Germany/ Austria; 9=Greece; 10=Hungary; 
+KBW	BUC	0	0	0-1	0=Do Not Beep on Unknown Character; 1=Beep on Unknown Character
+KBW	ALT	0	0	0-1	0=Emulate ALT+Keypad OFF; 1=Emulate ALT+Keypad ON
+KBW	ALZ	1	1	0-1	1=On; 0=Off
+KBW	FKM	0	0	0-2	0=Disable; 1=CtrI+ASCII Mode; 2=Alt+Keypad Mode
+KBW	DLY	0	0	0-100_No:0|Short:20|Long:40	0=No Delay; 40=Long Delay (40ms); 20=Short Delay (20ms)
+KBW	CAP	0	0	0-3	0=Caps Lock OFF, Non-Japanese Keyboard; 1=Caps Lock ON, Non-Japanese Keyboard; 2=Caps Lock OFF, Japanese Keyboard; 3=Caps Lock ON, Japanese Keyboard
+KBW	CAS	0	0	0-3	0=No Case Conversion; 1=Convert All to Upper Case; 2=Convert All to Lower Case
+KBW	NUM	0	0	0-1	0=Do Not Emulate Numeric Keypad 1; 1=Emulate Numeric Keypad 1
+KBW	NCH	0	0	0-1	0=Do Not Emulate Numeric Keypad 2; 1=Emulate Numeric Keypad 2
+KBW	FAS	0	0	0-1	0=Fast Mode Offr; 1=Fast Mode On
+KBW	POR	7	7	0-9	0=1ms; 1=2ms; 2=3ms; 3=4ms; 4=5ms; 5=6ms; 6=7ms; 7=8ms; 8=9ms; 9=10ms
+KBW	CPG	0	0	0-12	0=Code Page 1252 (West European Latin); 1=Code Page 1251 (Cyrillic); 2=Code Page 1250 (Central and East European Latin); 3=Code Page 1253 (Greek); 4=Code Page 1
+KBW	CPU	0	0	0-1	0=Off; 1=On
+KIX	DEF				
+KIX	ENA	0	0	0-1	1=Enable KIX Post; 0=Disable KIX Post
+L25	DEF				
+L25	ENA	0	0	0-1	1=Enable Industrial 25; 0=Disable Industrial 25
+L25	MIN	6	6	1-127	
+L25	MAX	48	48	1-127	
+L25	CHK	0	0	0-2	0=Disable; 1=Do Not Transmit Check Character After Verification; 2=Transmit Check Character After Verification
+M25	DEF				
+M25	ENA	0	0	0-1	1=Enable Matrix 2 of 5; 0=Disable Matrix 2 of 5
+M25	MIN	4	4	1-127	
+M25	MAX	80	80	1-127	
+M25	CHK	0	0	0-2	0=Disable; 1=Do Not Transmit Check Character After Verification; 2=Transmit Check Character After Verification
+MIR	ROR	0	0	0-3	0=Do Not Flip; 1=Flip Horizontally; 2=Flip Vertically; 3=Flip Horizontally & Vertically
+MPD	DEF				
+MPD	ENA	0	0	0-1	1=Enable Micro PDF417; 0=Disable Micro PDF417
+MPD	MIN	1	1	1-65535	
+MPD	MAX	6144	6144	1-65535	
+MQR	DEF				
+MQR	ENA	0	0	0-1	1=Enable Micro QR; 0=Disable Micro QR
+MQR	MIN	1	1	1-65535	
+MQR	MAX	6144	6144	1-65535	
+MSI	DEF				
+MSI	ENA	0	0	0-1	1=Enable MSI-Plessey; 0=Disable MSI-Plessey
+MSI	MIN	4	4	1-127	
+MSI	MAX	48	48	1-127	
+MSI	CHK	1	1	0-3	0=Disable; 1=One Check Character, MOD10; 2=Two Check Characters, MOD10/MOD10; 3=Two Check Characters, MOD10/MOD11
+MSI	TCK	1	1	0-1	1=Transmit MSI-Plessey Check Character; 0=Do Not Transmit MSI-Plessey Check Character
+MXC	DEF				
+MXC	ENA	0	0	0-1	1=Enable Maxicode; 0=Disable Maxicode
+MXC	MIN	1	1	1-65535	
+MXC	MAX	6144	6144	1-65535	
+NGR	ENA	0	0	0-1	0=Bad Read Message OFF; 1=Bad Read Message ON
+NGR	SET	4E47	4E47	00-FF	
+ORT	SET	10000	10000	0-3600000	
+PAC	KAG	0	0	0-2	0=Disable Data Packing; 1=Enable Data Packing, Format 1; 2=Enable Data Packing, Format 2
+PDF	DEF				
+PDF	ENA	0	0	0-1	1=Enable PDF417; 0=Disable PDF417
+PDF	MIN	1	1	1-65535	
+PDF	MAX	6144	6144	1-65535	
+PDF	DOU	0	0	0-2	0=Single PDF417 Only; 1=Twin PDF417 Only; 2=Both Single & Twin
+PDF	INV	2	2	0-2	0=Decode Regular PDF417 Barcodes Only; 1=Decode Inverse PDF417 Barcodes Only; 2=Decode Both
+PDF	ECI	0	0	0-1	0=Disable PDF417 ECI Output; 1=DPDFECI1
+PDF	ENC	0	0	0-2	0=Default Character Encoding; 1=UTF-8; 2=Automatically Select UTF-8 or Code Page
+PLA	DEF				
+PLA	ENA	0	0	0-1	1=Enable USPS Planet; 0=Disable USPS Planet
+PLA	CHK	2	2	1-2	1=Do Not Transmit USPS Planet Check Character; 2=Transmit USPS Planet Check Character
+PLY	DEF				
+PLY	ENA	0	0	0-1	1=Enable Plessey; 0=Disable Plessey
+PLY	MIN	4	4	1-127	
+PLY	MAX	48	48	1-127	
+PLY	CHK	0	0	0-2	0=Disable; 1=Do Not Transmit Check Character After Verification; 2=Transmit Check Character After Verification
+PNT	DEF				
+PNT	ENA	0	0	0-1	1=Enable USPS Postnet; 0=Disable USPS Postnet
+PNT	CHK	2	2	1-2	1=Do Not Transmit USPS Postnet Check Character; 2=Transmit USPS Postnet Check Character
+PWB	ENA	1	1	0-1	1=On; 0=Off
+QRC	DEF				
+QRC	ENA	1	1	0-1	1=Enable QR Code; 0=Disable QR Code
+QRC	MIN	1	1	1-65535	
+QRC	MAX	6144	6144	1-65535	
+QRC	DOU	0	0	0-2	0=Single QR Code Only; 1=Twin QR Codes Only; 2=Both Single & Twin
+QRC	INV	2	2	0-2	0=Decode Regular QR Barcodes Only; 1=Decode Inverse QR Barcodes Only; 2=Decode Both
+QRC	ECI	0	0	0-1	0=Disable QR ECI Output; 1=Enable QR ECI Output
+QRC	ENC	0	0	0-1|3	0=Default Character Encoding; 1=UTF-8; 3=Automatically Select UTF-8 or Code Page
+QRC	URL	0	0	0-1	0=Disable URL QR; 1=Enable URL QR
+QRC	URS	48545450|68747470	48545450|68747470	00-FF	
+ROY	DEF				
+ROY	ENA	0	0	0-1	1=Enable Royal Mail; 0=Disable Royal Mail
+RRD	ENA	1	1	0-1	1=Enable Reread Timeout; 0=Disable Reread Timeout
+RRD	DUR	300	300	0-3600000	
+RRD	REN	1	1	0-1	1=Reread Timeout Reset On; 0=Reread Timeout Reset Off
+RSS	DEF				
+RSS	ENA	1	1	0-1	1=Enable GS1 Databar; 0=Disable GS1 Databar
+RSS	TAI	1	1	0-1	1=Transmit Application Identifier "01"; 0=Do Not Transmit Application Identifier "011
+S25	DEF				
+S25	ENA	0	0	0-1	1=Enable Standard 25; 0=Disable Standard 25
+S25	MIN	6	6	1-127	
+S25	MAX	48	48	1-127	
+S25	CHK	0	0	0-2	0=Disable; 1=Do Not Transmit Check Character After Verification; 2=Transmit Check Character After Verification
+SAF	LVL	0	0	0-3	0=Security Level 1; 1=z елат Лunces; 2=Security Level 3; 3=
+SCN	MOD	2	2	0|2-4|7|15	0=Level Mode; 2=Sense Mode; 3=Continuous Mode; 4=Pulse Mode; 7=Batch Mode; 15=Advanced Mode
+SCN	INV	0	0	0-36000	
+SCN	ENA	1	1	0-1	
+SCN	TCE	0	0	0-1	0=Disable Trigger Commands; 1=Enable Trigger Commands
+SCN	TCT	015404	015404	00-FF	
+SCN	TCP	015004	015004	00-FF	
+SCN	TQT				
+SCN	TQP				
+SEN	LVL	6	6	1-20_Low:14|Medium:11|High:8|Enhanced:5	14=Low Sensitivity; 11=Medium Sensitivity; 8=High Sensitivity; 5=Enhanced Sensitivity
+SEN	AGR	1	1	0-1	0=Enter the Detection State; 1=Enter the Reading State
+SEN	IST	200	200	0-3000	
+TSU	ENA	1	1	0-1	0=Disable Terminating Character Suffix; 1=Enable Terminating Character Suffix
+TSU	SET	0D	0D	00-FF	0D=Set Terminating Character to CR (0x0D); 0D0A=Set Terminating Character to CRLF (0xOD,0x0A)
+UPA	DEF				
+UPA	ENA	1	1	0-1	1=Enable UPC-A; 0=Disable UPC-A
+UPA	CHK	2	2	1-2	2=Transmit UPC-A Check Character; 1=Do Not Transmit UPC-A Check Character
+UPA	AD2	0	0	0-1	0=Disable 2-Digit Add-On Code; 1=Enable 2-Digit Add-On Code
+UPA	AD5	0	0	0-1	0=Disable 5-Digit Add-On Code; 1=Enable 5-Digit Add-On Code
+UPA	REQ	0	0	0-1	0=UPC-A Add-On Code Not Required; 1=UPC-A Add-On Code Required
+UPA	PRE	1	1	0-2	0=No Preamble; 1=System Character; 2=System Character & Country Code
+UPE	DEF				
+UPE	ENA	0	0	0-1	1=Enable UPC-E; 0=Disable UPC-E
+UPE	EN0	1	1	0-1	1=Enable UPC-E0; 0=Disable UPC-E0
+UPE	EN1	0	0	0-1	1=Enable UPC-E1; 0=Disable UPC-E1
+UPE	CHK	2	2	1-2	2=Transmit UPC-E Check Character; 1=Do Not Transmit UPC-E Check Character
+UPE	AD2	0	0	0-1	0=Disable 2-Digit Add-On Code; 1=Enable 2-Digit Add-On Code
+UPE	AD5	0	0	0-1	0=Disable 5-Digit Add-On Code; 1=Enable 5-Digit Add-On Code
+UPE	REQ	0	0	0-1	0=UPC-E Add-On Code Not Required; 1=UPC-E Add-On Code Required
+UPE	PRE	1	1	0-2	1=System Character; 0=No Preamble; 2=System Character & Country Code

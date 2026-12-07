@@ -130,11 +130,15 @@ dependencies {
     // Dymo M10 USB postal scale: same arrangement — built in only in the sunmi flavour, elsewhere from
     // the standalone bundle APK (:plugins:dymo:plugin-dymo-bundle).
     add("sunmiImplementation", project(":plugins:dymo:plugin-dymo-m10-lib"))
+    // Newland CEM200 USB scanner (Sunmi's "CPad Price Checker"): same arrangement — built in only in the sunmi
+    // flavour, elsewhere from the standalone bundle APK (:plugins:newland:plugin-newland-bundle).
+    add("sunmiImplementation", project(":plugins:newland:plugin-newland-scanner-cem200-lib"))
     // Sunmi plugins shared by both sunmi builds (production subset). Added to the `sunmi` device
     // flavour, so they land in both sunmiStable and sunmiDevelopment; AGP matches each plugin's
     // `stability` variant to the app's (stable → experimental compiled out, development → kept).
     val sunmiCommonPlugins = listOf(
         ":plugins:sunmi:plugin-sunmi-scanner-lib",
+        ":plugins:sunmi:plugin-sunmi-scanner-ss2222-lib",
         ":plugins:sunmi:sunmiperipher:plugin-sunmi-statuslight-lib",
         ":plugins:sunmi:sunmiperipher:plugin-sunmi-nfc-lib",
         ":plugins:sunmi:sunmiperipher:plugin-sunmi-screen-lib",

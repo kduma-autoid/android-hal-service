@@ -39,4 +39,7 @@ dependencies {
     implementation(libs.ktor.server.content.negotiation)
     implementation(libs.ktor.serialization.kotlinx.json)
     implementation(libs.ktor.server.cors)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.ktor.server.websockets)
 }

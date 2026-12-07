@@ -174,6 +174,9 @@ class DashboardActivity : AppCompatActivity() {
         }
 
         drawerLayout = DrawerLayout(this).apply {
+            // It holds the focus, in touch mode too. A key press (a scanner typing) would draw the focus
+            // highlight over the whole screen, and touching it does not take that away again.
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) defaultFocusHighlightEnabled = false
             addView(mainContent)
             addView(navigationView)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -193,7 +196,9 @@ class DashboardActivity : AppCompatActivity() {
         setContentView(drawerLayout)
 
         requestMissingPermissions()
-        autoStartService()
+        // Only when opened, not when recreated: a keyboard coming or going does that, such as a scanner
+        // handed back on Stop, and it would start the service the user has just stopped.
+        if (savedInstanceState == null) autoStartService()
     }
 
     override fun onResume() {
@@ -245,9 +250,7 @@ class DashboardActivity : AppCompatActivity() {
                 marginEnd = 8
             }
             setOnClickListener {
-                val intent = Intent(this@DashboardActivity, HalService::class.java)
-                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
-                else startService(intent)
+                HalServiceLauncher.start(this@DashboardActivity)
                 pollServiceReady()
             }
         })
@@ -257,7 +260,7 @@ class DashboardActivity : AppCompatActivity() {
                 marginStart = 8
             }
             setOnClickListener {
-                stopService(Intent(this@DashboardActivity, HalService::class.java))
+                HalServiceLauncher.stop(this@DashboardActivity)
                 refreshCurrentTab()
             }
         })
@@ -1066,9 +1069,7 @@ class DashboardActivity : AppCompatActivity() {
 
     private fun autoStartService() {
         if (!HalService.isServiceRunning) {
-            val intent = Intent(this, HalService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
-            else startService(intent)
+            HalServiceLauncher.start(this)
             pollServiceReady()
         }
     }
@@ -1103,7 +1104,7 @@ class DashboardActivity : AppCompatActivity() {
     /** Stops the service and starts a fresh instance so config changes (e.g. bind address/port)
      *  take effect. */
     private fun restartService() {
-        stopService(Intent(this, HalService::class.java))
+        HalServiceLauncher.stop(this)
         lifecycleScope.launch {
             // Wait for the running instance to tear down before starting a fresh one.
             var waited = 0
@@ -1112,9 +1113,7 @@ class DashboardActivity : AppCompatActivity() {
                 waited += 100
             }
             delay(200)
-            val intent = Intent(this@DashboardActivity, HalService::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) startForegroundService(intent)
-            else startService(intent)
+            HalServiceLauncher.start(this@DashboardActivity)
             pollServiceReady()
         }
     }
