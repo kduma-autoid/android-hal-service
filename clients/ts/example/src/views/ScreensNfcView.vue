@@ -41,7 +41,6 @@ const nfc = computed(() =>
 
 const screens = ref<Record<string, string>>({});
 const loading = ref(false);
-const nfcModule = ref('');
 const nfcAlpha = ref(100);
 
 /** Current state per screen SN, from getSettings and kept up to date by screensChanged. */
@@ -145,9 +144,23 @@ function switchLabel(value: boolean | null) {
   return value === null ? 'unknown' : value ? 'on' : 'off';
 }
 
-async function setNfcModule() {
-  // On failure re-read the modules, which puts the picker back on the active one.
-  if (!(await exec(() => nfc.value!.switchModule(nfcModule.value || undefined)))) loadNfcModules();
+/** SN being switched to, until modulesChanged reports the new selection. */
+const nfcSwitchingTo = ref<string | null>(null);
+
+async function switchNfcModule(row: NfcRow) {
+  if (!nfcReady.value || row.selected || nfcSwitchingTo.value !== null) return;
+  nfcSwitchingTo.value = row.sn;
+  // The built-in reader is selected without an sn (HAL uses the device serial).
+  const ok = await exec(() => nfc.value!.switchModule(row.type === 'host' ? undefined : row.sn));
+  if (!ok) {
+    nfcSwitchingTo.value = null;
+    loadNfcModules();
+    return;
+  }
+  // Don't stay stuck if no modulesChanged comes (e.g. no event transport).
+  setTimeout(() => {
+    if (nfcSwitchingTo.value === row.sn) nfcSwitchingTo.value = null;
+  }, 10_000);
 }
 
 async function setNfcWatermark() {
@@ -196,8 +209,11 @@ function applyNfcModules(snapshot: NfcModules) {
   const modules = snapshot.modules;
   nfcModules.value = modules;
   nfcModulesAt.value = now();
-  const selected = modules.find((m) => m.selected);
-  if (selected) nfcModule.value = selected.type === 'host' ? '' : selected.sn;
+  // Other changes (e.g. the watermark) also send modulesChanged: wait for the new selection.
+  const target = nfcSwitchingTo.value;
+  if (target !== null && modules.some((m) => m.selected && (m.sn === target || (target === '' && m.type === 'host')))) {
+    nfcSwitchingTo.value = null;
+  }
   // One value shared by every module with a watermark.
   if (typeof snapshot.watermarkAlpha === 'number') nfcAlpha.value = snapshot.watermarkAlpha;
 }
@@ -241,29 +257,45 @@ const NFC_TYPE_LABELS: Record<string, string> = {
   unknown: 'Unknown',
 };
 
+interface NfcRow {
+  sn: string;
+  type?: string;
+  label: string;
+  selected?: boolean;
+  hasWatermark?: boolean;
+}
+
+function nfcLabel(m: NfcModule) {
+  // Older HAL services send only `sn`.
+  if (!m.type) return '—';
+  const model = m.type === 'subScreen' ? screens.value[m.sn] : undefined;
+  const kind = NFC_TYPE_LABELS[m.type] ?? m.type;
+  return model ? `${kind} ${model}` : kind;
+}
+
 /**
- * Options for switchModule. "" (no sn) selects the built-in reader. Until the first
- * modulesChanged event the module list is unknown, so fall back to the detected screens.
+ * Rows of the module table. Until an older HAL service sends its first modulesChanged the
+ * list is unknown, so offer the built-in reader and the detected screens to switch to.
  */
-const nfcModuleOptions = computed(() => {
+const nfcRows = computed<NfcRow[]>(() => {
   const modules = nfcModules.value;
-  if (!modules || modules.length === 0) {
+  if (!modules) {
     return [
-      { value: '', label: 'Built-in' },
-      ...screenEntries.value.map(([sn, model]) => ({ value: sn, label: `${model} (${sn})` })),
+      { sn: '', type: 'host', label: 'Built-in' },
+      ...screenEntries.value.map(([sn, model]) => ({
+        sn,
+        type: 'subScreen',
+        label: `${NFC_TYPE_LABELS.subScreen} ${model}`,
+      })),
     ];
   }
-  const options = modules
-    .filter((m) => m.type !== 'host')
-    .map((m) => {
-      const model = m.type === 'subScreen' ? screens.value[m.sn] : undefined;
-      // Older HAL services send only `sn`.
-      if (!m.type) return { value: m.sn, label: m.sn };
-      const kind = NFC_TYPE_LABELS[m.type] ?? m.type;
-      return { value: m.sn, label: `${kind}${model ? ` ${model}` : ''} (${m.sn})` };
-    });
-  const host = modules.find((m) => m.type === 'host');
-  return [{ value: '', label: host ? `Built-in (${host.sn})` : 'Built-in' }, ...options];
+  return modules.map((m) => ({
+    sn: m.sn,
+    type: m.type,
+    label: nfcLabel(m),
+    selected: m.selected,
+    hasWatermark: m.hasWatermark,
+  }));
 });
 
 function formatEventValue(e: ScreensChangedEvent) {
@@ -392,14 +424,44 @@ watch(nfcReady, onNfcReady);
   <div v-if="nfcAvailable !== false" class="card">
     <h3>NFC</h3>
 
-    <div class="nfc-row">
-      <label class="control-label">NFC module</label>
-      <select v-model="nfcModule" :disabled="!nfcReady" @change="setNfcModule">
-        <option v-for="o in nfcModuleOptions" :key="o.value" :value="o.value">
-          {{ o.label }}
-        </option>
-      </select>
+    <div class="sub-heading">
+      Modules <span class="muted">(getModules / modulesChanged<template v-if="nfcModulesAt">, {{ nfcModulesAt }}</template>)</span>
+      <button class="btn btn-refresh btn-small" :disabled="!nfcReady" @click="loadNfcModules">Refresh</button>
     </div>
+    <div v-if="nfcModules === null" class="hint">
+      Module list not available yet. Older HAL services send it only with modulesChanged, so
+      switch the module to get one.
+    </div>
+    <div v-if="nfcModules?.length === 0" class="empty-msg">Event reported no modules.</div>
+    <table v-else class="ev-table nfc-table">
+      <thead>
+        <tr><th></th><th>module</th><th>SN</th><th>watermark</th></tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="m in nfcRows"
+          :key="m.sn || m.label"
+          :class="{ selected: m.selected, clickable: nfcReady && !m.selected && nfcSwitchingTo === null }"
+          @click="switchNfcModule(m)"
+        >
+          <td>
+            <input
+              type="radio"
+              name="nfc-module"
+              :checked="m.selected === true"
+              :disabled="!nfcReady || nfcSwitchingTo !== null"
+              @click.prevent
+            />
+          </td>
+          <td>
+            {{ m.label }}
+            <span v-if="nfcSwitchingTo === m.sn" class="muted">switching…</span>
+          </td>
+          <td><code v-if="m.sn">{{ m.sn }}</code><span v-else class="muted">device serial</span></td>
+          <td>{{ m.hasWatermark === undefined ? '—' : m.hasWatermark ? 'yes' : 'no' }}</td>
+        </tr>
+      </tbody>
+    </table>
 
     <div v-if="!activeModuleWithoutWatermark" class="nfc-row">
       <label class="control-label">Watermark</label>
@@ -416,29 +478,6 @@ watch(nfcReady, onNfcReady);
       </div>
     </div>
     <div v-else class="hint">The active module has no watermark.</div>
-
-    <div class="sub-heading">
-      Modules <span class="muted">(getModules / modulesChanged<template v-if="nfcModulesAt">, {{ nfcModulesAt }}</template>)</span>
-      <button class="btn btn-refresh btn-small" :disabled="!nfcReady" @click="loadNfcModules">Refresh</button>
-    </div>
-    <div v-if="nfcModules === null" class="empty-msg">
-      Module list not available yet. Older HAL services send it only with modulesChanged
-      (switch the NFC module to get one).
-    </div>
-    <div v-else-if="nfcModules.length === 0" class="empty-msg">Event reported no modules.</div>
-    <table v-else class="ev-table">
-      <thead>
-        <tr><th>SN</th><th>type</th><th>selected</th><th>watermark</th></tr>
-      </thead>
-      <tbody>
-        <tr v-for="m in nfcModules" :key="m.sn" :class="{ selected: m.selected }">
-          <td><code>{{ m.sn }}</code></td>
-          <td><span class="pill">{{ m.type ?? '—' }}</span></td>
-          <td>{{ m.selected === undefined ? '—' : m.selected ? 'yes' : 'no' }}</td>
-          <td>{{ m.hasWatermark === undefined ? '—' : m.hasWatermark ? 'yes' : 'no' }}</td>
-        </tr>
-      </tbody>
-    </table>
   </div>
 
   <!-- Screen events -->
@@ -696,6 +735,10 @@ h3 { margin: 0 0 12px; font-size: 14px; color: #444; text-transform: uppercase; 
   padding: 5px 6px;
   border-bottom: 1px solid #f1f1f1;
 }
+.nfc-table tr.clickable { cursor: pointer; }
+.nfc-table tr.clickable:hover td { background: rgba(30, 136, 229, 0.06); }
+.nfc-table { margin-bottom: 1rem; }
+.nfc-table td:first-child { width: 1.5rem; }
 .ev-table tr.selected td {
   background: #ecfdf5;
 }
