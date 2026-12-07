@@ -135,8 +135,9 @@ fun BroadcastEventsScreen(
                                 EmptyState(Icons.Outlined.CellTower, stringResource(R.string.conn_bc_empty_title), stringResource(R.string.conn_bc_empty_body))
                             }
                         }
-                        state.groups.forEach { group ->
-                            stickyHeader(key = "h-${group.pluginName}") {
+                        state.groups.forEachIndexed { index, group ->
+                            // Two plugins can share a display name; the index keeps the keys unique.
+                            stickyHeader(key = "h-$index-${group.pluginName}") {
                                 Surface(color = MaterialTheme.colorScheme.surface) { SectionHeader(group.pluginName) }
                             }
                             group.events.forEach { e ->
