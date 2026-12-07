@@ -10,6 +10,8 @@ thirds of the tile, details cut out rather than outlined, no second colour.
 | File | Use |
 |------|-----|
 | `hal-icon.svg` | App icon: tile + mark (512 px). Source for every app icon. |
+| `hal-icon-dev.svg` | App icon of development builds (with the DEV band), for store listings. |
+| `store/` | App store listing images and texts; `scripts/brand/export-store.sh` renders the images. |
 | `hal-plugin-icon.svg` | Plugin bundle apps: the icon **in negative** — white tile, the chip in the brand gradient, a **jigsaw piece** cut out instead of the H. |
 | `hal-mark.svg`, `hal-plugin-mark.svg` | The bare mark (H / jigsaw), one colour (`currentColor`, indigo when standalone): tray / menu bar, monochrome, small print. |
 | `hal-logo.svg`, `hal-logo-dark.svg` | Icon + "HAL Service" wordmark for light / dark backgrounds (README, docs). |
