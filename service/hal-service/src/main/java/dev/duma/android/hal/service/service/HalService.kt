@@ -8,6 +8,7 @@ import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.pm.PackageInfoCompat
 import androidx.room.Room
@@ -174,6 +175,7 @@ class HalService : Service() {
         // 5. Register vendor-specific plugins (available only in sunmi flavor)
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.printer.SunmiPrinterPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.scanner.SunmiScannerPlugin")
+        tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.scanner.ss2222.SunmiSs2222ScannerPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.statuslight.SunmiStatusLightPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.nfc.SunmiNfcPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.card.SunmiCardPlugin")
@@ -196,6 +198,7 @@ class HalService : Service() {
         // USB peripherals usable on any device flavour.
         tryRegisterPlugin("dev.duma.android.hal.plugins.msr605x.Msr605xPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.dymo.m10.DymoM10Plugin")
+        tryRegisterPlugin("dev.duma.android.hal.plugins.newland.cem200.NewlandCem200ScannerPlugin")
 
         // 6. Discover external plugins (standalone bundle APKs), and keep discovering as apps change
         pluginRegistry.discoverExternal(this)
@@ -323,11 +326,13 @@ class HalService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (HalServiceLauncher.onStarted()) stopSelf()
         return START_STICKY
     }
 
     override fun onDestroy() {
         Log.i(TAG, "HAL Service stopping...")
+        val startedAt = SystemClock.elapsedRealtime()
         Companion.isServiceRunning = false
         Companion.transportRegistry = null
         Companion.pluginRegistry = null
@@ -337,10 +342,19 @@ class HalService : Service() {
         Companion.interfacePreferenceConfig = null
         Companion.serverConfig = null
         transportRegistry.stopAll()
+        val transportsStoppedAt = SystemClock.elapsedRealtime()
         ktorServerManager.stop()
+        val serverStoppedAt = SystemClock.elapsedRealtime()
         pluginRegistry.disconnectAll(this)
         scope.cancel()
         super.onDestroy()
+        // All of this runs on the main thread: a slow step here is a frozen UI, or an ANR.
+        Log.i(
+            TAG,
+            "HAL Service stopped: transports ${transportsStoppedAt - startedAt} ms, " +
+                "server ${serverStoppedAt - transportsStoppedAt} ms, " +
+                "plugins ${SystemClock.elapsedRealtime() - serverStoppedAt} ms",
+        )
     }
 
     private fun startForegroundNotification() {

@@ -30,7 +30,7 @@ jeden:
 
 | Reguła | Dopasowuje | Kiedy |
 |--------|------------|-------|
-| `UsbDevice(vendorId, productId)` | każde zdarzenie z urządzenia wejściowego o tym VID/PID | urządzenie samo jest klawiaturą USB HID (keyboard wedge), np. skaner SS2222 (PR #9) |
+| `UsbDevice(vendorId, productId)` | każde zdarzenie z urządzenia wejściowego o tym VID/PID | urządzenie samo jest klawiaturą USB HID (keyboard wedge), np. skanery SS2222 (PR #9) i Newland CEM200 (`1EAB:1D22`) |
 
 Nowy rodzaj reguły to kolejny wariant z własnym `@SerialName`.
 
@@ -87,6 +87,7 @@ użytkownik.
 
 ## Migracja istniejących filtrów
 
-Plugin mający własną usługę dostępności (np. `Ss2222KeyboardFilterService` z PR #9) powinien ją usunąć
-(klasa, wpis w manifeście, XML, stringi), nadpisać `getKeyboardFilterRules()` regułą `UsbDevice` ze swoim VID/PID,
-a pole statusu (np. `keyboardFilterEnabled`) liczyć przez `KeyboardFilter.isEnabled`.
+Plugin mający własną usługę dostępności powinien ją usunąć (klasa, wpis w manifeście, XML, stringi),
+nadpisać `getKeyboardFilterRules()` regułą `UsbDevice` ze swoim VID/PID, a pole statusu
+(np. `keyboardFilterEnabled`) liczyć przez `KeyboardFilter.isEnabled`. Tak przeszedł SS2222 (PR #9),
+który wcześniej miał własną `Ss2222KeyboardFilterService`.
