@@ -1,7 +1,9 @@
 package dev.duma.android.hal.plugins.sunmi.scanner.camera
 
-import dev.duma.android.hal.plugins.sunmi.scanner.camera.camera.FrameSource
-import dev.duma.android.hal.plugins.sunmi.scanner.camera.decoder.BarcodeDecoder
+import dev.duma.android.hal.plugins.common.camerascanner.FrameSource
+import dev.duma.android.hal.plugins.common.camerascanner.BarcodeDecoder
+import dev.duma.android.hal.plugins.common.camerascanner.PreviewCamera
+import dev.duma.android.hal.plugins.common.camerascanner.ScanUi
 
 /** Decodes whatever the test queues for the next frames. */
 internal class FakeDecoder : BarcodeDecoder {
@@ -59,7 +61,7 @@ internal class FakeScanUi : ScanUi {
     var overlayAllowed = true
     var acquired = 0
     var released = 0
-    val previews = mutableListOf<PreviewOverlay.Camera>()
+    val previews = mutableListOf<PreviewCamera>()
     var frames = 0
     val codes = mutableListOf<String>()
     var tap: (() -> Unit)? = null
@@ -79,7 +81,7 @@ internal class FakeScanUi : ScanUi {
 
     override fun canShowPreview(context: android.content.Context) = overlayAllowed
 
-    override fun showPreview(context: android.content.Context, camera: PreviewOverlay.Camera, onTap: () -> Unit): Boolean {
+    override fun showPreview(context: android.content.Context, camera: PreviewCamera, onTap: () -> Unit): Boolean {
         if (!overlayAllowed) return false
         previews += camera
         tap = onTap

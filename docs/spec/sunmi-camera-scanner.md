@@ -5,8 +5,13 @@ kamera 0, skierowana do klienta („front”), 1280×720, ze stałą ostrością
 gdzie trzymać kod). Moduł `plugins/sunmi/sunmiscannersdk/plugin-sunmi-scanner-camera-lib`. Plugin nie jest
 eksperymentalny (nie trzeba go włączać ani mieć dostępu experimental). Jest w obu buildach HAL `sunmi`
 (`stable` i `development`) oraz w bundlach `plugin-sunmi-sunmiscannersdk-bundle` i `plugin-sunmi-bundle`.
+Kamera, dostęp w tle, podgląd, sesje i cały plugin są we wspólnej bibliotece `plugins/common/camera-scanner-lib`,
+z której korzystają też skanery kamerowe na każde urządzenie, [ML Kit i zxing-cpp](camera-scanner.md); w tym module
+jest tylko dekoder Sunmi i jego tabela symbologii. Ze skanerów kamerowych w jednym procesie czyta naraz tylko jeden
+(inny dostaje `busy`).
 
-Provider `barcodeScanner` ma priorytet **40**, najniższy: kamera czyta wolniej niż głowica skanera. Na D3 Mini i T2 Mini
+Provider `barcodeScanner` ma priorytet **40**: poniżej głowic skanerów (kamera czyta wolniej), powyżej skanerów
+kamerowych ML Kit (35) i zxing-cpp (30). Na D3 Mini i T2 Mini
 jest jednak domyślny, bo `sunmi.scanner.inner` jest tam niedostępny (ScannerHead zgłasza model głowicy `NONE`).
 
 ## Dekoder
@@ -105,7 +110,7 @@ Ustawienia pluginu:
   (L3, FLEX 3 itd.) to zwykła lampa błyskowa i domyślnie jest wyłączone. Na czas
   działania pluginu zmienia je też `setIllumination`. Działa od następnej sesji.
 - **„Beep for each code read”** (`deviceBeep`, domyślnie włączone) — dźwięk z `plugins/common/scan-feedback-lib`.
-- **„Show a live camera preview while reading”** (`preview`, domyślnie wyłączone) — okienko z podglądem (niżej). Na czas
+- **„Show a live camera preview while reading”** (`preview`, domyślnie włączone we wszystkich skanerach kamerowych) — okienko z podglądem (niżej). Na czas
   działania pluginu zmienia je też `setPreview`. Działa od następnej sesji.
 
 ## Metody
@@ -122,7 +127,7 @@ Natywne nazwy mają prefiks `sunmi.scanner.camera.`. Parametry to obiekty JSON; 
 | `getSymbologies` / `setSymbologies` | `{}` / podzbiór kluczy | `{"EAN13":true,…}` |
 | `getSymbologyOptions` / `setSymbologyOptions` | `{}` / podzbiór | opcje poniżej |
 | `isIllumination` / `setIllumination` | `{}` / `{"enabled":false}` | światło przy odczycie |
-| `isPreview` / `setPreview` | `{}` / `{"enabled":true}` | okienko z podglądem przy odczycie |
+| `isPreview` / `setPreview` | `{}` / `{"enabled":false}` | okienko z podglądem przy odczycie |
 | `getDuplicateFilter` / `setDuplicateFilter` | `{}` / `{"mode":"session"}`, `{"timeoutMs":2500}` | `{"mode":"reread","timeoutMs":1000}`; `mode`: `reread`, `session`, `off`; `timeoutMs` 0–3600000 |
 | `isBeep` / `setBeep` | `{}` / `{"enabled":false}` | dźwięk przy kodzie, do restartu pluginu |
 | `beep` | `{}`, `{"kind":"ok"}` lub `{"kind":"error"}` | dźwięk z urządzenia |
@@ -156,6 +161,8 @@ Dekoder podaje tylko symbologię, bez identyfikatora AIM i modyfikatora, więc `
 UPC-A, UPC-E; `]E4` EAN-8; `]X0` ISBN (format `EAN13`); `]C0` Code 128; `]A0` Code 39; `]G0` Code 93; `]I0` ITF;
 `]F0` Codabar; `]H0` Code 11; `]e0` DataBar; `]Q1` QR i Micro QR; `]d1` Data Matrix; `]L0` PDF417 i MicroPDF417; `]z0`
 Aztec; `]h0` Han Xin. GS1-128 nie da się odróżnić od Code 128.
+UPC-E dekoder podaje bez systemu liczbowego (7 cyfr, `1234565`); HAL dokłada wiodące `0`, jak podają go ML Kit, zxing-cpp
+i skanery (`01234565`).
 
 Do tego `sunmi.scanner.camera.stateChanged {state}` i `sunmi.scanner.camera.error {code, message}`, gdy kamera padnie
 w trakcie sesji (`camera_in_use`, `camera_error`, `camera_disabled`).

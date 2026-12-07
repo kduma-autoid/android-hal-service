@@ -24,8 +24,13 @@ materialKolor = "4.1.1"
 activityCompose = "1.12.4"
 lifecycle = "2.10.0"
 glance = "1.2.0"
+mlkitBarcodeScanning = "17.3.0"
+# 3.2.x needs Kotlin 2.4.
+zxingCpp = "3.1.1"
 
 [libraries]
+mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning", version.ref = "mlkitBarcodeScanning" }
+zxing-cpp = { group = "io.github.zxing-cpp", name = "android", version.ref = "zxingCpp" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

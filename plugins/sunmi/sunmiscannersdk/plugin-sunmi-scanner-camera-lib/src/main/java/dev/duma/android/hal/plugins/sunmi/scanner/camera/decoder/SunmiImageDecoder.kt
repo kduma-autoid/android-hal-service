@@ -3,7 +3,9 @@ package dev.duma.android.hal.plugins.sunmi.scanner.camera.decoder
 import com.sunmi.camerascan.Config
 import com.sunmi.camerascan.Image
 import com.sunmi.camerascan.ImageScanner
+import dev.duma.android.hal.plugins.common.camerascanner.BarcodeDecoder
 import dev.duma.android.hal.plugins.common.usbscanner.ScannerException
+import dev.duma.android.hal.plugins.sunmi.scanner.camera.CameraScanSettings
 
 /**
  * Sunmi's camera decoder (`libsunmiscan`). It decodes only on Sunmi devices: it checks `ro.product.brand` and says so in
@@ -50,7 +52,7 @@ internal class SunmiImageDecoder : BarcodeDecoder {
         if (found <= 0) return emptyList()
         val symbols = scanner.results
         try {
-            return symbols.map { BarcodeDecoder.Decoded(it.type, it.bytes ?: it.result.orEmpty().toByteArray()) }
+            return symbols.map { BarcodeDecoder.Decoded(it.type, CameraScanSettings.normalize(it.type, it.bytes ?: it.result.orEmpty().toByteArray())) }
         } finally {
             symbols.destroy()
         }

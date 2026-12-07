@@ -46,6 +46,7 @@ include(":service:transport:transport-broadcast")
 
 include(":plugins:common:scan-feedback-lib")
 include(":plugins:common:usb-scanner-lib")
+include(":plugins:common:camera-scanner-lib")
 
 include(":plugins:generic:plugin-generic-lib")
 include(":plugins:generic:plugin-generic-demo-lib")
@@ -58,6 +59,12 @@ include(":plugins:dymo:plugin-dymo-bundle")
 
 include(":plugins:newland:plugin-newland-scanner-cem200-lib")
 include(":plugins:newland:plugin-newland-bundle")
+
+include(":plugins:mlkit:plugin-mlkit-scanner-camera-lib")
+include(":plugins:mlkit:plugin-mlkit-bundle")
+
+include(":plugins:zxingcpp:plugin-zxingcpp-scanner-camera-lib")
+include(":plugins:zxingcpp:plugin-zxingcpp-bundle")
 
 include(":plugins:sunmi:plugin-sunmi-bundle")
 include(":plugins:sunmi:plugin-sunmi-printer-lib")

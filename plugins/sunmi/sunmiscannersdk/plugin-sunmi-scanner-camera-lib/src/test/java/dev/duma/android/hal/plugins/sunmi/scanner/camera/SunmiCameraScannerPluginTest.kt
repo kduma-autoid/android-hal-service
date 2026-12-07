@@ -4,11 +4,13 @@ import android.content.Context
 import android.content.pm.PackageManager
 import androidx.test.core.app.ApplicationProvider
 import dev.duma.android.hal.contract.CommandResult
+import dev.duma.android.hal.plugins.common.camerascanner.CameraScannerPlugin
+import dev.duma.android.hal.plugins.common.camerascanner.PreviewCamera
 import dev.duma.android.hal.contract.HalPluginEventCallback
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.plugins.common.feedback.Beeper
-import dev.duma.android.hal.plugins.sunmi.scanner.camera.CameraScanSettings.Sym
-import dev.duma.android.hal.plugins.sunmi.scanner.camera.decoder.BarcodeDecoder.Decoded
+import dev.duma.android.hal.plugins.common.camerascanner.Sym
+import dev.duma.android.hal.plugins.common.camerascanner.BarcodeDecoder.Decoded
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -59,7 +61,7 @@ class SunmiCameraScannerPluginTest {
             every { it.applicationContext } returns context
             every { it.getBooleanSetting("illumination", any()) } returns illumination
             every { it.getBooleanSetting("deviceBeep", true) } returns beep
-            every { it.getBooleanSetting("preview", false) } returns preview
+            every { it.getBooleanSetting("preview", true) } returns preview
         })
     }
 
@@ -137,7 +139,7 @@ class SunmiCameraScannerPluginTest {
     @Test fun `the preview opens once the camera runs, shows its frames and codes, and a touch stops reading`() {
         initialize(preview = true)
         run("sunmi.scanner.camera.startContinuous")
-        assertEquals(listOf(PreviewOverlay.Camera(1280, 720, 0, front = true)), ui.previews)
+        assertEquals(listOf(PreviewCamera(1280, 720, 0, front = true)), ui.previews)
         decoder.queue += listOf(Decoded(Sym.QRCODE, "HAL".toByteArray()))
         frames.frame()
         assertEquals(1, ui.frames)
@@ -190,12 +192,12 @@ class SunmiCameraScannerPluginTest {
     @Test fun `status and device info have the keys of the descriptor's examples`() {
         initialize()
         assertEquals(
-            Json.parseToJsonElement(SunmiCameraScannerPlugin.EXAMPLE_STATUS).jsonObject.keys,
+            Json.parseToJsonElement(CameraScannerPlugin.EXAMPLE_STATUS).jsonObject.keys,
             body(run("sunmi.scanner.camera.getStatus")).keys,
         )
         run("barcodeScanner.trigger")
         val info = body(run("sunmi.scanner.camera.getDeviceInfo"))
-        assertEquals(Json.parseToJsonElement(SunmiCameraScannerPlugin.EXAMPLE_DEVICE).jsonObject.keys, info.keys)
+        assertEquals(Json.parseToJsonElement(plugin.exampleDevice).jsonObject.keys, info.keys)
         assertEquals("V1.5.8", info["decoderVersion"]!!.jsonPrimitive.content)
         assertEquals("front", info["facing"]!!.jsonPrimitive.content)
     }
@@ -215,7 +217,7 @@ class SunmiCameraScannerPluginTest {
 
     @Test fun `the duplicate filter reads back what was written and refuses anything else`() {
         initialize()
-        assertEquals(Json.parseToJsonElement(SunmiCameraScannerPlugin.EXAMPLE_DUPLICATE_FILTER), body(run("sunmi.scanner.camera.getDuplicateFilter")))
+        assertEquals(Json.parseToJsonElement(CameraScannerPlugin.EXAMPLE_DUPLICATE_FILTER), body(run("sunmi.scanner.camera.getDuplicateFilter")))
         run("sunmi.scanner.camera.setDuplicateFilter", """{"timeoutMs":2500}""")
         run("sunmi.scanner.camera.setDuplicateFilter", """{"mode":"session"}""")
         assertEquals(

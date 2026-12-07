@@ -1,6 +1,0 @@
-<?xml version="1.0" encoding="utf-8"?>
-<!-- Sunmi builds carry the camera scanner (sunmi.scanner.camera), which needs this permission too. -->
-<resources>
-    <string name="onboarding_overlay_body">To show access requests on top of the app that asks, and to let the camera scanner read while HAL runs in the background. Opens Android settings.</string>
-    <string name="settings_overlay_body">Shows access requests on top of the app that asks; without it they arrive as notifications. The camera scanner also needs it to read in the background and to show its preview.</string>
-</resources>

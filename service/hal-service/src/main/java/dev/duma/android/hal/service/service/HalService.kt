@@ -271,6 +271,9 @@ class HalService : Service() {
         tryRegisterPlugin("dev.duma.android.hal.plugins.msr605x.Msr605xPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.dymo.m10.DymoM10Plugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.newland.cem200.NewlandCem200ScannerPlugin")
+        // Camera barcode scanners usable on any device with a camera.
+        tryRegisterPlugin("dev.duma.android.hal.plugins.mlkit.scanner.camera.MlKitCameraScannerPlugin")
+        tryRegisterPlugin("dev.duma.android.hal.plugins.zxingcpp.scanner.camera.ZxingCppCameraScannerPlugin")
 
         // 6. Discover external plugins (standalone bundle APKs), and keep discovering as apps change
         pluginRegistry.discoverExternal(this)

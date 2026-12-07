@@ -4,7 +4,7 @@
     <string name="onboarding_title">Set up this device</string>
     <string name="onboarding_intro">HAL Service runs in the background and lets apps use this device\'s hardware. Two permissions make access requests work.</string>
     <string name="onboarding_notifications_body">To show access requests and that the service is running.</string>
-    <string name="onboarding_overlay_body">To show access requests on top of the app that asks. Opens Android settings.</string>
+    <string name="onboarding_overlay_body">To show access requests on top of the app that asks, and to let the camera scanner read while HAL runs in the background. Opens Android settings.</string>
     <string name="onboarding_keyboard_title">Keyboard filter (optional)</string>
     <string name="onboarding_keyboard_body">Stops scanners and card readers from typing into other apps. Opens accessibility settings.</string>
     <string name="onboarding_action_set_up">Set up</string>
