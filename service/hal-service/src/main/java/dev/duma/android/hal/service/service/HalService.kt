@@ -140,6 +140,17 @@ class HalService : Service() {
         // 1. Room database
         // One instance per process, shared with the UI (Room's change flows only see writes of the same instance).
         val db = TokenDatabase.get(applicationContext)
+        // The request history is pruned when a request is recorded; apply the retention limits at start too, so
+        // a quiet device does not keep entries past their age (client names) across restarts.
+        scope.launch(Dispatchers.IO) {
+            try {
+                AccessRequestLog(db.accessRequestDao()).prune()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not prune the access request history", e)
+            }
+        }
 
         // 2. Auth
         val tokenManager = TokenManager(db.tokenDao())
