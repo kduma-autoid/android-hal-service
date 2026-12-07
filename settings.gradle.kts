@@ -45,6 +45,7 @@ include(":service:transport:transport-intent")
 include(":service:transport:transport-broadcast")
 
 include(":plugins:common:scan-feedback-lib")
+include(":plugins:common:usb-scanner-lib")
 
 include(":plugins:generic:plugin-generic-lib")
 include(":plugins:generic:plugin-generic-demo-lib")

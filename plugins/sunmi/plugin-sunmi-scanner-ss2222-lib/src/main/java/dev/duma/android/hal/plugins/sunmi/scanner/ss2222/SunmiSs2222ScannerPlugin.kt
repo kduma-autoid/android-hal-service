@@ -2,7 +2,6 @@ package dev.duma.android.hal.plugins.sunmi.scanner.ss2222
 
 import android.content.Context
 import android.content.pm.PackageManager
-import android.util.Base64
 import android.util.Log
 import dev.duma.android.hal.contract.BaseHalPlugin
 import dev.duma.android.hal.contract.CommandResult
@@ -12,12 +11,14 @@ import dev.duma.android.hal.contract.HalPluginEventCallback
 import dev.duma.android.hal.contract.InterfaceBinding
 import dev.duma.android.hal.contract.KeyboardFilter
 import dev.duma.android.hal.contract.KeyboardFilterRule
-import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.contract.PluginSetting
 import dev.duma.android.hal.contract.stripExperimental
 import dev.duma.android.hal.plugins.common.feedback.Beeper
+import dev.duma.android.hal.plugins.common.usbscanner.JsonParams
+import dev.duma.android.hal.plugins.common.usbscanner.ScannerEvents
+import dev.duma.android.hal.plugins.common.usbscanner.decodeOptions
 import dev.duma.android.hal.plugins.sunmi.scanner.ss2222.driver.Ss2222Driver
 import dev.duma.android.hal.plugins.sunmi.scanner.ss2222.driver.UsbMode
 import dev.duma.android.hal.plugins.sunmi.scanner.ss2222.driver.DriverException
@@ -176,12 +177,7 @@ class SunmiSs2222ScannerPlugin internal constructor(
                     )
                 } else null
                 val start = if (codeId != null) AimCodeId.LENGTH else 0
-                val body = buildJsonObject {
-                    put("data", String(raw, start, end - start, Charsets.UTF_8))
-                    put("format", codeId?.format ?: "UNKNOWN")
-                    put("rawData", Base64.encodeToString(raw, start, end - start, Base64.NO_WRAP))
-                    if (codeId != null) put("aimId", codeId.id)
-                }
+                val body = ScannerEvents.barcode(raw, start, end, codeId?.format, codeId?.id)
                 emit("$ID.barcode", body)
                 emit("barcodeScanner.onScan", body)
             }
@@ -228,29 +224,29 @@ class SunmiSs2222ScannerPlugin internal constructor(
             }
             val body = when (operation) {
                 "getStatus" -> {
-                    Ss2222Parameters.checkKeys(input, emptySet())
+                    JsonParams.checkKeys(input, emptySet())
                     status()
                 }
                 "trigger", "startContinuous" -> {
-                    Ss2222Parameters.checkKeys(input, emptySet())
+                    JsonParams.checkKeys(input, emptySet())
                     autoSession = false
                     requireDriver().start(singleShot = operation == "trigger")
                     // What the interface's contract promises; it says nothing a client could use.
                     buildJsonObject { if (method == "barcodeScanner.trigger") put("status", "scanning") }
                 }
                 "stop" -> {
-                    Ss2222Parameters.checkKeys(input, emptySet())
+                    JsonParams.checkKeys(input, emptySet())
                     requireDriver().stop()
                     buildJsonObject {}
                 }
                 "getDeviceInfo" -> {
-                    Ss2222Parameters.checkKeys(input, emptySet())
+                    JsonParams.checkKeys(input, emptySet())
                     val active = requireDriver()
                     active.queryRevision()
                     deviceInfo(active)
                 }
                 "getSymbologies" -> {
-                    Ss2222Parameters.checkKeys(input, emptySet())
+                    JsonParams.checkKeys(input, emptySet())
                     symbologies(requireDriver())
                 }
                 "setSymbologies" -> {
@@ -259,7 +255,7 @@ class SunmiSs2222ScannerPlugin internal constructor(
                     buildJsonObject {}
                 }
                 "getSymbologyOptions" -> {
-                    Ss2222Parameters.checkKeys(input, emptySet())
+                    JsonParams.checkKeys(input, emptySet())
                     symbologyOptions(requireDriver())
                 }
                 "setSymbologyOptions" -> {
@@ -268,14 +264,14 @@ class SunmiSs2222ScannerPlugin internal constructor(
                     buildJsonObject {}
                 }
                 "isBeep" -> {
-                    Ss2222Parameters.checkKeys(input, emptySet())
+                    JsonParams.checkKeys(input, emptySet())
                     val enabled = if (deviceBeepEnabled) JsonPrimitive(readBeep)
                     else flag(readByte(requireDriver(), Ss2222Parameters.GOOD_READ_BEEP))
                     buildJsonObject { put("enabled", enabled) }
                 }
                 "setBeep" -> {
-                    Ss2222Parameters.checkKeys(input, setOf("enabled"))
-                    val enabled = Ss2222Parameters.boolean(input, "enabled")
+                    JsonParams.checkKeys(input, setOf("enabled"))
+                    val enabled = JsonParams.boolean(input, "enabled")
                     // The scanner's own beep stays off while HAL beeps: the switch is for HAL's.
                     if (deviceBeepEnabled) readBeep = enabled
                     else {
@@ -285,8 +281,8 @@ class SunmiSs2222ScannerPlugin internal constructor(
                     buildJsonObject {}
                 }
                 "beep" -> {
-                    Ss2222Parameters.checkKeys(input, setOf("kind"))
-                    val kind = if ("kind" in input) Ss2222Parameters.string(input, "kind") else "ok"
+                    JsonParams.checkKeys(input, setOf("kind"))
+                    val kind = if ("kind" in input) JsonParams.string(input, "kind") else "ok"
                     require(kind == "ok" || kind == "error") { "kind must be ok or error" }
                     val active = requireDriver()
                     if (!deviceBeepEnabled) active.beep(error = kind == "error")
@@ -295,8 +291,8 @@ class SunmiSs2222ScannerPlugin internal constructor(
                     buildJsonObject {}
                 }
                 "readParam" -> {
-                    Ss2222Parameters.checkKeys(input, setOf("id"))
-                    val id = Ss2222Parameters.readable(Ss2222Parameters.integer(input, "id"))
+                    JsonParams.checkKeys(input, setOf("id"))
+                    val id = Ss2222Parameters.readable(JsonParams.integer(input, "id"))
                     parameter(requireDriver(), id)
                 }
                 "setParams" -> {
@@ -313,14 +309,7 @@ class SunmiSs2222ScannerPlugin internal constructor(
         } catch (e: IllegalArgumentException) {
             CommandResult.badRequest(e.message ?: "Invalid parameters")
         } catch (e: DriverException) {
-            val type = when (e.code) {
-                "command_timeout" -> CommandResult.ErrorType.TIMEOUT
-                "busy", "invalid_state", "unavailable", "device_disconnected", "permission_denied", "not_connected",
-                "closing", "desynchronized" -> CommandResult.ErrorType.UNAVAILABLE
-                "invalid_parameter" -> CommandResult.ErrorType.BAD_REQUEST
-                else -> CommandResult.ErrorType.INTERNAL
-            }
-            CommandResult.Failure(e.code, e.message ?: "Scanner error", type)
+            ScannerEvents.failure(e.code, e.message)
         }
     }
 
@@ -356,11 +345,8 @@ class SunmiSs2222ScannerPlugin internal constructor(
         return JsonObject(values)
     }
 
-    private suspend fun symbologyOptions(active: Ss2222Driver): JsonObject = JsonObject(
-        Ss2222SymbologyOptions.all.mapValues { (_, options) ->
-            JsonObject(options.mapValues { (_, option) -> option.decode(readByte(active, option.id)) })
-        },
-    )
+    private suspend fun symbologyOptions(active: Ss2222Driver): JsonObject =
+        Ss2222SymbologyOptions.all.decodeOptions { readByte(active, it) }
 
     private suspend fun readByte(active: Ss2222Driver, id: Int): Int {
         val bytes = active.readParam(id)
@@ -393,7 +379,7 @@ class SunmiSs2222ScannerPlugin internal constructor(
 
     private suspend fun parameter(active: Ss2222Driver, id: Int): JsonObject {
         val bytes = active.readParam(id)
-        return buildJsonObject { put("id", id); put("value", Ss2222Parameters.hex(bytes)) }
+        return buildJsonObject { put("id", id); put("value", JsonParams.hex(bytes)) }
     }
 
     private suspend fun raw(op: Ss2222Parameters.RawOperation, active: Ss2222Driver): JsonObject {
@@ -401,7 +387,7 @@ class SunmiSs2222ScannerPlugin internal constructor(
         return when (op.opcode) {
             0xA3 -> {
                 val reply = active.queryRevision()
-                buildJsonObject { put("reply", Ss2222Parameters.hex(reply)) }
+                buildJsonObject { put("reply", JsonParams.hex(reply)) }
             }
             0xC7 -> parameter(active, op.parameter!!)
             0xC6 -> { active.writeParams(op.writes); buildJsonObject {} }
@@ -528,8 +514,7 @@ class SunmiSs2222ScannerPlugin internal constructor(
     )
 
     private fun method(name: String, description: String, params: String = "{}", output: String = "{}", diagnostic: Boolean = false) =
-        MethodDescriptor("$ID.$name", description, ID, superRequired = diagnostic, experimental = diagnostic,
-            exampleParameters = params, exampleOutput = output)
+        ScannerEvents.method(ID, name, description, params, output, diagnostic)
 
     companion object {
         const val ID = "sunmi.scanner.ss2222"

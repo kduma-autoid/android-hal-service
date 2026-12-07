@@ -1,10 +1,9 @@
 package dev.duma.android.hal.plugins.sunmi.scanner.ss2222
 
+import dev.duma.android.hal.plugins.common.usbscanner.JsonParams
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.booleanOrNull
-import kotlinx.serialization.json.intOrNull
 
 /** The same policy guards named configuration and every diagnostic write path. */
 internal object Ss2222Parameters {
@@ -20,47 +19,23 @@ internal object Ss2222Parameters {
     const val GOOD_READ_BEEP = 0x38
     val configurableIds: Set<Int> = symbologies.values.toSet() + GOOD_READ_BEEP + Ss2222SymbologyOptions.maxValues.keys
 
-    fun checkKeys(params: JsonObject, allowed: Set<String>) {
-        require(params.keys.all { it in allowed }) {
-            "Unknown parameters: ${(params.keys - allowed).joinToString()}"
-        }
-    }
-
-    fun integer(params: JsonObject, key: String): Int {
-        val value = params[key] as? JsonPrimitive
-        require(value != null && !value.isString && value.intOrNull != null) { "$key must be an integer" }
-        return value.intOrNull!!
-    }
-
-    fun string(params: JsonObject, key: String): String {
-        val value = params[key] as? JsonPrimitive
-        require(value != null && value.isString) { "$key must be a string" }
-        return value.content
-    }
-
-    fun boolean(params: JsonObject, key: String): Boolean {
-        val value = params[key] as? JsonPrimitive
-        require(value != null && !value.isString && value.booleanOrNull != null) { "$key must be a boolean" }
-        return value.booleanOrNull!!
-    }
-
     fun symbologies(params: JsonObject): Map<Int, Int> {
-        checkKeys(params, symbologies.keys)
-        return validateWrites(params.keys.associate { symbologies.getValue(it) to if (boolean(params, it)) 1 else 0 })
+        JsonParams.checkKeys(params, symbologies.keys)
+        return validateWrites(params.keys.associate { symbologies.getValue(it) to if (JsonParams.boolean(params, it)) 1 else 0 })
     }
 
     fun parameters(params: JsonObject): Map<Int, Int> {
-        checkKeys(params, setOf("parameters"))
+        JsonParams.checkKeys(params, setOf("parameters"))
         val entries = params["parameters"] as? JsonArray
             ?: throw IllegalArgumentException("parameters must be an array of {id, value}")
         require(entries.size <= configurableIds.size) { "Too many parameters" }
         val values = linkedMapOf<Int, Int>()
         for (entry in entries) {
             val obj = entry as? JsonObject ?: throw IllegalArgumentException("Each parameter must be an object")
-            checkKeys(obj, setOf("id", "value"))
-            val id = integer(obj, "id")
+            JsonParams.checkKeys(obj, setOf("id", "value"))
+            val id = JsonParams.integer(obj, "id")
             require(!values.containsKey(id)) { "Duplicate parameter: $id" }
-            values[id] = integer(obj, "value")
+            values[id] = JsonParams.integer(obj, "value")
         }
         return validateWrites(values)
     }
@@ -79,21 +54,18 @@ internal object Ss2222Parameters {
         return id
     }
 
-    fun hex(bytes: ByteArray): String = bytes.joinToString(" ") { "%02X".format(it.toInt() and 0xff) }
-
     fun hexBytes(value: String): ByteArray {
         require(value.length <= 1024) { "SSI payload is too long" }
-        val hex = value.filterNot { it.isWhitespace() }
-        require(hex.length % 2 == 0 && hex.all { it in "0123456789abcdefABCDEF" }) { "data must contain hexadecimal byte pairs" }
-        require(hex.length <= 502) { "SSI payload cannot exceed 251 bytes" }
-        return ByteArray(hex.length / 2) { hex.substring(it * 2, it * 2 + 2).toInt(16).toByte() }
+        val bytes = JsonParams.hexBytes(value, "data")
+        require(bytes.size <= 251) { "SSI payload cannot exceed 251 bytes" }
+        return bytes
     }
 
     /** Diagnostics accept SSI payloads, never HID reports, checksums or a caller-supplied status. */
     fun raw(params: JsonObject): RawOperation {
-        checkKeys(params, setOf("opcode", "data"))
-        val opcode = integer(params, "opcode")
-        val data = if ("data" in params) hexBytes(string(params, "data")) else byteArrayOf()
+        JsonParams.checkKeys(params, setOf("opcode", "data"))
+        val opcode = JsonParams.integer(params, "opcode")
+        val data = if ("data" in params) hexBytes(JsonParams.string(params, "data")) else byteArrayOf()
         return when (opcode) {
             0xA3, 0xE9, 0xEA -> {
                 require(data.isEmpty()) { "Opcode $opcode takes no data" }
