@@ -802,3 +802,26 @@ Wszystkie założenia z [`specyfikacja.md`](specyfikacja.md) (P), [`koncepcje-v2
 | 25 | Kształt żądania HTTP dla „Copy as curl/JS" jest prosty i stały (I #9) | Porównać `docs/spec` z działającym serwerem (`curl` na `/api/execute`) | telefon lub emulator | #9 odpada (było opcjonalne) | #9 |
 
 Kolejność w spike'u: najpierw 1, 2, 7, 8 (blokują etapy 1–2 migracji), potem 12–19 (kafel i widżet), na końcu reszta. Wynik spike'a: tabela „potwierdzone / obalone / plan zastępczy" i poprawiona kolejność wdrożenia.
+
+## Wyniki spike'a
+
+Weryfikacja na urządzeniach Sunmi (FLEX 3, L3, CPad / OrderPAD 3) w trakcie wdrożenia w PR #29, w dniach 2026-12-01..07. Numeracja jak w tabeli spike'a powyżej; sprawdzono tylko pozycje wymienione tutaj, pozostałe pozostają niezweryfikowane. Gdy urządzenie nie jest wskazane, test wykonano na urządzeniach Sunmi bez rozróżnienia modelu.
+
+| # | Założenie | Status | Urządzenie | Data | Uwagi |
+|---|---|---|---|---|---|
+| 1 | `ComposeView` w oknie overlay | potwierdzone | Sunmi (zrzut na FLEX 3) | 2026-12-01..07 | Dialog zgody w Compose działa w oknie `TYPE_APPLICATION_OVERLAY`, scrim 50%. |
+| 4 | Enter ze skanera-klawiatury zatwierdza przycisk w fokusie (bramka Enter) | potwierdzone symulacją | Sunmi | 2026-12-01..07 | Zdarzenia Enter wysłane przez adb. **Test z prawdziwym skanerem jeszcze nie wykonany.** |
+| 6 | Dialog zgody na właściwym ekranie przy ekranie klienta | potwierdzone | Sunmi | 2026-12-01..07 | Dialog zostaje na ekranie operatora. |
+| 7 | Taskbar Sunmi zgłasza się jako inset | potwierdzone | FLEX 3 | 2026-12-01..07 | Raportuje `navigationBars` / `tappableElement`. Zasłanianie treści było naszym błędem (brak paddingu), poprawionym. |
+| 12 | Restart serwisu po `MY_PACKAGE_REPLACED` | potwierdzone | Sunmi | 2026-12-01..07 | Działa po poprawce regresji. |
+| 13 | `START_STICKY` po ubiciu procesu | potwierdzone | Sunmi | 2026-12-01..07 | Serwis wstaje ponownie po ok. 2 s. |
+| 14 | Kafel QS może uruchomić FGS bezpośrednio z `onClick` | potwierdzone | Sunmi | 2026-12-01..07 | Fallback z `startActivityAndCollapse` niepotrzebny. |
+| 16 | Start serwisu z widżetu Glance | potwierdzone | Sunmi | 2026-12-01..07 | Przez trampolinę (natychmiastowy stan „Uruchamianie…”). |
+| 21 | Komendy `appops` działają na Sunmi | potwierdzone | Sunmi | 2026-12-01..07 | Dotyczy `appops`. |
+
+Inne ustalenia z testów:
+
+- Na FLEX 3 wiersz siatki widżetów ma ok. 133 dp; widżet 4×2 jest na tym launcherze niemożliwy (dotyczy założenia 19).
+- Limit 10 elementów potomnych kontenera w RemoteViews został osiągnięty w widżecie i naprawiony.
+- Na CPad systemowa usługa NFC (`nfc_pn72xx`) zawiesza się po starcie HAL. Problem istniał wcześniej i wymaga osobnego badania.
+- Uprawnienia do urządzeń USB są per urządzenie, przyznawane w runtime i należą do pluginów, nie do aplikacji. Powstaje osobne zgłoszenie.
