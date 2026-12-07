@@ -18,6 +18,7 @@ import android.widget.LinearLayout
 import android.widget.ScrollView
 import android.widget.TextView
 import dev.duma.android.hal.contract.CommandResult
+import dev.duma.android.hal.service.ui.shell.MainActivity
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -65,7 +66,7 @@ class NfcAntennaDiagnosticActivity : Activity() {
             addView(Button(this@NfcAntennaDiagnosticActivity).apply {
                 text = "Open HAL dashboard"
                 setOnClickListener {
-                    startActivity(Intent(this@NfcAntennaDiagnosticActivity, DashboardActivity::class.java))
+                    startActivity(Intent(this@NfcAntennaDiagnosticActivity, MainActivity::class.java))
                 }
             })
             addView(scroll, LinearLayout.LayoutParams(MATCH_PARENT, 0, 1f))

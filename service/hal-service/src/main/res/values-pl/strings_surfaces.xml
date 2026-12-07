@@ -1,0 +1,66 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="tile_subtitle_running">Działa · %1$d</string>
+    <string name="tile_subtitle_stopped">Dotknij, aby uruchomić</string>
+    <string name="tile_subtitle_crashed">Awaria · Dotknij, aby uruchomić</string>
+    <string name="tile_subtitle_starting">Uruchamianie…</string>
+
+    <string name="widget_description">Pokazuje, czy HAL Service działa, i uruchamia go jednym dotknięciem.</string>
+    <string name="widget_status_running">Działa</string>
+    <string name="widget_status_stopped">Zatrzymany</string>
+    <string name="widget_status_crashed">Awaria</string>
+    <string name="widget_status_starting">Uruchamianie…</string>
+    <string name="widget_label_check">Sprawdź</string>
+    <string name="widget_label_start">Start</string>
+    <string name="widget_tap_to_start">Dotknij, aby uruchomić</string>
+    <string name="widget_running_to_check">Działa · do sprawdzenia: %1$d</string>
+    <plurals name="widget_attention">
+        <item quantity="one">%d rzecz wymaga uwagi</item>
+        <item quantity="few">%d rzeczy wymagają uwagi</item>
+        <item quantity="many">%d rzeczy wymaga uwagi</item>
+        <item quantity="other">%d rzeczy wymaga uwagi</item>
+    </plurals>
+    <string name="widget_cant_reach">Aplikacje nie mają dostępu do sprzętu.</string>
+    <string name="widget_stopped_unexpectedly">Zatrzymany nieoczekiwanie</string>
+    <string name="widget_stopped_unexpectedly_at">Zatrzymany nieoczekiwanie · %1$s</string>
+    <string name="widget_open">Otwórz</string>
+    <string name="widget_start_service">Uruchom serwis</string>
+    <string name="widget_cd_running">HAL Service, działa.</string>
+    <string name="widget_cd_attention">HAL Service, działa. %1$s.</string>
+    <string name="widget_cd_stopped">HAL Service, zatrzymany. Dotknij, aby uruchomić.</string>
+    <string name="widget_cd_starting">HAL Service, uruchamianie.</string>
+    <string name="widget_cd_crashed">HAL Service, zatrzymany nieoczekiwanie. Dotknij, aby uruchomić.</string>
+
+    <string name="shortcut_tokens_short">Tokeny</string>
+    <string name="shortcut_tokens_long">Tokeny dostępu</string>
+    <string name="shortcut_setup_short">Konfiguracja</string>
+    <string name="shortcut_setup_long">Urządzenie i uprawnienia</string>
+    <string name="shortcut_report_short">Diagnostyka</string>
+    <string name="shortcut_report_long">Raport diagnostyczny</string>
+
+    <!-- Duże układy widżetu (usprawnienie #13b) -->
+    <string name="widget_hardware">Sprzęt</string>
+    <string name="widget_hardware_stopped">Uruchom serwis, aby zobaczyć sprzęt.</string>
+    <string name="widget_hardware_starting">Czekam na serwis…</string>
+    <string name="widget_recent_requests">Ostatnie prośby</string>
+    <string name="widget_no_requests">Brak próśb</string>
+    <string name="widget_more">+%1$d więcej</string>
+    <string name="widget_join">%1$s · %2$s</string>
+    <string name="widget_cd_device">%1$s, %2$s</string>
+    <plurals name="widget_plugins">
+        <item quantity="one">%d plugin</item>
+        <item quantity="few">%d pluginy</item>
+        <item quantity="many">%d pluginów</item>
+        <item quantity="other">%d plugina</item>
+    </plurals>
+    <plurals name="widget_plugins_issues">
+        <item quantity="one">%d z problemem</item>
+        <item quantity="few">%d z problemami</item>
+        <item quantity="many">%d z problemami</item>
+        <item quantity="other">%d z problemami</item>
+    </plurals>
+    <string name="widget_device_unavailable">Niedostępny</string>
+    <string name="widget_device_ready">Gotowe: %1$d z %2$d</string>
+    <string name="shortcut_demo_short">Demo</string>
+    <string name="shortcut_demo_long">Wypróbuj w demo</string>
+</resources>

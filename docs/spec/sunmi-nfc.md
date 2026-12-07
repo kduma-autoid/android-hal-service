@@ -138,9 +138,11 @@ Najpierw sprawdzić metodę w `system.describe`, potem subskrybować i odczytać
 Starszy HAL nie implementuje nowej metody; nie jest to ten sam przypadek co
 obsługiwany odczyt zwracający `location: null`.
 
-Istniejące `switchModule`, `setWatermarkAlpha` i zdarzenie `modulesChanged`
-zachowują dotychczasowy kontrakt, w tym `{"modules":[{"sn":"..."}]}`.
-Demo zachowuje stare kontrolki dla starszego HAL. Po utracie WebSocket oznacza
+`switchModule` i `setWatermarkAlpha` działają jak dotąd; `setWatermarkAlpha`
+zwraca `unavailable`, gdy adapter NFC jest wyłączony (kilka sekund po
+`switchModule`). `getModules` i zdarzenie `modulesChanged` zwracają
+`{"watermarkAlpha": 0-100 | null, "modules": [{"sn", "type", "selected", "hasWatermark"}]}`,
+gdzie `type` to `host | ext | accessory | subScreen | unknown`. Po utracie WebSocket demo oznacza
 dane jako nieaktualne i udostępnia pełne ponowne połączenie; sam reconnect
 socketu nie gwarantuje odtworzenia uwierzytelnienia i subskrypcji.
 

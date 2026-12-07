@@ -2,6 +2,7 @@ package dev.duma.android.hal.plugins.sunmi.nfc
 
 import android.content.Context
 import android.content.Intent
+import android.nfc.NfcAdapter
 import android.provider.Settings
 import dev.duma.android.hal.contract.BaseHalPlugin
 import dev.duma.android.hal.contract.CommandResult
@@ -25,7 +26,12 @@ import kotlinx.coroutines.sync.withLock
 import org.json.JSONArray
 import org.json.JSONObject
 
-/** HAL plugin wrapping Sunmi's NFC module controller and antenna metadata. */
+/**
+ * HAL plugin wrapping Sunmi's NFC module controller and antenna metadata.
+ *
+ * `sunmi.nfc.getModules` / `modulesChanged` report the modules from the SDK listener;
+ * `getAntennaLocations` / `antennaLocationsChanged` add identity and antenna locations.
+ */
 class SunmiNfcPlugin internal constructor(
     private val context: Context?,
     private val sdk: NfcSdk,
@@ -62,6 +68,10 @@ class SunmiNfcPlugin internal constructor(
     private var hostSerialRetryJob: Job? = null
     private var lastEmittedSnapshot: String? = null
 
+    /** Last modulesChanged body; the SDK listener delivers the list right after registration. */
+    @Volatile
+    private var lastModulesJson: String? = null
+
     override fun isSupported(): Boolean {
         val ctx = context ?: return false
         val intent = Intent("com.sunmi.nfc.ctrl").setPackage("com.sunmi.peripheralmanager")
@@ -77,6 +87,14 @@ class SunmiNfcPlugin internal constructor(
         capabilities = getCapabilities(),
         methods = listOf(
             MethodDescriptor(
+                "sunmi.nfc.getModules",
+                "Get the current NFC modules (same shape as sunmi.nfc.modulesChanged). " +
+                    "Fails with unavailable until the Sunmi service has reported the list.",
+                "sunmi.nfc",
+                exampleParameters = "{}",
+                exampleOutput = MODULES_EXAMPLE
+            ),
+            MethodDescriptor(
                 "sunmi.nfc.switchModule",
                 "Switch active NFC module by serial number.",
                 "sunmi.nfc",
@@ -85,7 +103,9 @@ class SunmiNfcPlugin internal constructor(
             ),
             MethodDescriptor(
                 "sunmi.nfc.setWatermarkAlpha",
-                "Set NFC watermark transparency (0-100).",
+                "Set NFC watermark transparency (0-100). One value shared by every module with a " +
+                    "watermark; set while an accessory is active, it is applied when switching back. " +
+                    "Fails with unavailable while the NFC adapter is off (a few seconds after switchModule).",
                 "sunmi.nfc",
                 exampleParameters = """{"alpha":100}""",
                 exampleOutput = "{}"
@@ -101,9 +121,12 @@ class SunmiNfcPlugin internal constructor(
         events = listOf(
             EventDescriptor(
                 MODULES_CHANGED,
-                "Fired when the list of available NFC modules changes.",
+                "Fired with the full snapshot when NFC modules, the active module or the watermark change. " +
+                    "type: host (built-in), ext (legacy external), accessory (external NFC reader), " +
+                    "subScreen (NFC in external screen), unknown. hasWatermark: the module shows a watermark. " +
+                    "watermarkAlpha: the shared watermark value (0-100), null when no module has a watermark.",
                 "sunmi.nfc",
-                exampleEvent = """{"modules":[{"sn":"NFC-001"}]}"""
+                exampleEvent = MODULES_EXAMPLE
             ),
             EventDescriptor(
                 ANTENNA_LOCATIONS_CHANGED,
@@ -152,6 +175,11 @@ class SunmiNfcPlugin internal constructor(
     override suspend fun onExecute(method: String, params: String): CommandResult = executeMutex.withLock {
         try {
             when (method) {
+                "sunmi.nfc.getModules" -> {
+                    val json = lastModulesJson
+                        ?: return@withLock CommandResult.unavailable("NFC module list not received yet")
+                    CommandResult.Success(json)
+                }
                 "sunmi.nfc.switchModule" -> {
                     val requestedSn = JSONObject(params).optString("sn", "").trim()
                     val sn = requestedSn.ifEmpty {
@@ -167,6 +195,14 @@ class SunmiNfcPlugin internal constructor(
                     val alpha = JSONObject(params).getInt("alpha")
                     if (alpha !in 0..100) {
                         return@withLock CommandResult.badRequest("alpha must be 0-100")
+                    }
+                    // While switching modules the Sunmi service restarts the NFC adapter for a few
+                    // seconds and drops watermark calls ("setWaterMark but nfc adapter closed!")
+                    // without saving them, so report that instead of a false success.
+                    if (isNfcAdapterOff()) {
+                        return@withLock CommandResult.unavailable(
+                            "NFC adapter is off (switching modules?), retry when it is on"
+                        )
                     }
                     sdk.setWatermarkAlpha(alpha)
                     CommandResult.Success()
@@ -203,7 +239,55 @@ class SunmiNfcPlugin internal constructor(
             snapshotEngine.updateTrustedHostSn(null)
             snapshotEngine.updateEnvironment(SettingsSnapshot.UNREADABLE, DisplaySnapshot.Unavailable)
             lastEmittedSnapshot = null
+            lastModulesJson = null
         }
+    }
+
+    /** True when the device has an NFC adapter and it is not on. `isEnabled` needs no permission. */
+    private fun isNfcAdapterOff(): Boolean {
+        val adapter = try {
+            context?.let { NfcAdapter.getDefaultAdapter(it) }
+        } catch (_: Exception) {
+            null
+        } ?: return false
+        return try {
+            !adapter.isEnabled
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun buildModulesJson(modules: List<CachedNfcModule>): String {
+        val arr = JSONArray()
+        modules.forEach { module ->
+            arr.put(JSONObject().apply {
+                put("sn", module.sn)
+                put("type", moduleType(module.sdkType))
+                put("selected", module.selected)
+                put("hasWatermark", hasWatermark(module))
+            })
+        }
+        // The SDK repeats one shared value on every module that has a watermark.
+        val alpha = modules.firstOrNull { hasWatermark(it) }?.watermarkAlpha
+        return JSONObject().apply {
+            put("watermarkAlpha", alpha ?: JSONObject.NULL)
+            put("modules", arr)
+        }.toString()
+    }
+
+    /** peripheralmanager reports `waterMarkAlpha = -1` for a module without a watermark (seen on an accessory). */
+    private fun hasWatermark(module: CachedNfcModule): Boolean = module.watermarkAlpha >= 0
+
+    /**
+     * Maps `Nfc.type`, which peripheralmanager fills with `com.sunmi.nfc.NfcType.ordinal()`
+     * (verified on OrderPAD 3: host=0, accessory=2, subScreen=3).
+     */
+    private fun moduleType(sdkType: Int): String = when (sdkType) {
+        0 -> "host"
+        1 -> "ext"
+        2 -> "accessory"
+        3 -> "subScreen"
+        else -> "unknown"
     }
 
     private fun handleSdkInitialization(
@@ -253,7 +337,9 @@ class SunmiNfcPlugin internal constructor(
             if (generation != expectedGeneration || lifecycleToken !== token) return
             snapshotEngine.markReady(modules)
             refreshEnvironment()
-            callback?.onEvent(MODULES_CHANGED, buildLegacyModulesJson(modules))
+            val modulesJson = buildModulesJson(modules)
+            lastModulesJson = modulesJson
+            callback?.onEvent(MODULES_CHANGED, modulesJson)
             emitSnapshotIfChanged()
             if (!snapshotEngine.hasTrustedHostSn()) {
                 requestTrustedHostSerialResolutionLocked(expectedGeneration, token)
@@ -362,15 +448,13 @@ class SunmiNfcPlugin internal constructor(
         }
     }
 
-    private fun buildLegacyModulesJson(modules: List<CachedNfcModule>): String = JSONObject().apply {
-        put("modules", JSONArray().apply {
-            modules.forEach { module -> put(JSONObject().put("sn", module.sn)) }
-        })
-    }.toString()
-
     private companion object {
         const val MODULES_CHANGED = "sunmi.nfc.modulesChanged"
         const val ANTENNA_LOCATIONS_CHANGED = "sunmi.nfc.antennaLocationsChanged"
+        const val MODULES_EXAMPLE =
+            """{"watermarkAlpha": 100, "modules": [""" +
+                """{"sn": "NFC-001", "type": "host", "selected": true, "hasWatermark": true}, """ +
+                """{"sn": "NFC-002", "type": "accessory", "selected": false, "hasWatermark": false}]}"""
         const val EXAMPLE_SNAPSHOT =
             """{"state":"ready","controller":"builtin","modules":[{"sn":"NFC-001","sdkType":0,"selected":true,"reader":"builtin","location":{"displayId":0,"displayWidthPx":1920,"displayHeightPx":1080,"rotationDegrees":0,"rect":{"x":1200,"y":470,"width":200,"height":200},"estimated":false},"locationUnavailableReason":null}]}"""
     }

@@ -92,7 +92,7 @@ kluczem publicznym ED25519 lub RS256 wkompilowanym w APK (resources/raw/).
   "permissions": ["printer", "scanner"],
   "granted_by": "developer_key",
   "granted_at": 1700000000,
-  "expires_at": 1700086400,
+  "expires_at": 1700086400000,
   "grant_duration": "permanent"
 }
 ```
@@ -167,6 +167,27 @@ Każde sprawdzenie — `execute`, `system.describe`, subskrypcja eventów, `syst
 Token bez uprawnień jest prawidłowy i nie jest odrzucany przy wydaniu: ma dostęp tylko do metod i
 eventów `system.*` (`system.status`, `system.describe`, `system.*.changed`), jak każdy inny token.
 
+## Historia próśb o dostęp (Room, wersja bazy 2)
+
+Tabela `access_requests` w tej samej bazie co tokeny (`hal-tokens`, wersja 2; `MIGRATION_1_2` tylko dodaje
+tabelę i indeks, tokeny zostają nietknięte). Zapis w jednym miejscu, gdzie rozstrzyga się prośba wymagająca
+człowieka (`AuthManager.handleUserGrant`): odpowiedź w dialogu, upływ 60 s, rezygnacja klienta (anulowanie
+korutyny) oraz „nie dało się pokazać” (ani overlay, ani powiadomienia). Prośby obsłużone istniejącym
+tokenem albo kluczem serwisowym nie trafiają do historii.
+
+| Pole | Opis |
+|------|------|
+| requestedAt | Kiedy prośba przyszła |
+| clientId, packageName, origin | Kto prosił |
+| permissions | Żądane uprawnienia po przecinku (`*` = wszystko) |
+| decision | `AllowedAlways`, `AllowedToday`, `Denied`, `TimedOut`, `Cancelled`, `NotShown` |
+| channel | `Overlay`, `Activity` (dialog otwarty z powiadomienia), `Notification` (nikt nie otworzył), `None` |
+| waitedMs | Ile prośba czekała na wynik |
+
+Nie zapisuje się tokenów, JWT ani treści żądań. **Retencja:** najwyżej 50 ostatnich wpisów (tyle pokazuje
+zakładka „Requests”) i nic starszego niż 30 dni — co da mniej; czyszczenie po każdym zapisie
+(`AccessRequestLog`). Zapis jest „best effort”: błąd bazy nie psuje prośby o dostęp.
+
 ## Dialog zgody użytkownika
 
 GrantPermissionActivity — przeźroczysta (Theme.Translucent.NoTitleBar), excludeFromRecents.
@@ -193,3 +214,33 @@ Wynik przez CompletableDeferred<GrantDecision> w companion object.
 - `restriction_mismatch` — JWT restrictions nie pasują (zły package/origin/cert)
 - `user_denied` — użytkownik odmówił w dialogu
 - `timeout` — timeout oczekiwania na dialog (60s)
+
+## Wygaśnięcie i odwołanie tokenu (klient TS)
+
+`expires_at` w odpowiedziach (`requestToken`, `authenticate`) to **epoch w milisekundach**, `null` dla
+tokenu permanentnego. Serwer odrzuca wygasły, odwołany (usunięty w dashboardzie) albo niepasujący
+bindingiem token kodem `unauthorized` — przez HTTP i WS tak samo.
+
+Ponowny `requestToken` z tym samym kluczem/klientem zwraca **ten sam** token, dopóki jest ważny; nowy
+powstaje dopiero po jego wygaśnięciu. Dla grantu z dialogu: „Zezwól na stałe” → token bez wygaśnięcia
+(dialog wraca tylko po odwołaniu); „Zezwól na dzień” → po 24 h dialog pojawia się ponownie.
+
+Klient (`HalClient`) reaguje na `unauthorized` z `execute`, `on()` (subscribe) i z `authenticate` po
+reconnect:
+- **z kluczem serwisowym** (`serviceKey`: string albo funkcja zwracająca świeży JWT przy każdym
+  żądaniu) — pobiera nowy token (jedno odnowienie dla równoległych wywołań) i **ponawia wywołanie raz**;
+  token z kluczem odnawia też sam tuż po jego `expires_at`;
+- **bez klucza** (dialog) — nie odnawia sam: `authState` = `expired`, wywołuje `onTokenExpired`, a
+  aplikacja decyduje, kiedy wywołać `requestToken()` (to może pokazać dialog). Opcja
+  `autoRequestToken: true` włącza automatyczne ponowne żądanie;
+- odmowa przy żądaniu tokenu (`user_denied`, `invalid_key`, `key_expired`, `restriction_mismatch`) →
+  `authState` = `denied`.
+
+Dialog czeka na odpowiedź **60 s**. Bez odpowiedzi znika sam i żądanie kończy się błędem `timeout` (bez
+tokenu); znika też, gdy klient zrezygnuje (zamknięte gniazdo WS). Klient TS czeka na token dłużej niż na
+zwykłe żądanie — `tokenRequestTimeout`, domyślnie 75 s — żeby usłyszeć decyzję albo `timeout` serwera.
+Przez WS `requestToken` nie blokuje sesji: w tym czasie serwer odpowiada na inne ramki (m.in. heartbeat).
+
+`authState`: `unauthenticated | authenticated | refreshing | expired | denied`, zmiany przez
+`client.onAuthStateChange()`; stan łącza (WS) przez `client.onConnectionStateChange()`.
+

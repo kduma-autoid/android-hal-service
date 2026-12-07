@@ -5,6 +5,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.RemoteCallbackList
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 
 /**
@@ -19,6 +20,8 @@ class PluginServiceWrapper(
 ) : IHardwarePlugin.Stub() {
 
     private val callbackList = RemoteCallbackList<IPluginEventCallback>()
+    private val mainHandler = Handler(Looper.getMainLooper())
+    @Volatile private var disposed = false
 
     init {
         plugin.setEventCallback(object : HalPluginEventCallback {
@@ -48,8 +51,19 @@ class PluginServiceWrapper(
         return Json.encodeToString(plugin.getDescriptor())
     }
 
+    override fun getSettingsJson(): String = Json.encodeToString(plugin.getSettings())
+
+    override fun onSettingChanged(key: String, value: Boolean) {
+        Handler(Looper.getMainLooper()).post { plugin.onSettingChanged(key, value) }
+    }
+
+    override fun getKeyboardFilterRulesJson(): String {
+        // Explicit serializer: the `type` tag is written only when encoding as the sealed interface.
+        return Json.encodeToString(ListSerializer(KeyboardFilterRule.serializer()), plugin.getKeyboardFilterRules())
+    }
+
     override fun registerEventCallback(callback: IPluginEventCallback) {
-        callbackList.register(callback)
+        if (!disposed) callbackList.register(callback)
     }
 
     override fun unregisterEventCallback(callback: IPluginEventCallback) {
@@ -57,10 +71,13 @@ class PluginServiceWrapper(
     }
 
     override fun initialize(pluginContext: IPluginContext) {
+        if (disposed) return
         val appCtx = applicationContext ?: return
         val remoteContext = RemotePluginContext(pluginContext, appCtx)
-        Handler(Looper.getMainLooper()).post {
-            plugin.initialize(remoteContext)
+        mainHandler.post {
+            if (!disposed) {
+                plugin.initialize(remoteContext)
+            }
         }
     }
 
@@ -69,6 +86,11 @@ class PluginServiceWrapper(
      * plugins holding resources (e.g. a BroadcastReceiver) can release them.
      */
     fun dispose() {
+        if (disposed) return
+        disposed = true
+        mainHandler.removeCallbacksAndMessages(null)
+        plugin.setEventCallback(null)
+        callbackList.kill()
         plugin.dispose()
     }
 

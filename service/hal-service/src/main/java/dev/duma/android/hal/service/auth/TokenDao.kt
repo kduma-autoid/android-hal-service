@@ -3,6 +3,7 @@ package dev.duma.android.hal.service.auth
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import kotlinx.coroutines.flow.Flow
 
 /**
  * Room DAO for token storage operations. Provides queries for token lookup,
@@ -15,6 +16,10 @@ interface TokenDao {
 
     @Query("SELECT * FROM tokens")
     suspend fun getAll(): List<TokenEntity>
+
+    /** Every stored token, newest grant first, re-emitted whenever the table changes. */
+    @Query("SELECT * FROM tokens ORDER BY grantedAt DESC, id DESC")
+    fun observeAll(): Flow<List<TokenEntity>>
 
     @Insert
     suspend fun insert(entity: TokenEntity): Long

@@ -1,27 +1,28 @@
 <script setup lang="ts">
 import { ref, computed, onMounted, onUnmounted, watch } from 'vue';
 import type { HalClient } from '@kduma-autoid/hal-client';
-import type {
-  NfcAntennaLocation,
-  NfcAntennaLocationsSnapshot,
-  NfcAntennaModule,
-  NfcSnapshotAsyncRequest,
-  NfcSnapshotAsyncState,
-} from '@kduma-autoid/hal-client-plugin-sunmi-nfc';
-import {
-  isCurrentNfcSnapshotRequest,
-  shouldApplyNfcGetterResult,
-} from '@kduma-autoid/hal-client-plugin-sunmi-nfc';
 import { useHalClient } from '../composables/useHalClient';
 import { usePluginAvailability } from '../composables/usePluginAvailability';
 import { useToast } from '../composables/useToast';
+import { usePageLifetime } from '../composables/usePageLifetime';
 import {
   SunmiScreenClient,
   PLUGIN_ID as SCREEN_PLUGIN_ID,
+  type Screen,
+  type Screens,
 } from '@kduma-autoid/hal-client-plugin-sunmi-screen';
 import {
   SunmiNfcClient,
   PLUGIN_ID as NFC_PLUGIN_ID,
+  type NfcModule,
+  type NfcModules,
+  type NfcAntennaLocation,
+  type NfcAntennaLocationsSnapshot,
+  type NfcAntennaModule,
+  type NfcSnapshotAsyncRequest,
+  type NfcSnapshotAsyncState,
+  isCurrentNfcSnapshotRequest,
+  shouldApplyNfcGetterResult,
 } from '@kduma-autoid/hal-client-plugin-sunmi-nfc';
 
 type NfcDemoClient = Pick<HalClient, 'getDescribe' | 'onConnectionStateChange'> &
@@ -29,25 +30,19 @@ type NfcDemoClient = Pick<HalClient, 'getDescribe' | 'onConnectionStateChange'> 
 
 const { client, isConnected, connect } = useHalClient();
 const toast = useToast();
-const {
-  isAvailable: screenAvailable,
-  plugins: screenPluginStatuses,
-  loading: screenPluginLoading,
-} = usePluginAvailability({
-  pluginId: SCREEN_PLUGIN_ID,
-  capabilities: ['sunmi.screen'],
-});
-const {
-  isAvailable: nfcAvailable,
-  plugins: nfcPluginStatuses,
-  loading: nfcPluginLoading,
-} = usePluginAvailability({
-  pluginId: NFC_PLUGIN_ID,
-  capabilities: ['sunmi.nfc'],
-});
+const { plugins: pluginStatuses, loading: pluginLoading } = usePluginAvailability([
+  { pluginId: SCREEN_PLUGIN_ID, capabilities: ['sunmi.screen'] },
+  { pluginId: NFC_PLUGIN_ID, capabilities: ['sunmi.nfc'] },
+]);
 
+// Each card depends on its own plugin: an L3 has NFC but no customer screens.
+const screenAvailable = computed(() => pluginStatuses.value[0]?.available ?? null);
+const nfcAvailable = computed(() => pluginStatuses.value[1]?.available ?? null);
 const screenReady = computed(() => isConnected.value && screenAvailable.value === true);
 const nfcReady = computed(() => isConnected.value && nfcAvailable.value === true);
+const noneAvailable = computed(
+  () => screenAvailable.value === false && nfcAvailable.value === false,
+);
 
 const screen = computed(() =>
   client.value ? new SunmiScreenClient(client.value) : null,
@@ -56,11 +51,172 @@ const nfc = computed(() =>
   client.value ? new SunmiNfcClient(client.value) : null,
 );
 
-const screens = ref<Record<string, string>>({});
+/** Connected screens, from getScreens and kept up to date by screensChanged. */
+const screens = ref<Screen[]>([]);
+const screensAt = ref<string | null>(null);
 const loading = ref(false);
-const nfcModule = ref('');
 const nfcAlpha = ref(100);
-const brightnessValues = ref<Record<string, number>>({});
+
+async function exec(fn: () => Promise<unknown>): Promise<boolean> {
+  try {
+    await fn();
+    return true;
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : String(e));
+    return false;
+  }
+}
+
+/** Slider positions while dragging, until screensChanged brings the saved value. */
+const brightnessDraft = ref<Record<string, number>>({});
+
+function brightnessOf(s: Screen) {
+  return brightnessDraft.value[s.sn] ?? s.settings.brightness ?? 100;
+}
+
+function applyScreens(snapshot: Screens) {
+  screens.value = snapshot.screens;
+  brightnessDraft.value = {};
+  screensAt.value = now();
+}
+
+async function refreshScreens() {
+  if (!screen.value) return;
+  loading.value = true;
+  try {
+    applyScreens(await screen.value.getScreens());
+  } catch (e) {
+    toast.error(e instanceof Error ? e.message : String(e));
+  } finally {
+    loading.value = false;
+  }
+}
+
+// screensChanged brings the new state. On failure the control goes back by hand: the bound
+// value did not change, so Vue would not touch the changed DOM element.
+async function setScreenEnabled(s: Screen, input: HTMLInputElement) {
+  if (!(await exec(() => screen.value!.setScreenEnabled(s.sn, input.checked)))) {
+    input.checked = s.settings.screenEnabled === true;
+  }
+}
+
+async function setTouchEnabled(s: Screen, input: HTMLInputElement) {
+  if (!(await exec(() => screen.value!.setTouchEnabled(s.sn, input.checked)))) {
+    input.checked = s.settings.touchEnabled === true;
+  }
+}
+
+async function setBrightness(s: Screen) {
+  if (!(await exec(() => screen.value!.setBrightness(s.sn, brightnessOf(s))))) {
+    delete brightnessDraft.value[s.sn];
+  }
+}
+
+async function renameScreen(s: Screen) {
+  const nickname = window.prompt(`Name of ${s.model ?? s.sn}`, s.nickname ?? '');
+  if (nickname === null || nickname.trim() === '' || nickname === s.nickname) return;
+  await exec(() => screen.value!.setNickname(s.sn, nickname.trim()));
+}
+
+function switchLabel(value: boolean | null) {
+  return value === null ? 'unknown' : value ? 'on' : 'off';
+}
+
+/** SN being switched to, until modulesChanged reports the new selection. */
+const nfcSwitchingTo = ref<string | null>(null);
+
+async function switchNfcModule(row: NfcModule) {
+  if (!nfcReady.value || row.selected || nfcSwitchingTo.value !== null) return;
+  nfcSwitchingTo.value = row.sn;
+  // The built-in reader is selected without an sn (HAL uses the device serial).
+  const ok = await exec(() => nfc.value!.switchModule(row.type === 'host' ? undefined : row.sn));
+  if (!ok) {
+    nfcSwitchingTo.value = null;
+    loadNfcModules();
+    return;
+  }
+  // Don't stay stuck if no modulesChanged comes (e.g. no event transport).
+  setTimeout(() => {
+    if (nfcSwitchingTo.value === row.sn) nfcSwitchingTo.value = null;
+  }, 10_000);
+}
+
+async function setNfcWatermark() {
+  // On failure (e.g. unavailable while switching modules) re-read the real value.
+  if (!(await exec(() => nfc.value!.setWatermarkAlpha(nfcAlpha.value)))) loadNfcModules();
+}
+
+const nfcModules = ref<NfcModule[] | null>(null);
+const nfcModulesAt = ref<string | null>(null);
+
+const page = usePageLifetime();
+const screensSlot = page.slot();
+const nfcModulesSlot = page.slot();
+
+function now() {
+  return new Date().toLocaleTimeString();
+}
+
+function subscribeScreenEvents() {
+  const s = screen.value;
+  if (!s) return;
+  screensSlot
+    .replace(() => s.onScreensChanged((e) => applyScreens(e)))
+    .catch(() => { /* no event transport (HTTP) */ });
+}
+
+function applyNfcModules(snapshot: NfcModules) {
+  const modules = snapshot.modules;
+  nfcModules.value = modules;
+  nfcModulesAt.value = now();
+  // Other changes (e.g. the watermark) also send modulesChanged: wait for the new selection.
+  const target = nfcSwitchingTo.value;
+  if (target !== null && modules.some((m) => m.selected && (m.sn === target || (target === '' && m.type === 'host')))) {
+    nfcSwitchingTo.value = null;
+  }
+  // One value shared by every module with a watermark.
+  if (typeof snapshot.watermarkAlpha === 'number') nfcAlpha.value = snapshot.watermarkAlpha;
+}
+
+/** The active module has no watermark. */
+const activeModuleWithoutWatermark = computed(
+  () => nfcModules.value?.find((m) => m.selected)?.hasWatermark === false,
+);
+
+async function loadNfcModules() {
+  const n = nfc.value;
+  if (!n) return;
+  try {
+    applyNfcModules(await n.getModules());
+  } catch {
+    /* not reported by the Sunmi service yet: modulesChanged brings it */
+  }
+}
+
+function subscribeNfcEvents() {
+  const n = nfc.value;
+  if (!n) return;
+  nfcModulesSlot
+    .replace(() => n.onModulesChanged((e) => applyNfcModules(e)))
+    .catch(() => { /* no event transport (HTTP) */ });
+}
+
+const NFC_TYPE_LABELS: Record<string, string> = {
+  host: 'Built-in',
+  ext: 'External (legacy)',
+  accessory: 'NFC reader',
+  subScreen: 'Customer screen',
+  unknown: 'Unknown',
+};
+
+function nfcLabel(m: NfcModule) {
+  const kind = NFC_TYPE_LABELS[m.type ?? 'unknown'] ?? m.type;
+  if (m.type !== 'subScreen') return kind;
+  const s = screens.value.find((x) => x.sn === m.sn);
+  return s ? `${kind} ${s.nickname ?? s.model ?? ''}`.trim() : kind;
+}
+
+// Antenna locations (getAntennaLocations / antennaLocationsChanged).
 const antennaSnapshot = ref<NfcAntennaLocationsSnapshot | null>(null);
 const antennaApiAvailable = ref<boolean | null>(null);
 const antennaEventAvailable = ref(false);
@@ -68,35 +224,12 @@ const antennaLoading = ref(false);
 const antennaError = ref<string | null>(null);
 const antennaDataStale = ref(false);
 
-let screenGeneration = 0;
 let nfcGeneration = 0;
 let antennaEventRevision = 0;
 let unsubscribeAntenna: (() => Promise<void>) | null = null;
 let removeConnectionStateListener: (() => void) | null = null;
 
 const antennaModules = computed(() => antennaSnapshot.value?.modules ?? []);
-const selectedAntennaModule = computed(() => antennaModules.value.find((module) => module.selected));
-const screenEntries = computed(() => Object.entries(screens.value));
-const nfcPickerEntries = computed(() => {
-  if (antennaApiAvailable.value === true) {
-    return antennaModules.value.map((module) => ({
-      sn: module.sn,
-      label: `${module.sn} (type ${module.sdkType})`,
-      selected: module.selected,
-    }));
-  }
-  // Older HAL services have no antenna API; retain the original screen-backed picker.
-  return screenEntries.value.map(([sn, model]) => ({ sn, label: `${model} (${sn})`, selected: false }));
-});
-
-function applyAntennaSnapshot(snapshot: NfcAntennaLocationsSnapshot): void {
-  const selected = snapshot.modules.find((module) => module.selected);
-  const previousSelected = selectedAntennaModule.value?.sn;
-  antennaSnapshot.value = snapshot;
-  if (previousSelected === undefined || previousSelected !== selected?.sn) {
-    nfcModule.value = selected?.sn ?? '';
-  }
-}
 
 function getLocationLabel(module: NfcAntennaModule): string {
   if (module.location) {
@@ -210,7 +343,7 @@ async function syncAntennaLocations(): Promise<void> {
       const unsubscribe = await facade.onAntennaLocationsChanged((snapshot) => {
         if (generation !== nfcGeneration || client.value !== c || antennaDataStale.value) return;
         antennaEventRevision++;
-        applyAntennaSnapshot(snapshot);
+        antennaSnapshot.value = snapshot;
       });
       if (generation !== nfcGeneration || client.value !== c || antennaDataStale.value) {
         try {
@@ -230,7 +363,7 @@ async function syncAntennaLocations(): Promise<void> {
     };
     const snapshot = await facade.getAntennaLocations();
     if (shouldApplyNfcGetterResult(request, currentNfcState())) {
-      applyAntennaSnapshot(snapshot);
+      antennaSnapshot.value = snapshot;
     }
   } catch (e) {
     if (generation === nfcGeneration && client.value === c && !antennaDataStale.value) {
@@ -246,95 +379,55 @@ async function reconnectForFreshNfcData(): Promise<void> {
   await connect();
 }
 
-async function exec(fn: () => Promise<unknown>) {
-  try {
-    await fn();
-    toast.success('Success');
-  } catch (e) {
-    toast.error(e instanceof Error ? e.message : String(e));
-  }
-}
-
-async function refreshScreens() {
-  const c = client.value;
-  const generation = ++screenGeneration;
-  if (!c || !screenReady.value) return;
-  loading.value = true;
-  try {
-    const res = await new SunmiScreenClient(c).getDeviceInfo();
-    if (generation === screenGeneration && client.value === c && res?.info) {
-      const data: Record<string, string> = {};
-      for (const [k, v] of Object.entries(res.info)) {
-        data[k] = String(v);
-      }
-      screens.value = data;
-      for (const sn of Object.keys(data)) {
-        if (!(sn in brightnessValues.value)) {
-          brightnessValues.value[sn] = 80;
-        }
-      }
-    }
-  } catch (e) {
-    toast.error(e instanceof Error ? e.message : String(e));
-  } finally {
-    if (generation === screenGeneration) loading.value = false;
-  }
-}
-
-function setScreenSwitch(sn: string, enabled: boolean) {
-  exec(() => screen.value!.setScreenSwitch(sn, enabled));
-}
-
-function setTouchSwitch(sn: string, enabled: boolean) {
-  exec(() => screen.value!.setTouchSwitch(sn, enabled));
-}
-
-function setBrightness(sn: string) {
-  const val = brightnessValues.value[sn] ?? 80;
-  exec(() => screen.value!.setBrightness(sn, val));
-}
-
-function setNfcModule() {
-  exec(() => nfc.value!.switchModule(nfcModule.value || undefined));
-}
-
-function setNfcWatermark() {
-  if (!nfc.value) return;
-  exec(() => nfc.value!.setWatermarkAlpha(nfcAlpha.value));
-}
-
-onMounted(() => {
-  if (screenReady.value) void refreshScreens();
-  if (nfcReady.value) void syncAntennaLocations();
-});
-
-watch(screenReady, (ready) => {
-  if (ready) void refreshScreens();
-  else {
-    screenGeneration++;
-    screens.value = {};
-  }
-});
-
-watch([nfcReady, client], ([ready]) => {
-  if (ready) void syncAntennaLocations();
-  else {
-    nfcGeneration++;
-    stopConnectionStateListener();
-    void teardownAntennaSubscription();
-    antennaSnapshot.value = null;
-    antennaApiAvailable.value = null;
-    antennaError.value = null;
-    antennaDataStale.value = false;
-    antennaLoading.value = false;
-  }
-});
-
-onUnmounted(() => {
-  screenGeneration++;
+function resetAntennaState() {
   nfcGeneration++;
   stopConnectionStateListener();
   void teardownAntennaSubscription();
+  antennaSnapshot.value = null;
+  antennaApiAvailable.value = null;
+  antennaError.value = null;
+  antennaDataStale.value = false;
+  antennaLoading.value = false;
+}
+
+function onScreenReady(ready: boolean) {
+  if (ready) {
+    refreshScreens();
+    subscribeScreenEvents();
+  } else {
+    screens.value = [];
+    screensAt.value = null;
+    void screensSlot.clear();
+  }
+}
+
+function onNfcReady(ready: boolean) {
+  if (ready) {
+    subscribeNfcEvents();
+    loadNfcModules();
+    void syncAntennaLocations();
+  } else {
+    resetAntennaState();
+    nfcModules.value = null;
+    nfcModulesAt.value = null;
+    void nfcModulesSlot.clear();
+  }
+}
+
+onMounted(() => {
+  if (screenReady.value) onScreenReady(true);
+  if (nfcReady.value) onNfcReady(true);
+});
+
+watch(screenReady, onScreenReady);
+watch(nfcReady, onNfcReady);
+// A new client (reconnect) needs a fresh antenna subscription.
+watch(client, () => {
+  if (nfcReady.value) void syncAntennaLocations();
+});
+
+onUnmounted(() => {
+  resetAntennaState();
 });
 </script>
 
@@ -346,118 +439,136 @@ onUnmounted(() => {
     <router-link to="/settings">Go to Settings</router-link>
     to configure and connect.
   </div>
-  <div v-else-if="screenPluginLoading || nfcPluginLoading" class="banner banner-info">
+  <div v-else-if="pluginLoading" class="banner banner-info">
     Checking plugin availability...
   </div>
-  <template v-else>
-    <div
-      v-for="(p, i) in screenPluginStatuses.filter(p => p.available === false)"
-      :key="p.pluginId ?? i"
-      class="banner banner-warning"
-    >
-      Plugin <code>{{ p.pluginId }}</code> is not available on the connected service.
-      <router-link to="/">Go to Dashboard</router-link> to see available plugins.
-    </div>
-    <div
-      v-for="(p, i) in nfcPluginStatuses.filter(p => p.available === false)"
-      :key="`nfc-${p.pluginId ?? i}`"
-      class="banner banner-warning"
-    >
-      Plugin <code>{{ p.pluginId }}</code> is not available; NFC controls are disabled.
-      <router-link to="/">Go to Dashboard</router-link> to see available plugins.
-    </div>
-  </template>
+  <div v-else-if="noneAvailable" class="banner banner-warning">
+    Neither <code>{{ SCREEN_PLUGIN_ID }}</code> nor <code>{{ NFC_PLUGIN_ID }}</code> is available on
+    the connected service.
+    <router-link to="/">Go to Dashboard</router-link> to see available plugins.
+  </div>
+  <div v-else-if="screenAvailable === false" class="banner banner-info">
+    This device has no customer-screen support (<code>{{ SCREEN_PLUGIN_ID }}</code> is not
+    available) — only NFC is shown.
+  </div>
+  <div v-else-if="nfcAvailable === false" class="banner banner-info">
+    <code>{{ NFC_PLUGIN_ID }}</code> is not available on the connected service — only screens are shown.
+  </div>
 
   <!-- Screens -->
-  <div class="card">
+  <div v-if="screenAvailable !== false" class="card">
     <h3>Screens</h3>
-    <div class="refresh-row">
-      <button class="btn btn-refresh" :disabled="!screenReady || loading" @click="refreshScreens">
+
+    <div class="sub-heading">
+      Customer screens <span class="muted">(getScreens / screensChanged<template v-if="screensAt">, {{ screensAt }}</template>)</span>
+      <button class="btn btn-refresh btn-small" :disabled="!screenReady || loading" @click="refreshScreens">
         {{ loading ? 'Loading...' : 'Refresh' }}
       </button>
     </div>
 
-    <div v-if="screenEntries.length === 0" class="empty-msg">
-      {{ screenReady ? 'No screens detected.' : isConnected ? 'Screen controls are unavailable.' : 'Connect to load screens...' }}
+    <div v-if="screens.length === 0" class="empty-msg">
+      {{ screenReady ? 'No screens connected.' : 'Connect to load screens...' }}
     </div>
-
-    <div v-for="[sn, model] in screenEntries" :key="sn" class="screen-card">
-      <div class="screen-header">
-        <strong>{{ model }}</strong>
-        <code class="sn">{{ sn }}</code>
-      </div>
-
-      <div class="control-row">
-        <span class="control-label">Screen</span>
-        <div class="toggle-row">
-          <button class="btn btn-on" :disabled="!screenReady" @click="setScreenSwitch(sn, true)">Enable</button>
-          <button class="btn btn-off" :disabled="!screenReady" @click="setScreenSwitch(sn, false)">Disable</button>
-        </div>
-      </div>
-
-      <div class="control-row">
-        <span class="control-label">Touch</span>
-        <div class="toggle-row">
-          <button class="btn btn-on" :disabled="!screenReady" @click="setTouchSwitch(sn, true)">Enable</button>
-          <button class="btn btn-off" :disabled="!screenReady" @click="setTouchSwitch(sn, false)">Disable</button>
-        </div>
-      </div>
-
-      <div class="control-row">
-        <span class="control-label">Brightness</span>
-        <div class="slider-row">
-          <input
-            type="range"
-            min="0"
-            max="100"
-            v-model.number="brightnessValues[sn]"
-            :disabled="!screenReady"
-          />
-          <span class="slider-val">{{ brightnessValues[sn] ?? 80 }}</span>
-          <button class="btn btn-set" :disabled="!screenReady" @click="setBrightness(sn)">Set</button>
-        </div>
-      </div>
-    </div>
+    <table v-else class="ev-table screen-table">
+      <thead>
+        <tr><th>screen</th><th>SN</th><th>display</th><th>touch</th><th>brightness</th></tr>
+      </thead>
+      <tbody>
+        <tr v-for="s in screens" :key="s.sn">
+          <td>
+            <div>
+              {{ s.nickname ?? s.model ?? '—' }}
+              <button class="btn-link" :disabled="!screenReady" title="Rename" @click="renameScreen(s)">✎</button>
+            </div>
+            <div class="muted small">
+              {{ s.model }}<template v-if="s.display.sizeInch">, {{ s.display.sizeInch }}″</template><template v-if="s.display.widthPx">, {{ s.display.widthPx }}×{{ s.display.heightPx }}</template><template v-if="s.hasNfc">, NFC</template>
+            </div>
+          </td>
+          <td><code>{{ s.sn }}</code></td>
+          <td>
+            <label class="switch" :class="{ unknown: s.settings.screenEnabled === null }">
+              <input
+                type="checkbox"
+                :checked="s.settings.screenEnabled === true"
+                :disabled="!screenReady"
+                @change="setScreenEnabled(s, $event.target as HTMLInputElement)"
+              />
+              <span class="track"><span class="thumb" /></span>
+              <span class="switch-label">{{ switchLabel(s.settings.screenEnabled) }}</span>
+            </label>
+          </td>
+          <td>
+            <label class="switch" :class="{ unknown: s.settings.touchEnabled === null }">
+              <input
+                type="checkbox"
+                :checked="s.settings.touchEnabled === true"
+                :disabled="!screenReady"
+                @change="setTouchEnabled(s, $event.target as HTMLInputElement)"
+              />
+              <span class="track"><span class="thumb" /></span>
+              <span class="switch-label">{{ switchLabel(s.settings.touchEnabled) }}</span>
+            </label>
+          </td>
+          <td class="brightness-cell">
+            <div class="slider-row">
+              <input
+                type="range"
+                min="1"
+                max="100"
+                :value="brightnessOf(s)"
+                :disabled="!screenReady"
+                @input="brightnessDraft[s.sn] = Number(($event.target as HTMLInputElement).value)"
+                @change="setBrightness(s)"
+              />
+              <span class="slider-val">{{ brightnessOf(s) }}</span>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
   </div>
 
   <!-- NFC -->
-  <div class="card">
+  <div v-if="nfcAvailable !== false" class="card">
     <h3>NFC</h3>
 
-    <div v-if="nfcReady && antennaDataStale" class="banner banner-warning">
-      NFC location data is stale because the WebSocket connection was lost.
-      <button class="btn btn-refresh" @click="reconnectForFreshNfcData">Reconnect</button>
+    <div class="sub-heading">
+      Modules <span class="muted">(getModules / modulesChanged<template v-if="nfcModulesAt">, {{ nfcModulesAt }}</template>)</span>
+      <button class="btn btn-refresh btn-small" :disabled="!nfcReady" @click="loadNfcModules">Refresh</button>
     </div>
-    <div v-if="nfcReady && antennaApiAvailable === false" class="banner banner-info">
-      This HAL service predates the antenna-location API. Legacy NFC controls remain available.
-    </div>
-    <div v-if="nfcReady && antennaError" class="banner banner-warning">
-      {{ antennaError }}
-    </div>
+    <div v-if="nfcModules === null" class="empty-msg">Waiting for the module list...</div>
+    <div v-else-if="nfcModules.length === 0" class="empty-msg">No NFC modules.</div>
+    <table v-else class="ev-table nfc-table">
+      <thead>
+        <tr><th></th><th>module</th><th>SN</th><th>watermark</th></tr>
+      </thead>
+      <tbody>
+        <tr
+          v-for="m in nfcModules"
+          :key="m.sn"
+          :class="{ selected: m.selected, clickable: nfcReady && !m.selected && nfcSwitchingTo === null }"
+          @click="switchNfcModule(m)"
+        >
+          <td>
+            <input
+              type="radio"
+              name="nfc-module"
+              :checked="m.selected === true"
+              :disabled="!nfcReady || nfcSwitchingTo !== null"
+              @click.prevent
+            />
+          </td>
+          <td>
+            {{ nfcLabel(m) }}
+            <span v-if="nfcSwitchingTo === m.sn" class="muted">switching…</span>
+          </td>
+          <td><code>{{ m.sn }}</code></td>
+          <td>{{ m.hasWatermark ? 'yes' : 'no' }}</td>
+        </tr>
+      </tbody>
+    </table>
 
-    <div class="nfc-row">
-      <label class="control-label">NFC reader</label>
-      <select v-model="nfcModule" :disabled="!nfcReady">
-        <option value="">Automatic / main reader</option>
-        <option v-for="module in nfcPickerEntries" :key="module.sn" :value="module.sn">
-          {{ module.label }}{{ module.selected ? ' — active' : '' }}
-        </option>
-      </select>
-      <button class="btn btn-set" :disabled="!nfcReady" @click="setNfcModule">Set</button>
-    </div>
-
-    <div v-if="selectedAntennaModule" class="nfc-status">
-      Active reader: <strong>{{ selectedAntennaModule.sn }}</strong>
-      <span class="muted">({{ selectedAntennaModule.reader }})</span>
-    </div>
-    <div v-else-if="antennaSnapshot?.state === 'initializing'" class="empty-msg">
-      Waiting for the NFC SDK to report its module list...
-    </div>
-    <div v-else-if="antennaSnapshot?.state === 'unavailable'" class="empty-msg">
-      NFC location data is unavailable.
-    </div>
-
-    <div class="nfc-row">
+    <div v-if="!activeModuleWithoutWatermark" class="nfc-row">
       <label class="control-label">Watermark</label>
       <div class="slider-row">
         <input
@@ -466,19 +577,36 @@ onUnmounted(() => {
           max="100"
           v-model.number="nfcAlpha"
           :disabled="!nfcReady"
+          @change="setNfcWatermark"
         />
         <span class="slider-val">{{ nfcAlpha }}</span>
-        <button class="btn btn-set" :disabled="!nfcReady" @click="setNfcWatermark">Set</button>
       </div>
     </div>
 
+    <div class="sub-heading">
+      Antenna locations <span class="muted">(getAntennaLocations / antennaLocationsChanged)</span>
+    </div>
+    <div v-if="nfcReady && antennaDataStale" class="banner banner-warning">
+      NFC location data is stale because the WebSocket connection was lost.
+      <button class="btn btn-refresh" @click="reconnectForFreshNfcData">Reconnect</button>
+    </div>
+    <div v-if="nfcReady && antennaApiAvailable === false" class="empty-msg">
+      This HAL service predates the antenna-location API.
+    </div>
+    <div v-if="nfcReady && antennaError" class="banner banner-warning">{{ antennaError }}</div>
     <div v-if="antennaLoading" class="empty-msg">Loading antenna locations...</div>
+    <div v-else-if="antennaSnapshot?.state === 'initializing'" class="empty-msg">
+      Waiting for the NFC SDK to report its module list...
+    </div>
+    <div v-else-if="antennaSnapshot?.state === 'unavailable'" class="empty-msg">
+      NFC location data is unavailable.
+    </div>
     <div v-if="antennaModules.length" class="antenna-list">
       <div v-for="module in antennaModules" :key="module.sn" class="antenna-card">
-        <div class="screen-header">
+        <div class="antenna-header">
           <strong>{{ module.sn }}</strong>
           <span v-if="module.selected" class="active-pill">ACTIVE</span>
-          <code class="sn">SDK type {{ module.sdkType }} · {{ module.reader }}</code>
+          <code class="antenna-sn">SDK type {{ module.sdkType }} · {{ module.reader }}</code>
         </div>
         <template v-if="module.location">
           <div
@@ -508,10 +636,11 @@ onUnmounted(() => {
     <div v-else-if="antennaSnapshot?.state === 'ready'" class="empty-msg">
       The SDK reported no NFC modules.
     </div>
-    <div class="preview-note" v-if="antennaModules.length">
+    <div v-if="antennaModules.length" class="preview-note">
       Preview is scaled from full-device pixels; it is not the remote browser’s screen and does not use browser DPR.
     </div>
   </div>
+
 </template>
 
 <style scoped>
@@ -526,9 +655,6 @@ h3 { margin: 0 0 12px; font-size: 14px; color: #444; text-transform: uppercase; 
   background: #fff;
 }
 
-.refresh-row {
-  margin-bottom: 12px;
-}
 
 .empty-msg {
   color: #888;
@@ -536,39 +662,8 @@ h3 { margin: 0 0 12px; font-size: 14px; color: #444; text-transform: uppercase; 
   font-size: 14px;
 }
 
-.screen-card {
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 14px;
-  margin-bottom: 10px;
-  background: #f9fafb;
-}
-.screen-card:last-child {
-  margin-bottom: 0;
-}
 
-.screen-header {
-  margin-bottom: 10px;
-}
-.screen-header strong {
-  font-size: 15px;
-}
-.sn {
-  display: block;
-  font-size: 11px;
-  color: #888;
-  margin-top: 2px;
-}
 
-.control-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.control-row:last-child {
-  margin-bottom: 0;
-}
 
 .control-label {
   width: 80px;
@@ -577,14 +672,6 @@ h3 { margin: 0 0 12px; font-size: 14px; color: #444; text-transform: uppercase; 
   flex-shrink: 0;
 }
 
-.toggle-row {
-  display: flex;
-  gap: 6px;
-  flex: 1;
-}
-.toggle-row .btn {
-  flex: 1;
-}
 
 .slider-row {
   display: flex;
@@ -620,85 +707,6 @@ h3 { margin: 0 0 12px; font-size: 14px; color: #444; text-transform: uppercase; 
   font-size: 13px;
 }
 
-.nfc-status {
-  margin: 4px 0 12px 90px;
-  font-size: 13px;
-}
-.muted,
-.preview-note {
-  color: #777;
-  font-size: 12px;
-}
-.antenna-list {
-  display: grid;
-  gap: 10px;
-  margin-top: 14px;
-}
-.antenna-card {
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 12px;
-  background: #f9fafb;
-}
-.active-pill {
-  display: inline-block;
-  margin-left: 8px;
-  padding: 2px 6px;
-  border-radius: 999px;
-  background: #dcfce7;
-  color: #166534;
-  font-size: 10px;
-  font-weight: 700;
-  vertical-align: 2px;
-}
-.device-preview {
-  position: relative;
-  width: 100%;
-  overflow: hidden;
-  margin-top: 10px;
-  border: 2px solid #64748b;
-  border-radius: 6px;
-  background: linear-gradient(135deg, #f8fafc, #e2e8f0);
-}
-.device-preview-label {
-  padding: 6px;
-  color: #64748b;
-  font-size: 10px;
-  font-family: monospace;
-}
-.antenna-rect {
-  position: absolute;
-  display: flex;
-  align-items: center;
-  justify-content: center;
-  min-width: 28px;
-  min-height: 22px;
-  box-sizing: border-box;
-  border: 2px solid #1e88e5;
-  border-radius: 4px;
-  background: rgba(30, 136, 229, 0.22);
-  color: #0f4c81;
-  font-size: 10px;
-  text-align: center;
-}
-.unknown-location {
-  margin-top: 10px;
-  padding: 10px;
-  border-radius: 5px;
-  background: #fff7ed;
-  color: #9a3412;
-  font-size: 13px;
-}
-.rect-values {
-  display: block;
-  margin-top: 4px;
-  color: #475569;
-  font-size: 11px;
-}
-.banner .btn {
-  margin-left: 8px;
-}
-
 .btn {
   padding: 6px 14px;
   border: none;
@@ -708,12 +716,6 @@ h3 { margin: 0 0 12px; font-size: 14px; color: #444; text-transform: uppercase; 
   cursor: pointer;
   color: #fff;
 }
-.btn-on { background: #22c55e; }
-.btn-on:hover { background: #16a34a; }
-.btn-off { background: #ef4444; }
-.btn-off:hover { background: #dc2626; }
-.btn-set { background: #1e88e5; }
-.btn-set:hover { background: #1976d2; }
 .btn-refresh { background: #6366f1; }
 .btn-refresh:hover { background: #4f46e5; }
 
@@ -736,10 +738,134 @@ h3 { margin: 0 0 12px; font-size: 14px; color: #444; text-transform: uppercase; 
   color: #92400e;
 }
 
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.switch .track {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 11px;
+  background: #cbd5e1;
+  transition: background 0.15s;
+}
+.switch .thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 0.15s;
+}
+.switch input:checked + .track {
+  background: #22c55e;
+}
+.switch input:checked + .track .thumb {
+  transform: translateX(18px);
+}
+.switch input:focus-visible + .track {
+  outline: 2px solid #1e88e5;
+  outline-offset: 2px;
+}
+.switch input:disabled + .track {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.switch.unknown .track {
+  background: repeating-linear-gradient(45deg, #e2e8f0, #e2e8f0 4px, #cbd5e1 4px, #cbd5e1 8px);
+}
+.switch-label {
+  font-size: 12px;
+  color: #666;
+  min-width: 52px;
+}
+.btn-small {
+  padding: 2px 10px;
+  font-size: 11px;
+  margin-left: 8px;
+}
+.sub-heading {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #444;
+}
+.muted {
+  color: #888;
+  font-size: 12px;
+  font-weight: normal;
+}
+.ev-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.ev-table th {
+  text-align: left;
+  font-size: 11px;
+  color: #888;
+  font-weight: 600;
+  padding: 4px 6px;
+  border-bottom: 1px solid #e5e7eb;
+}
+.ev-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid #f1f1f1;
+}
+.nfc-table tr.clickable { cursor: pointer; }
+.nfc-table tr.clickable:hover td { background: rgba(30, 136, 229, 0.06); }
+.nfc-table { margin-bottom: 1rem; }
+.screen-table .brightness-cell { width: 35%; }
+.small { font-size: 12px; }
+.btn-link { border: none; background: none; cursor: pointer; color: #1e88e5; padding: 0 4px; }
+.btn-link:disabled { color: #bbb; cursor: default; }
+.nfc-table td:first-child { width: 1.5rem; }
+.ev-table tr.selected td {
+  background: #ecfdf5;
+}
+.ev-table code {
+  font-size: 11px;
+}
+
 .btn:disabled,
 select:disabled,
 input:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
+.preview-note { color: #777; font-size: 12px; }
+.antenna-list { display: grid; gap: 10px; margin-top: 8px; }
+.antenna-card { border: 1px solid #e5e7eb; border-radius: 8px; padding: 12px; background: #f9fafb; }
+.antenna-header { margin-bottom: 4px; }
+.antenna-sn { display: block; font-size: 11px; color: #888; margin-top: 2px; }
+.active-pill {
+  display: inline-block; margin-left: 8px; padding: 2px 6px; border-radius: 999px;
+  background: #dcfce7; color: #166534; font-size: 10px; font-weight: 700; vertical-align: 2px;
+}
+.device-preview {
+  position: relative; width: 100%; overflow: hidden; margin-top: 10px;
+  border: 2px solid #64748b; border-radius: 6px; background: linear-gradient(135deg, #f8fafc, #e2e8f0);
+}
+.device-preview-label { padding: 6px; color: #64748b; font-size: 10px; font-family: monospace; }
+.antenna-rect {
+  position: absolute; display: flex; align-items: center; justify-content: center;
+  min-width: 28px; min-height: 22px; box-sizing: border-box; border: 2px solid #1e88e5;
+  border-radius: 4px; background: rgba(30, 136, 229, 0.22); color: #0f4c81; font-size: 10px; text-align: center;
+}
+.unknown-location { margin-top: 10px; padding: 10px; border-radius: 5px; background: #fff7ed; color: #9a3412; font-size: 13px; }
+.rect-values { display: block; margin-top: 4px; color: #475569; font-size: 11px; }
+.banner .btn { margin-left: 8px; }
 </style>

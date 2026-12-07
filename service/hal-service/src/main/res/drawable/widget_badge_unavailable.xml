@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Unavailable (neutral, not a fault): circle with a dash -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp" android:height="22dp" android:viewportWidth="22" android:viewportHeight="22">
+    <path android:pathData="M11,2 a9,9 0 1,0 0,18 a9,9 0 1,0 0,-18 Z" android:fillColor="@color/widget_badge_neutral" android:strokeColor="@color/widget_badge_ring" android:strokeWidth="2" android:strokeLineJoin="round" />
+    <path android:pathData="M6.5,10 L15.5,10 L15.5,12 L6.5,12 Z" android:fillColor="@color/widget_badge_on_neutral" />
+</vector>

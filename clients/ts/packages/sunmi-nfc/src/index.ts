@@ -10,6 +10,8 @@ export type {
 } from './antenna-snapshot-sync.js';
 export type {
   NfcModule,
+  NfcModules,
+  NfcModuleType,
   NfcModulesChangedEvent,
   NfcAntennaLocationsState,
   NfcAntennaController,

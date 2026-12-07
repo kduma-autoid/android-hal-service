@@ -2,6 +2,7 @@ plugins {
     alias(libs.plugins.android.application)
     alias(libs.plugins.kotlin.serialization)
     alias(libs.plugins.ksp)
+    alias(libs.plugins.kotlin.compose)
 }
 
 android {
@@ -29,6 +30,7 @@ android {
     buildFeatures {
         aidl = true
         buildConfig = true
+        compose = true
     }
 
     buildTypes {
@@ -82,6 +84,14 @@ android {
     testOptions {
         unitTests.isIncludeAndroidResources = true
     }
+
+    // Exported Room schemas (schemas/) are the baseline of the migration test. Unit tests see the merged assets
+    // of the app variant, so the schemas go into the debug assets (never into a release build).
+    sourceSets.getByName("debug").assets.directories.add("$projectDir/schemas")
+}
+
+ksp {
+    arg("room.schemaLocation", "$projectDir/schemas")
 }
 
 // AGP generates dependency configurations per flavour and per build type, but NOT for
@@ -123,11 +133,22 @@ dependencies {
     // advertise `demo.echo`/`ping`/`emit` in describe or list the interface in the Dashboard. The
     // real definers stay in plugin-generic-lib, which every build needs.
     "developmentImplementation"(project(":plugins:generic:plugin-generic-demo-lib"))
+    // MSR605X USB magnetic card reader/writer: built in only in the sunmi flavour. Every other build
+    // gets it from the standalone bundle APK (:plugins:msr605x:plugin-msr605x-bundle), which also
+    // overrides the built-in copy when installed.
+    add("sunmiImplementation", project(":plugins:msr605x:plugin-msr605x-lib"))
+    // Dymo M10 USB postal scale: same arrangement — built in only in the sunmi flavour, elsewhere from
+    // the standalone bundle APK (:plugins:dymo:plugin-dymo-bundle).
+    add("sunmiImplementation", project(":plugins:dymo:plugin-dymo-m10-lib"))
+    // Newland CEM200 USB scanner (Sunmi's "CPad Price Checker"): same arrangement — built in only in the sunmi
+    // flavour, elsewhere from the standalone bundle APK (:plugins:newland:plugin-newland-bundle).
+    add("sunmiImplementation", project(":plugins:newland:plugin-newland-scanner-cem200-lib"))
     // Sunmi plugins shared by both sunmi builds (production subset). Added to the `sunmi` device
     // flavour, so they land in both sunmiStable and sunmiDevelopment; AGP matches each plugin's
     // `stability` variant to the app's (stable → experimental compiled out, development → kept).
     val sunmiCommonPlugins = listOf(
         ":plugins:sunmi:plugin-sunmi-scanner-lib",
+        ":plugins:sunmi:plugin-sunmi-scanner-ss2222-lib",
         ":plugins:sunmi:sunmiperipher:plugin-sunmi-statuslight-lib",
         ":plugins:sunmi:sunmiperipher:plugin-sunmi-nfc-lib",
         ":plugins:sunmi:sunmiperipher:plugin-sunmi-screen-lib",
@@ -163,9 +184,26 @@ dependencies {
 
     // AndroidX
     implementation(libs.androidx.core.ktx)
-    implementation(libs.androidx.appcompat)
     implementation(libs.material)
-    implementation(libs.androidx.swiperefreshlayout)
+
+    // Compose + Material 3 (new UI; the BOM pins every androidx.compose artefact)
+    implementation(platform(libs.androidx.compose.bom))
+    implementation(libs.androidx.compose.material3)
+    implementation(libs.androidx.compose.material3.navigation.suite)
+    implementation(libs.androidx.compose.material3.adaptive)
+    implementation(libs.androidx.compose.material3.adaptive.layout)
+    implementation(libs.androidx.compose.material3.adaptive.navigation)
+    implementation(libs.androidx.compose.material.icons.extended)
+    implementation(libs.androidx.compose.ui.tooling.preview)
+    implementation(libs.androidx.activity.compose)
+    implementation(libs.androidx.lifecycle.viewmodel.compose)
+    implementation(libs.androidx.lifecycle.runtime.compose)
+    implementation(libs.material.kolor)
+    debugImplementation(libs.androidx.compose.ui.tooling)
+
+    // Home-screen widget (improvement #13): Glance renders Compose-like code to RemoteViews
+    implementation(libs.androidx.glance.appwidget)
+    implementation(libs.androidx.glance.material3)
 
     // Room
     implementation(libs.androidx.room.runtime)
@@ -191,11 +229,30 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.junit.vintage.engine)
     testImplementation(libs.androidx.test.core)
+    testImplementation(libs.androidx.junit)
+    testImplementation(libs.roborazzi)
+    testImplementation(libs.roborazzi.compose)
+    testImplementation(platform(libs.androidx.compose.bom))
+    testImplementation(libs.androidx.compose.ui.test.junit4)
+    // ComposeTestRule hosts content in ComponentActivity, which must be declared in a manifest.
+    debugImplementation(libs.androidx.compose.ui.test.manifest)
     testImplementation(libs.androidx.room.testing)
+    testImplementation(libs.androidx.glance.appwidget.testing)
     androidTestImplementation(libs.androidx.junit)
     androidTestImplementation(libs.androidx.espresso.core)
 }
 
+// Screenshot tests (Roborazzi) are opt-in: `-Phal.screenshots=true` (see SCREENSHOTS.md). They
+// render to build/outputs/roborazzi by default; `-Phal.screenshots.dir=<abs path>` overrides it.
+val screenshotsEnabled = providers.gradleProperty("hal.screenshots").orElse("false").map { it.toBoolean() }
+val screenshotsDir = providers.gradleProperty("hal.screenshots.dir")
+    .orElse(layout.buildDirectory.dir("outputs/roborazzi").map { it.asFile.absolutePath })
+
 tasks.withType<Test> {
     useJUnitPlatform()
+    // Screenshot harness: always write PNGs, never compare.
+    systemProperty("roborazzi.test.record", "true")
+    systemProperty("hal.screenshots", screenshotsEnabled.get().toString())
+    systemProperty("hal.screenshots.dir", screenshotsDir.get())
+    maxHeapSize = "3g"
 }

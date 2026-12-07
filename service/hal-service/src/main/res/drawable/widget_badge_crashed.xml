@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Crashed: octagon with a cross -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp" android:height="22dp" android:viewportWidth="22" android:viewportHeight="22">
+    <path android:pathData="M8,2 H14 L20,8 V14 L14,20 H8 L2,14 V8 Z" android:fillColor="@color/widget_badge_error" android:strokeColor="@color/widget_badge_ring" android:strokeWidth="2" android:strokeLineJoin="round" />
+    <path android:pathData="M7.8,8.9 L8.9,7.8 L11,9.9 L13.1,7.8 L14.2,8.9 L12.1,11 L14.2,13.1 L13.1,14.2 L11,12.1 L8.9,14.2 L7.8,13.1 L9.9,11 Z" android:fillColor="@color/widget_badge_on_error" />
+</vector>

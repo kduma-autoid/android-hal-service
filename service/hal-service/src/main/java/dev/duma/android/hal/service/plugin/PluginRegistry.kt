@@ -1,11 +1,15 @@
 package dev.duma.android.hal.service.plugin
 
+import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
+import android.content.pm.PackageManager
 import android.content.ServiceConnection
 import android.os.IBinder
 import android.util.Log
+import androidx.core.content.ContextCompat
 import dev.duma.android.hal.contract.AidlPluginAdapter
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.EventBus
@@ -14,6 +18,7 @@ import dev.duma.android.hal.contract.HalPluginEventCallback
 import dev.duma.android.hal.contract.IHardwarePlugin
 import dev.duma.android.hal.contract.InterfaceBinding
 import dev.duma.android.hal.contract.InterfaceContract
+import dev.duma.android.hal.contract.KeyboardFilterRule
 import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.contract.allEvents
@@ -24,6 +29,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.atomic.AtomicLong
 
 /**
  * Registry of all hardware plugins (built-in and external). Manages plugin lifecycle:
@@ -41,6 +47,11 @@ class PluginRegistry {
         private const val ACTION_HARDWARE_PLUGIN = "dev.duma.android.hal.HARDWARE_PLUGIN"
         const val EVENT_PLUGINS_CHANGED = "system.plugins.changed"
         const val EVENT_INTERFACES_CHANGED = "system.interfaces.changed"
+
+        /** `change` values of [EVENT_PLUGINS_CHANGED]. */
+        const val CHANGE_AVAILABILITY = "availability"
+        const val CHANGE_CONNECTED = "connected"
+        const val CHANGE_DISCONNECTED = "disconnected"
     }
 
     enum class PluginSource { BUILT_IN, EXTERNAL }
@@ -68,7 +79,12 @@ class PluginRegistry {
     private val plugins = ConcurrentHashMap<String, HalPlugin>()
     private val unsupportedPlugins = ConcurrentHashMap<String, HalPlugin>()
     private val capabilityToPlugin = ConcurrentHashMap<String, HalPlugin>()
-    private val serviceConnections = mutableListOf<ServiceConnection>()
+    /** Bound plugin services of other apps, by component; main thread only. */
+    private val externalBindings = ConcurrentHashMap<ComponentName, ExternalBinding>()
+    private var packageReceiver: Pair<Context, BroadcastReceiver>? = null
+
+    /** What discovery and binding of other apps' plugin services did, for the UI. Record only. */
+    val bundleStates = BundleStateTracker()
     // Dynamic availability: a registered plugin whose value is false is loaded but its
     // capabilities are not routable/advertised (e.g. hardware currently absent).
     private val available = ConcurrentHashMap<String, Boolean>()
@@ -89,11 +105,41 @@ class PluginRegistry {
     /** User's experimental opt-ins; consulted when an experimental plugin provides an interface. */
     var experimentalConfig: ExperimentalConfig? = null
 
+    /** Keyboard filter rules each registered plugin declared (see `HalPlugin.getKeyboardFilterRules`). */
+    private val keyboardRulesByPlugin = ConcurrentHashMap<String, Set<KeyboardFilterRule>>()
+
+    /**
+     * Union of [keyboardRulesByPlugin], replaced as a whole on every change so the keyboard filter
+     * reads it on each key event without locking.
+     */
+    @Volatile
+    var keyboardFilterRules: Set<KeyboardFilterRule> = emptySet()
+        private set
+
     private val pluginInfo = ConcurrentHashMap<String, PluginInfo>()
     private val displacedPlugins = ConcurrentHashMap<String, Pair<HalPlugin, PluginInfo>>()
     private var pendingInit: Pair<Context, EventBus>? = null
 
+    /**
+     * A PluginContext is scoped to both the plugin object and one initialize call. The id alone is
+     * insufficient: a late USB/Binder callback from a displaced plugin could otherwise toggle the
+     * replacement registered under the same id. These maps contain no Binder calls and are therefore
+     * safe to consult from a Binder callback.
+     */
+    private class InitializationToken(
+        val plugin: HalPlugin,
+        val generation: Long
+    )
+
+    /** Process-lifetime monotonic generation; never reset on disconnect/re-register. */
+    private val nextInitializationGeneration = AtomicLong(0L)
+    private val activeInitialization = ConcurrentHashMap<String, InitializationToken>()
+    private val availabilityLock = Any()
+
     fun getPluginInfo(pluginId: String): PluginInfo? = pluginInfo[pluginId]
+
+    /** The registered plugin instance (in-process or AIDL adapter), e.g. to read its settings. */
+    fun getPlugin(pluginId: String): HalPlugin? = plugins[pluginId]
 
     /**
      * A plugin that offers nothing at all has no reason to be registered. That is what a `stable`
@@ -153,7 +199,7 @@ class PluginRegistry {
 
     private fun tryRegister(plugin: HalPlugin, info: PluginInfo): Boolean {
         val id = plugin.pluginId
-        val existing = plugins[id]
+        val existing = synchronized(availabilityLock) { plugins[id] }
 
         if (existing != null) {
             val existingInfo = pluginInfo[id]!!
@@ -174,24 +220,36 @@ class PluginRegistry {
                 return false
             }
 
+            // The old object may still have an event/USB callback in flight even when the new
+            // object has the same plugin id. Invalidate its context before any ownership maps move.
+            invalidateInitialization(id, existing)
             if (existingInfo.source == PluginSource.BUILT_IN) {
                 // Only an external plugin displaces a built-in into reserve: the built-in waits for it
                 // to disconnect. One superseded by a newer built-in has nothing to wait for; kept in
                 // reserve it would still lend its contracts to interfaces nobody defines any more.
                 if (info.source == PluginSource.EXTERNAL) displacedPlugins[id] = existing to existingInfo
-                // Release the displaced built-in's resources; it is re-initialized if restored.
-                safeDispose(existing, id)
             }
+            // Release any displaced instance, including an external adapter replaced by a newer
+            // external instance. AidlPluginAdapter.dispose unregisters its remote event callback.
+            // This call is outside availabilityLock; stale contexts were invalidated above.
+            safeDispose(existing, id)
             existing.getCapabilities().forEach { capabilityToPlugin.remove(it, existing) }
             unindexInterfaces(id)
+            unindexKeyboardRules(id)
             Log.i(TAG, "Plugin $id: replacing v${existing.version} (${existingInfo.source}) with v${plugin.version} (${info.source})")
         }
 
-        plugins[id] = plugin
+        // Ownership and the active-context token are observed together by availability callbacks.
+        // Do not hold this lock while calling plugin code: capability/descriptor calls above/below
+        // may be Binder calls and can synchronously re-enter the registry.
+        synchronized(availabilityLock) {
+            plugins[id] = plugin
+            available[id] = true
+        }
         pluginInfo[id] = info
-        available[id] = true
         plugin.getCapabilities().forEach { capabilityToPlugin[it] = plugin }
         indexInterfaces(plugin)
+        indexKeyboardRules(plugin)
         return true
     }
 
@@ -357,77 +415,326 @@ class PluginRegistry {
     }
 
     /**
+     * Records the keyboard filter rules of a plugin that just took its slot. Asked once: the list is
+     * constant per instance, and the filter must not call into a plugin (or over binder) per key.
+     * A plugin failing to answer simply gets no filtering; registration goes on.
+     */
+    private fun indexKeyboardRules(plugin: HalPlugin) {
+        val rules = try {
+            plugin.getKeyboardFilterRules().toSet()
+        } catch (e: Exception) {
+            Log.w(TAG, "getKeyboardFilterRules() failed for ${plugin.pluginId}: ${e.message}")
+            emptySet()
+        }
+        if (rules.isEmpty()) {
+            unindexKeyboardRules(plugin.pluginId)
+            return
+        }
+        keyboardRulesByPlugin[plugin.pluginId] = rules
+        publishKeyboardRules()
+        Log.i(TAG, "Plugin ${plugin.pluginId} keyboard filter rules: ${rules.joinToString()}")
+    }
+
+    private fun unindexKeyboardRules(pluginId: String) {
+        if (keyboardRulesByPlugin.remove(pluginId) != null) publishKeyboardRules()
+    }
+
+    private fun publishKeyboardRules() {
+        keyboardFilterRules = keyboardRulesByPlugin.values.flatten().toSet()
+    }
+
+    /** Keyboard filter rules registered by [pluginId]; empty when it has none or is not registered. */
+    fun keyboardFilterRulesOf(pluginId: String): Set<KeyboardFilterRule> =
+        keyboardRulesByPlugin[pluginId] ?: emptySet()
+
+    /**
      * Toggles a registered plugin's dynamic availability. When unavailable, its capabilities are
      * removed from routing and excluded from [getSupportedDescriptors] (so system.status/describe
      * hide it); when available again they are restored. Emits [EVENT_PLUGINS_CHANGED] on change.
      */
     fun setPluginAvailability(pluginId: String, isAvailable: Boolean) {
-        val plugin = plugins[pluginId] ?: return
-        val previous = available[pluginId] ?: true
-        if (previous == isAvailable) return
-        available[pluginId] = isAvailable
-        if (isAvailable) {
-            plugin.getCapabilities().forEach { capabilityToPlugin[it] = plugin }
-        } else {
-            plugin.getCapabilities().forEach { capabilityToPlugin.remove(it, plugin) }
+        setPluginAvailability(pluginId, isAvailable, null, null)
+    }
+
+    /** Called by a context carrying its plugin-instance/initialize-generation token. */
+    internal fun setPluginAvailability(
+        pluginId: String,
+        isAvailable: Boolean,
+        ownerPlugin: HalPlugin?,
+        initializeGeneration: Long?
+    ) {
+        val plugin: HalPlugin
+        val previous: Boolean
+        synchronized(availabilityLock) {
+            plugin = plugins[pluginId] ?: return
+            if (!isContextCurrent(pluginId, ownerPlugin, initializeGeneration)) return
+            previous = available[pluginId] ?: true
+            if (previous == isAvailable) return
+            available[pluginId] = isAvailable
+
+            // Removing routing entries needs no plugin/Binder call. Adding them does, so it is
+            // deliberately performed below, after leaving this lock.
+            if (!isAvailable) {
+                capabilityToPlugin.entries.removeIf { it.value === plugin }
+            }
         }
+
+        if (isAvailable) {
+            // A remote plugin's getCapabilities() is Binder I/O. Never perform it while holding
+            // registry or availability locks; the remote side can synchronously call back here.
+            val capabilities = try {
+                plugin.getCapabilities()
+            } catch (e: Exception) {
+                Log.w(TAG, "getCapabilities() failed while restoring $pluginId availability: ${e.message}")
+                emptyList()
+            }
+            synchronized(availabilityLock) {
+                if (plugins[pluginId] === plugin && available[pluginId] == true &&
+                    isContextCurrent(pluginId, ownerPlugin, initializeGeneration)
+                ) {
+                    capabilities.forEach { capabilityToPlugin[it] = plugin }
+                } else {
+                    return
+                }
+            }
+        }
+
+        // The event is also scoped to the token. A displacement/reinitialize that happened during
+        // the Binder call above must not announce the old instance's state to clients.
+        if (plugins[pluginId] !== plugin ||
+            !isContextCurrent(pluginId, ownerPlugin, initializeGeneration)
+        ) return
         Log.i(TAG, "Plugin $pluginId availability -> $isAvailable")
+        emitPluginsChanged(pluginId, isAvailable, CHANGE_AVAILABILITY)
+    }
+
+    /**
+     * Tells clients the plugin list changed, so they re-read `system.status`/`system.describe`.
+     * [available] is whether [pluginId] is routable afterwards; [change] says why: hot-plug
+     * ([CHANGE_AVAILABILITY]), or an external plugin bound ([CHANGE_CONNECTED]) or went away
+     * ([CHANGE_DISCONNECTED]), which also covers a built-in it displaced or that came back.
+     * Nothing is sent before [initializeAll]: startup registration has no clients to tell.
+     */
+    private fun emitPluginsChanged(pluginId: String, available: Boolean, change: String) {
         pendingInit?.second?.emit(
             EVENT_PLUGINS_CHANGED,
-            """{"pluginId":"$pluginId","available":$isAvailable}""",
+            buildJsonObject {
+                put("pluginId", pluginId)
+                put("available", available)
+                put("change", change)
+            }.toString(),
             sourcePluginId = "system"
         )
     }
 
+    /** True only for the currently registered plugin and its current initialize generation. */
+    internal fun isContextCurrent(
+        pluginId: String,
+        ownerPlugin: HalPlugin?,
+        initializeGeneration: Long?
+    ): Boolean = synchronized(availabilityLock) {
+        isContextCurrentLocked(pluginId, ownerPlugin, initializeGeneration)
+    }
+
+    private fun isContextCurrentLocked(
+        pluginId: String,
+        ownerPlugin: HalPlugin?,
+        initializeGeneration: Long?
+    ): Boolean {
+        // Keep contexts constructed by older in-process callers source-compatible. All contexts
+        // created by initializePlugin carry a non-null token and take the strict path.
+        if (ownerPlugin == null && initializeGeneration == null) return true
+        if (ownerPlugin == null || initializeGeneration == null) return false
+        val token = activeInitialization[pluginId] ?: return false
+        return token.plugin === ownerPlugin && token.generation == initializeGeneration &&
+            plugins[pluginId] === ownerPlugin
+    }
+
+    private fun invalidateInitialization(pluginId: String, plugin: HalPlugin) {
+        synchronized(availabilityLock) {
+            invalidateInitializationLocked(pluginId, plugin)
+        }
+    }
+
+    private fun invalidateInitializationLocked(pluginId: String, plugin: HalPlugin) {
+        val token = activeInitialization[pluginId]
+        if (token?.plugin === plugin) activeInitialization.remove(pluginId, token)
+    }
+
     private fun isAvailable(pluginId: String): Boolean = available[pluginId] ?: true
 
-    fun discoverExternal(context: Context) {
-        val intent = Intent(ACTION_HARDWARE_PLUGIN)
-        val resolveInfos = context.packageManager.queryIntentServices(
-            intent, android.content.pm.PackageManager.GET_META_DATA
-        )
-        Log.i(TAG, "External plugin discovery: found ${resolveInfos.size} services")
+    /**
+     * Finds plugin services other apps declare ([ACTION_HARDWARE_PLUGIN] with `plugin.id` meta-data)
+     * and binds the ones not bound yet. With [packageName] only that app is looked at — what
+     * [watchPackages] does when an app is installed, updated, enabled or disabled while the service
+     * runs. Services that no longer resolve (app removed or disabled, component turned off) are
+     * released, which unregisters their plugin and restores a built-in it displaced.
+     *
+     * A service that bound but was not kept (lost its pluginId, empty API) is not bound again until
+     * its own app changes: an update may fix it, and nothing else would.
+     */
+    fun discoverExternal(context: Context, packageName: String? = null) {
+        val intent = Intent(ACTION_HARDWARE_PLUGIN).apply { packageName?.let { setPackage(it) } }
+        val pm = context.packageManager
+        val declared = pm.queryIntentServices(intent, PackageManager.GET_META_DATA)
+        val found = declared
+            .mapNotNull { info ->
+                val pluginId = info.serviceInfo.metaData?.getString("plugin.id") ?: return@mapNotNull null
+                ComponentName(info.serviceInfo.packageName, info.serviceInfo.name) to pluginId
+            }
+            .toMap()
+        // Record what was seen, including services that declare the intent but no plugin.id.
+        val seen = HashSet<ComponentName>()
+        for (info in declared) {
+            val component = ComponentName(info.serviceInfo.packageName, info.serviceInfo.name)
+            seen += component
+            bundleStates.discovered(component, found[component], appLabelOf(pm, info.serviceInfo), versionNameOf(pm, component.packageName))
+        }
+        bundleStates.retainOnly(packageName, seen)
+        Log.i(TAG, "External plugin discovery${packageName?.let { " in $it" } ?: ""}: found ${found.size} services")
 
-        for (info in resolveInfos) {
-            val componentName = ComponentName(info.serviceInfo.packageName, info.serviceInfo.name)
-            val pluginId = info.serviceInfo.metaData?.getString("plugin.id") ?: continue
-
-            val connection = object : ServiceConnection {
-                /** What this connection handed to the registry; the only handle left once the remote side is gone. */
-                private var adapter: HalPlugin? = null
-
-                override fun onServiceConnected(name: ComponentName, service: IBinder) {
-                    val plugin = AidlPluginAdapter(IHardwarePlugin.Stub.asInterface(service))
-                    if (registerExternal(plugin, name.packageName)) {
-                        adapter = plugin
-                        return
-                    }
-                    // Nothing of it is in use: it lost its pluginId to another plugin, or its build
-                    // left it no API. BIND_AUTO_CREATE would keep the other app's service alive for as
-                    // long as this one runs, so let it go. It is not retried; neither was it before,
-                    // when the binding stayed but the plugin never registered.
-                    serviceConnections.remove(this)
-                    try {
-                        context.unbindService(this)
-                    } catch (e: IllegalArgumentException) {
-                        Log.w(TAG, "unbindService failed for $pluginId: ${e.message}")
-                    }
-                    Log.i(TAG, "Released unused external plugin service: $pluginId from ${name.packageName}")
-                }
-
-                override fun onServiceDisconnected(name: ComponentName) {
-                    Log.w(TAG, "Disconnected external plugin service: $pluginId from ${name.packageName}")
-                    adapter?.let { unregisterExternal(it) }
-                    adapter = null
-                }
+        externalBindings.values
+            .filter { (packageName == null || it.component.packageName == packageName) && it.component !in found }
+            .forEach {
+                Log.i(TAG, "External plugin service gone: ${it.pluginId} from ${it.component.packageName}")
+                it.release()
             }
 
-            serviceConnections.add(connection)
-            context.bindService(
-                Intent(ACTION_HARDWARE_PLUGIN).setComponent(componentName),
-                connection,
-                Context.BIND_AUTO_CREATE
-            )
+        for ((component, pluginId) in found) {
+            if (externalBindings.containsKey(component)) continue
+            val binding = ExternalBinding(context, component, pluginId)
+            externalBindings[component] = binding
+            bundleStates.connecting(component)
+            var denied: String? = null
+            val bound = try {
+                context.bindService(
+                    Intent(ACTION_HARDWARE_PLUGIN).setComponent(component),
+                    binding,
+                    Context.BIND_AUTO_CREATE
+                )
+            } catch (e: SecurityException) {
+                Log.w(TAG, "Not allowed to bind $pluginId from ${component.packageName}: ${e.message}")
+                denied = e.message
+                false
+            }
+            if (!bound) {
+                if (denied != null) bundleStates.failed(component, BundleErrorKind.BindDenied, denied)
+                else bundleStates.failed(component, BundleErrorKind.BindRefused)
+                binding.release()
+            }
+        }
+    }
+
+    private fun appLabelOf(pm: PackageManager, service: android.content.pm.ServiceInfo): String? = try {
+        service.applicationInfo?.let { pm.getApplicationLabel(it).toString() }
+    } catch (_: Exception) { null }
+
+    @Suppress("DEPRECATION")
+    private fun versionNameOf(pm: PackageManager, packageName: String): String? = try {
+        pm.getPackageInfo(packageName, 0).versionName
+    } catch (_: Exception) { null }
+
+    /**
+     * Re-runs [discoverExternal] for an app whenever it is installed, updated, enabled, disabled or
+     * removed, so a bundle APK takes effect without restarting the service. Stopped by [disconnectAll].
+     */
+    fun watchPackages(context: Context) {
+        if (packageReceiver != null) return
+        val receiver = object : BroadcastReceiver() {
+            override fun onReceive(ctx: Context, intent: Intent) {
+                val pkg = intent.data?.schemeSpecificPart ?: return
+                if (pkg == context.packageName) return
+                when (intent.action) {
+                    // An update arrives as REMOVED(replacing) + ADDED(replacing) + REPLACED; act once.
+                    Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_ADDED ->
+                        if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
+                    Intent.ACTION_PACKAGE_REPLACED ->
+                        // The old process is gone; its bindings may not have reported it yet. Start over.
+                        externalBindings.values.filter { it.component.packageName == pkg }.forEach { it.release() }
+                }
+                discoverExternal(context, pkg)
+            }
+        }
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_PACKAGE_ADDED)
+            addAction(Intent.ACTION_PACKAGE_REPLACED)
+            addAction(Intent.ACTION_PACKAGE_CHANGED)
+            addAction(Intent.ACTION_PACKAGE_REMOVED)
+            addDataScheme("package")
+        }
+        // Package broadcasts come from the system only; nothing else needs to reach this receiver.
+        ContextCompat.registerReceiver(context, receiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
+        packageReceiver = context to receiver
+    }
+
+    /** One bound plugin service of another app. Callbacks run on the main thread. */
+    private inner class ExternalBinding(
+        private val context: Context,
+        val component: ComponentName,
+        val pluginId: String
+    ) : ServiceConnection {
+        /** What this binding handed to the registry; the only handle left once the remote side is gone. */
+        private var adapter: HalPlugin? = null
+
+        override fun onServiceConnected(name: ComponentName, service: IBinder) {
+            if (externalBindings[component] !== this) return // released while the bind was pending
+            val plugin = AidlPluginAdapter(IHardwarePlugin.Stub.asInterface(service))
+            if (registerExternal(plugin, name.packageName)) {
+                adapter = plugin
+                bundleStates.connected(component)
+                return
+            }
+            bundleStates.failed(component, BundleErrorKind.NotKept)
+            // Nothing of it is in use: it lost its pluginId to another plugin, or its build left it no
+            // API. BIND_AUTO_CREATE would keep the other app's service alive for as long as this one
+            // runs, so let it go.
+            release()
+            Log.i(TAG, "Released unused external plugin service: $pluginId from ${name.packageName}")
+        }
+
+        /** The process died; the binding stays and Android reconnects when it restarts it. */
+        override fun onServiceDisconnected(name: ComponentName) {
+            Log.w(TAG, "Disconnected external plugin service: $pluginId from ${name.packageName}")
+            bundleStates.disconnected(component)
+            dropAdapter()
+        }
+
+        /**
+         * The binding will never reconnect by itself: the app was updated, disabled or force-stopped.
+         * Bind again if its service still resolves.
+         */
+        override fun onBindingDied(name: ComponentName) {
+            Log.w(TAG, "Binding died for external plugin service: $pluginId from ${name.packageName}")
+            bundleStates.failed(component, BundleErrorKind.BindingDied)
+            release()
+            discoverExternal(context, component.packageName)
+        }
+
+        override fun onNullBinding(name: ComponentName) {
+            Log.w(TAG, "External plugin service returned no binder: $pluginId from ${name.packageName}")
+            bundleStates.failed(component, BundleErrorKind.NullBinding)
+            release()
+        }
+
+        private fun dropAdapter() {
+            adapter?.let { unregisterExternal(it) }
+            adapter = null
+        }
+
+        /** Unregisters its plugin (restoring a displaced built-in) and unbinds. */
+        fun release() {
+            externalBindings.remove(component, this)
+            dropAdapter()
+            unbind()
+        }
+
+        /** Unbinds without touching the registry — for [disconnectAll], which clears it wholesale. */
+        fun unbind() {
+            try {
+                context.unbindService(this)
+            } catch (e: IllegalArgumentException) {
+                Log.w(TAG, "unbindService failed for $pluginId: ${e.message}")
+            }
         }
     }
 
@@ -461,6 +768,7 @@ class PluginRegistry {
             unsupportedPlugins[pluginId] = plugin
             pluginInfo[pluginId] = extInfo
             Log.i(TAG, "External plugin not supported on this device: $pluginId from $packageName")
+            emitPluginsChanged(pluginId, available = false, CHANGE_CONNECTED)
             return true
         }
         if (!tryRegister(plugin, extInfo)) return false
@@ -468,6 +776,7 @@ class PluginRegistry {
         pendingInit?.let { (appContext, eventBus) ->
             initializePlugin(plugin, eventBus, appContext)
         }
+        emitPluginsChanged(pluginId, available = true, CHANGE_CONNECTED)
         return true
     }
 
@@ -489,29 +798,45 @@ class PluginRegistry {
             // registered under it since then owns the info now.
             if (!plugins.containsKey(unsupportedId)) pluginInfo.remove(unsupportedId)
             Log.i(TAG, "Removed unsupported external plugin: $unsupportedId")
+            emitPluginsChanged(unsupportedId, available = plugins.containsKey(unsupportedId), CHANGE_DISCONNECTED)
             return
         }
 
-        val pluginId = plugins.entries.firstOrNull { it.value === plugin }?.key
-        if (pluginId == null || !plugins.remove(pluginId, plugin)) {
+        var pluginId: String? = null
+        var removed = false
+        synchronized(availabilityLock) {
+            val candidate = plugins.entries.firstOrNull { it.value === plugin }?.key
+            if (candidate != null && plugins.remove(candidate, plugin)) {
+                pluginId = candidate
+                removed = true
+                available.remove(candidate)
+                invalidateInitializationLocked(candidate, plugin)
+                capabilityToPlugin.values.removeAll { it === plugin }
+            }
+        }
+        val id = pluginId
+        if (!removed || id == null) {
             // Never registered (lost tryRegister, or had an empty API): nothing of it to remove.
             return
         }
-        pluginInfo.remove(pluginId)
-        available.remove(pluginId)
-        capabilityToPlugin.values.removeAll { it === plugin }
-        unindexInterfaces(pluginId)
-        safeDispose(plugin, pluginId)
-        Log.i(TAG, "Removed external plugin: $pluginId")
+        pluginInfo.remove(id)
+        unindexInterfaces(id)
+        unindexKeyboardRules(id)
+        safeDispose(plugin, id)
+        Log.i(TAG, "Removed external plugin: $id")
 
-        val (builtInPlugin, builtInInfo) = displacedPlugins.remove(pluginId) ?: return
+        val (builtInPlugin, builtInInfo) = displacedPlugins.remove(id) ?: run {
+            emitPluginsChanged(id, available = false, CHANGE_DISCONNECTED)
+            return
+        }
         // The slot is empty now, so this is a plain registration, not a replacement.
         tryRegister(builtInPlugin, builtInInfo)
         // Re-initialize so the restored built-in re-acquires resources released on displacement.
         pendingInit?.let { (appContext, eventBus) ->
             initializePlugin(builtInPlugin, eventBus, appContext)
         }
-        Log.i(TAG, "Restored built-in plugin: $pluginId v${builtInPlugin.version}")
+        Log.i(TAG, "Restored built-in plugin: $id v${builtInPlugin.version}")
+        emitPluginsChanged(id, available = isAvailable(id), CHANGE_DISCONNECTED)
     }
 
     fun initializeAll(appContext: Context, eventBus: EventBus) {
@@ -523,18 +848,31 @@ class PluginRegistry {
     }
 
     private fun initializePlugin(plugin: HalPlugin, eventBus: EventBus, appContext: Context) {
+        val pluginId = plugin.pluginId
+        val generation: Long
+        synchronized(availabilityLock) {
+            if (plugins[pluginId] !== plugin) return
+            generation = nextInitializationGeneration.incrementAndGet()
+            activeInitialization[pluginId] = InitializationToken(plugin, generation)
+        }
         val context = PluginContextImpl(
-            ownerPluginId = plugin.pluginId,
+            ownerPluginId = pluginId,
             registry = this,
             eventBus = eventBus,
-            applicationContext = appContext
+            applicationContext = appContext,
+            ownerPlugin = plugin,
+            initializeGeneration = generation
         )
         plugin.setEventCallback(object : HalPluginEventCallback {
             override fun onEvent(eventName: String, jsonData: String) {
-                eventBus.emit(eventName, jsonData, plugin.pluginId)
+                if (isContextCurrent(pluginId, plugin, generation)) {
+                    eventBus.emit(eventName, jsonData, pluginId)
+                }
             }
             override fun onError(deviceType: String, code: Int, message: String) {
-                Log.w(TAG, "Plugin ${plugin.pluginId} error [$deviceType]: $code $message")
+                if (isContextCurrent(pluginId, plugin, generation)) {
+                    Log.w(TAG, "Plugin $pluginId error [$deviceType]: $code $message")
+                }
             }
         })
         plugin.initialize(context)
@@ -842,8 +1180,20 @@ class PluginRegistry {
         }
     }
 
+    /**
+     * A plugin whose descriptor cannot be read is left out: for an external plugin that is a binder call, and
+     * the process may die before its disconnect is handled (`DeadObjectException`). One of them must not take
+     * down the caller, which polls this. Its id is not logged for the same reason.
+     */
     fun getAllDescriptors(): List<PluginDescriptor> {
-        return (plugins.values + unsupportedPlugins.values).map { it.getDescriptor() }
+        return (plugins.values + unsupportedPlugins.values).mapNotNull { plugin ->
+            try {
+                plugin.getDescriptor()
+            } catch (e: Exception) {
+                Log.w(TAG, "getDescriptor() failed, plugin left out: ${e.message}")
+                null
+            }
+        }
     }
 
     fun getUnsupportedPluginIds(): Set<String> {
@@ -864,20 +1214,31 @@ class PluginRegistry {
 
     @Synchronized
     fun disconnectAll(context: Context) {
-        serviceConnections.forEach { connection ->
+        packageReceiver?.let { (ctx, receiver) ->
             try {
-                context.unbindService(connection)
-            } catch (_: Exception) { }
+                ctx.unregisterReceiver(receiver)
+            } catch (_: IllegalArgumentException) { }
         }
-        serviceConnections.clear()
-        // Tear down initialized plugins (active + displaced) so they release resources.
-        plugins.forEach { (id, plugin) -> safeDispose(plugin, id) }
-        displacedPlugins.forEach { (id, displaced) -> safeDispose(displaced.first, id) }
+        packageReceiver = null
+        externalBindings.values.forEach { it.unbind() }
+        externalBindings.clear()
+        bundleStates.clear()
+        // Atomically detach ownership before calling plugin code. A late availability callback
+        // therefore cannot observe a still-live owner while dispose is in progress; dispose itself
+        // is intentionally outside this lock.
+        val toDispose: List<Pair<String, HalPlugin>>
+        synchronized(availabilityLock) {
+            toDispose = plugins.entries.map { it.key to it.value } +
+                displacedPlugins.entries.map { it.key to it.value.first }
+            activeInitialization.clear()
+            plugins.clear()
+            capabilityToPlugin.clear()
+            available.clear()
+        }
+        toDispose.forEach { (id, plugin) -> safeDispose(plugin, id) }
         plugins.clear()
         pluginInfo.clear()
         displacedPlugins.clear()
-        capabilityToPlugin.clear()
-        available.clear()
         registeredInterfaces.clear()
         interfaceProviders.clear()
         interfaceBindings.clear()
