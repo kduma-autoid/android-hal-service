@@ -63,7 +63,7 @@ class SunmiNfcPlugin internal constructor(
     override fun getDescriptor(): PluginDescriptor = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
         name = "Sunmi: NFC",
-        description = "Turns the NFC modules (under-screen and external) on and off through the Sunmi peripheral manager, available on Sunmi devices such as the FLEX 3, CPad and L3.",
+        description = "Turns the NFC modules (under-screen and external) on and off through the Sunmi peripheral manager, available on many Sunmi devices.",
         version = version,
         capabilities = getCapabilities(),
         methods = listOf(
