@@ -331,6 +331,16 @@ async function refreshSunmi() {
   }
 }
 
+async function openSunmiSettings() {
+  if (!sunmi.value) return;
+  try {
+    await sunmi.value.openSunmiSettings();
+    toast.info('Sunmi card reader settings opened on the device');
+  } catch (e) {
+    toast.error(message(e));
+  }
+}
+
 async function stopSunmiSubscription() {
   if (!unsubscribeSunmi) return;
   try {
@@ -650,10 +660,17 @@ watch(
     </div>
     <dl v-if="sunmiInfo" class="compact">
       <dt>Name</dt><dd>{{ sunmiInfo.name }}</dd>
-      <dt>Version</dt><dd>{{ sunmiInfo.version }}</dd>
-      <dt>Serial</dt><dd class="mono">{{ sunmiInfo.sn }}</dd>
+      <dt>Version</dt><dd>{{ sunmiInfo.version ?? '—' }}</dd>
+      <dt>Serial</dt><dd class="mono">{{ sunmiInfo.sn ?? '—' }}</dd>
       <dt>Connected</dt><dd>{{ sunmiInfo.connected ? 'yes' : 'no' }}</dd>
+      <dt>Attached</dt><dd>{{ sunmiInfo.attached ? 'yes' : 'no' }}</dd>
+      <dt>USB permission</dt><dd>{{ sunmiInfo.permission ? 'yes' : 'no' }}</dd>
+      <dt>Sunmi MSR</dt><dd>{{ sunmiInfo.sunmiService }}</dd>
     </dl>
+    <div v-if="sunmiInfo?.sunmiService === 'enabled'" class="row top-gap">
+      <span class="sub">Sunmi's own MSR function takes the reader back on attach and types swipes until HAL reclaims it.</span>
+      <button class="btn btn-sm" @click="openSunmiSettings">Open Sunmi settings</button>
+    </div>
     <p class="hint">Last native <code>sunmi.card.swipe</code> (raw reader output, with sentinels):</p>
     <div class="mono raw-swipe">{{ sunmiLastSwipe?.raw ?? '—' }}</div>
   </div>

@@ -121,9 +121,10 @@ który wcześniej miał własną `Ss2222KeyboardFilterService`.
 
 ## Urządzenia
 
-### `sunmi.card` — czytnik kart magnetycznych (FLEX 3): niefiltrowalny
+### `sunmi.card` — czytnik kart magnetycznych (FLEX 3): niefiltrowalny, plugin przejmuje go po USB
 
-Plugin nie zgłasza reguł — naciśnięć czytnika nie da się pochłonąć filtrem.
+Plugin nie zgłasza reguł — naciśnięć czytnika nie da się pochłonąć filtrem. Wpisywanie zatrzymuje
+zamiast tego przejęcie czytnika po USB (niżej).
 
 - Czytnik `1A86:7523` to mostek USB-serial WCH CH340, a nie klawiatura HID: Android nie ma dla niego
   urządzenia wejściowego (`dumpsys input`), a `getevent` nie pokazuje przy przeciągnięciu żadnego `EV_KEY`.
@@ -135,13 +136,12 @@ Plugin nie zgłasza reguł — naciśnięć czytnika nie da się pochłonąć fi
 - Wstrzyknięte naciśnięcia omijają usługę dostępności (patrz
   [Czego filtr nie złapie](#czego-filtr-nie-złapie-zdarzeń-wstrzykiwanych-programowo)); zmierzone na
   FLEX 3 przy 26 przeciągnięciach.
-- Sunmi nie daje wyłączyć wpisywania: `IMsCardControl` ma tylko `get/setMsrOutputSuffix`, a ustawienie
-  systemowe `msr_function_enabled=0` wyłącza cały czytnik (znika z USB).
-- Dane karty nadal przychodzą zdarzeniem `sunmi.card.swipe` z `CardManager`.
-- Wpisywanie da się zatrzymać poza filtrem, przejmując czytnik po USB: `claimInterface(force = true)`
-  na `1A86:7523` udaje się, także gdy trzyma go `CardRemote`, a przeciągnięcia przestają być wstrzykiwane.
-  Sprawdzone aplikacją testową na FLEX 3 i CPad (OrderPAD 3); **plugin `sunmi.card` tego jeszcze nie robi**.
-  - Serwis Sunmi nie dostaje wtedy danych, więc `CardManager` nie zgłosi przeciągnięć — HAL musiałby sam
-    obsługiwać czytnik (CH340, 9600 8E1) i dekodować karty.
+- Sunmi nie daje wyłączyć samego wpisywania: `IMsCardControl` ma tylko `get/setMsrOutputSuffix`.
+  Ustawienie systemowe `msr_function_enabled=0` sprawia, że `CardRemote` zamyka czytnik i go nie otwiera.
+- **Przejęcie po USB:** plugin `sunmi.card` sam obsługuje czytnik (CH340, 9600 8E1) i dekoduje karty;
+  `claimInterface(force = true)` udaje się, także gdy trzyma go `CardRemote`, a przeciągnięcia przestają
+  być wstrzykiwane. Szczegóły w [plugins.md](plugins.md#plugin-sunmi-card-lib-sunmicardplugin).
+  - Serwis Sunmi nie dostaje wtedy danych, więc `CardManager` nie zgłasza przeciągnięć innym aplikacjom.
   - Sunmi nie odbiera czytnika samo z siebie; otwiera go ponownie dopiero po podłączeniu USB, restarcie
-    `CardRemote` albo zmianie `msr_function_enabled`.
+    `CardRemote` albo zmianie `msr_function_enabled`. Plugin zauważa utratę interfejsu i po 5 s przejmuje
+    czytnik z powrotem; do tego czasu Sunmi znów wpisuje karty.

@@ -16,10 +16,19 @@ describe('SunmiCardClient', () => {
   });
 
   it('getInfo calls sunmi.card.getInfo', async () => {
-    const info = { name: 'MSR Reader', version: '1.0', sn: 'MSR-001', connected: true };
+    const info = {
+      name: 'Sunmi MSR', version: 'MEGAHUNT SecureHead Reader V5.0.0F-S', sn: '12345678',
+      connected: true, attached: true, permission: true, sunmiService: 'disabled',
+    };
     const mock = createMockClient(info);
     await expect(new SunmiCardClient(mock).getInfo()).resolves.toEqual(info);
     expect(mock.execute).toHaveBeenCalledWith('sunmi.card.getInfo', {});
+  });
+
+  it('openSunmiSettings calls sunmi.card.openSunmiSettings', async () => {
+    const mock = createMockClient({ opened: true });
+    await expect(new SunmiCardClient(mock).openSunmiSettings()).resolves.toEqual({ opened: true });
+    expect(mock.execute).toHaveBeenCalledWith('sunmi.card.openSunmiSettings', {});
   });
 
   it('onSwipe subscribes to sunmi.card.swipe and forwards the payload', async () => {

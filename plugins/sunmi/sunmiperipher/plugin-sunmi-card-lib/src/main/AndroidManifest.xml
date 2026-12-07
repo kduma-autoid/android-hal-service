@@ -1,3 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The card reader is a USB device (CH340 bridge); USB host is optional so the host app still
+         installs on devices without it (the plugin then reports itself unsupported). -->
+    <uses-feature
+        android:name="android.hardware.usb.host"
+        android:required="false" />
+
+    <application>
+        <!-- Declaring the reader as handled by this app makes the system's USB permission dialog offer
+             "always", which keeps the grant across reboots. The activity itself shows nothing. -->
+        <activity
+            android:name="dev.duma.android.hal.plugins.sunmi.card.SunmiCardUsbAttachActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/sunmi_card_device_filter" />
+        </activity>
+    </application>
+
 </manifest>
