@@ -33,7 +33,7 @@ class SunmiTmsLedPlugin(context: Context? = null) : BaseTmsPlugin(context) {
 
     override fun getDescriptor() = PluginDescriptor(
         pluginId = pluginId,
-        name = "Sunmi: Status Light (Built In)",
+        name = "Sunmi: Status Light (Built-in)",
         version = version,
         capabilities = getCapabilities(),
         groups = listOf(
