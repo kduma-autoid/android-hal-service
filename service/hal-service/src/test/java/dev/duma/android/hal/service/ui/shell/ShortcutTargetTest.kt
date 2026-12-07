@@ -13,7 +13,8 @@ import org.junit.Test
 
 /** The keys the widget puts in EXTRA_TARGET and what they do to a fresh navigation state. */
 class ShortcutTargetTest {
-    private fun nav(key: String?) = AppNavState().also { ShortcutTarget.apply(it, key) }
+    private fun nav(key: String?, development: Boolean = true) =
+        AppNavState().also { ShortcutTarget.apply(it, key, development) }
 
     @Test fun `overview and unknown keys stay on Overview`() {
         assertEquals(MainDestination.Overview, nav("overview").destination)
@@ -97,6 +98,16 @@ class ShortcutTargetTest {
         assertEquals(listOf(Screen.SettingsPage, Screen.ServerSettings), nav("connections/server").stack)
     }
 
+    @Test fun `a stable build ignores links to the server form and the developer group`() {
+        listOf("settings/developer/server", "connections/server", "settings/developer").forEach { key ->
+            val n = nav(key, development = false)
+            assertNull(key, n.top)
+            assertEquals(key, MainDestination.Overview, n.destination)
+        }
+        assertEquals(SettingsGroup.Security, nav("settings/security", development = false).settingsGroup)
+        assertEquals(listOf(Screen.SettingsPage), nav("settings/developer", development = true).stack)
+    }
+
     @Test fun `a link while another screen is open replaces it`() {
         val n = nav("settings/device-setup")
         ShortcutTarget.apply(n, "overview")
@@ -117,7 +128,7 @@ class ShortcutTargetTest {
             NavTarget.ServerSettings,
         )
         targets.forEach { t ->
-            val viaKey = AppNavState().also { ShortcutTarget.apply(it, ShortcutTarget.keyOf(t)) }
+            val viaKey = AppNavState().also { ShortcutTarget.apply(it, ShortcutTarget.keyOf(t), development = true) }
             val direct = AppNavState().also { it.open(t) }
             assertEquals(t.toString(), direct.destination, viaKey.destination)
             assertEquals(t.toString(), direct.stack, viaKey.stack)

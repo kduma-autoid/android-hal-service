@@ -1,5 +1,6 @@
 package dev.duma.android.hal.service.ui.shell
 
+import dev.duma.android.hal.service.BuildConfig
 import dev.duma.android.hal.service.ui.access.AccessTab
 import dev.duma.android.hal.service.ui.access.RequestFilter
 import dev.duma.android.hal.service.ui.hardware.HardwareRef
@@ -64,8 +65,12 @@ object ShortcutTarget {
         is NavTarget.Settings -> "settings/${target.group.key}"
     }
 
-    /** Moves a fresh [nav] to the screen named by [key]; unknown or null keys leave it where it is. */
-    fun apply(nav: AppNavState, key: String?) {
+    /**
+     * Moves a fresh [nav] to the screen named by [key]; unknown or null keys leave it where it is. Settings -> For
+     * developers and Server settings exist in development builds only, so a link to them (a widget or shortcut
+     * written by another build) does nothing when [development] is false.
+     */
+    fun apply(nav: AppNavState, key: String?, development: Boolean = BuildConfig.DEVELOPMENT) {
         when (key) {
             null -> return
             TOKENS, ACCESS_TOKENS -> nav.open(NavTarget.Access(AccessTab.Tokens))
@@ -77,14 +82,16 @@ object ShortcutTarget {
             ACCESS_REQUESTS -> nav.open(NavTarget.Access(AccessTab.Requests))
             "$ACCESS_REQUESTS?filter=not_shown" -> nav.open(NavTarget.Access(AccessTab.Requests, RequestFilter.NotShown))
             "connections" -> nav.select(MainDestination.Connections)
-            SETTINGS_SERVER, LEGACY_CONNECTIONS_SERVER -> nav.open(NavTarget.ServerSettings)
+            SETTINGS_SERVER, LEGACY_CONNECTIONS_SERVER -> if (development) nav.open(NavTarget.ServerSettings)
             else -> when {
                 key.startsWith("$SETTINGS_DEVICE_SETUP#") -> {
                     val row = SetupRow.entries.firstOrNull { it.name == key.substringAfter('#') }
                     nav.openSettings(SettingsGroup.DeviceSetup, row)
                 }
                 key.startsWith("settings/") ->
-                    SettingsGroup.fromKey(key.removePrefix("settings/"))?.let { nav.open(NavTarget.Settings(it)) }
+                    SettingsGroup.fromKey(key.removePrefix("settings/"))
+                        ?.takeIf { it in SettingsGroup.visible(development) }
+                        ?.let { nav.open(NavTarget.Settings(it)) }
                 key.startsWith("hardware/interface/") ->
                     nav.open(NavTarget.Hardware(HardwareTab.Interfaces, HardwareRef.Interface(key.removePrefix("hardware/interface/"))))
                 key.startsWith("hardware/plugin/") ->
