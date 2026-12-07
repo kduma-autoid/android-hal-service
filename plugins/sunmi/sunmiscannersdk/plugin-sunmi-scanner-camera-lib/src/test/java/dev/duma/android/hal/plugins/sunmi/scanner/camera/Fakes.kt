@@ -53,3 +53,49 @@ internal class FakeFrameSource : FrameSource {
 
     fun frame() = listener?.onFrame(ByteArray(4), 2, 2)
 }
+
+internal class FakeScanUi : ScanUi {
+    var accessWorks = true
+    var overlayAllowed = true
+    var acquired = 0
+    var released = 0
+    val previews = mutableListOf<PreviewOverlay.Camera>()
+    var frames = 0
+    val codes = mutableListOf<String>()
+    var tap: (() -> Unit)? = null
+    override var cameraAccess = false
+    override var previewShown = false
+
+    override suspend fun acquireCameraAccess(context: android.content.Context): Boolean {
+        acquired++
+        cameraAccess = accessWorks
+        return accessWorks
+    }
+
+    override fun releaseCameraAccess(context: android.content.Context) {
+        released++
+        cameraAccess = false
+    }
+
+    override fun canShowPreview(context: android.content.Context) = overlayAllowed
+
+    override fun showPreview(context: android.content.Context, camera: PreviewOverlay.Camera, onTap: () -> Unit): Boolean {
+        if (!overlayAllowed) return false
+        previews += camera
+        tap = onTap
+        previewShown = true
+        return true
+    }
+
+    override fun hidePreview() {
+        previewShown = false
+    }
+
+    override fun previewFrame(luminance: ByteArray, width: Int, height: Int) {
+        frames++
+    }
+
+    override fun previewCode(text: String) {
+        if (previewShown) codes += text
+    }
+}

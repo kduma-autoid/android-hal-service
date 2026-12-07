@@ -36,24 +36,14 @@ class SunmiCameraScannerPluginTest {
     private val frames = FakeFrameSource()
     private val beeper = mockk<Beeper>(relaxed = true)
     private val events = mutableListOf<Pair<String, String>>()
-    private var windowShown = 0
-    private var windowHidden = 0
-    private var windowWorks = true
-    private val previews = mutableListOf<CameraScanActivity.Preview?>()
-    private val previewFrames = mutableListOf<Int>()
-    private val previewCodes = mutableListOf<String>()
-    private var previewTap: (() -> Unit)? = null
+    private val ui = FakeScanUi()
 
     private val plugin = SunmiCameraScannerPlugin(
         context,
         newBeeper = { beeper },
         newDecoder = { decoder },
         newFrameSource = { frames },
-        showWindow = { _, preview -> windowShown++; previews += preview; windowWorks },
-        hideWindow = { windowHidden++ },
-        previewFrame = { _, width, _ -> previewFrames += width },
-        previewCode = { previewCodes += it },
-        setPreviewTap = { previewTap = it },
+        ui = ui,
     )
 
     @Before fun setUp() {
@@ -129,48 +119,52 @@ class SunmiCameraScannerPluginTest {
         verify(exactly = 0) { beeper.beep() }
     }
 
-    @Test fun `a camera Android refuses in the background is opened again with the camera window, closed after the session`() {
+    @Test fun `a camera Android refuses in the background is opened again after gaining camera access, which is kept`() {
         initialize()
         frames.failures += "camera_disabled"
         assertTrue(run("barcodeScanner.trigger") is CommandResult.Success)
-        assertEquals(1, windowShown)
+        assertEquals(1, ui.acquired)
         assertEquals(2, frames.starts)
-        assertEquals("true", body(run("sunmi.scanner.camera.getStatus"))["cameraWindow"].toString())
+        assertEquals("true", body(run("sunmi.scanner.camera.getStatus"))["cameraService"].toString())
         decoder.queue += listOf(Decoded(Sym.QRCODE, "x".toByteArray()))
         frames.frame()
-        assertEquals(1, windowHidden)
-        assertEquals("false", body(run("sunmi.scanner.camera.getStatus"))["cameraWindow"].toString())
         assertEquals(listOf("STARTING", "SCANNING", "IDLE"), states()) // the refused first try is not reported
+        // Access is kept for the next session; it is given back when the plugin is disposed.
+        run("barcodeScanner.trigger")
+        assertEquals(1, ui.acquired)
+        plugin.dispose()
+        assertEquals(1, ui.released)
     }
 
-    @Test fun `the preview window opens before the camera, shows its frames and codes, and a touch stops reading`() {
+    @Test fun `the preview opens once the camera runs, shows its frames and codes, and a touch stops reading`() {
         initialize(preview = true)
         run("sunmi.scanner.camera.startContinuous")
-        assertEquals(listOf(CameraScanActivity.Preview(1280, 720, 0, front = true)), previews)
-        assertEquals(1, frames.starts)
+        assertEquals(listOf(PreviewOverlay.Camera(1280, 720, 0, front = true)), ui.previews)
         decoder.queue += listOf(Decoded(Sym.QRCODE, "HAL".toByteArray()))
         frames.frame()
-        assertEquals(1, previewFrames.size)
-        assertEquals(listOf("HAL"), previewCodes)
-        assertEquals("true", body(run("sunmi.scanner.camera.getStatus"))["cameraWindow"].toString())
-        previewTap!!.invoke()
+        assertEquals(1, ui.frames)
+        assertEquals(listOf("HAL"), ui.codes)
+        assertEquals("true", body(run("sunmi.scanner.camera.getStatus"))["previewShown"].toString())
+        ui.tap!!.invoke()
         assertEquals("IDLE", body(run("sunmi.scanner.camera.getStatus"))["state"]!!.jsonPrimitive.content)
-        assertEquals(1, windowHidden)
+        assertEquals("false", body(run("sunmi.scanner.camera.getStatus"))["previewShown"].toString())
     }
 
-    @Test fun `setPreview turns the preview on for the next scan, and a camera refused under it is not retried`() {
+    @Test fun `without the overlay permission reading goes on with no preview`() {
         initialize()
+        ui.overlayAllowed = false
         run("sunmi.scanner.camera.setPreview", """{"enabled":true}""")
         assertEquals("true", body(run("sunmi.scanner.camera.isPreview"))["enabled"].toString())
-        frames.failures += "camera_disabled"
-        assertEquals("camera_disabled", (run("barcodeScanner.trigger") as CommandResult.Failure).code)
-        assertEquals(1, windowShown)
-        assertEquals(1, windowHidden)
+        assertTrue(run("sunmi.scanner.camera.startContinuous") is CommandResult.Success)
+        val status = body(run("sunmi.scanner.camera.getStatus"))
+        assertEquals("SCANNING", status["state"]!!.jsonPrimitive.content)
+        assertEquals("false", status["previewAllowed"].toString())
+        assertEquals("false", status["previewShown"].toString())
     }
 
-    @Test fun `a window that cannot be shown fails the trigger with the camera's code`() {
+    @Test fun `camera access that cannot be gained fails the trigger with the camera's code`() {
         initialize()
-        windowWorks = false
+        ui.accessWorks = false
         frames.failures += "permission_denied"
         assertEquals("permission_denied", (run("barcodeScanner.trigger") as CommandResult.Failure).code)
         assertEquals(1, frames.starts)
@@ -182,7 +176,7 @@ class SunmiCameraScannerPluginTest {
         initialize()
         frames.failures += "camera_in_use"
         assertEquals("camera_in_use", (run("barcodeScanner.trigger") as CommandResult.Failure).code)
-        assertEquals(0, windowShown)
+        assertEquals(0, ui.acquired)
     }
 
     @Test fun `status and device info have the keys of the descriptor's examples`() {

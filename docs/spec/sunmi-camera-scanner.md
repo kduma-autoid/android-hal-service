@@ -49,22 +49,32 @@ której używa ScannerHead; gdy HAL otwiera kamerę 0, CameraService Sunmi zatrz
 sesji kamery głowica nie czyta. Na L3 QR z ekranu Maca dekodował się w każdej klatce (ok. 15/s w trybie `off`), EAN-13
 i QR przychodziły po 1–2 s od startu.
 
-Android daje kamerę tylko aplikacji z widocznym oknem albo z foreground service typu `camera` uruchomionym na
-pierwszym planie. HAL ma usługę typu `connectedDevice` (start przy boot), a bundle to zwykły bound service. Gdy kamera
-odmówi (`camera_disabled`) albo brak uprawnienia `CAMERA` (`permission_denied`), plugin otwiera
-`CameraScanActivity` — przezroczyste okno 1×1, które nie bierze dotyku ani fokusu — i próbuje drugi raz. Okno prosi
-też o uprawnienie `CAMERA`, jeśli go nie ma (wtedy przyjmuje dotyk do czasu odpowiedzi). Zostaje otwarte do końca
-sesji; aplikacja pod nim jest w tym czasie wstrzymana (`onPause`). `getStatus.cameraWindow` mówi, czy okno jest otwarte.
+Android daje kamerę tylko aplikacji z widocznym oknem albo z foreground service typu `camera` uruchomionym, gdy
+aplikacja ma widoczne okno. HAL ma usługę typu `connectedDevice` (start przy boot), a bundle to zwykły bound service,
+więc w tle kamera odmawia (`CameraService: Access … has been restricted` → `camera_disabled`). Wtedy, albo przy braku
+uprawnienia `CAMERA` (`permission_denied`), plugin na moment otwiera `CameraScanActivity` — przezroczyste okno 1×1 bez
+animacji, które nie bierze dotyku ani fokusu — i w tym czasie uruchamia `CameraScanService`, foreground service typu
+`camera` z cichym powiadomieniem („Camera scanner”), po czym zamyka okno i próbuje drugi raz. Okno prosi też o
+uprawnienie `CAMERA`, jeśli go nie ma (wtedy przyjmuje dotyk do czasu odpowiedzi). Usługa działa do zamknięcia pluginu,
+więc okno miga tylko przy pierwszej sesji; `getStatus.cameraService` mówi, czy działa. Usługi nie da się uruchomić bez
+okna: Android ją wystartuje (HAL ma już foreground service), ale bez kamery („Foreground service started from background
+can not have … camera access”). Okno nie może zostać na czas sesji: na Androidzie 13+ aktywność innej aplikacji nad
+aplikacją z pierwszego planu zabiera jej cały dotyk (`ActivityRecordInputSink`), nawet przezroczysta i 1×1.
+
+Na D3 Mini pierwszy start w tle (z mignięciem okna) trwa ok. 2,4 s, kolejne ok. 0,5 s.
 
 ### Podgląd
 
-Przy włączonym podglądzie (ustawienie albo `setPreview`) plugin otwiera okno przed kamerą, więc kamera startuje od razu,
-bez odmowy i drugiej próby. Okno to małe okienko w prawym górnym rogu ekranu, pod paskiem statusu (dłuższy bok 45%
-krótszego boku ekranu), wjeżdżające z prawej krawędzi i odjeżdżające za nią (200 ms, bez animacji systemowych), z obrazem
-kamery i ostatnim kodem (zielony pasek na 2 s). Obraz to klatki, które dostaje dekoder: szare, zmniejszone do ok. 640 px
-szerokości, obrócone do ekranu według `SENSOR_ORIENTATION` i obrotu ekranu (kamera przednia jak lustro). Okienko nie
-bierze fokusu, a dotyk poza nim trafia do aplikacji pod spodem; dotknięcie okienka kończy sesję (`stop`). Gdy okna nie da
-się otworzyć, odczyt idzie bez podglądu. Na D3 Mini (poziomo, kamera przednia) i L3 (pionowo, tylna) obraz stoi prosto.
+Przy włączonym podglądzie (ustawienie albo `setPreview`) plugin po starcie kamery pokazuje nakładkę
+(`TYPE_APPLICATION_OVERLAY`) — małe okienko w prawym górnym rogu ekranu, pod paskiem statusu (dłuższy bok 45% krótszego
+boku ekranu), wjeżdżające z prawej krawędzi i odjeżdżające za nią (200 ms), z obrazem kamery i ostatnim kodem (zielony
+pasek na 2 s). Obraz to klatki, które dostaje dekoder: szare, zmniejszone do ok. 640 px szerokości, obrócone do ekranu
+według `SENSOR_ORIENTATION` i obrotu ekranu (kamera przednia jak lustro). Nakładka nie bierze fokusu i nie wstrzymuje
+aplikacji pod spodem; dotyk poza nią trafia do tej aplikacji (sprawdzone na D3 Mini), a dotknięcie nakładki kończy sesję
+(`stop`). Nakładka wymaga uprawnienia „Wyświetlanie nad innymi aplikacjami” (`SYSTEM_ALERT_WINDOW`; na D3 Mini było już
+przyznane); bez niego odczyt idzie bez podglądu, a `getStatus.previewAllowed` jest `false`. Przyznanie z adb:
+`adb shell appops set dev.duma.android.hal.service SYSTEM_ALERT_WINDOW allow`. `previewShown` mówi, czy nakładka jest
+widoczna. Na D3 Mini (poziomo, kamera przednia) i L3 (pionowo, tylna) obraz stoi prosto.
 
 ## Sesje
 
@@ -100,7 +110,7 @@ Natywne nazwy mają prefiks `sunmi.scanner.camera.`. Parametry to obiekty JSON; 
 | `trigger` | `{}` | `{}` (z interfejsu `{"status":"scanning"}`), potem jeden wynik |
 | `stop` | `{}` | `{}`; w bezczynności od razu |
 | `startContinuous` | `{}` | `{}`, kolejne wyniki |
-| `getStatus` | `{}` | `state`, `available`, `session` (`NONE`/`SINGLE`/`CONTINUOUS`), `illumination`, `deviceBeep`, `preview`, `cameraWindow` |
+| `getStatus` | `{}` | `state`, `available`, `session` (`NONE`/`SINGLE`/`CONTINUOUS`), `illumination`, `deviceBeep`, `preview`, `previewAllowed`, `previewShown`, `cameraService` |
 | `getDeviceInfo` | `{}` | `decoderVersion` (`null` przed pierwszym odczytem), `cameraId`, `facing`, `width`, `height`, `flash` |
 | `getSymbologies` / `setSymbologies` | `{}` / podzbiór kluczy | `{"EAN13":true,…}` |
 | `getSymbologyOptions` / `setSymbologyOptions` | `{}` / podzbiór | opcje poniżej |
