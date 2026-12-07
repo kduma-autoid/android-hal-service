@@ -39,6 +39,7 @@ import androidx.compose.material3.VerticalDivider
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -120,12 +121,17 @@ fun AccessScreen(
     padding: PaddingValues,
     modifier: Modifier = Modifier,
 ) {
+    // One saved state per tab, so switching Tokens <-> Requests keeps each list's scroll position.
+    val tabStates = rememberSaveableStateHolder()
+
     @Composable
     fun ListContent(inset: Boolean, mod: Modifier) = Column(mod) {
         PoliciesLink(callbacks.onOpenPolicies)
-        when (tab) {
+        tabStates.SaveableStateProvider(tab.name) {
+          when (tab) {
             AccessTab.Tokens -> TokenList(tokens, (selected as? AccessRef.Token)?.id.takeIf { wide }, inset, callbacks, Modifier.weight(1f))
             AccessTab.Requests -> RequestList(requests, filter, (selected as? AccessRef.Request)?.id.takeIf { wide }, inset, now, callbacks, Modifier.weight(1f))
+          }
         }
     }
 
