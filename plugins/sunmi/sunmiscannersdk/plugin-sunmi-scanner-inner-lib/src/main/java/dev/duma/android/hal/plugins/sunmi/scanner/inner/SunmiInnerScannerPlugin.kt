@@ -120,7 +120,7 @@ class SunmiInnerScannerPlugin(
 
     override fun getDescriptor() = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
-        name = "Sunmi: Scanner (Built In)",
+        name = "Sunmi: Scanner (Built-in)",
         version = version,
         capabilities = getCapabilities(),
         methods = buildMethodList(),
