@@ -124,6 +124,29 @@ class SunmiMsrProtocolTest {
     }
 
     @Test
+    fun `sunmi service output splits into tracks`() {
+        val t = SunmiMsrProtocol.parseConcatenated("%B4111^DOE/JOHN^2512?;4111=2512?;0123?")
+        assertEquals("%B4111^DOE/JOHN^2512?", t.track1)
+        assertEquals(";4111=2512?", t.track2)
+        assertEquals(";0123?", t.track3)
+    }
+
+    @Test
+    fun `sunmi service output without track 1 starts at track 2`() {
+        val t = SunmiMsrProtocol.parseConcatenated(";4111=2512?")
+        assertNull(t.track1)
+        assertEquals(";4111=2512?", t.track2)
+        assertNull(t.track3)
+    }
+
+    @Test
+    fun `sunmi service output with only track 1`() {
+        val t = SunmiMsrProtocol.parseConcatenated("%TEST?")
+        assertEquals("%TEST?", t.track1)
+        assertNull(t.track2)
+    }
+
+    @Test
     fun `tracks print only their lengths`() {
         val tracks = SunmiMsrProtocol.Tracks("%B4111111111111111^DOE/JOHN^2512?", ";4111111111111111=2512?", null)
         assertEquals("Tracks(track1=33 chars, track2=23 chars, track3=none)", tracks.toString())

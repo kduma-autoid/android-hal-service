@@ -1,6 +1,13 @@
 /** Sunmi's own MSR handling, which competes with the plugin for the reader (see `getInfo`). */
 export type SunmiMsrServiceState = 'enabled' | 'disabled' | 'absent' | 'unknown';
 
+/**
+ * How swipes reach HAL: `usb` — HAL holds the reader (the "Take the card reader over" setting is on);
+ * `sunmiSdk` — the setting is off and Sunmi's card service passes swipes on (it also types them into the
+ * foreground app); `off` — the setting is off and there is no Sunmi card service (e.g. CPad).
+ */
+export type SunmiCardMode = 'usb' | 'sunmiSdk' | 'off';
+
 /** Result of `sunmi.card.getInfo`. */
 export interface SunmiCardInfo {
   name: string;
@@ -8,7 +15,9 @@ export interface SunmiCardInfo {
   version: string | null;
   /** Module serial number; `null` until read. */
   sn: string | null;
-  /** The plugin holds the reader and it answered as a card reader. */
+  /** How swipes reach HAL. */
+  mode: SunmiCardMode;
+  /** The reader answers on that path (`usb`: HAL holds it and it answered as a card reader). */
   connected: boolean;
   /** The reader (USB 1A86:7523) is on the bus. */
   attached: boolean;

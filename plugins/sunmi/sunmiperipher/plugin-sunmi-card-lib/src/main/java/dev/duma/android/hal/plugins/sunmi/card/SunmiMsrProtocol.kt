@@ -98,6 +98,20 @@ object SunmiMsrProtocol {
         private fun describe(track: String?): String = track?.let { "${it.length} chars" } ?: "none"
     }
 
+    private val TRACK1 = Regex("""%[^?]*\?""")
+    private val TRACK23 = Regex("""[;][^?]*\?""")
+
+    /**
+     * Parses Sunmi's card service output: present tracks concatenated (`%…?` then `;…?` tracks). A lone
+     * `;` track counts as track 2, the usual case; Sunmi's output cannot tell it from track 3.
+     */
+    fun parseConcatenated(raw: String): Tracks {
+        val track1 = TRACK1.find(raw)
+        val rest = if (track1 != null) raw.substring(track1.range.last + 1) else raw
+        val others = TRACK23.findAll(rest).map { it.value }.toList()
+        return Tracks(track1?.value, others.getOrNull(0), others.getOrNull(1))
+    }
+
     private val TRACK_LINE = Regex("""T([123]) ([%;][^\r\n]*)""")
 
     /** Parses one `Decode Begin … Decode End` frame. */

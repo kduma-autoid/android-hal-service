@@ -11,6 +11,8 @@ import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
+import com.sunmi.card.IDataListener
+import com.sunmi.peripheralsdk.CardManager
 import dev.duma.android.hal.contract.BaseHalPlugin
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.EventDescriptor
@@ -19,6 +21,7 @@ import dev.duma.android.hal.contract.InterfaceBinding
 import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
+import dev.duma.android.hal.contract.PluginSetting
 import dev.duma.android.hal.contract.stripExperimental
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,8 +49,13 @@ import kotlin.coroutines.cancellation.CancellationException
  * [RECLAIM_DELAY_MS]. The clean setup is to switch Sunmi's MSR function off (`sunmiService` in
  * `getInfo`, `sunmi.card.openSunmiSettings`) — then nothing competes for the reader.
  *
+ * Supported on Sunmi devices only: 1A86:7523 is a generic CH340 id, and elsewhere it is somebody's
+ * USB serial adapter. The [SETTING_TAKE_OVER] setting turns the takeover off; the plugin then leaves
+ * the reader (and its USB permission) alone and, where Sunmi's card service runs, listens to swipes
+ * through Sunmi's SDK (`CardManager`) instead — Sunmi then also types them into the foreground app.
+ *
  * Available while the reader is attached, the app holds USB permission for it and the module
- * answered as a card reader (1A86:7523 is a generic CH340 id). Permission is requested automatically.
+ * answered as a card reader. Permission is requested automatically.
  *
  * Provides the `magneticCardReader` interface as a passive provider: only `getInfo` and the
  * `magneticCardReader.onSwipe` event (no `read`/`write` features).
@@ -68,6 +76,19 @@ class SunmiCardPlugin(
     /** Guarded by [readerLock]. */
     private var readerJob: Job? = null
     @Volatile private var disposed = false
+    /** [SETTING_TAKE_OVER]: false = leave the reader alone. */
+    @Volatile private var takeOver = true
+    /** Guarded by [readerLock]: the SDK listener is registered (takeover off, Sunmi service bound). */
+    private var sdkListening = false
+    /** Guarded by [readerLock]: an SDK bind was started and not yet undone with [CardManager.destroy]. */
+    private var sdkBound = false
+
+    private val sdkListener = object : IDataListener.Stub() {
+        override fun onResult(data: String?) {
+            if (data.isNullOrEmpty() || takeOver) return
+            emitSwipe(SunmiMsrProtocol.parseConcatenated(data))
+        }
+    }
 
     /** True while the plugin holds the reader and it answered as a card reader. */
     @Volatile private var connected = false
@@ -78,7 +99,8 @@ class SunmiCardPlugin(
         get() = context?.getSystemService(Context.USB_SERVICE) as? UsbManager
 
     private val permissions: UsbPermissionRequester? = context?.let { ctx ->
-        UsbPermissionRequester(ctx, ACTION_USB_PERMISSION, scope, TAG, ::findDevice) { startReader(settle = false) }
+        // Sees no reader while the takeover is off, so a pending or delayed request does nothing.
+        UsbPermissionRequester(ctx, ACTION_USB_PERMISSION, scope, TAG, { if (takeOver) findDevice() else null }) { startReader(settle = false) }
     }
 
     private val usbReceiver = object : BroadcastReceiver() {
@@ -98,7 +120,37 @@ class SunmiCardPlugin(
     // --- Lifecycle ---
 
     override fun isSupported(): Boolean =
-        context?.packageManager?.hasSystemFeature(PackageManager.FEATURE_USB_HOST) ?: false
+        Build.BRAND.equals("SUNMI", ignoreCase = true) &&
+            context?.packageManager?.hasSystemFeature(PackageManager.FEATURE_USB_HOST) == true
+
+    override fun getSettings(): List<PluginSetting> = listOf(
+        PluginSetting(
+            key = SETTING_TAKE_OVER,
+            title = "Take the card reader over",
+            description = "HAL claims the built-in magnetic card reader (a CH340 USB device, 1A86:7523) and delivers " +
+                "swipes through its API, which also stops Sunmi typing them into the app in front. Turn off to leave " +
+                "the reader to Sunmi or to another app; Sunmi picks it up again when its service next opens it " +
+                "(after a restart, or when its MSR function is switched off and on).",
+            default = true,
+        ),
+    )
+
+    override fun onSettingChanged(key: String, value: Boolean) {
+        if (key != SETTING_TAKE_OVER || value == takeOver) return
+        takeOver = value
+        if (value) {
+            Log.i(TAG, "takeover turned on")
+            stopSdk()
+            markDisconnected()
+            connectIfAttached(afterStartup = false)
+        } else {
+            Log.i(TAG, "takeover turned off; releasing the card reader")
+            stopReader()
+            permissions?.reset()
+            markDisconnected()
+            startSdk()
+        }
+    }
 
     override fun getCapabilities(): List<String> = listOf(CAPABILITY)
 
@@ -113,20 +165,97 @@ class SunmiCardPlugin(
         ContextCompat.registerReceiver(ctx, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         receiverRegistered = true
         pluginContext.setPluginAvailable(false)
-        // Already attached: Sunmi opened it long ago, so there is nothing to wait for.
-        val dev = findDevice() ?: return
-        if (usbManager?.hasPermission(dev) == true) {
-            startReader(settle = false)
+        takeOver = pluginContext.getBooleanSetting(SETTING_TAKE_OVER, true)
+        if (!takeOver) {
+            Log.i(TAG, "takeover is off; leaving the card reader to Sunmi")
+            startSdk()
             return
         }
-        // Not at once: a bundle serving this plugin may be about to displace this built-in copy.
-        permissions?.requestAfterStartup()
+        connectIfAttached(afterStartup = true)
+    }
+
+    // --- Sunmi SDK (takeover off) ---
+
+    /** Listens to swipes through Sunmi's card service, where it runs; the plugin stays unavailable otherwise. */
+    private fun startSdk() {
+        val ctx = context ?: return
+        if (!sunmiServiceInstalled()) {
+            Log.i(TAG, "no Sunmi card service; the card reader is unavailable while the takeover is off")
+            return
+        }
+        synchronized(readerLock) {
+            if (disposed || takeOver || sdkBound) return
+            sdkBound = true
+        }
+        try {
+            CardManager.init(ctx) { success -> onSdkBound(success) }
+        } catch (e: Exception) {
+            Log.w(TAG, "cannot bind Sunmi's card service: ${e.message}")
+            synchronized(readerLock) { sdkBound = false }
+        }
+    }
+
+    private fun onSdkBound(success: Boolean) {
+        synchronized(readerLock) {
+            if (!success || disposed || takeOver || !sdkBound || sdkListening) {
+                if (!success) Log.w(TAG, "Sunmi's card service did not bind")
+                return
+            }
+            try {
+                CardManager.registerDataListener(sdkListener)
+                sdkListening = true
+            } catch (e: Exception) {
+                Log.w(TAG, "cannot listen to Sunmi's card service: ${e.message}")
+                return
+            }
+        }
+        Log.i(TAG, "listening to swipes through Sunmi's card service")
+        updateSdkAvailability()
+    }
+
+    private fun stopSdk() {
+        val ctx = context ?: return
+        synchronized(readerLock) {
+            if (sdkListening) {
+                try { CardManager.unregisterDataListener(sdkListener) } catch (_: Exception) { /* service gone */ }
+                sdkListening = false
+            }
+            if (sdkBound) {
+                try { CardManager.destroy(ctx) } catch (_: Exception) { /* not bound */ }
+                sdkBound = false
+            }
+        }
+    }
+
+    /** Through the SDK the plugin is available while the reader is attached. */
+    private fun updateSdkAvailability() {
+        val listening = synchronized(readerLock) { sdkListening }
+        if (listening && !takeOver) pluginContext?.setPluginAvailable(findDevice() != null)
+    }
+
+    private fun sdkConnected(): Boolean =
+        synchronized(readerLock) { sdkListening } && try { CardManager.isConnected() } catch (_: Exception) { false }
+
+    private fun sdkString(read: () -> String?): String? =
+        try { read()?.takeIf { it.isNotBlank() } } catch (_: Exception) { null }
+
+    /** Takes over a reader that is already attached; Sunmi opened it long ago, so no settle wait. */
+    private fun connectIfAttached(afterStartup: Boolean) {
+        if (!takeOver) return
+        val dev = findDevice() ?: return
+        when {
+            usbManager?.hasPermission(dev) == true -> startReader(settle = false)
+            // Not at once at startup: a bundle serving this plugin may be about to displace this built-in copy.
+            afterStartup -> permissions?.requestAfterStartup()
+            else -> permissions?.request(dev)
+        }
     }
 
     override fun dispose() {
         disposed = true
         permissions?.close()
         stopReader()
+        stopSdk()
         scope.cancel()
         if (receiverRegistered) {
             try {
@@ -143,6 +272,10 @@ class SunmiCardPlugin(
     }
 
     private fun onAttached(dev: UsbDevice, settle: Boolean) {
+        if (!takeOver) {
+            updateSdkAvailability()
+            return
+        }
         if (usbManager?.hasPermission(dev) != true) {
             permissions?.request(dev)
             return
@@ -176,7 +309,7 @@ class SunmiCardPlugin(
      */
     private fun startReader(settle: Boolean) {
         synchronized(readerLock) {
-            if (disposed || readerJob?.isActive == true) return
+            if (disposed || !takeOver || readerJob?.isActive == true) return
             val wait = if (settle && sunmiServiceInstalled()) ATTACH_SETTLE_MS else 0L
             readerJob = scope.launch {
                 if (wait > 0) delay(wait)
@@ -228,6 +361,8 @@ class SunmiCardPlugin(
                         delay(RECLAIM_DELAY_MS)
                     }
                     SessionEnd.LOST -> {
+                        // Turned off or stopped: the interface was released on purpose.
+                        if (!takeOver || !currentCoroutineContext().isActive) return
                         // Usually Sunmi's service opening the reader again: let it finish its
                         // initialisation, then take the reader back.
                         Log.i(TAG, "card reader taken over or gone; reclaiming in ${RECLAIM_DELAY_MS} ms")
@@ -240,7 +375,8 @@ class SunmiCardPlugin(
         } catch (e: CancellationException) {
             throw e
         } finally {
-            if (!disposed) markDisconnected()
+            // With the takeover off, availability follows the SDK path, which may already be up.
+            if (!disposed && takeOver) markDisconnected()
         }
     }
 
@@ -363,13 +499,15 @@ class SunmiCardPlugin(
         methods = listOf(
             MethodDescriptor(
                 "$CAPABILITY.getInfo",
-                "Card reader info: connected = the plugin holds the reader; version / sn of the module; " +
+                "Card reader info: mode = how swipes arrive (usb: HAL holds the reader; sunmiSdk: the takeover is " +
+                    "off and Sunmi's card service passes them on, typing them too; off: neither); connected = the " +
+                    "reader answers on that path; version / sn of the module; " +
                     "sunmiService = Sunmi's own MSR handling (enabled competes for the reader and types swipes " +
                     "while it holds it; disabled; absent; unknown).",
                 CAPABILITY,
                 experimental = true,
                 exampleParameters = "{}",
-                exampleOutput = """{"name": "Sunmi MSR", "version": "MEGAHUNT SecureHead Reader V5.0.0F-S", "sn": "12345678", "connected": true, "attached": true, "permission": true, "sunmiService": "disabled"}"""
+                exampleOutput = """{"name": "Sunmi MSR", "version": "MEGAHUNT SecureHead Reader V5.0.0F-S", "sn": "12345678", "mode": "usb", "connected": true, "attached": true, "permission": true, "sunmiService": "disabled"}"""
             ),
             MethodDescriptor(
                 "$CAPABILITY.openSunmiSettings",
@@ -393,14 +531,19 @@ class SunmiCardPlugin(
 
     // --- Execute ---
 
+    private fun sdkMode(): Boolean = !takeOver && synchronized(readerLock) { sdkListening }
+
+    private fun isConnected(): Boolean = if (takeOver) connected else sdkConnected()
+
     override suspend fun onExecute(method: String, params: String): CommandResult = try {
         when (method) {
             "$CAPABILITY.getInfo" -> CommandResult.Success(
                 JSONObject()
                     .put("name", READER_NAME)
-                    .put("version", firmwareVersion ?: JSONObject.NULL)
-                    .put("sn", serialNumber ?: JSONObject.NULL)
-                    .put("connected", connected)
+                    .put("version", (if (sdkMode()) sdkString(CardManager::getVersion) else firmwareVersion) ?: JSONObject.NULL)
+                    .put("sn", (if (sdkMode()) sdkString(CardManager::getSn) else serialNumber) ?: JSONObject.NULL)
+                    .put("mode", when { takeOver -> "usb"; sdkMode() -> "sunmiSdk"; else -> "off" })
+                    .put("connected", isConnected())
                     .put("attached", findDevice() != null)
                     .put("permission", findDevice()?.let { usbManager?.hasPermission(it) } == true)
                     .put("sunmiService", sunmiServiceState())
@@ -408,7 +551,7 @@ class SunmiCardPlugin(
             )
             "$CAPABILITY.openSunmiSettings" -> openSunmiSettings()
             "magneticCardReader.getInfo" -> CommandResult.Success(
-                JSONObject().put("name", READER_NAME).put("connected", connected).toString()
+                JSONObject().put("name", READER_NAME).put("connected", isConnected()).toString()
             )
             else -> CommandResult.unsupportedMethod(method)
         }
@@ -422,6 +565,7 @@ class SunmiCardPlugin(
         private const val EVENT_SWIPE = "sunmi.card.swipe"
         private const val EVENT_ON_SWIPE = "magneticCardReader.onSwipe"
         private const val READER_NAME = "Sunmi MSR"
+        private const val SETTING_TAKE_OVER = "takeOver"
         private const val ACTION_USB_PERMISSION = "dev.duma.android.hal.plugins.sunmi.card.USB_PERMISSION"
 
         private const val SUNMI_PACKAGE = "com.sunmi.peripheralmanager"

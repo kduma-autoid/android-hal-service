@@ -180,7 +180,7 @@ przy błędzie odczytu.
 | plugin | priority | features | build |
 |--------|----------|----------|-------|
 | `msr605x` (`Msr605xPlugin`) | 100 (default) | `read`, `write` | wbudowany w flavor `sunmi`; inne buildy — osobne APK `plugin-msr605x-bundle` |
-| `sunmi.card` (`SunmiCardPlugin`) | 50 | — (pasywny) | sunmi development (experimental); FLEX 3 i CPad, USB bezpośrednio |
+| `sunmi.card` (`SunmiCardPlugin`) | 50 | — (pasywny) | sunmi development (experimental); urządzenia Sunmi (FLEX 3, CPad), USB bezpośrednio |
 
 `magneticCardReader.read` bez sufiksu trafia do providera z cechą `read` nawet gdy defaultem jest pasywny
 czytnik; `magneticCardReader.read@sunmi.card` → `unavailable`.
@@ -408,14 +408,25 @@ Na CPad po restarcie system nadał uprawnienie aplikacjom z tym filtrem sam, bez
 aplikacji kasuje jej uprawnienie USB. Przy starcie plugin prosi o uprawnienie dopiero po 5 s: wbudowana kopia
 startuje przed wykryciem bundli, a bundle zaraz ją zastępuje, więc bez zwłoki zostawiałaby dialog dla
 hal-service.
-`1A86:7523` to ogólny identyfikator CH340 — urządzenie, które nie odpowie (3 próby), zostaje zwolnione do następnego podłączenia. Dane ścieżek w
-logach: `adb shell setprop log.tag.SunmiCard DEBUG`.
+`1A86:7523` to ogólny identyfikator CH340, więc plugin działa tylko na urządzeniach Sunmi (`Build.BRAND`
+= `SUNMI`); urządzenie, które nie odpowie (3 próby), zostaje zwolnione do następnego podłączenia.
+
+**Ustawienie** „Take the card reader over” (`takeOver`, domyślnie włączone): wyłączone zwalnia czytnik
+i wstrzymuje żądania uprawnienia USB. Tam, gdzie działa usługa kart Sunmi (FLEX 3), plugin słucha wtedy
+przeciągnięć przez SDK Sunmi (`CardManager` / `IDataListener`, `mode: "sunmiSdk"`) i podaje je jako te same
+eventy; Sunmi dalej wpisuje karty do aplikacji na pierwszym planie, a jego wyjście to sklejone ścieżki, więc
+samotna ścieżka `;` liczy się jako track 2. Przeciągnięcia przychodzą dopiero, gdy serwis Sunmi otworzy
+czytnik (restart albo przełączenie funkcji MSR; SDK nie ma metody, żeby to wymusić). Plugin jest wtedy dostępny,
+gdy czytnik jest podłączony. Bez usługi Sunmi (CPad) wyłączone ustawienie = plugin niedostępny (`mode: "off"`).
+
+Z `adb shell setprop log.tag.SunmiCard DEBUG` każde przeciągnięcie trafia do logu, ale tylko jako długości
+ścieżek, bez ich treści (numer karty, nazwisko).
 
 **Metody** (uprawnienie `sunmi.card`, experimental):
 
 | Metoda | Params | Wynik |
 |--------|--------|-------|
-| sunmi.card.getInfo | `{}` | `{name, version, sn, connected, attached, permission, sunmiService}` |
+| sunmi.card.getInfo | `{}` | `{name, version, sn, mode, connected, attached, permission, sunmiService}` — `mode`: `usb` / `sunmiSdk` / `off` |
 | sunmi.card.openSunmiSettings | `{}` | `{opened}` — otwiera ekran Sunmi z przełącznikiem funkcji MSR; `unavailable`, gdy aplikacja nie ma zgody na wyświetlanie nad innymi (Android 10+ blokuje wtedy start ekranu z tła) |
 
 `connected` = plugin trzyma czytnik i moduł odpowiedział; `version`/`sn` z modułu (`null` gdy nie trzyma).

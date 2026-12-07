@@ -6,4 +6,5 @@ export type {
   SunmiCardSwipeEvent,
   SunmiCardErrorCode,
   SunmiMsrServiceState,
+  SunmiCardMode,
 } from './types.js';

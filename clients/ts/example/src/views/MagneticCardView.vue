@@ -662,6 +662,7 @@ watch(
       <dt>Name</dt><dd>{{ sunmiInfo.name }}</dd>
       <dt>Version</dt><dd>{{ sunmiInfo.version ?? '—' }}</dd>
       <dt>Serial</dt><dd class="mono">{{ sunmiInfo.sn ?? '—' }}</dd>
+      <dt>Mode</dt><dd>{{ sunmiInfo.mode }}</dd>
       <dt>Connected</dt><dd>{{ sunmiInfo.connected ? 'yes' : 'no' }}</dd>
       <dt>Attached</dt><dd>{{ sunmiInfo.attached ? 'yes' : 'no' }}</dd>
       <dt>USB permission</dt><dd>{{ sunmiInfo.permission ? 'yes' : 'no' }}</dd>

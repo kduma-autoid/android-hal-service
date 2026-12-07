@@ -50,6 +50,7 @@ android {
 
 dependencies {
     implementation(project(":service:hal-contract"))
+    implementation(project(":plugins:sunmi:sunmiperipher:plugin-sunmi-sunmiperipher-sdk"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)
 
