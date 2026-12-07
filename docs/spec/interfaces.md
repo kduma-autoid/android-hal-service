@@ -238,8 +238,9 @@ szyny.
   ogłasza `escpos, tspl, image, cut` (SDK nie ma ZPL — `printer.printZpl` → `unavailable`); `printer.cut`
   mapuje na sprzętowe `autoOut` (feed+cut). Zastępuje dawny `GenericPrinterPlugin`.
 - **`barcodeScanner`** (definer `BarcodeScannerInterface`): `barcodeScanner.trigger/stop`, event `barcodeScanner.onScan
-  {data, format, rawData?}`. Providerzy `sunmi.scanner.inner` (wbudowany, `priority` najwyższy, default),
-  `sunmi.scanner.external` i `sunmi.scanner.camera` (dev-only). Każdy emituje `barcodeScanner.onScan` obok
+  {data, format, rawData?}`. Providerzy, od najwyższego `priority`: `sunmi.scanner.ss2222` (USB, 110),
+  `newland.scanner.cem200` (USB, 105), `sunmi.scanner.inner` (wbudowany, 100), `sunmi.scanner.external` i
+  `sunmi.scanner.camera` (dev-only). Skanery USB są dostępne dopiero po podłączeniu; bez nich default to `sunmi.scanner.inner`. Każdy emituje `barcodeScanner.onScan` obok
   swojego natywnego eventu — `source` = `pluginId`, więc `barcodeScanner.onScan@sunmi.scanner.inner` filtruje
   konkretny skaner. Zastępuje dawny `GenericScannerPlugin`.
 - **`magneticCardReader`** (definer `MagneticCardReaderInterface`): `magneticCardReader.getInfo/read/cancel/write`,

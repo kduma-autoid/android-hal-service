@@ -198,6 +198,7 @@ class HalService : Service() {
         // USB peripherals usable on any device flavour.
         tryRegisterPlugin("dev.duma.android.hal.plugins.msr605x.Msr605xPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.dymo.m10.DymoM10Plugin")
+        tryRegisterPlugin("dev.duma.android.hal.plugins.newland.cem200.NewlandCem200ScannerPlugin")
 
         // 6. Discover external plugins (standalone bundle APKs), and keep discovering as apps change
         pluginRegistry.discoverExternal(this)

@@ -7,13 +7,12 @@ import { useToast } from '../composables/useToast';
 import { usePageLifetime } from '../composables/usePageLifetime';
 import { bindBackend, enabledBackends, serialized } from '../composables/backendBinding';
 import { parseFrame, RollingQrAssembler } from '../utils/rollingQr';
+import { scannerFeatures, type ScannerFeatures } from '../composables/scannerFeatures';
 
 const { client, isConnected } = useHalClient();
 const toast = useToast();
 const page = usePageLifetime();
 
-/** The SS2222 reads continuously and can hold its own beep until the payload is complete. */
-const SS2222 = 'sunmi.scanner.ss2222';
 
 // ---------------------------------------------------------------------------------- backend
 const scanner = shallowRef<SunmiBarcodeScannerClient | null>(null);
@@ -54,6 +53,8 @@ const bind = serialized(async (pluginId?: string) => {
     scanner.value = bound;
     selectedBackend.value = bound.backend;
     bindError.value = '';
+    // A USB scanner (SS2222, Newland CEM200) reads continuously and can hold its beep until the payload is complete.
+    features.value = await scannerFeatures(c, bound.backend).catch(() => null);
   } catch (e) {
     await stopScanSubscription();
     scanner.value = null;
@@ -92,7 +93,9 @@ const otherSequence = ref('');
 let muted = false;
 let clock: ReturnType<typeof setInterval> | null = null;
 
-const isSs2222 = computed(() => selectedBackend.value === SS2222);
+const features = ref<ScannerFeatures | null>(null);
+const continuousCapable = computed(() => features.value?.continuous ?? false);
+const beepCapable = computed(() => features.value?.beepControl ?? false);
 const progress = computed(() => (version.value, { received: asm.received, total: asm.total, missing: asm.missing }));
 const complete = computed(() => (version.value, asm.isComplete));
 const decoded = computed(() => {
@@ -115,8 +118,9 @@ function message(e: unknown) {
   return e instanceof Error ? e.message : String(e);
 }
 
-async function ss2222(method: string, params: Record<string, unknown> = {}) {
-  return client.value!.execute(`${SS2222}.${method}`, params);
+/** The bound scanner's own method, outside the `barcodeScanner` interface. */
+async function native(method: string, params: Record<string, unknown> = {}) {
+  return client.value!.execute(`${selectedBackend.value}.${method}`, params);
 }
 
 async function startReading() {
@@ -132,14 +136,14 @@ async function startReading() {
   reading.value = true;
   clock = setInterval(() => (now.value = Date.now()), 100);
 
-  if (isSs2222.value) {
+  if (continuousCapable.value) {
     try {
-      if (beepAtEnd.value) {
-        await ss2222('setBeep', { enabled: false });
+      if (beepAtEnd.value && beepCapable.value) {
+        await native('setBeep', { enabled: false });
         muted = true;
       }
       try {
-        await ss2222('startContinuous');
+        await native('startContinuous');
       } catch (e) {
         // Already reading on its own ("Disable the scanner between scans" turned off): use that session.
         if ((e as { code?: string }).code !== 'busy') throw e;
@@ -148,7 +152,7 @@ async function startReading() {
       return;
     } catch (e) {
       // Older HAL without these methods: fall back to the generic interface.
-      toast.info(`SS2222 continuous reading unavailable (${message(e)}) — re-triggering instead`);
+      toast.info(`Continuous reading unavailable (${message(e)}) — re-triggering instead`);
       await restoreBeep();
     }
   }
@@ -170,7 +174,7 @@ async function restoreBeep() {
   if (!muted) return;
   muted = false;
   try {
-    await ss2222('setBeep', { enabled: true });
+    await native('setBeep', { enabled: true });
   } catch {
     /* the scanner may be gone */
   }
@@ -183,14 +187,14 @@ async function stopReading(done = false) {
   clock = null;
   finishedAt.value = Date.now();
   try {
-    if (mode.value === 'continuous') await ss2222('stop');
+    if (mode.value === 'continuous') await native('stop');
     else await scanner.value?.stop();
   } catch {
     /* already idle */
   }
   if (done && muted) {
     try {
-      await ss2222('beep', { kind: 'ok' });
+      await native('beep', { kind: 'ok' });
     } catch {
       /* no beep, no harm */
     }
@@ -294,7 +298,7 @@ watch(
       <code v-else>{{ selectedBackend }}</code>
     </span>
     <span class="sub">
-      {{ isSs2222 ? 'reads continuously' : 'one trigger per frame' }}
+      {{ continuousCapable ? 'reads continuously' : 'one trigger per frame' }}
     </span>
   </div>
 
@@ -303,7 +307,7 @@ watch(
     <div class="row">
       <button class="btn btn-primary" :disabled="!scanner || reading" @click="startReading">Start reading</button>
       <button class="btn" :disabled="!reading" @click="stopReading()">Stop</button>
-      <label v-if="isSs2222" class="inline">
+      <label v-if="beepCapable" class="inline">
         <input v-model="beepAtEnd" type="checkbox" :disabled="reading" /> Beep only when complete
       </label>
       <span v-if="reading" class="scanning"><span class="pulse" /> reading{{ mode ? ` (${mode})` : '' }}…</span>

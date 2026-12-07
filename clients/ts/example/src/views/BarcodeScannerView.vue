@@ -7,6 +7,7 @@ import { SunmiBarcodeScannerClient } from '@kduma-autoid/hal-client-plugin-sunmi
 import type { HalClient } from '@kduma-autoid/hal-client';
 import type { InterfaceProvider, ScanResult } from '@kduma-autoid/hal-client-common';
 import { bindBackend, enabledBackends, serialized } from '../composables/backendBinding';
+import { ACTIVE_SCANNER_STATES, scannerFeatures } from '../composables/scannerFeatures';
 
 const { client, isConnected } = useHalClient();
 // Subscriptions that resolve after the page is gone are released instead of kept.
@@ -14,9 +15,6 @@ const page = usePageLifetime();
 const toast = useToast();
 
 const MAX_SCANS = 50;
-const SS2222_BACKEND = 'sunmi.scanner.ss2222';
-const SS2222_STATE_EVENT = `${SS2222_BACKEND}.stateChanged@${SS2222_BACKEND}`;
-const SS2222_ACTIVE_STATES = ['STARTING', 'SCANNING'];
 
 interface LoggedScan extends ScanResult {
   at: Date;
@@ -40,7 +38,7 @@ const scanSubscription = page.slot();
 const stateSubscription = page.slot();
 const changesSubscription = page.slot();
 
-// What our own trigger and stop did, which is all most scanners tell. The SS2222 publishes its state,
+// What our own trigger and stop did, which is all most scanners tell. A USB scanner publishes its state,
 // which also covers a single scan that ended by itself; where it arrives, it wins.
 const requested = ref(false);
 const reported = ref<boolean | null>(null);
@@ -112,11 +110,13 @@ async function subscribe(c: HalClient, bound: SunmiBarcodeScannerClient) {
 
   await stateSubscription.clear();
   reported.value = null;
-  if (bound.backend !== SS2222_BACKEND) return;
+  // USB scanners (SS2222, Newland CEM200) publish their state; the descriptor says which do.
+  const stateEvent = (await scannerFeatures(c, bound.backend).catch(() => null))?.stateEvent;
+  if (!stateEvent) return;
   await stateSubscription
     .replace(() =>
-      c.on<{ state: string }>(SS2222_STATE_EVENT, (_name, { state }) => {
-        reported.value = SS2222_ACTIVE_STATES.includes(state);
+      c.on<{ state: string }>(stateEvent, (_name, { state }) => {
+        reported.value = ACTIVE_SCANNER_STATES.includes(state);
       }),
     )
     .catch(() => {
