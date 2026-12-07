@@ -10,6 +10,20 @@ function createMockClient(): IHalClient {
   };
 }
 
+const SCREENS = {
+  screens: [
+    {
+      sn: 'MS02P43R40005',
+      model: 'NP511',
+      nickname: 'Customer display 1',
+      display: { widthPx: 1280, heightPx: 800, sizeInch: 10.1 },
+      hasNfc: true,
+      firmware: { app: '1.4.13', fw: '1.4.13', hw: '1.0', resource: '1.1.1', uboot: '1.2.9' },
+      settings: { screenEnabled: true, touchEnabled: true, brightness: 100 },
+    },
+  ],
+};
+
 describe('SunmiScreenClient', () => {
   let mockClient: IHalClient;
   let client: SunmiScreenClient;
@@ -19,184 +33,64 @@ describe('SunmiScreenClient', () => {
     client = new SunmiScreenClient(mockClient);
   });
 
-  describe('getDeviceInfo', () => {
-    it('should call execute with correct method and return info', async () => {
-      const mockInfo = { info: { sn: 'SCR-001', resolution: '1920x1080' } };
-      (mockClient.execute as ReturnType<typeof vi.fn>).mockResolvedValue(mockInfo);
+  it('getScreens calls sunmi.screen.getScreens and returns the list', async () => {
+    (mockClient.execute as ReturnType<typeof vi.fn>).mockResolvedValue(SCREENS);
 
-      const result = await client.getDeviceInfo();
+    const result = await client.getScreens();
 
-      expect(mockClient.execute).toHaveBeenCalledWith(
-        'sunmi.screen.getDeviceInfo',
-        {},
-      );
-      expect(result).toEqual(mockInfo);
-    });
+    expect(mockClient.execute).toHaveBeenCalledWith('sunmi.screen.getScreens', {});
+    expect(result).toEqual(SCREENS);
   });
 
-  describe('getSettings', () => {
-    it('should read all connected screens without params', async () => {
-      const response = {
-        settings: { 'SCR-001': { screenEnabled: true, touchEnabled: false, brightness: 80 } },
-      };
-      (mockClient.execute as ReturnType<typeof vi.fn>).mockResolvedValue(response);
-
-      const result = await client.getSettings();
-
-      expect(mockClient.execute).toHaveBeenCalledWith('sunmi.screen.getSettings', {});
-      expect(result).toEqual(response);
-    });
-
-    it('should pass sn when given', async () => {
-      await client.getSettings('SCR-001');
-
-      expect(mockClient.execute).toHaveBeenCalledWith('sunmi.screen.getSettings', { sn: 'SCR-001' });
-    });
+  it.each([
+    ['setScreenEnabled', 'sunmi.screen.setScreenEnabled', { sn: 'SCR-001', enabled: false }],
+    ['setTouchEnabled', 'sunmi.screen.setTouchEnabled', { sn: 'SCR-001', enabled: true }],
+  ] as const)('%s sends sn and enabled', async (name, method, params) => {
+    await client[name](params.sn, params.enabled);
+    expect(mockClient.execute).toHaveBeenCalledWith(method, params);
   });
 
-  describe('setScreenSwitch', () => {
-    it('should call execute with sn and enabled=true', async () => {
-      await client.setScreenSwitch('SCR-001', true);
-
-      expect(mockClient.execute).toHaveBeenCalledWith(
-        'sunmi.screen.setScreenSwitch',
-        { sn: 'SCR-001', enabled: true },
-      );
-    });
-
-    it('should call execute with sn and enabled=false', async () => {
-      await client.setScreenSwitch('SCR-001', false);
-
-      expect(mockClient.execute).toHaveBeenCalledWith(
-        'sunmi.screen.setScreenSwitch',
-        { sn: 'SCR-001', enabled: false },
-      );
-    });
+  it('setBrightness sends sn and brightness', async () => {
+    await client.setBrightness('SCR-001', 42);
+    expect(mockClient.execute).toHaveBeenCalledWith('sunmi.screen.setBrightness', { sn: 'SCR-001', brightness: 42 });
   });
 
-  describe('setTouchSwitch', () => {
-    it('should call execute with sn and enabled=true', async () => {
-      await client.setTouchSwitch('SCR-001', true);
-
-      expect(mockClient.execute).toHaveBeenCalledWith(
-        'sunmi.screen.setTouchSwitch',
-        { sn: 'SCR-001', enabled: true },
-      );
-    });
-
-    it('should call execute with sn and enabled=false', async () => {
-      await client.setTouchSwitch('SCR-001', false);
-
-      expect(mockClient.execute).toHaveBeenCalledWith(
-        'sunmi.screen.setTouchSwitch',
-        { sn: 'SCR-001', enabled: false },
-      );
-    });
+  it('setNickname sends sn and nickname', async () => {
+    await client.setNickname('SCR-001', 'Till 1');
+    expect(mockClient.execute).toHaveBeenCalledWith('sunmi.screen.setNickname', { sn: 'SCR-001', nickname: 'Till 1' });
   });
 
-  describe('setBrightness', () => {
-    it('should call execute with correct method and params', async () => {
-      await client.setBrightness('SCR-001', 80);
+  it('propagates executor errors', async () => {
+    (mockClient.execute as ReturnType<typeof vi.fn>).mockRejectedValue(new Error('bad_request'));
 
-      expect(mockClient.execute).toHaveBeenCalledWith(
-        'sunmi.screen.setBrightness',
-        { sn: 'SCR-001', brightness: 80 },
-      );
-    });
-
-    it('should accept boundary values', async () => {
-      await client.setBrightness('SCR-001', 0);
-      expect(mockClient.execute).toHaveBeenCalledWith(
-        'sunmi.screen.setBrightness',
-        { sn: 'SCR-001', brightness: 0 },
-      );
-
-      await client.setBrightness('SCR-001', 100);
-      expect(mockClient.execute).toHaveBeenCalledWith(
-        'sunmi.screen.setBrightness',
-        { sn: 'SCR-001', brightness: 100 },
-      );
-    });
+    await expect(client.getScreens()).rejects.toThrow('bad_request');
+    await expect(client.setScreenEnabled('SCR-001', true)).rejects.toThrow('bad_request');
+    await expect(client.setTouchEnabled('SCR-001', true)).rejects.toThrow('bad_request');
+    await expect(client.setBrightness('SCR-001', 50)).rejects.toThrow('bad_request');
+    await expect(client.setNickname('SCR-001', 'x')).rejects.toThrow('bad_request');
   });
 
-  describe('error propagation', () => {
-    it('should propagate executor errors', async () => {
-      const error = new Error('device_not_ready');
-      (mockClient.execute as ReturnType<typeof vi.fn>).mockRejectedValue(error);
-
-      await expect(client.getDeviceInfo()).rejects.toThrow('device_not_ready');
-    });
-
-    it('should propagate errors for all methods', async () => {
-      const error = new Error('unauthorized');
-      (mockClient.execute as ReturnType<typeof vi.fn>).mockRejectedValue(error);
-
-      await expect(client.setScreenSwitch('SCR-001', true)).rejects.toThrow('unauthorized');
-      await expect(client.setTouchSwitch('SCR-001', true)).rejects.toThrow('unauthorized');
-      await expect(client.setBrightness('SCR-001', 50)).rejects.toThrow('unauthorized');
-    });
-  });
-
-  describe('events', () => {
-    it('should delegate to client.on()', async () => {
-      const handler = vi.fn();
-
-      await client.onScreensChanged(handler);
-
-      expect(mockClient.on).toHaveBeenCalledWith(
-        'sunmi.screen.screensChanged',
-        expect.any(Function),
-      );
-    });
-
-    it('should pass event data to handler without event name', async () => {
-      let capturedHandler: (eventName: string, data: unknown) => void = () => {};
+  describe('onScreensChanged', () => {
+    it('subscribes to sunmi.screen.screensChanged and passes the list', async () => {
+      let captured: (eventName: string, data: unknown) => void = () => {};
       (mockClient.on as ReturnType<typeof vi.fn>).mockImplementation(async (_event, handler) => {
-        capturedHandler = handler;
+        captured = handler;
         return async () => {};
       });
 
       const handler = vi.fn();
       await client.onScreensChanged(handler);
 
-      const eventData = {
-        sn: 'SCR-001',
-        type: 'option',
-        key: 7,
-        parameter: 'touchSwitch',
-        value: 0,
-        str: '',
-      };
-      capturedHandler('sunmi.screen.screensChanged', eventData);
-
-      expect(handler).toHaveBeenCalledWith(eventData);
+      expect(mockClient.on).toHaveBeenCalledWith('sunmi.screen.screensChanged', expect.any(Function));
+      captured('sunmi.screen.screensChanged', SCREENS);
+      expect(handler).toHaveBeenCalledWith(SCREENS);
     });
 
-    it('should return unsubscribe function', async () => {
+    it('returns the unsubscribe function', async () => {
       const unsub = vi.fn().mockResolvedValue(undefined);
       (mockClient.on as ReturnType<typeof vi.fn>).mockResolvedValue(unsub);
 
-      const result = await client.onScreensChanged(() => {});
-
-      expect(result).toBe(unsub);
-    });
-  });
-
-  describe('onDevicesChanged', () => {
-    it('should subscribe to sunmi.screen.devicesChanged and pass the data', async () => {
-      let capturedHandler: (eventName: string, data: unknown) => void = () => {};
-      (mockClient.on as ReturnType<typeof vi.fn>).mockImplementation(async (_event, handler) => {
-        capturedHandler = handler;
-        return async () => {};
-      });
-
-      const handler = vi.fn();
-      await client.onDevicesChanged(handler);
-
-      expect(mockClient.on).toHaveBeenCalledWith('sunmi.screen.devicesChanged', expect.any(Function));
-      const eventData = { info: { 'SCR-001': 'NP511' } };
-      capturedHandler('sunmi.screen.devicesChanged', eventData);
-      expect(handler).toHaveBeenCalledWith(eventData);
+      expect(await client.onScreensChanged(() => {})).toBe(unsub);
     });
   });
 });
