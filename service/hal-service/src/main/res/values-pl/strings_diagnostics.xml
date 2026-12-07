@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="diagnostics_title">Raport diagnostyczny</string>
+    <string name="diagnostics_no_secrets_title">Bez sekretów</string>
+    <string name="diagnostics_no_secrets_body">Raport nie zawiera klucza urządzenia, tokenów ani certyfikatów.</string>
+    <string name="diagnostics_report_label">Raport (JSON)</string>
+    <string name="diagnostics_copy">Kopiuj</string>
+    <string name="diagnostics_share">Udostępnij</string>
+    <string name="diagnostics_share_chooser">Udostępnij raport diagnostyczny</string>
+    <string name="diagnostics_label_app">Aplikacja</string>
+    <string name="diagnostics_label_device">Urządzenie</string>
+    <string name="diagnostics_label_service">Serwis</string>
+    <string name="diagnostics_label_hardware">Sprzęt</string>
+    <plurals name="diagnostics_plugins">
+        <item quantity="one">%d plugin</item>
+        <item quantity="few">%d pluginy</item>
+        <item quantity="many">%d pluginów</item>
+        <item quantity="other">%d pluginów</item>
+    </plurals>
+    <plurals name="diagnostics_with_issues">
+        <item quantity="one">%d z problemem</item>
+        <item quantity="few">%d z problemami</item>
+        <item quantity="many">%d z problemami</item>
+        <item quantity="other">%d z problemami</item>
+    </plurals>
+    <plurals name="diagnostics_interfaces">
+        <item quantity="one">%d interfejs</item>
+        <item quantity="few">%d interfejsy</item>
+        <item quantity="many">%d interfejsów</item>
+        <item quantity="other">%d interfejsów</item>
+    </plurals>
+</resources>

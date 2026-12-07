@@ -167,6 +167,27 @@ Każde sprawdzenie — `execute`, `system.describe`, subskrypcja eventów, `syst
 Token bez uprawnień jest prawidłowy i nie jest odrzucany przy wydaniu: ma dostęp tylko do metod i
 eventów `system.*` (`system.status`, `system.describe`, `system.*.changed`), jak każdy inny token.
 
+## Historia próśb o dostęp (Room, wersja bazy 2)
+
+Tabela `access_requests` w tej samej bazie co tokeny (`hal-tokens`, wersja 2; `MIGRATION_1_2` tylko dodaje
+tabelę i indeks, tokeny zostają nietknięte). Zapis w jednym miejscu, gdzie rozstrzyga się prośba wymagająca
+człowieka (`AuthManager.handleUserGrant`): odpowiedź w dialogu, upływ 60 s, rezygnacja klienta (anulowanie
+korutyny) oraz „nie dało się pokazać” (ani overlay, ani powiadomienia). Prośby obsłużone istniejącym
+tokenem albo kluczem serwisowym nie trafiają do historii.
+
+| Pole | Opis |
+|------|------|
+| requestedAt | Kiedy prośba przyszła |
+| clientId, packageName, origin | Kto prosił |
+| permissions | Żądane uprawnienia po przecinku (`*` = wszystko) |
+| decision | `AllowedAlways`, `AllowedToday`, `Denied`, `TimedOut`, `Cancelled`, `NotShown` |
+| channel | `Overlay`, `Activity` (dialog otwarty z powiadomienia), `Notification` (nikt nie otworzył), `None` |
+| waitedMs | Ile prośba czekała na wynik |
+
+Nie zapisuje się tokenów, JWT ani treści żądań. **Retencja:** najwyżej 50 ostatnich wpisów (tyle pokazuje
+zakładka „Requests”) i nic starszego niż 30 dni — co da mniej; czyszczenie po każdym zapisie
+(`AccessRequestLog`). Zapis jest „best effort”: błąd bazy nie psuje prośby o dostęp.
+
 ## Dialog zgody użytkownika
 
 GrantPermissionActivity — przeźroczysta (Theme.Translucent.NoTitleBar), excludeFromRecents.

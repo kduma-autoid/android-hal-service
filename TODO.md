@@ -45,7 +45,7 @@ fun setConfig(key: String, value: String)       // zmiana wartosci
 - Zaktualizowac AidlPluginAdapter i PluginServiceWrapper
 
 **hal-service UI**:
-- PluginDetailActivity: sekcja "Configuration" renderowana z ConfigDescriptor
+- Plugin detail screen (Compose): sekcja "Configuration" renderowana z ConfigDescriptor
   - BOOLEAN → Switch
   - STRING/TEXT → EditText
   - INT → EditText (inputType=number)

@@ -155,4 +155,32 @@ class PluginRegistryDiscoveryTest {
         assertEquals(1, shadowOf(app).boundServiceConnections.size)
         assertEquals(1, versionOfRegistered())
     }
+
+    @Test
+    fun `bundle states follow discovery, connection and removal`() {
+        // An app declaring the intent without a plugin id is listed as such.
+        val other = ComponentName("com.vendor.empty", "com.vendor.empty.Svc")
+        shadowOf(app.packageManager).addOrUpdateService(ServiceInfo().apply {
+            packageName = other.packageName
+            name = other.className
+            exported = true
+            applicationInfo = ApplicationInfo().apply { packageName = other.packageName }
+        })
+        shadowOf(app.packageManager).addIntentFilterForService(other, IntentFilter("dev.duma.android.hal.HARDWARE_PLUGIN"))
+        install()
+        registry.discoverExternal(app)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(BundleBindState.Connected, registry.bundleStates[component]?.state)
+        assertEquals("vendor.thing", registry.bundleStates[component]?.pluginId)
+        assertEquals(BundleBindState.NoPlugin, registry.bundleStates[other]?.state)
+
+        uninstall()
+        broadcast(Intent.ACTION_PACKAGE_REMOVED)
+        assertNull(registry.bundleStates[component])
+        assertEquals(BundleBindState.NoPlugin, registry.bundleStates[other]?.state)
+
+        registry.disconnectAll(app)
+        assertEquals(0, registry.bundleStates.snapshot().size)
+    }
 }

@@ -31,9 +31,11 @@ class PluginRegistryKeyboardFilterTest {
         override val version: Int = 1,
         private val supported: Boolean = true,
     ) : HalPlugin {
+        /** Simulates an external plugin whose process died: every member is a failing binder call. */
+        var dead = false
         override fun isSupported() = supported
         override fun getCapabilities() = listOf(pluginId)
-        override fun getDescriptor() = PluginDescriptor.withFlatLists(
+        override fun getDescriptor() = if (dead) throw IllegalStateException("binder died") else PluginDescriptor.withFlatLists(
             pluginId = pluginId, name = pluginId, version = version, capabilities = getCapabilities(),
             methods = listOf(
                 MethodDescriptor("$pluginId.get", "get", pluginId, exampleParameters = "{}", exampleOutput = "{}"),
@@ -71,6 +73,17 @@ class PluginRegistryKeyboardFilterTest {
         registry.registerBuiltIn(FakePlugin("broken", { throw IllegalStateException("binder died") }))
         assertTrue("broken" in registry.getAllDescriptors().map { it.pluginId })
         assertTrue(registry.keyboardFilterRules.isEmpty())
+    }
+
+    @Test
+    fun descriptorListSkipsAPluginWhoseProcessDied() {
+        val registry = PluginRegistry()
+        val alive = FakePlugin("alive", { emptyList() })
+        val dying = FakePlugin("dying", { emptyList() })
+        registry.registerBuiltIn(alive)
+        registry.registerBuiltIn(dying)
+        dying.dead = true
+        assertEquals(listOf("alive"), registry.getAllDescriptors().map { it.pluginId })
     }
 
     @Test
