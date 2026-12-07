@@ -40,6 +40,7 @@ const nfc = computed(() =>
 );
 
 const screens = ref<Record<string, string>>({});
+const screensAt = ref<string | null>(null);
 const loading = ref(false);
 const nfcAlpha = ref(100);
 
@@ -98,6 +99,7 @@ async function refreshScreens() {
       screens.value = data;
     }
     await loadScreenSettings();
+    screensAt.value = now();
   } catch (e) {
     toast.error(e instanceof Error ? e.message : String(e));
   } finally {
@@ -359,8 +361,10 @@ watch(nfcReady, onNfcReady);
   <!-- Screens -->
   <div v-if="screenAvailable !== false" class="card">
     <h3>Screens</h3>
-    <div class="refresh-row">
-      <button class="btn btn-refresh" :disabled="!screenReady || loading" @click="refreshScreens">
+
+    <div class="sub-heading">
+      Customer screens <span class="muted">(getDeviceInfo / getSettings<template v-if="screensAt">, {{ screensAt }}</template>)</span>
+      <button class="btn btn-refresh btn-small" :disabled="!screenReady || loading" @click="refreshScreens">
         {{ loading ? 'Loading...' : 'Refresh' }}
       </button>
     </div>
@@ -368,56 +372,54 @@ watch(nfcReady, onNfcReady);
     <div v-if="screenEntries.length === 0" class="empty-msg">
       {{ screenReady ? 'No screens detected.' : 'Connect to load screens...' }}
     </div>
-
-    <div v-for="[sn, model] in screenEntries" :key="sn" class="screen-card">
-      <div class="screen-header">
-        <strong>{{ model }}</strong>
-        <code class="sn">{{ sn }}</code>
-      </div>
-
-      <div class="control-row">
-        <span class="control-label">Screen</span>
-        <label class="switch" :class="{ unknown: stateOf(sn).screenEnabled === null }">
-          <input
-            type="checkbox"
-            :checked="stateOf(sn).screenEnabled === true"
-            :disabled="!screenReady"
-            @change="setScreenSwitch(sn, $event.target as HTMLInputElement)"
-          />
-          <span class="track"><span class="thumb" /></span>
-          <span class="switch-label">{{ switchLabel(stateOf(sn).screenEnabled) }}</span>
-        </label>
-      </div>
-
-      <div class="control-row">
-        <span class="control-label">Touch</span>
-        <label class="switch" :class="{ unknown: stateOf(sn).touchEnabled === null }">
-          <input
-            type="checkbox"
-            :checked="stateOf(sn).touchEnabled === true"
-            :disabled="!screenReady"
-            @change="setTouchSwitch(sn, $event.target as HTMLInputElement)"
-          />
-          <span class="track"><span class="thumb" /></span>
-          <span class="switch-label">{{ switchLabel(stateOf(sn).touchEnabled) }}</span>
-        </label>
-      </div>
-
-      <div class="control-row">
-        <span class="control-label">Brightness</span>
-        <div class="slider-row">
-          <input
-            type="range"
-            min="0"
-            max="100"
-            v-model.number="stateOf(sn).brightness"
-            :disabled="!screenReady"
-            @change="setBrightness(sn)"
-          />
-          <span class="slider-val">{{ stateOf(sn).brightness }}</span>
-        </div>
-      </div>
-    </div>
+    <table v-else class="ev-table screen-table">
+      <thead>
+        <tr><th>screen</th><th>SN</th><th>display</th><th>touch</th><th>brightness</th></tr>
+      </thead>
+      <tbody>
+        <tr v-for="[sn, model] in screenEntries" :key="sn">
+          <td>{{ model }}</td>
+          <td><code>{{ sn }}</code></td>
+          <td>
+            <label class="switch" :class="{ unknown: stateOf(sn).screenEnabled === null }">
+              <input
+                type="checkbox"
+                :checked="stateOf(sn).screenEnabled === true"
+                :disabled="!screenReady"
+                @change="setScreenSwitch(sn, $event.target as HTMLInputElement)"
+              />
+              <span class="track"><span class="thumb" /></span>
+              <span class="switch-label">{{ switchLabel(stateOf(sn).screenEnabled) }}</span>
+            </label>
+          </td>
+          <td>
+            <label class="switch" :class="{ unknown: stateOf(sn).touchEnabled === null }">
+              <input
+                type="checkbox"
+                :checked="stateOf(sn).touchEnabled === true"
+                :disabled="!screenReady"
+                @change="setTouchSwitch(sn, $event.target as HTMLInputElement)"
+              />
+              <span class="track"><span class="thumb" /></span>
+              <span class="switch-label">{{ switchLabel(stateOf(sn).touchEnabled) }}</span>
+            </label>
+          </td>
+          <td class="brightness-cell">
+            <div class="slider-row">
+              <input
+                type="range"
+                min="0"
+                max="100"
+                v-model.number="stateOf(sn).brightness"
+                :disabled="!screenReady"
+                @change="setBrightness(sn)"
+              />
+              <span class="slider-val">{{ stateOf(sn).brightness }}</span>
+            </div>
+          </td>
+        </tr>
+      </tbody>
+    </table>
   </div>
 
   <!-- NFC -->
@@ -529,39 +531,8 @@ h3 { margin: 0 0 12px; font-size: 14px; color: #444; text-transform: uppercase; 
   font-size: 14px;
 }
 
-.screen-card {
-  border: 1px solid #e5e7eb;
-  border-radius: 8px;
-  padding: 14px;
-  margin-bottom: 10px;
-  background: #f9fafb;
-}
-.screen-card:last-child {
-  margin-bottom: 0;
-}
 
-.screen-header {
-  margin-bottom: 10px;
-}
-.screen-header strong {
-  font-size: 15px;
-}
-.sn {
-  display: block;
-  font-size: 11px;
-  color: #888;
-  margin-top: 2px;
-}
 
-.control-row {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  margin-bottom: 8px;
-}
-.control-row:last-child {
-  margin-bottom: 0;
-}
 
 .control-label {
   width: 80px;
@@ -737,6 +708,7 @@ h3 { margin: 0 0 12px; font-size: 14px; color: #444; text-transform: uppercase; 
 .nfc-table tr.clickable { cursor: pointer; }
 .nfc-table tr.clickable:hover td { background: rgba(30, 136, 229, 0.06); }
 .nfc-table { margin-bottom: 1rem; }
+.screen-table .brightness-cell { width: 40%; }
 .nfc-table td:first-child { width: 1.5rem; }
 .ev-table tr.selected td {
   background: #ecfdf5;
