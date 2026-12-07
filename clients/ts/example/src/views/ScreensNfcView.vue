@@ -134,18 +134,35 @@ function subscribeScreenEvents() {
     .catch(() => { /* no event transport (HTTP) */ });
 }
 
+function applyNfcModules(modules: NfcModule[]) {
+  nfcModules.value = modules;
+  nfcModulesAt.value = now();
+  const selected = modules.find((m) => m.selected);
+  if (selected) nfcModule.value = selected.type === 'host' ? '' : selected.sn;
+  // All modules report the same global watermark; show it on the slider.
+  const alpha = selected?.watermarkAlpha ?? modules[0]?.watermarkAlpha;
+  if (typeof alpha === 'number') nfcAlpha.value = alpha;
+}
+
+/**
+ * Reads the module list straight away. Older HAL services have no getModules (they
+ * answer unsupported_method), and the list arrives with the first modulesChanged instead.
+ */
+async function loadNfcModules() {
+  const n = nfc.value;
+  if (!n) return;
+  try {
+    applyNfcModules((await n.getModules()).modules);
+  } catch {
+    /* not reported yet, or an older HAL service: wait for modulesChanged */
+  }
+}
+
 function subscribeNfcEvents() {
   const n = nfc.value;
   if (!n) return;
   nfcModulesSlot
-    .replace(() =>
-      n.onModulesChanged((e) => {
-        nfcModules.value = e.modules;
-        nfcModulesAt.value = now();
-        const selected = e.modules.find((m) => m.selected);
-        if (selected) nfcModule.value = selected.type === 'host' ? '' : selected.sn;
-      }),
-    )
+    .replace(() => n.onModulesChanged((e) => applyNfcModules(e.modules)))
     .catch(() => { /* no event transport (HTTP) */ });
 }
 
@@ -203,6 +220,7 @@ function onScreenReady(ready: boolean) {
 function onNfcReady(ready: boolean) {
   if (ready) {
     subscribeNfcEvents();
+    loadNfcModules();
   } else {
     nfcModules.value = null;
     nfcModulesAt.value = null;
@@ -325,21 +343,24 @@ watch(nfcReady, onNfcReady);
     </div>
 
     <div class="sub-heading">
-      Modules <span class="muted">(sunmi.nfc.modulesChanged<template v-if="nfcModulesAt">, {{ nfcModulesAt }}</template>)</span>
+      Modules <span class="muted">(getModules / modulesChanged<template v-if="nfcModulesAt">, {{ nfcModulesAt }}</template>)</span>
+      <button class="btn btn-refresh btn-small" :disabled="!nfcReady" @click="loadNfcModules">Refresh</button>
     </div>
     <div v-if="nfcModules === null" class="empty-msg">
-      No modulesChanged event yet. Switching the NFC module or plugging a screen sends one.
+      Module list not available yet. Older HAL services send it only with modulesChanged
+      (switch the NFC module to get one).
     </div>
     <div v-else-if="nfcModules.length === 0" class="empty-msg">Event reported no modules.</div>
     <table v-else class="ev-table">
       <thead>
-        <tr><th>SN</th><th>type</th><th>selected</th></tr>
+        <tr><th>SN</th><th>type</th><th>selected</th><th>watermark</th></tr>
       </thead>
       <tbody>
         <tr v-for="m in nfcModules" :key="m.sn" :class="{ selected: m.selected }">
           <td><code>{{ m.sn }}</code></td>
           <td><span class="pill">{{ m.type ?? '—' }}</span></td>
           <td>{{ m.selected === undefined ? '—' : m.selected ? 'yes' : 'no' }}</td>
+          <td class="mono">{{ m.watermarkAlpha ?? '—' }}</td>
         </tr>
       </tbody>
     </table>
@@ -516,6 +537,11 @@ h3 { margin: 0 0 12px; font-size: 14px; color: #444; text-transform: uppercase; 
   color: #92400e;
 }
 
+.btn-small {
+  padding: 2px 10px;
+  font-size: 11px;
+  margin-left: 8px;
+}
 .sub-heading {
   margin: 16px 0 8px;
   font-size: 13px;
