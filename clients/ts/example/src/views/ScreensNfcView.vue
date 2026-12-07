@@ -3,23 +3,33 @@ import { ref, computed, onMounted, watch } from 'vue';
 import { useHalClient } from '../composables/useHalClient';
 import { usePluginAvailability } from '../composables/usePluginAvailability';
 import { useToast } from '../composables/useToast';
+import { usePageLifetime } from '../composables/usePageLifetime';
 import {
   SunmiScreenClient,
   PLUGIN_ID as SCREEN_PLUGIN_ID,
+  type ScreensChangedEvent,
 } from '@kduma-autoid/hal-client-plugin-sunmi-screen';
 import {
   SunmiNfcClient,
   PLUGIN_ID as NFC_PLUGIN_ID,
+  type NfcModule,
 } from '@kduma-autoid/hal-client-plugin-sunmi-nfc';
 
 const { client, isConnected } = useHalClient();
 const toast = useToast();
-const { isAvailable, plugins: pluginStatuses, loading: pluginLoading } = usePluginAvailability([
+const { plugins: pluginStatuses, loading: pluginLoading } = usePluginAvailability([
   { pluginId: SCREEN_PLUGIN_ID, capabilities: ['sunmi.screen'] },
   { pluginId: NFC_PLUGIN_ID, capabilities: ['sunmi.nfc'] },
 ]);
 
-const isReady = computed(() => isConnected.value && isAvailable.value === true);
+// Each card depends on its own plugin: an L3 has NFC but no customer screens.
+const screenAvailable = computed(() => pluginStatuses.value[0]?.available ?? null);
+const nfcAvailable = computed(() => pluginStatuses.value[1]?.available ?? null);
+const screenReady = computed(() => isConnected.value && screenAvailable.value === true);
+const nfcReady = computed(() => isConnected.value && nfcAvailable.value === true);
+const noneAvailable = computed(
+  () => screenAvailable.value === false && nfcAvailable.value === false,
+);
 
 const screen = computed(() =>
   client.value ? new SunmiScreenClient(client.value) : null,
@@ -90,14 +100,123 @@ function setNfcWatermark() {
 
 const screenEntries = computed(() => Object.entries(screens.value));
 
-onMounted(() => {
-  if (isReady.value) refreshScreens();
+// Events: sunmi.screen.screensChanged (parameter acks/changes) and sunmi.nfc.modulesChanged.
+interface ScreenEventEntry extends ScreensChangedEvent {
+  at: string;
+  id: number;
+}
+const MAX_SCREEN_EVENTS = 50;
+const screenEvents = ref<ScreenEventEntry[]>([]);
+const nfcModules = ref<NfcModule[] | null>(null);
+const nfcModulesAt = ref<string | null>(null);
+let eventSeq = 0;
+
+const page = usePageLifetime();
+const screenEventsSlot = page.slot();
+const nfcModulesSlot = page.slot();
+
+function now() {
+  return new Date().toLocaleTimeString();
+}
+
+function subscribeScreenEvents() {
+  const s = screen.value;
+  if (!s) return;
+  screenEventsSlot
+    .replace(() =>
+      s.onScreensChanged((e) => {
+        screenEvents.value = [
+          { ...e, at: now(), id: ++eventSeq },
+          ...screenEvents.value,
+        ].slice(0, MAX_SCREEN_EVENTS);
+      }),
+    )
+    .catch(() => { /* no event transport (HTTP) */ });
+}
+
+function subscribeNfcEvents() {
+  const n = nfc.value;
+  if (!n) return;
+  nfcModulesSlot
+    .replace(() =>
+      n.onModulesChanged((e) => {
+        nfcModules.value = e.modules;
+        nfcModulesAt.value = now();
+        const selected = e.modules.find((m) => m.selected);
+        if (selected) nfcModule.value = selected.type === 'host' ? '' : selected.sn;
+      }),
+    )
+    .catch(() => { /* no event transport (HTTP) */ });
+}
+
+function clearScreenEvents() {
+  screenEvents.value = [];
+}
+
+const NFC_TYPE_LABELS: Record<string, string> = {
+  host: 'Built-in',
+  ext: 'External (legacy)',
+  accessory: 'NFC reader',
+  subScreen: 'Customer screen',
+  unknown: 'Unknown',
+};
+
+/**
+ * Options for switchModule. "" (no sn) selects the built-in reader. Until the first
+ * modulesChanged event the module list is unknown, so fall back to the detected screens.
+ */
+const nfcModuleOptions = computed(() => {
+  const modules = nfcModules.value;
+  if (!modules || modules.length === 0) {
+    return [
+      { value: '', label: 'Built-in' },
+      ...screenEntries.value.map(([sn, model]) => ({ value: sn, label: `${model} (${sn})` })),
+    ];
+  }
+  const options = modules
+    .filter((m) => m.type !== 'host')
+    .map((m) => {
+      const model = m.type === 'subScreen' ? screens.value[m.sn] : undefined;
+      // Older HAL services send only `sn`.
+      if (!m.type) return { value: m.sn, label: m.sn };
+      const kind = NFC_TYPE_LABELS[m.type] ?? m.type;
+      return { value: m.sn, label: `${kind}${model ? ` ${model}` : ''} (${m.sn})` };
+    });
+  const host = modules.find((m) => m.type === 'host');
+  return [{ value: '', label: host ? `Built-in (${host.sn})` : 'Built-in' }, ...options];
 });
 
-watch(isReady, (ready) => {
-  if (ready) refreshScreens();
-  else screens.value = {};
+function formatEventValue(e: ScreensChangedEvent) {
+  return e.str ? `${e.value} "${e.str}"` : String(e.value);
+}
+
+function onScreenReady(ready: boolean) {
+  if (ready) {
+    refreshScreens();
+    subscribeScreenEvents();
+  } else {
+    screens.value = {};
+    void screenEventsSlot.clear();
+  }
+}
+
+function onNfcReady(ready: boolean) {
+  if (ready) {
+    subscribeNfcEvents();
+  } else {
+    nfcModules.value = null;
+    nfcModulesAt.value = null;
+    void nfcModulesSlot.clear();
+  }
+}
+
+onMounted(() => {
+  if (screenReady.value) onScreenReady(true);
+  if (nfcReady.value) onNfcReady(true);
 });
+
+watch(screenReady, onScreenReady);
+watch(nfcReady, onNfcReady);
 </script>
 
 <template>
@@ -111,28 +230,30 @@ watch(isReady, (ready) => {
   <div v-else-if="pluginLoading" class="banner banner-info">
     Checking plugin availability...
   </div>
-  <template v-else-if="isAvailable === false">
-    <div
-      v-for="(p, i) in pluginStatuses.filter(p => p.available === false)"
-      :key="p.pluginId ?? i"
-      class="banner banner-warning"
-    >
-      Plugin <code>{{ p.pluginId }}</code> is not available on the connected service.
-      <router-link to="/">Go to Dashboard</router-link> to see available plugins.
-    </div>
-  </template>
+  <div v-else-if="noneAvailable" class="banner banner-warning">
+    Neither <code>{{ SCREEN_PLUGIN_ID }}</code> nor <code>{{ NFC_PLUGIN_ID }}</code> is available on
+    the connected service.
+    <router-link to="/">Go to Dashboard</router-link> to see available plugins.
+  </div>
+  <div v-else-if="screenAvailable === false" class="banner banner-info">
+    This device has no customer-screen support (<code>{{ SCREEN_PLUGIN_ID }}</code> is not
+    available) — only NFC is shown.
+  </div>
+  <div v-else-if="nfcAvailable === false" class="banner banner-info">
+    <code>{{ NFC_PLUGIN_ID }}</code> is not available on the connected service — only screens are shown.
+  </div>
 
   <!-- Screens -->
-  <div class="card">
+  <div v-if="screenAvailable !== false" class="card">
     <h3>Screens</h3>
     <div class="refresh-row">
-      <button class="btn btn-refresh" :disabled="!isReady || loading" @click="refreshScreens">
+      <button class="btn btn-refresh" :disabled="!screenReady || loading" @click="refreshScreens">
         {{ loading ? 'Loading...' : 'Refresh' }}
       </button>
     </div>
 
     <div v-if="screenEntries.length === 0" class="empty-msg">
-      {{ isReady ? 'No screens detected.' : 'Connect to load screens...' }}
+      {{ screenReady ? 'No screens detected.' : 'Connect to load screens...' }}
     </div>
 
     <div v-for="[sn, model] in screenEntries" :key="sn" class="screen-card">
@@ -144,16 +265,16 @@ watch(isReady, (ready) => {
       <div class="control-row">
         <span class="control-label">Screen</span>
         <div class="toggle-row">
-          <button class="btn btn-on" :disabled="!isReady" @click="setScreenSwitch(sn, true)">Enable</button>
-          <button class="btn btn-off" :disabled="!isReady" @click="setScreenSwitch(sn, false)">Disable</button>
+          <button class="btn btn-on" :disabled="!screenReady" @click="setScreenSwitch(sn, true)">Enable</button>
+          <button class="btn btn-off" :disabled="!screenReady" @click="setScreenSwitch(sn, false)">Disable</button>
         </div>
       </div>
 
       <div class="control-row">
         <span class="control-label">Touch</span>
         <div class="toggle-row">
-          <button class="btn btn-on" :disabled="!isReady" @click="setTouchSwitch(sn, true)">Enable</button>
-          <button class="btn btn-off" :disabled="!isReady" @click="setTouchSwitch(sn, false)">Disable</button>
+          <button class="btn btn-on" :disabled="!screenReady" @click="setTouchSwitch(sn, true)">Enable</button>
+          <button class="btn btn-off" :disabled="!screenReady" @click="setTouchSwitch(sn, false)">Disable</button>
         </div>
       </div>
 
@@ -165,28 +286,27 @@ watch(isReady, (ready) => {
             min="0"
             max="100"
             v-model.number="brightnessValues[sn]"
-            :disabled="!isReady"
+            :disabled="!screenReady"
           />
           <span class="slider-val">{{ brightnessValues[sn] ?? 80 }}</span>
-          <button class="btn btn-set" :disabled="!isReady" @click="setBrightness(sn)">Set</button>
+          <button class="btn btn-set" :disabled="!screenReady" @click="setBrightness(sn)">Set</button>
         </div>
       </div>
     </div>
   </div>
 
   <!-- NFC -->
-  <div class="card">
+  <div v-if="nfcAvailable !== false" class="card">
     <h3>NFC</h3>
 
     <div class="nfc-row">
-      <label class="control-label">NFC Screen</label>
-      <select v-model="nfcModule" :disabled="!isReady">
-        <option value="">Main screen</option>
-        <option v-for="[sn, model] in screenEntries" :key="sn" :value="sn">
-          {{ model }} ({{ sn }})
+      <label class="control-label">NFC module</label>
+      <select v-model="nfcModule" :disabled="!nfcReady">
+        <option v-for="o in nfcModuleOptions" :key="o.value" :value="o.value">
+          {{ o.label }}
         </option>
       </select>
-      <button class="btn btn-set" :disabled="!isReady" @click="setNfcModule">Set</button>
+      <button class="btn btn-set" :disabled="!nfcReady" @click="setNfcModule">Set</button>
     </div>
 
     <div class="nfc-row">
@@ -197,12 +317,59 @@ watch(isReady, (ready) => {
           min="0"
           max="100"
           v-model.number="nfcAlpha"
-          :disabled="!isReady"
+          :disabled="!nfcReady"
         />
         <span class="slider-val">{{ nfcAlpha }}</span>
-        <button class="btn btn-set" :disabled="!isReady" @click="setNfcWatermark">Set</button>
+        <button class="btn btn-set" :disabled="!nfcReady" @click="setNfcWatermark">Set</button>
       </div>
     </div>
+
+    <div class="sub-heading">
+      Modules <span class="muted">(sunmi.nfc.modulesChanged<template v-if="nfcModulesAt">, {{ nfcModulesAt }}</template>)</span>
+    </div>
+    <div v-if="nfcModules === null" class="empty-msg">
+      No modulesChanged event yet. Switching the NFC module or plugging a screen sends one.
+    </div>
+    <div v-else-if="nfcModules.length === 0" class="empty-msg">Event reported no modules.</div>
+    <table v-else class="ev-table">
+      <thead>
+        <tr><th>SN</th><th>type</th><th>selected</th></tr>
+      </thead>
+      <tbody>
+        <tr v-for="m in nfcModules" :key="m.sn" :class="{ selected: m.selected }">
+          <td><code>{{ m.sn }}</code></td>
+          <td><span class="pill">{{ m.type ?? '—' }}</span></td>
+          <td>{{ m.selected === undefined ? '—' : m.selected ? 'yes' : 'no' }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+
+  <!-- Screen events -->
+  <div v-if="screenAvailable !== false" class="card">
+    <h3>Screen events</h3>
+    <div class="refresh-row ev-head">
+      <span class="muted">sunmi.screen.screensChanged — acks of set calls and changes made by the Sunmi service</span>
+      <button class="btn btn-refresh" :disabled="screenEvents.length === 0" @click="clearScreenEvents">Clear</button>
+    </div>
+    <div v-if="screenEvents.length === 0" class="empty-msg">
+      No events yet. Toggle screen/touch or set brightness above.
+    </div>
+    <table v-else class="ev-table">
+      <thead>
+        <tr><th>time</th><th>SN</th><th>type</th><th>key</th><th>parameter</th><th>value</th></tr>
+      </thead>
+      <tbody>
+        <tr v-for="e in screenEvents" :key="e.id">
+          <td class="mono">{{ e.at }}</td>
+          <td><code>{{ e.sn }}</code></td>
+          <td><span class="pill">{{ e.type }}</span></td>
+          <td class="mono">{{ e.key }}</td>
+          <td><strong>{{ e.parameter }}</strong></td>
+          <td class="mono">{{ formatEventValue(e) }}</td>
+        </tr>
+      </tbody>
+    </table>
   </div>
 </template>
 
@@ -347,6 +514,59 @@ h3 { margin: 0 0 12px; font-size: 14px; color: #444; text-transform: uppercase; 
   background: #fffbeb;
   border: 1px solid #fde68a;
   color: #92400e;
+}
+
+.sub-heading {
+  margin: 16px 0 8px;
+  font-size: 13px;
+  font-weight: 600;
+  color: #444;
+}
+.muted {
+  color: #888;
+  font-size: 12px;
+  font-weight: normal;
+}
+.ev-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+.ev-table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: 13px;
+}
+.ev-table th {
+  text-align: left;
+  font-size: 11px;
+  color: #888;
+  font-weight: 600;
+  padding: 4px 6px;
+  border-bottom: 1px solid #e5e7eb;
+}
+.ev-table td {
+  padding: 5px 6px;
+  border-bottom: 1px solid #f1f1f1;
+}
+.ev-table tr.selected td {
+  background: #ecfdf5;
+}
+.ev-table code {
+  font-size: 11px;
+}
+.mono {
+  font-family: monospace;
+}
+.pill {
+  display: inline-block;
+  padding: 1px 6px;
+  border-radius: 10px;
+  background: #eef2ff;
+  color: #3730a3;
+  font-size: 11px;
+  font-family: monospace;
 }
 
 .btn:disabled,
