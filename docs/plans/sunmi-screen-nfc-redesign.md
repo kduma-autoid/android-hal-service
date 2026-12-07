@@ -231,14 +231,18 @@ Bazuje na PR #8 (położenie anten), ale rodzaj czytnika bierze z `type` z SDK.
       Włączenie ekranu nie przywraca dotyku: zostaje `touch=0`. Nie sprawdzone:
       zmiany zrobione inaczej (uśpienie, przycisk, ustawienia systemu).
       Klucze odłączonych ekranów zostają, więc trzeba filtrować po
-      `sub_display_device_info`.
+      `sub_display_device_info`. Wystawione już w v1 jako `sunmi.screen.getSettings`
+      (`{settings: {<sn>: {screenEnabled, touchEnabled, brightness}}}`, tylko
+      podłączone ekrany, `null` dla braku klucza).
 - [ ] Odczyt przez `setParameter(..., value = -1)` (`GET_VALUE`) dla parametrów
       innych niż nazwa ekranu.
 - [ ] Zakres głośności (key 1).
 - [x] Skala `watermarkAlpha`: `Nfc.waterMarkAlpha` to 0–100, jedno ustawienie dla
       hosta i ekranu (60 → oba moduły 60, `device_mgr_nfc_watermark_alpha=0.6`).
       Akcesorium bez znaku wodnego ma `-1`. Zmiana wysyła `modulesChanged`.
-      Wystawione jako `watermarkAlpha` w `getModules` / `modulesChanged`.
+      Wystawione w `getModules` / `modulesChanged` jako jedno `watermarkAlpha` na
+      poziomie snapshotu (`null`, gdy żaden moduł nie ma znaku wodnego) i
+      `hasWatermark` na module (`waterMarkAlpha != -1`).
 - [ ] `switchModule` na akcesorium i na NFC ekranu; czy `selected` i
       `controller` zmieniają się zgodnie.
 - [ ] Kiedy pojawia się typ `ext` (stały SN `S123456789010`).

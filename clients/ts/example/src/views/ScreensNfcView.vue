@@ -13,6 +13,7 @@ import {
   SunmiNfcClient,
   PLUGIN_ID as NFC_PLUGIN_ID,
   type NfcModule,
+  type NfcModules,
 } from '@kduma-autoid/hal-client-plugin-sunmi-nfc';
 
 const { client, isConnected } = useHalClient();
@@ -42,14 +43,45 @@ const screens = ref<Record<string, string>>({});
 const loading = ref(false);
 const nfcModule = ref('');
 const nfcAlpha = ref(100);
-const brightnessValues = ref<Record<string, number>>({});
 
-async function exec(fn: () => Promise<unknown>) {
+/** Current state per screen SN, from getSettings and kept up to date by screensChanged. */
+interface ScreenState {
+  screenEnabled: boolean | null;
+  touchEnabled: boolean | null;
+  brightness: number;
+}
+const screenStates = ref<Record<string, ScreenState>>({});
+
+function stateOf(sn: string): ScreenState {
+  if (!screenStates.value[sn]) {
+    screenStates.value[sn] = { screenEnabled: null, touchEnabled: null, brightness: 80 };
+  }
+  return screenStates.value[sn];
+}
+
+async function exec(fn: () => Promise<unknown>): Promise<boolean> {
   try {
     await fn();
-    toast.success('Success');
+    return true;
   } catch (e) {
     toast.error(e instanceof Error ? e.message : String(e));
+    return false;
+  }
+}
+
+/** Older HAL services have no getSettings: the switches then show "unknown" until an event arrives. */
+async function loadScreenSettings() {
+  if (!screen.value) return;
+  try {
+    const res = await screen.value.getSettings();
+    for (const [sn, st] of Object.entries(res.settings ?? {})) {
+      const state = stateOf(sn);
+      state.screenEnabled = st.screenEnabled;
+      state.touchEnabled = st.touchEnabled;
+      if (typeof st.brightness === 'number') state.brightness = st.brightness;
+    }
+  } catch {
+    /* older HAL service */
   }
 }
 
@@ -62,14 +94,11 @@ async function refreshScreens() {
       const data: Record<string, string> = {};
       for (const [k, v] of Object.entries(res.info)) {
         data[k] = String(v);
+        stateOf(k);
       }
       screens.value = data;
-      for (const sn of Object.keys(data)) {
-        if (!(sn in brightnessValues.value)) {
-          brightnessValues.value[sn] = 80;
-        }
-      }
     }
+    await loadScreenSettings();
   } catch (e) {
     toast.error(e instanceof Error ? e.message : String(e));
   } finally {
@@ -77,25 +106,52 @@ async function refreshScreens() {
   }
 }
 
-function setScreenSwitch(sn: string, enabled: boolean) {
-  exec(() => screen.value!.setScreenSwitch(sn, enabled));
+/** Applies a screen's own report (ack of a set call or a change the Sunmi service made). */
+function applyScreenEvent(e: ScreensChangedEvent) {
+  if (e.type !== 'option') return;
+  const state = stateOf(e.sn);
+  if (e.parameter === 'brightness') state.brightness = e.value;
+  else if (e.parameter === 'screenSwitch') state.screenEnabled = e.value !== 0;
+  else if (e.parameter === 'touchSwitch') state.touchEnabled = e.value !== 0;
 }
 
-function setTouchSwitch(sn: string, enabled: boolean) {
-  exec(() => screen.value!.setTouchSwitch(sn, enabled));
+// On failure the switch goes back. The checkbox is reset by hand: restoring the previous value
+// leaves the bound :checked unchanged, so Vue would not touch the toggled DOM element.
+async function setScreenSwitch(sn: string, input: HTMLInputElement) {
+  const state = stateOf(sn);
+  const previous = state.screenEnabled;
+  state.screenEnabled = input.checked;
+  if (!(await exec(() => screen.value!.setScreenSwitch(sn, input.checked)))) {
+    state.screenEnabled = previous;
+    input.checked = previous === true;
+  }
+}
+
+async function setTouchSwitch(sn: string, input: HTMLInputElement) {
+  const state = stateOf(sn);
+  const previous = state.touchEnabled;
+  state.touchEnabled = input.checked;
+  if (!(await exec(() => screen.value!.setTouchSwitch(sn, input.checked)))) {
+    state.touchEnabled = previous;
+    input.checked = previous === true;
+  }
 }
 
 function setBrightness(sn: string) {
-  const val = brightnessValues.value[sn] ?? 80;
-  exec(() => screen.value!.setBrightness(sn, val));
+  exec(() => screen.value!.setBrightness(sn, stateOf(sn).brightness));
+}
+
+function switchLabel(value: boolean | null) {
+  return value === null ? 'unknown' : value ? 'on' : 'off';
 }
 
 function setNfcModule() {
   exec(() => nfc.value!.switchModule(nfcModule.value || undefined));
 }
 
-function setNfcWatermark() {
-  exec(() => nfc.value!.setWatermarkAlpha(nfcAlpha.value));
+async function setNfcWatermark() {
+  // On failure (e.g. unavailable while switching modules) re-read the real value.
+  if (!(await exec(() => nfc.value!.setWatermarkAlpha(nfcAlpha.value)))) loadNfcModules();
 }
 
 const screenEntries = computed(() => Object.entries(screens.value));
@@ -125,6 +181,7 @@ function subscribeScreenEvents() {
   screenEventsSlot
     .replace(() =>
       s.onScreensChanged((e) => {
+        applyScreenEvent(e);
         screenEvents.value = [
           { ...e, at: now(), id: ++eventSeq },
           ...screenEvents.value,
@@ -134,15 +191,20 @@ function subscribeScreenEvents() {
     .catch(() => { /* no event transport (HTTP) */ });
 }
 
-function applyNfcModules(modules: NfcModule[]) {
+function applyNfcModules(snapshot: NfcModules) {
+  const modules = snapshot.modules;
   nfcModules.value = modules;
   nfcModulesAt.value = now();
   const selected = modules.find((m) => m.selected);
   if (selected) nfcModule.value = selected.type === 'host' ? '' : selected.sn;
-  // All modules report the same global watermark; show it on the slider.
-  const alpha = selected?.watermarkAlpha ?? modules[0]?.watermarkAlpha;
-  if (typeof alpha === 'number') nfcAlpha.value = alpha;
+  // One value shared by every module with a watermark.
+  if (typeof snapshot.watermarkAlpha === 'number') nfcAlpha.value = snapshot.watermarkAlpha;
 }
+
+/** The active module has no watermark: a new value is saved and applied after switching. */
+const activeModuleWithoutWatermark = computed(
+  () => nfcModules.value?.find((m) => m.selected)?.hasWatermark === false,
+);
 
 /**
  * Reads the module list straight away. Older HAL services have no getModules (they
@@ -152,7 +214,7 @@ async function loadNfcModules() {
   const n = nfc.value;
   if (!n) return;
   try {
-    applyNfcModules((await n.getModules()).modules);
+    applyNfcModules(await n.getModules());
   } catch {
     /* not reported yet, or an older HAL service: wait for modulesChanged */
   }
@@ -162,7 +224,7 @@ function subscribeNfcEvents() {
   const n = nfc.value;
   if (!n) return;
   nfcModulesSlot
-    .replace(() => n.onModulesChanged((e) => applyNfcModules(e.modules)))
+    .replace(() => n.onModulesChanged((e) => applyNfcModules(e)))
     .catch(() => { /* no event transport (HTTP) */ });
 }
 
@@ -282,18 +344,30 @@ watch(nfcReady, onNfcReady);
 
       <div class="control-row">
         <span class="control-label">Screen</span>
-        <div class="toggle-row">
-          <button class="btn btn-on" :disabled="!screenReady" @click="setScreenSwitch(sn, true)">Enable</button>
-          <button class="btn btn-off" :disabled="!screenReady" @click="setScreenSwitch(sn, false)">Disable</button>
-        </div>
+        <label class="switch" :class="{ unknown: stateOf(sn).screenEnabled === null }">
+          <input
+            type="checkbox"
+            :checked="stateOf(sn).screenEnabled === true"
+            :disabled="!screenReady"
+            @change="setScreenSwitch(sn, $event.target as HTMLInputElement)"
+          />
+          <span class="track"><span class="thumb" /></span>
+          <span class="switch-label">{{ switchLabel(stateOf(sn).screenEnabled) }}</span>
+        </label>
       </div>
 
       <div class="control-row">
         <span class="control-label">Touch</span>
-        <div class="toggle-row">
-          <button class="btn btn-on" :disabled="!screenReady" @click="setTouchSwitch(sn, true)">Enable</button>
-          <button class="btn btn-off" :disabled="!screenReady" @click="setTouchSwitch(sn, false)">Disable</button>
-        </div>
+        <label class="switch" :class="{ unknown: stateOf(sn).touchEnabled === null }">
+          <input
+            type="checkbox"
+            :checked="stateOf(sn).touchEnabled === true"
+            :disabled="!screenReady"
+            @change="setTouchSwitch(sn, $event.target as HTMLInputElement)"
+          />
+          <span class="track"><span class="thumb" /></span>
+          <span class="switch-label">{{ switchLabel(stateOf(sn).touchEnabled) }}</span>
+        </label>
       </div>
 
       <div class="control-row">
@@ -303,11 +377,11 @@ watch(nfcReady, onNfcReady);
             type="range"
             min="0"
             max="100"
-            v-model.number="brightnessValues[sn]"
+            v-model.number="stateOf(sn).brightness"
             :disabled="!screenReady"
+            @change="setBrightness(sn)"
           />
-          <span class="slider-val">{{ brightnessValues[sn] ?? 80 }}</span>
-          <button class="btn btn-set" :disabled="!screenReady" @click="setBrightness(sn)">Set</button>
+          <span class="slider-val">{{ stateOf(sn).brightness }}</span>
         </div>
       </div>
     </div>
@@ -336,10 +410,14 @@ watch(nfcReady, onNfcReady);
           max="100"
           v-model.number="nfcAlpha"
           :disabled="!nfcReady"
+          @change="setNfcWatermark"
         />
         <span class="slider-val">{{ nfcAlpha }}</span>
-        <button class="btn btn-set" :disabled="!nfcReady" @click="setNfcWatermark">Set</button>
       </div>
+    </div>
+    <div v-if="activeModuleWithoutWatermark" class="hint">
+      The active module has no watermark. A new value is saved and shown after switching to a
+      module that has one.
     </div>
 
     <div class="sub-heading">
@@ -360,7 +438,7 @@ watch(nfcReady, onNfcReady);
           <td><code>{{ m.sn }}</code></td>
           <td><span class="pill">{{ m.type ?? '—' }}</span></td>
           <td>{{ m.selected === undefined ? '—' : m.selected ? 'yes' : 'no' }}</td>
-          <td class="mono">{{ m.watermarkAlpha ?? '—' }}</td>
+          <td>{{ m.hasWatermark === undefined ? '—' : m.hasWatermark ? 'yes' : 'no' }}</td>
         </tr>
       </tbody>
     </table>
@@ -457,14 +535,6 @@ h3 { margin: 0 0 12px; font-size: 14px; color: #444; text-transform: uppercase; 
   flex-shrink: 0;
 }
 
-.toggle-row {
-  display: flex;
-  gap: 6px;
-  flex: 1;
-}
-.toggle-row .btn {
-  flex: 1;
-}
 
 .slider-row {
   display: flex;
@@ -509,10 +579,6 @@ h3 { margin: 0 0 12px; font-size: 14px; color: #444; text-transform: uppercase; 
   cursor: pointer;
   color: #fff;
 }
-.btn-on { background: #22c55e; }
-.btn-on:hover { background: #16a34a; }
-.btn-off { background: #ef4444; }
-.btn-off:hover { background: #dc2626; }
 .btn-set { background: #1e88e5; }
 .btn-set:hover { background: #1976d2; }
 .btn-refresh { background: #6366f1; }
@@ -537,6 +603,65 @@ h3 { margin: 0 0 12px; font-size: 14px; color: #444; text-transform: uppercase; 
   color: #92400e;
 }
 
+.switch {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  user-select: none;
+}
+.switch input {
+  position: absolute;
+  opacity: 0;
+  width: 0;
+  height: 0;
+}
+.switch .track {
+  position: relative;
+  width: 40px;
+  height: 22px;
+  border-radius: 11px;
+  background: #cbd5e1;
+  transition: background 0.15s;
+}
+.switch .thumb {
+  position: absolute;
+  top: 3px;
+  left: 3px;
+  width: 16px;
+  height: 16px;
+  border-radius: 50%;
+  background: #fff;
+  box-shadow: 0 1px 2px rgba(0, 0, 0, 0.2);
+  transition: transform 0.15s;
+}
+.switch input:checked + .track {
+  background: #22c55e;
+}
+.switch input:checked + .track .thumb {
+  transform: translateX(18px);
+}
+.switch input:focus-visible + .track {
+  outline: 2px solid #1e88e5;
+  outline-offset: 2px;
+}
+.switch input:disabled + .track {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.switch.unknown .track {
+  background: repeating-linear-gradient(45deg, #e2e8f0, #e2e8f0 4px, #cbd5e1 4px, #cbd5e1 8px);
+}
+.switch-label {
+  font-size: 12px;
+  color: #666;
+  min-width: 52px;
+}
+.hint {
+  font-size: 12px;
+  color: #92400e;
+  margin: -4px 0 10px 90px;
+}
 .btn-small {
   padding: 2px 10px;
   font-size: 11px;
