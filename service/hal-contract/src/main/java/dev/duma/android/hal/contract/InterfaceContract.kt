@@ -25,6 +25,8 @@ import kotlinx.serialization.Serializable
  * @property defaultProviderPolicy how the default provider is chosen when a call omits an explicit
  *   provider. Currently only "priority" (highest binding priority, then external over built-in,
  *   then version).
+ * @property description short, human-readable summary of what the interface is for, in one or two
+ *   sentences. Generic — the hardware is described by each provider's [PluginDescriptor.description].
  */
 @Serializable
 data class InterfaceContract(
@@ -34,7 +36,8 @@ data class InterfaceContract(
     val events: List<EventDescriptor> = emptyList(),
     val features: List<InterfaceFeature> = emptyList(),
     val experimental: Boolean = false,
-    val defaultProviderPolicy: String = "priority"
+    val defaultProviderPolicy: String = "priority",
+    val description: String? = null
 )
 
 /**

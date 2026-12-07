@@ -469,6 +469,7 @@ class SunmiSs2222ScannerPlugin internal constructor(
 
     private fun descriptor() = PluginDescriptor(
         pluginId = ID, name = "Sunmi: SS2222 USB Scanner", version = version,
+        description = "Sunmi SS2222 USB barcode scanner, among others the scanner in the 3-in-1 (NFC, MSR and scanner) accessory for the Sunmi FLEX 3. Read directly over USB, with no Sunmi scanner SDK or keyboard focus needed.",
         capabilities = getCapabilities(),
         interfaces = listOf(InterfaceBinding("barcodeScanner", priority = 110)),
         groups = listOf(

@@ -90,6 +90,7 @@ class SunmiCardPlugin(
     private fun fullDescriptor(): PluginDescriptor = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
         name = "Sunmi: Magnetic Card Reader (FLEX 3)",
+        description = "Built-in magnetic stripe reader of the Sunmi FLEX 3; reports card swipes.",
         version = version,
         experimental = true,
         capabilities = getCapabilities(),

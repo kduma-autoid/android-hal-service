@@ -40,6 +40,19 @@ class HardwareMapperTest {
 
     // ------------------------------------------------------------------ plugin list
 
+    @Test fun `descriptions reach the plugin and interface rows and details`() {
+        val c = contract("widget", listOf(method("widget.go")), description = "Does widget things.")
+        hw.builtIn(FakePlugin("interface.widget", defines = listOf(c)))
+        hw.builtIn(FakePlugin("vendor.widget", binds = listOf(InterfaceBinding("widget")), description = "Vendor widget, USB only."))
+        hw.builtIn(FakePlugin("vendor.plain", binds = listOf(InterfaceBinding("widget"))))
+
+        assertEquals("Vendor widget, USB only.", item("vendor.widget").description)
+        assertEquals(null, item("vendor.plain").description)
+        assertEquals("Vendor widget, USB only.", hw.plugin("vendor.widget").description)
+        assertEquals("Does widget things.", hw.lists().interfaces.items.single { it.id == "widget" }.description)
+        assertEquals("Does widget things.", hw.iface("widget").description)
+    }
+
     @Test fun `a stopped service has no lists and no details`() {
         hw.builtIn(ss2222())
         hw.running = false

@@ -32,6 +32,7 @@ abstract class BaseDemoPlugin(
     override fun getDescriptor(): PluginDescriptor = PluginDescriptor(
         pluginId = id,
         name = displayName,
+        description = "Demo provider of the demo interface ($feature); no hardware needed.",
         version = version,
         capabilities = emptyList(),
         groups = emptyList(),

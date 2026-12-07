@@ -50,6 +50,7 @@ class PrinterInterface : HalPlugin {
         val PRINTER_CONTRACT = InterfaceContract(
             interfaceId = "printer",
             version = 1,
+            description = "Raw ESC/POS, TSPL and ZPL printing, images and paper cutting on whichever printer is available.",
             methods = listOf(
                 MethodDescriptor(
                     "printer.printEscPos",

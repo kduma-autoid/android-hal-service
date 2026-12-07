@@ -49,6 +49,8 @@ export interface InterfaceDescriptor {
   kind: 'interface';
   interfaceId: string;
   version: number;
+  /** Short summary (1–2 sentences) of what the interface is for. Absent when the definer sets none, or on older servers. */
+  description?: string;
   /** The whole interface is experimental — every method and event of it requires experimental access. */
   experimental?: boolean;
   /** True when that experimental access is actually held (token) or granted (user setting). */
@@ -62,6 +64,8 @@ export interface InterfaceDescriptor {
 export interface PluginDescriptor {
   pluginId: string;
   name: string;
+  /** Short summary (1–2 sentences) of what the plugin does and which hardware it needs. Absent when the plugin sets none, or on older servers. */
+  description?: string;
   version: number;
   experimental?: boolean;
   experimentalActive?: boolean;

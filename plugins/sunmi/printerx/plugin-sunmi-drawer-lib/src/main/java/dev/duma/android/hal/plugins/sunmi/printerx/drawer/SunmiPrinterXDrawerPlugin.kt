@@ -20,6 +20,7 @@ class SunmiPrinterXDrawerPlugin(context: Context? = null) : BasePrinterXPlugin(c
     override fun getDescriptor() = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
         name = "Sunmi: Cash Drawer",
+        description = "Opens the cash drawer connected to a Sunmi printer and reports whether it is open.",
         version = version,
         capabilities = getCapabilities(),
         methods = listOf(

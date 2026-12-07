@@ -40,10 +40,14 @@ dowiaduje się z `onSettingChanged`. Na razie tylko wartości boolean. Działa t
 ```kotlin
 data class PluginDescriptor(
     val pluginId: String,
+    val name: String,                // "Sunmi: Status Light (External)"
     val version: Int,
+    val experimental: Boolean = false,
     val capabilities: List<String>,
-    val methods: List<MethodDescriptor>,
-    val events: List<EventDescriptor>
+    val groups: List<DescriptorGroup>,
+    val definesInterfaces: List<InterfaceContract> = emptyList(),
+    val interfaces: List<InterfaceBinding> = emptyList(),
+    val description: String? = null  // krótki opis pokazywany obok nazwy (patrz niżej)
 )
 
 data class MethodDescriptor(
@@ -62,6 +66,27 @@ data class EventDescriptor(
     val exampleEvent: String         // """{"data":"123","format":"EAN13"}"""
 )
 ```
+
+### `description` — krótki opis pluginu
+
+Opcjonalny, 1–2 zdania po angielsku: co plugin robi i na jakim sprzęcie działa (model urządzenia,
+akcesorium, wymagany serwis systemowy). Nie powtarza nazwy. Aplikacja pokazuje go pod nazwą na liście
+pluginów (ucięty do 2 linii) i w całości na ekranie pluginu; `system.describe` zwraca go jako
+`description` przy pluginie, tylko gdy jest ustawiony. Rdzeń nie przycina ani nie odrzuca długich
+opisów — limit jest umowny. Przykład:
+
+```kotlin
+description = "External status light — a USB accessory sold separately for the Sunmi CPad or Sunmi FLEX 3."
+```
+
+Analogiczne pole ma `InterfaceContract.description` — ogólny opis interfejsu, bez modeli urządzeń
+(sprzęt opisują providerzy). Dla znanych interfejsów aplikacja pokazuje przetłumaczony opis z zasobów
+(`hw_interface_*_description`), dla pozostałych tekst z kontraktu.
+
+Zgodność: pole ma wartość domyślną i nie jest serializowane, gdy jest `null`, więc stare bundle
+działają z nowym rdzeniem. Rdzeń dekoduje deskryptory bundli z `ignoreUnknownKeys`, ale rdzeń
+sprzed tego pola odrzuci deskryptor z `description` — bundle z opisami wymagają aktualnego rdzenia
+(najpierw aktualizuj rdzeń, potem bundle).
 
 Używane przez:
 - Dashboard — lista metod/eventów per plugin

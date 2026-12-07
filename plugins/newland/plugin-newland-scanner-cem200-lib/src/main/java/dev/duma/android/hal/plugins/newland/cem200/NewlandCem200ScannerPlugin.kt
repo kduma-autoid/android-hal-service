@@ -376,6 +376,7 @@ class NewlandCem200ScannerPlugin internal constructor(
 
     private fun descriptor() = PluginDescriptor(
         pluginId = ID, name = "Newland: CEM200 USB Scanner", version = version,
+        description = "Newland CEM200 2D barcode scanner accessory, available for the Sunmi CPad (as the Price Checker) and for the Sunmi FLEX 3.",
         capabilities = getCapabilities(),
         interfaces = listOf(InterfaceBinding("barcodeScanner", priority = 105)),
         groups = listOf(

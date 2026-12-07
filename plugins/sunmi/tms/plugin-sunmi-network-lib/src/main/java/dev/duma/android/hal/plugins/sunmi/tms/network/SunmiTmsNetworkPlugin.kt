@@ -24,6 +24,7 @@ class SunmiTmsNetworkPlugin(context: Context? = null) : BaseTmsPlugin(context) {
     private fun fullDescriptor() = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
         name = "Sunmi: TMS (Network)",
+        description = "Network control, such as mobile data per SIM slot, through the Sunmi TMS service.",
         version = version,
         experimental = true,
         capabilities = getCapabilities(),

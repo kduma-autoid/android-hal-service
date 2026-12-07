@@ -174,6 +174,7 @@ Obok `plugins`, `describe` zwraca `interfaces: [InterfaceDescriptor]` (filtrowan
   "kind": "interface",
   "interfaceId": "light",
   "version": 1,
+  "description": "Status light: …", // tylko gdy kontrakt ma opis (InterfaceContract.description)
   "experimental": true,          // tylko gdy kontrakt jest eksperymentalny
   "experimentalActive": false,   // czy wywołujący faktycznie ma do niego dostęp
   "features": [{ "key": "timeout", "description": "…", "methods": [] }],

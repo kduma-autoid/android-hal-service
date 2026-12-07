@@ -56,6 +56,7 @@ class HardwareMapper(
                 methods = d.allMethods.size,
                 events = d.allEvents.size,
                 keyboardFilterOff = !filterOn && reg.keyboardFilterRulesOf(d.pluginId).isNotEmpty(),
+                description = d.description,
             )
         }.sortedBy { it.name.lowercase() }
 
@@ -75,6 +76,7 @@ class HardwareMapper(
                     switchedOff.firstOrNull()?.let { facts.nameOf(it.pluginId) },
                     impls.firstOrNull { it.supported && !it.available }?.let { facts.nameOf(it.pluginId) },
                 ),
+                description = namer.description(contract.interfaceId, contract.description),
             )
         }.sortedWith(compareBy({ it.severity != Severity.Problem }, { !it.available }, { it.name.lowercase() }))
         return HardwareListsUi(PluginListUi(plugins, bundleApps(reg.bundleStates.snapshot())), InterfaceListUi(interfaces))
@@ -164,6 +166,7 @@ class HardwareMapper(
                 bundle = info?.packageName?.let { pkg ->
                     ownRecord(reg.bundleStates.snapshot(), pkg, id)?.let { bundleApps(listOf(it)).single() }
                 },
+                description = d.description,
             ),
         )
     }
@@ -203,6 +206,7 @@ class HardwareMapper(
                 methods = methods,
                 events = contract.events.map { eventItem(it, "", contract.experimental, id) },
                 commonPermission = if (contract.methods.size >= 2) permissions.singleOrNull() else null,
+                description = namer.description(id, contract.description),
             ),
         )
     }

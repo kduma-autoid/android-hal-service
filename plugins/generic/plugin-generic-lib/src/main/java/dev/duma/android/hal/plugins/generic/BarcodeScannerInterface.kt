@@ -57,6 +57,7 @@ class BarcodeScannerInterface : HalPlugin {
         val BARCODE_SCANNER_CONTRACT = InterfaceContract(
             interfaceId = "barcodeScanner",
             version = 1,
+            description = "Barcode scanning from whichever scanner is available: built-in, USB or camera.",
             methods = listOf(
                 MethodDescriptor(
                     "barcodeScanner.trigger",
