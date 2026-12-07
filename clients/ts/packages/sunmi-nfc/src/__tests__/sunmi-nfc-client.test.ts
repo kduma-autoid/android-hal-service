@@ -22,9 +22,10 @@ describe('SunmiNfcClient', () => {
   describe('getModules', () => {
     it('should call execute with correct method and return modules', async () => {
       const modules = {
+        watermarkAlpha: 100,
         modules: [
-          { sn: 'NFC-001', type: 'host', selected: true, watermarkAlpha: 100 },
-          { sn: 'NFC-002', type: 'subScreen', selected: false, watermarkAlpha: 100 },
+          { sn: 'NFC-001', type: 'host', selected: true, hasWatermark: true },
+          { sn: 'NFC-002', type: 'accessory', selected: false, hasWatermark: false },
         ],
       };
       (mockClient.execute as ReturnType<typeof vi.fn>).mockResolvedValue(modules);

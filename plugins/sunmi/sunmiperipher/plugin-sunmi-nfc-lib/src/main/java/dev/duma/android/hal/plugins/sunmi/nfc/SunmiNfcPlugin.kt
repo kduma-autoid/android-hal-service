@@ -96,8 +96,10 @@ class SunmiNfcPlugin(
         events = listOf(
             EventDescriptor(
                 "sunmi.nfc.modulesChanged",
-                "Fired when the list of available NFC modules changes. type: host (built-in), " +
-                    "ext (legacy external), accessory (external NFC reader), subScreen (NFC in external screen), unknown.",
+                "Fired with the full snapshot when NFC modules, the active module or the watermark change. " +
+                    "type: host (built-in), ext (legacy external), accessory (external NFC reader), " +
+                    "subScreen (NFC in external screen), unknown. hasWatermark: the module shows a watermark. " +
+                    "watermarkAlpha: the shared watermark value (0-100), null when no module has a watermark.",
                 "sunmi.nfc",
                 exampleEvent = MODULES_EXAMPLE
             )
@@ -172,17 +174,26 @@ class SunmiNfcPlugin(
     }
 
     private fun buildNfcListJson(nfcList: MutableList<Nfc>?): String {
+        val modules = nfcList.orEmpty()
         val arr = JSONArray()
-        nfcList?.forEach { nfc ->
+        modules.forEach { nfc ->
             arr.put(JSONObject().apply {
                 put("sn", nfc.sn)
                 put("type", moduleType(nfc.type))
                 put("selected", nfc.isSelect)
-                put("watermarkAlpha", nfc.waterMarkAlpha)
+                put("hasWatermark", hasWatermark(nfc))
             })
         }
-        return JSONObject().apply { put("modules", arr) }.toString()
+        // The SDK repeats one shared value on every module that has a watermark.
+        val alpha = modules.firstOrNull { hasWatermark(it) }?.waterMarkAlpha
+        return JSONObject().apply {
+            put("watermarkAlpha", alpha ?: JSONObject.NULL)
+            put("modules", arr)
+        }.toString()
     }
+
+    /** peripheralmanager reports `waterMarkAlpha = -1` for a module without a watermark (seen on an accessory). */
+    private fun hasWatermark(nfc: Nfc): Boolean = nfc.waterMarkAlpha >= 0
 
     /**
      * Maps `Nfc.type`, which peripheralmanager fills with `com.sunmi.nfc.NfcType.ordinal()`
@@ -198,8 +209,9 @@ class SunmiNfcPlugin(
 
     private companion object {
         const val MODULES_EXAMPLE =
-            """{"modules": [{"sn": "NFC-001", "type": "host", "selected": true, "watermarkAlpha": 100}, """ +
-                """{"sn": "NFC-002", "type": "subScreen", "selected": false, "watermarkAlpha": 100}]}"""
+            """{"watermarkAlpha": 100, "modules": [""" +
+                """{"sn": "NFC-001", "type": "host", "selected": true, "hasWatermark": true}, """ +
+                """{"sn": "NFC-002", "type": "accessory", "selected": false, "hasWatermark": false}]}"""
     }
 
     /**

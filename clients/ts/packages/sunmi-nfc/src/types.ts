@@ -10,11 +10,16 @@ export interface NfcModule {
   type?: NfcModuleType;
   /** Whether this module is the currently active reader. Absent on older HAL services. */
   selected?: boolean;
-  /** Watermark transparency the Sunmi service reports for this module. Absent on older HAL services. */
-  watermarkAlpha?: number;
+  /** Whether this module shows an NFC watermark (an external reader does not). Absent on older HAL services. */
+  hasWatermark?: boolean;
 }
 
 export interface NfcModulesChangedEvent {
+  /**
+   * Watermark transparency (0-100). One value shared by every module with a watermark;
+   * null when none has one. Absent on older HAL services.
+   */
+  watermarkAlpha?: number | null;
   modules: NfcModule[];
 }
 
