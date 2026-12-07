@@ -21,7 +21,12 @@ class HalStateRepositoryTest {
         var reads = 0
         var starts = 0
         var stops = 0
-        override suspend fun read(): HalSnapshot { reads++; return snapshot }
+        var failing = false
+        override suspend fun read(): HalSnapshot {
+            reads++
+            if (failing) throw IllegalStateException("plugin process died")
+            return snapshot
+        }
         override fun start() { starts++ }
         override fun stop() { stops++; snapshot = snapshot.copy(service = ServiceState.Stopped) }
     }
@@ -51,6 +56,21 @@ class HalStateRepositoryTest {
         val after = source.reads
         advanceTimeBy(10_000)
         assertEquals(after, source.reads)
+    }
+
+    @Test fun `a failing read keeps the last snapshot and polling continues`() = runTest {
+        val source = FakeSource(PreviewHalState.running)
+        val r = repo(source)
+        collect(r)
+        advanceTimeBy(100)
+        assertEquals(ServiceState.Running, r.snapshot.value.service)
+        source.failing = true
+        advanceTimeBy(2_000)
+        assertEquals(ServiceState.Running, r.snapshot.value.service)
+        source.failing = false
+        source.snapshot = PreviewHalState.stopped
+        advanceTimeBy(1_000)
+        assertEquals(ServiceState.Stopped, r.snapshot.value.service)
     }
 
     @Test fun `start goes Starting then Running once the service is up`() = runTest {

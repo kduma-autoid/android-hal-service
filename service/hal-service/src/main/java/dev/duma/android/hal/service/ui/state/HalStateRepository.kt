@@ -1,6 +1,7 @@
 package dev.duma.android.hal.service.ui.state
 
 import android.content.Context
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -51,10 +52,25 @@ class HalStateRepository(
         refreshes,
     )
 
-    val snapshot: StateFlow<HalSnapshot> = combine(ticks, phase, restricted) { _, p, r -> Triple(source.read(), p, r) }
+    val snapshot: StateFlow<HalSnapshot> = combine(ticks, phase, restricted) { _, p, r -> Triple(readOrKeep(), p, r) }
         .flowOn(ioDispatcher)
         .map { (raw, p, r) -> resolve(raw, p, r) }
         .stateIn(scope, SharingStarted.WhileSubscribed(stopTimeoutMillis), HalSnapshot())
+
+    private var lastRead: HalSnapshot? = null
+
+    /**
+     * One poll. [HalSource.read] can touch Binder (external plugins), so a failure such as a plugin process dying
+     * must not end the poll and crash the UI process: the previous snapshot stays until the next tick.
+     */
+    private suspend fun readOrKeep(): HalSnapshot =
+        try {
+            source.read().also { lastRead = it }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            lastRead ?: HalSnapshot()
+        }
 
     private fun resolve(raw: HalSnapshot, p: Phase, restrictedRows: Set<SetupRow>): HalSnapshot {
         val service = when {

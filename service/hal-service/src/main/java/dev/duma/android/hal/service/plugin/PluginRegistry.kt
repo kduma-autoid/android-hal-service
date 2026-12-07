@@ -1180,8 +1180,20 @@ class PluginRegistry {
         }
     }
 
+    /**
+     * A plugin whose descriptor cannot be read is left out: for an external plugin that is a binder call, and
+     * the process may die before its disconnect is handled (`DeadObjectException`). One of them must not take
+     * down the caller, which polls this. Its id is not logged for the same reason.
+     */
     fun getAllDescriptors(): List<PluginDescriptor> {
-        return (plugins.values + unsupportedPlugins.values).map { it.getDescriptor() }
+        return (plugins.values + unsupportedPlugins.values).mapNotNull { plugin ->
+            try {
+                plugin.getDescriptor()
+            } catch (e: Exception) {
+                Log.w(TAG, "getDescriptor() failed, plugin left out: ${e.message}")
+                null
+            }
+        }
     }
 
     fun getUnsupportedPluginIds(): Set<String> {
