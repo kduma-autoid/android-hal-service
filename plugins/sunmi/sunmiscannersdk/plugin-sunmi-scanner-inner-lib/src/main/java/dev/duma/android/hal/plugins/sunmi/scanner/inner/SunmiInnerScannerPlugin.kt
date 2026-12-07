@@ -51,6 +51,7 @@ class SunmiInnerScannerPlugin(
     private var connectionListener: ServiceConnectStatus? = null
     private var broadcastReceiver: ScannerBroadcastReceiver? = null
     private var beeper: Beeper? = null
+    private var pluginContext: PluginContext? = null
 
     companion object {
         private const val CALLBACK_KEY = "hal_inner_scanner"
@@ -63,6 +64,9 @@ class SunmiInnerScannerPlugin(
         private const val EVENT_SCAN_STOP = "sunmi.scanner.inner.scanStop"
         private const val EVENT_SERVICE_CONNECTED = "sunmi.scanner.inner.serviceConnected"
         private const val EVENT_SERVICE_DISCONNECTED = "sunmi.scanner.inner.serviceDisconnected"
+
+        /** Whether ScannerHead's model id names a scan head; `NONE` means the device has none. */
+        internal fun hasScanHead(model: Int): Boolean = model != ScannerService.NONE
     }
 
     private val decodeCallback = object : DataCallback() {
@@ -82,10 +86,24 @@ class SunmiInnerScannerPlugin(
 
     // --- Lifecycle ---
 
+    /**
+     * ScannerHead runs on Sunmi devices without a scan head too (D3 Mini, T2 Mini: model `NONE`). There the plugin is
+     * unavailable, so it is not the default `barcodeScanner` and the camera scanner takes over.
+     */
+    private fun updateAvailability() {
+        val model = try {
+            InnerScanner.getInstance().getScannerModel()
+        } catch (e: Exception) {
+            return
+        }
+        pluginContext?.setPluginAvailable(hasScanHead(model))
+    }
+
     override fun isSupported(): Boolean = true
 
     override fun initialize(pluginContext: PluginContext) {
         val ctx = appContext ?: return
+        this.pluginContext = pluginContext
 
         beeper?.release()
         beeper = Beeper(ctx)
@@ -95,6 +113,7 @@ class SunmiInnerScannerPlugin(
         val listener = object : ServiceConnectStatus {
             override fun onServiceConnected() {
                 InnerScanner.getInstance().registerDecodeCallback(CALLBACK_KEY, decodeCallback)
+                updateAvailability()
                 emitEvent(EVENT_SERVICE_CONNECTED, "{}")
             }
 
@@ -154,7 +173,11 @@ class SunmiInnerScannerPlugin(
                     val id = scanner.getScannerModel()
                     CommandResult.Success(JSONObject().put("id", id).put("name", ScannerService.scannerIdToName(id)).toString())
                 }
-                "sunmi.scanner.inner.setScannerModel" -> { scanner.setScannerModel(json.getInt("model")); CommandResult.Success() }
+                "sunmi.scanner.inner.setScannerModel" -> {
+                    scanner.setScannerModel(json.getInt("model"))
+                    updateAvailability()
+                    CommandResult.Success()
+                }
 
                 // --- Output configuration ---
                 "sunmi.scanner.inner.getOutputType" -> queryServiceSetting { ss ->

@@ -32,7 +32,7 @@ class SunmiCameraScannerDescriptorTest {
         val methods = plugin.getDescriptor().allMethods.associateBy { it.name.removePrefix("${plugin.pluginId}.") }
         assertEquals(
             setOf("trigger", "stop", "startContinuous", "getStatus", "getDeviceInfo", "getSymbologies", "setSymbologies",
-                "getSymbologyOptions", "setSymbologyOptions", "isIllumination", "setIllumination", "isBeep", "setBeep", "beep"),
+                "getSymbologyOptions", "setSymbologyOptions", "isIllumination", "setIllumination", "getDuplicateFilter", "setDuplicateFilter", "isBeep", "setBeep", "beep"),
             methods.keys,
         )
         fun output(name: String) = Json.parseToJsonElement(methods.getValue(name).exampleOutput).jsonObject
@@ -48,6 +48,8 @@ class SunmiCameraScannerDescriptorTest {
         assertEquals(setOf("decoderVersion", "cameraId", "facing", "width", "height", "flash"), output("getDeviceInfo").keys)
         assertEquals(setOf("enabled"), output("isIllumination").keys)
         assertEquals(setOf("enabled"), params("setIllumination").keys)
+        assertEquals(output("getDuplicateFilter"), params("setDuplicateFilter"))
+        assertEquals(setOf("mode", "timeoutMs"), output("getDuplicateFilter").keys)
         val events = plugin.getDescriptor().allEvents.associateBy { it.name.removePrefix("${plugin.pluginId}.") }
         assertEquals(setOf("barcode", "stateChanged", "error"), events.keys)
         assertEquals(setOf("data", "format", "rawData", "aimId"), Json.parseToJsonElement(events.getValue("barcode").exampleEvent).jsonObject.keys)

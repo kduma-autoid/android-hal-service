@@ -231,6 +231,20 @@ class SunmiCameraScannerPlugin internal constructor(
                     illumination = JsonParams.boolean(input, "enabled")
                     buildJsonObject {}
                 }
+                "getDuplicateFilter" -> {
+                    JsonParams.checkKeys(input, emptySet())
+                    duplicateFilterJson(requireController().duplicateFilter)
+                }
+                "setDuplicateFilter" -> {
+                    JsonParams.checkKeys(input, setOf("mode", "timeoutMs"))
+                    val active = requireController()
+                    val current = active.duplicateFilter
+                    val mode = if ("mode" in input) parseFilterMode(JsonParams.string(input, "mode")) else current.mode
+                    val timeout = if ("timeoutMs" in input) JsonParams.integer(input, "timeoutMs").toLong() else current.timeoutMs
+                    require(timeout in 0..MAX_REREAD_MS) { "timeoutMs must be 0..$MAX_REREAD_MS" }
+                    active.duplicateFilter = CameraScanController.DuplicateFilter(mode, timeout)
+                    buildJsonObject {}
+                }
                 "isBeep" -> {
                     JsonParams.checkKeys(input, emptySet())
                     buildJsonObject { put("enabled", deviceBeepEnabled && readBeep) }
@@ -315,6 +329,15 @@ class SunmiCameraScannerPlugin internal constructor(
         }
     }
 
+    private fun parseFilterMode(name: String): CameraScanController.DuplicateFilter.Mode =
+        CameraScanController.DuplicateFilter.Mode.entries.firstOrNull { it.name.lowercase() == name }
+            ?: throw IllegalArgumentException("mode must be off, reread or session")
+
+    private fun duplicateFilterJson(filter: CameraScanController.DuplicateFilter) = buildJsonObject {
+        put("mode", filter.mode.name.lowercase())
+        put("timeoutMs", filter.timeoutMs)
+    }
+
     private fun requireController(): CameraScanController =
         controller ?: throw ScannerException("unavailable", "The camera scanner is not initialized")
 
@@ -358,7 +381,7 @@ class SunmiCameraScannerPlugin internal constructor(
             DescriptorGroup("Scanning", methods = listOf(
                 method("trigger", "Read one barcode with the camera, light on, until decoded or stopped. Returns once the camera runs."),
                 method("stop", "Stop reading and turn the camera off; already idle is a successful no-op."),
-                method("startContinuous", "Read each barcode shown to the camera until stop; a code still in view is reported once."),
+                method("startContinuous", "Read each barcode shown to the camera until stop; a code still in view is reported as the duplicate filter says."),
                 method("getStatus", "Session state (IDLE, STARTING, SCANNING), whether the camera scanner can be used, the session kind, " +
                     "the light and beep settings, and whether the invisible camera window is open for the session.",
                     output = EXAMPLE_STATUS),
@@ -375,6 +398,11 @@ class SunmiCameraScannerPlugin internal constructor(
                 method("isIllumination", "Whether the light is on while reading.", output = "{\"enabled\":true}"),
                 method("setIllumination", "Light on or off from the next scan, until the plugin restarts; the setting is the default.",
                     params = "{\"enabled\":false}"),
+                method("getDuplicateFilter", "How continuous reading reports a code it keeps seeing: reread (not again until out of " +
+                    "view for timeoutMs; the default, 1000 ms), session (each code once until stop) or off (every frame it is decoded in).",
+                    output = EXAMPLE_DUPLICATE_FILTER),
+                method("setDuplicateFilter", "Change mode and/or timeoutMs (0..$MAX_REREAD_MS), at once, also during a session; " +
+                    "until the plugin restarts.", params = EXAMPLE_DUPLICATE_FILTER),
                 method("isBeep", "Whether a code read beeps.", output = "{\"enabled\":true}"),
                 method("setBeep", "Beep for codes read or not, until the plugin restarts.", params = "{\"enabled\":false}"),
                 method("beep", "Play a sound on the device's speaker, kind ok (default) or error.", params = "{\"kind\":\"ok\"}"),
@@ -399,6 +427,8 @@ class SunmiCameraScannerPlugin internal constructor(
         private const val SETTING_ILLUMINATION = "illumination"
         private const val SETTING_DEVICE_BEEP = "deviceBeep"
         private const val WINDOW_TIMEOUT_MS = 30_000L
+        private const val MAX_REREAD_MS = 3_600_000L
+        internal const val EXAMPLE_DUPLICATE_FILTER = "{\"mode\":\"reread\",\"timeoutMs\":1000}"
         private val WINDOW_CODES = setOf("camera_disabled", "permission_denied")
         internal const val EXAMPLE_STATUS =
             "{\"state\":\"IDLE\",\"available\":true,\"session\":\"NONE\",\"illumination\":true,\"deviceBeep\":true,\"cameraWindow\":false}"

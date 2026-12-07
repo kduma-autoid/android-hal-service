@@ -6,7 +6,8 @@ gdzie trzymać kod). Moduł `plugins/sunmi/sunmiscannersdk/plugin-sunmi-scanner-
 jest tylko w buildzie `sunmi` `development` i w bundlu `plugin-sunmi-sunmiscannersdk-bundle`; w `stable` jego deskryptor
 jest pusty.
 
-Provider `barcodeScanner` ma priorytet **40**, najniższy: kamera czyta wolniej niż głowica skanera.
+Provider `barcodeScanner` ma priorytet **40**, najniższy: kamera czyta wolniej niż głowica skanera. Na D3 Mini i T2 Mini
+jest jednak domyślny, bo `sunmi.scanner.inner` jest tam niedostępny (ScannerHead zgłasza model głowicy `NONE`).
 
 ## Dekoder
 
@@ -43,6 +44,11 @@ funkcje JNI `Symbol.getModifierMask`/`getConfigMask`, których jar nie deklaruje
 ciągły, jeśli kamera go ma; przy włączonym świetle `FLASH_MODE_TORCH`. Kamera i światło działają tylko w trakcie sesji;
 otwarcie zajmuje ok. 0,8 s. Pusta klatka dekoduje się ok. 37 ms, klatka z kodem 75–90 ms (D3 Mini).
 
+Na L3 (z głowicą Zebra) plugin wybiera tylną kamerę 0 (1280×720, z lampą). Głowica skanera jest tam w systemie kamerą 2,
+której używa ScannerHead; gdy HAL otwiera kamerę 0, CameraService Sunmi zatrzymuje głowicę („stopScanner”), więc w trakcie
+sesji kamery głowica nie czyta. Na L3 QR z ekranu Maca dekodował się w każdej klatce (ok. 15/s w trybie `off`), EAN-13
+i QR przychodziły po 1–2 s od startu.
+
 Android daje kamerę tylko aplikacji z widocznym oknem albo z foreground service typu `camera` uruchomionym na
 pierwszym planie. HAL ma usługę typu `connectedDevice` (start przy boot), a bundle to zwykły bound service. Gdy kamera
 odmówi (`camera_disabled`) albo brak uprawnienia `CAMERA` (`permission_denied`), plugin otwiera
@@ -54,8 +60,12 @@ sesji; aplikacja pod nim jest w tym czasie wstrzymana (`onPause`). `getStatus.ca
 
 - `trigger`: czyta jeden kod, bez limitu czasu; po kodzie sesja kończy się sama (`stateChanged` → `IDLE`), kamera
   i światło gasną. `stop` kończy wcześniej.
-- `startContinuous`: czyta do `stop`. Ten sam kod (symbologia i bajty) nie wraca, dopóki jest w kadrze i przez 1 s po
-  zniknięciu.
+- `startContinuous`: czyta do `stop`. Powtórki tego samego kodu (symbologia i bajty) ustala filtr duplikatów
+  (`setDuplicateFilter`, działa od razu, także w trakcie sesji, do restartu pluginu):
+  - `reread` (domyślnie, `timeoutMs` 1000): kod nie wraca, dopóki jest w kadrze i przez `timeoutMs` po zniknięciu —
+    jak „reread timeout” Newlanda (`RRDENA`/`RRDDUR`, licznik odnawiany przy każdym odczycie);
+  - `session`: każdy kod raz, do `stop`;
+  - `off`: kod z każdej klatki, w której się zdekodował (kilka na sekundę).
 - `trigger`/`startContinuous` wracają, gdy kamera już działa (do 8 s, potem `command_timeout`). Start w trakcie sesji
   to `busy`; `stop` przed startem kamery kończy start błędem `cancelled`.
 - Stany: `IDLE`, `STARTING`, `SCANNING`.
@@ -80,6 +90,7 @@ Natywne nazwy mają prefiks `sunmi.scanner.camera.`. Parametry to obiekty JSON; 
 | `getSymbologies` / `setSymbologies` | `{}` / podzbiór kluczy | `{"EAN13":true,…}` |
 | `getSymbologyOptions` / `setSymbologyOptions` | `{}` / podzbiór | opcje poniżej |
 | `isIllumination` / `setIllumination` | `{}` / `{"enabled":false}` | światło przy odczycie |
+| `getDuplicateFilter` / `setDuplicateFilter` | `{}` / `{"mode":"session"}`, `{"timeoutMs":2500}` | `{"mode":"reread","timeoutMs":1000}`; `mode`: `reread`, `session`, `off`; `timeoutMs` 0–3600000 |
 | `isBeep` / `setBeep` | `{}` / `{"enabled":false}` | dźwięk przy kodzie, do restartu pluginu |
 | `beep` | `{}`, `{"kind":"ok"}` lub `{"kind":"error"}` | dźwięk z urządzenia |
 
@@ -101,7 +112,8 @@ Opcje (wartość fabryczna pierwsza):
 Dekoder nie ma opcji cyfr kontrolnych, dodatków EAN, długości ani ISSN (ISSN jest w opisie SDK, ale nie ma stałej).
 Kilka kodów w jednej klatce (`ENABLE_MULTILESYMS`) jest wyłączone; w trybie ciągłym kolejne kody przychodzą z kolejnych
 klatek. Gdy w kadrze są naraz dwa kody, dekoder co klatkę zwraca jeden z nich, więc każdy potrafi zniknąć na dłużej niż
-1 s i wrócić jako nowy odczyt (na D3 Mini EAN-13 i QR z ekranu L3 wracały co 1–4 s; jeden kod w kadrze — raz).
+1 s i wrócić jako nowy odczyt (na D3 Mini EAN-13 i QR z ekranu L3 wracały co 1–4 s; jeden kod w kadrze — raz). Wtedy
+pomaga dłuższy `timeoutMs` albo tryb `session`.
 Włączenie `ENABLE_MULTILESYMS` było gorsze: QR przestał się czytać, a EAN-13 dalej wracał.
 
 ## Zdarzenia

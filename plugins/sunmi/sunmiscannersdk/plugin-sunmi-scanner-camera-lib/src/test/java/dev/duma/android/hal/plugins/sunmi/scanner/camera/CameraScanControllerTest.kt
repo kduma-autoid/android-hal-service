@@ -73,6 +73,43 @@ class CameraScanControllerTest {
         assertEquals(1, frames.stops)
     }
 
+    @Test fun `the duplicate filter can report each code once per session, or every frame`() = runTest {
+        controller.duplicateFilter = CameraScanController.DuplicateFilter(CameraScanController.DuplicateFilter.Mode.SESSION)
+        controller.start(single = false, illumination = true)
+        repeat(3) {
+            decoder.queue += listOf(code(Sym.QRCODE, "HAL"))
+            frames.frame()
+            now += 10_000
+        }
+        assertEquals(listOf("52:HAL"), codes)
+        controller.duplicateFilter = CameraScanController.DuplicateFilter(CameraScanController.DuplicateFilter.Mode.OFF)
+        repeat(2) {
+            decoder.queue += listOf(code(Sym.QRCODE, "HAL"))
+            frames.frame()
+        }
+        assertEquals(listOf("52:HAL", "52:HAL", "52:HAL"), codes)
+        controller.stop()
+        controller.duplicateFilter = CameraScanController.DuplicateFilter(CameraScanController.DuplicateFilter.Mode.SESSION)
+        controller.start(single = false, illumination = true) // a new session forgets what was seen
+        decoder.queue += listOf(code(Sym.QRCODE, "HAL"))
+        frames.frame()
+        assertEquals(4, codes.size)
+    }
+
+    @Test fun `the reread timeout is how long a code must be gone to be reported again`() = runTest {
+        controller.duplicateFilter = CameraScanController.DuplicateFilter(timeoutMs = 3_000)
+        controller.start(single = false, illumination = true)
+        decoder.queue += listOf(code(Sym.QRCODE, "HAL"))
+        frames.frame()
+        now += 2_500
+        decoder.queue += listOf(code(Sym.QRCODE, "HAL"))
+        frames.frame()
+        now += 3_001
+        decoder.queue += listOf(code(Sym.QRCODE, "HAL"))
+        frames.frame()
+        assertEquals(listOf("52:HAL", "52:HAL"), codes)
+    }
+
     @Test fun `a second start is busy and the first session goes on`() = runTest {
         controller.start(single = false, illumination = true)
         assertEquals("busy", assertThrows<ScannerException> { controller.start(single = true, illumination = true) }.code)

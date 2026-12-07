@@ -178,6 +178,20 @@ class SunmiCameraScannerPluginTest {
         assertEquals("bad_request", (run("sunmi.scanner.camera.setSymbologyOptions", """{"EAN13":{"isbn":true}}""") as CommandResult.Failure).code)
     }
 
+    @Test fun `the duplicate filter reads back what was written and refuses anything else`() {
+        initialize()
+        assertEquals(Json.parseToJsonElement(SunmiCameraScannerPlugin.EXAMPLE_DUPLICATE_FILTER), body(run("sunmi.scanner.camera.getDuplicateFilter")))
+        run("sunmi.scanner.camera.setDuplicateFilter", """{"timeoutMs":2500}""")
+        run("sunmi.scanner.camera.setDuplicateFilter", """{"mode":"session"}""")
+        assertEquals(
+            Json.parseToJsonElement("""{"mode":"session","timeoutMs":2500}"""),
+            body(run("sunmi.scanner.camera.getDuplicateFilter")),
+        )
+        for (bad in listOf("""{"mode":"SESSION"}""", """{"mode":"once"}""", """{"timeoutMs":-1}""", """{"timeoutMs":3600001}""", """{"delay":1}""")) {
+            assertEquals(bad, "bad_request", (run("sunmi.scanner.camera.setDuplicateFilter", bad) as CommandResult.Failure).code)
+        }
+    }
+
     @Test fun `only a Sunmi device with a camera is supported`() {
         initialize()
         assertTrue(plugin.isSupported())

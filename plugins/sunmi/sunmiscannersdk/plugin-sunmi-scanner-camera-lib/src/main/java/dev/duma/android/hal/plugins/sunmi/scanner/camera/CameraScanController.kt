@@ -35,6 +35,9 @@ internal class CameraScanController(
     private val values = LinkedHashMap(CameraScanSettings.factoryValues)
     /** Codes seen in a continuous session → when last seen. */
     private val seen = HashMap<String, Long>()
+
+    /** How a continuous session reports a code it keeps seeing; changes apply at once. */
+    @Volatile var duplicateFilter = DuplicateFilter()
     private var starting: CompletableDeferred<FrameSource.CameraInfo>? = null
 
     @Volatile var state = State.IDLE
@@ -148,13 +151,7 @@ internal class CameraScanController(
                         session = Session.NONE
                         true
                     }
-                    Session.CONTINUOUS -> {
-                        val id = code.symbol.toString() + ":" + code.bytes.contentHashCode()
-                        val last = seen[id]
-                        seen[id] = now
-                        seen.entries.removeAll { now - it.value > REREAD_MS * 4 }
-                        last == null || now - last > REREAD_MS
-                    }
+                    Session.CONTINUOUS -> isNew(code, now)
                 }
             }
             if (report) events.onBarcode(code.symbol, code.bytes)
@@ -163,6 +160,30 @@ internal class CameraScanController(
                 return
             }
         }
+    }
+
+    /** Whether a continuous session reports [code] seen at [now]; call with [lock] held. */
+    private fun isNew(code: BarcodeDecoder.Decoded, now: Long): Boolean {
+        val filter = duplicateFilter
+        if (filter.mode == DuplicateFilter.Mode.OFF) return true
+        val id = code.symbol.toString() + ":" + code.bytes.contentHashCode()
+        val last = seen.put(id, now)
+        return when (filter.mode) {
+            DuplicateFilter.Mode.SESSION -> last == null
+            else -> {
+                seen.entries.removeAll { now - it.value > maxOf(filter.timeoutMs, 1_000L) * 4 }
+                last == null || now - last > filter.timeoutMs
+            }
+        }
+    }
+
+    /**
+     * Duplicate filter of continuous reading. [Mode.REREAD]: a code is not reported again until it was out of view for
+     * [timeoutMs] (the timer restarts each time it is seen). [Mode.SESSION]: each code once per session. [Mode.OFF]:
+     * every frame a code is decoded in.
+     */
+    data class DuplicateFilter(val mode: Mode = Mode.REREAD, val timeoutMs: Long = REREAD_MS) {
+        enum class Mode { OFF, REREAD, SESSION }
     }
 
     /** Turns the camera off and reports IDLE once per session. */
