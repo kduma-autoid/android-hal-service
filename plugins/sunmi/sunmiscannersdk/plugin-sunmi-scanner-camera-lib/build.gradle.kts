@@ -12,7 +12,6 @@ android {
 
     defaultConfig {
         minSdk = 24
-        testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
         consumerProguardFiles("consumer-rules.pro")
     }
 
@@ -46,12 +45,28 @@ android {
             buildConfigField("boolean", "WITH_EXPERIMENTAL", "false")
         }
     }
+    testOptions { unitTests.isIncludeAndroidResources = true }
 }
 
 dependencies {
     implementation(project(":service:hal-contract"))
-    implementation(project(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-sunmiscannersdk-sdk"))
-    implementation(project(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-common-lib"))
+    implementation(project(":plugins:common:usb-scanner-lib"))
+    implementation(project(":plugins:common:scan-feedback-lib"))
+    // Sunmi's Camera-Based Barcode Scanner SDK ("Method 2"), from docs.sunmi.com: the Java side; libsunmiscan.so
+    // (arm64-v8a, armeabi-v7a) is in src/main/jniLibs.
+    implementation(files("libs/sunmiscan-1.5.8.jar"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.coroutines.android)
+    implementation(libs.kotlinx.serialization.json)
+    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.kotlin.test)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.junit)
+    testImplementation(libs.junit.vintage.engine)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.mockk)
+    testImplementation(libs.androidx.test.core)
 }
+
+tasks.withType<Test> { useJUnitPlatform() }

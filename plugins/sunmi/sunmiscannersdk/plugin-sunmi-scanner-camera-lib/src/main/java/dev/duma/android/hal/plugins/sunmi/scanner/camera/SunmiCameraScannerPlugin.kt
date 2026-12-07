@@ -1,230 +1,408 @@
 package dev.duma.android.hal.plugins.sunmi.scanner.camera
 
 import android.content.Context
-import android.content.Intent
-import android.os.Bundle
-import com.sunmi.scanner.sdk.CameraScanner
+import android.content.pm.PackageManager
+import android.os.Build
+import android.util.Log
 import dev.duma.android.hal.contract.BaseHalPlugin
 import dev.duma.android.hal.contract.CommandResult
+import dev.duma.android.hal.contract.DescriptorGroup
 import dev.duma.android.hal.contract.EventDescriptor
-import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.HalPluginEventCallback
 import dev.duma.android.hal.contract.InterfaceBinding
-import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
+import dev.duma.android.hal.contract.PluginSetting
 import dev.duma.android.hal.contract.stripExperimental
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.launch
-import org.json.JSONObject
+import dev.duma.android.hal.plugins.common.feedback.Beeper
+import dev.duma.android.hal.plugins.common.usbscanner.JsonParams
+import dev.duma.android.hal.plugins.common.usbscanner.ScannerEvents
+import dev.duma.android.hal.plugins.common.usbscanner.ScannerException
+import dev.duma.android.hal.plugins.sunmi.scanner.camera.camera.Camera2FrameSource
+import dev.duma.android.hal.plugins.sunmi.scanner.camera.camera.FrameSource
+import dev.duma.android.hal.plugins.sunmi.scanner.camera.decoder.BarcodeDecoder
+import dev.duma.android.hal.plugins.sunmi.scanner.camera.decoder.SunmiImageDecoder
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import java.util.concurrent.atomic.AtomicLong
 
 /**
- * HAL plugin wrapping the Sunmi CameraScanner SDK for camera-based barcode scanning.
- * Uses a transparent [CameraScannerProxyActivity] to launch the camera scanner UI.
- *
- * Trigger starts the camera scanner; results arrive as [EVENT_BARCODE] events.
- * If the user cancels, [EVENT_CANCELLED] is emitted.
+ * The built-in camera scanner of Sunmi devices (D3 Mini, T2 Mini and others with a camera), decoded in software by
+ * Sunmi's Camera-Based Barcode Scanner SDK. No Sunmi UI: HAL streams camera frames to the decoder with the camera's
+ * light on as the scan light. See docs/spec/sunmi-camera-scanner.md.
  */
-class SunmiCameraScannerPlugin(
-    private val appContext: Context? = null
+class SunmiCameraScannerPlugin internal constructor(
+    private val appContext: Context?,
+    private val newBeeper: (Context) -> Beeper,
+    private val newDecoder: () -> BarcodeDecoder,
+    private val newFrameSource: (Context) -> FrameSource,
+    private val showWindow: suspend (Context) -> Boolean,
+    private val hideWindow: () -> Unit,
 ) : BaseHalPlugin() {
-
-    override val pluginId = "sunmi.scanner.camera"
-    override val version = 1
-
-    private var eventCallback: HalPluginEventCallback? = null
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
-    @Volatile
-    private var scanning = false
-
-    private val config = mutableMapOf<String, Any>(
-        CameraScanner.IS_QR_CODE_ENABLE to true,
-        CameraScanner.IS_PDF417_ENABLE to true,
-        CameraScanner.IS_DATA_MATRIX_ENABLE to true,
-        CameraScanner.IS_AZTEC_ENABLE to true,
-        CameraScanner.IS_EAN_13_ENABLE to true,
-        CameraScanner.IS_EAN_8_ENABLE to true,
-        CameraScanner.IS_UPC_A_ENABLE to true,
-        CameraScanner.IS_UPC_E_ENABLE to true,
-        CameraScanner.IS_CODE_128_ENABLE to true,
-        CameraScanner.IS_CODE_39_ENABLE to true,
-        CameraScanner.IS_CODE_93_ENABLE to true,
-        CameraScanner.IS_CODABAR_ENABLE to true,
-        CameraScanner.IS_INTERLEAVED_2_OF_5_ENABLE to true,
-        CameraScanner.PLAY_SOUND to true,
-        CameraScanner.PLAY_VIBRATE to true
+    constructor(appContext: Context? = null) : this(
+        appContext,
+        ::Beeper,
+        ::SunmiImageDecoder,
+        ::Camera2FrameSource,
+        { CameraScanActivity.show(it, WINDOW_TIMEOUT_MS) },
+        CameraScanActivity::hide,
     )
 
-    companion object {
-        private const val EVENT_BARCODE = "sunmi.scanner.camera.barcode"
-        private const val EVENT_CANCELLED = "sunmi.scanner.camera.cancelled"
-        // Unified `scanner` interface event (emitted alongside the native barcode event).
-        private const val EVENT_ON_SCAN = "barcodeScanner.onScan"
+    override val pluginId = ID
+    override val version = 2
+    @Volatile private var callback: HalPluginEventCallback? = null
+    @Volatile private var context: Context? = appContext?.applicationContext
+    @Volatile private var controller: CameraScanController? = null
+    @Volatile private var frameSource: FrameSource? = null
+    @Volatile private var beeper: Beeper? = null
+    private val generation = AtomicLong()
+    private val commands = Mutex()
+
+    /** [SETTING_ILLUMINATION], or what [setIllumination] chose until the plugin restarts. */
+    @Volatile private var illumination = true
+    /** [SETTING_DEVICE_BEEP]: the device beeps for each code read. */
+    @Volatile private var deviceBeepEnabled = true
+    @Volatile private var readBeep = true
+    /** The session runs with [CameraScanActivity] open. */
+    @Volatile private var usingWindow = false
+
+    /** While [start] runs (it may try twice), state changes are held so a retry shows as one STARTING. */
+    private val startLock = Any()
+    private var startInProgress = false
+    private var startAnnounced = false
+    private var idleHeld = false
+
+    override fun isSupported(): Boolean {
+        val pm = context?.packageManager ?: return false
+        return Build.BRAND.equals("SUNMI", ignoreCase = true) && pm.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY)
     }
 
-    // --- Lifecycle ---
+    override fun getCapabilities() = listOf(ID)
 
-    override fun isSupported(): Boolean = true
-
-    override fun initialize(pluginContext: PluginContext) {
-        // No SDK initialization needed; CameraScanner is Activity-based
-    }
-
-    override fun setEventCallback(callback: HalPluginEventCallback?) {
-        eventCallback = callback
-    }
-
-    override fun getCapabilities() = listOf("sunmi.scanner.camera")
-
-    override fun getDescriptor() = fullDescriptor().let {
-        if (BuildConfig.WITH_EXPERIMENTAL) it else it.stripExperimental()
-    }
-
-    private fun fullDescriptor() = PluginDescriptor.withFlatLists(
-        pluginId = pluginId,
-        name = "Sunmi: Scanner (Camera)",
-        version = version,
-        experimental = true,
-        capabilities = getCapabilities(),
-        // Provides the unified `scanner` interface (lowest priority — needs the camera UI).
-        interfaces = listOf(InterfaceBinding(interfaceId = "barcodeScanner", priority = 40)),
-        methods = listOf(
-            MethodDescriptor(
-                "sunmi.scanner.camera.trigger",
-                "Open camera scanner UI. Result delivered via barcode event.",
-                "sunmi.scanner.camera",
-                exampleParameters = """{}""",
-                exampleOutput = """{"status":"scanning"}"""
-            ),
-            MethodDescriptor(
-                "sunmi.scanner.camera.stop",
-                "Close camera scanner UI if currently open.",
-                "sunmi.scanner.camera",
-                exampleParameters = """{}""",
-                exampleOutput = """{}"""
-            ),
-            MethodDescriptor(
-                "sunmi.scanner.camera.configure",
-                "Set camera scanner configuration options.",
-                "sunmi.scanner.camera",
-                exampleParameters = """{"IS_QR_CODE_ENABLE":true,"PLAY_SOUND":false,"CAMERA_ID":"0"}""",
-                exampleOutput = """{}"""
-            ),
-            MethodDescriptor(
-                "sunmi.scanner.camera.getConfig",
-                "Get current camera scanner configuration.",
-                "sunmi.scanner.camera",
-                exampleParameters = """{}""",
-                exampleOutput = """{"config":{"IS_QR_CODE_ENABLE":true,"PLAY_SOUND":true}}"""
-            )
+    override fun getSettings(): List<PluginSetting> = listOf(
+        PluginSetting(
+            key = SETTING_ILLUMINATION,
+            title = "Turn on the scan light while reading",
+            description = "The camera's light (on the D3 Mini and T2 Mini the scanner's light or aiming indicator) is on " +
+                "while HAL reads. Turn off for glossy codes or screens that glare. Applies from the next scan.",
+            default = true,
         ),
-        events = listOf(
-            EventDescriptor(
-                EVENT_BARCODE,
-                "Fired when a barcode is successfully scanned by camera.",
-                "sunmi.scanner.camera",
-                exampleEvent = """{"data":"5901234123457","format":"EAN13"}"""
-            ),
-            EventDescriptor(
-                EVENT_CANCELLED,
-                "Fired when the user cancels the camera scan.",
-                "sunmi.scanner.camera",
-                exampleEvent = """{}"""
-            )
-        )
+        PluginSetting(
+            key = SETTING_DEVICE_BEEP,
+            title = "Beep for each code read",
+            description = "HAL plays the good-read beep from the device's speaker, at the media volume.",
+            default = true,
+        ),
     )
 
-    // --- Execute ---
+    override fun onSettingChanged(key: String, value: Boolean) {
+        when (key) {
+            SETTING_ILLUMINATION -> illumination = value
+            SETTING_DEVICE_BEEP -> deviceBeepEnabled = value
+        }
+    }
 
-    override suspend fun onExecute(method: String, params: String): CommandResult {
-        val json = if (params.isBlank() || params == "{}") JSONObject() else JSONObject(params)
+    override fun getDescriptor(): PluginDescriptor = descriptor().let { if (BuildConfig.WITH_EXPERIMENTAL) it else it.stripExperimental() }
 
-        return try {
-            when (method) {
-                "sunmi.scanner.camera.trigger", "barcodeScanner.trigger" -> {
-                    val ctx = appContext ?: return CommandResult.internalError("Application context not available")
-                    if (scanning) return CommandResult.Failure("already_scanning", "Camera scanner is already active")
-
-                    scanning = true
-                    val deferred = CompletableDeferred<Pair<String, String>?>()
-                    CameraScannerProxyActivity.pendingResult = deferred
-                    CameraScannerProxyActivity.currentConfig = buildConfigBundle()
-
-                    val intent = Intent(ctx, CameraScannerProxyActivity::class.java)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                    ctx.startActivity(intent)
-
-                    scope.launch {
-                        try {
-                            val result = deferred.await()
-                            scanning = false
-                            if (result != null) {
-                                val payload = JSONObject()
-                                    .put("data", result.first)
-                                    .put("format", result.second)
-                                val payloadStr = payload.toString()
-                                emitEvent(EVENT_BARCODE, payloadStr)
-                                // Unified interface event; source set automatically.
-                                emitEvent(EVENT_ON_SCAN, payloadStr)
-                            } else {
-                                emitEvent(EVENT_CANCELLED, "{}")
-                            }
-                        } catch (_: Exception) {
-                            scanning = false
-                            emitEvent(EVENT_CANCELLED, "{}")
+    @Synchronized
+    override fun initialize(pluginContext: PluginContext) {
+        val epoch = generation.incrementAndGet()
+        closeController()
+        val ctx = appContext?.applicationContext ?: pluginContext.applicationContext.applicationContext
+        context = ctx
+        illumination = pluginContext.getBooleanSetting(SETTING_ILLUMINATION, default = true)
+        deviceBeepEnabled = pluginContext.getBooleanSetting(SETTING_DEVICE_BEEP, default = true)
+        readBeep = true
+        beeper?.release()
+        beeper = newBeeper(ctx)
+        val frames = newFrameSource(ctx)
+        frameSource = frames
+        controller = CameraScanController(newDecoder, frames, object : CameraScanController.Events {
+            override fun onStateChanged(state: CameraScanController.State) {
+                if (generation.get() != epoch) return
+                synchronized(startLock) {
+                    if (startInProgress) {
+                        when (state) {
+                            CameraScanController.State.STARTING -> if (startAnnounced) return else startAnnounced = true
+                            CameraScanController.State.IDLE -> { idleHeld = true; return }
+                            CameraScanController.State.SCANNING -> idleHeld = false
                         }
                     }
-
-                    CommandResult.Success("""{"status":"scanning"}""")
                 }
-
-                "sunmi.scanner.camera.stop", "barcodeScanner.stop" -> {
-                    CameraScannerProxyActivity.activeInstance?.finish()
-                    scanning = false
-                    CommandResult.Success()
-                }
-
-                "sunmi.scanner.camera.configure" -> {
-                    json.keys().forEach { key ->
-                        val value = json.get(key)
-                        config[key] = value
-                    }
-                    CommandResult.Success()
-                }
-
-                "sunmi.scanner.camera.getConfig" -> {
-                    val data = JSONObject()
-                    for ((k, v) in config) {
-                        data.put(k, v)
-                    }
-                    CommandResult.Success(JSONObject().put("config", data).toString())
-                }
-
-                else -> CommandResult.unsupportedMethod(method)
+                reportState(state)
             }
+
+            override fun onBarcode(symbol: Int, bytes: ByteArray) {
+                if (generation.get() != epoch) return
+                if (deviceBeepEnabled && readBeep) beeper?.beep()
+                val (format, aimId) = CameraScanSettings.describe(symbol)
+                val body = ScannerEvents.barcode(bytes, 0, bytes.size, format, aimId)
+                emit("$ID.barcode", body)
+                emit("barcodeScanner.onScan", body)
+            }
+
+            override fun onError(code: String, message: String) {
+                if (generation.get() != epoch) return
+                emit("$ID.error", buildJsonObject { put("code", code); put("message", message) })
+            }
+        })
+        pluginContext.setPluginAvailable(isSupported())
+    }
+
+    @Synchronized
+    override fun dispose() {
+        generation.incrementAndGet()
+        closeController()
+        beeper?.release()
+        beeper = null
+        callback = null
+    }
+
+    private fun closeController() {
+        controller?.close()
+        controller = null
+        frameSource = null
+        if (usingWindow) {
+            usingWindow = false
+            hideWindow()
+        }
+    }
+
+    override fun setEventCallback(callback: HalPluginEventCallback?) { this.callback = callback }
+
+    override suspend fun onExecute(method: String, params: String): CommandResult = commands.withLock {
+        try {
+            val input = Json.parseToJsonElement(params.ifBlank { "{}" }) as? JsonObject
+                ?: return@withLock CommandResult.badRequest("Parameters must be a JSON object")
+            val operation = when (method) {
+                "barcodeScanner.trigger" -> "trigger"
+                "barcodeScanner.stop" -> "stop"
+                else -> method.removePrefix("$ID.")
+            }
+            val body = when (operation) {
+                "getStatus" -> {
+                    JsonParams.checkKeys(input, emptySet())
+                    status()
+                }
+                "trigger", "startContinuous" -> {
+                    JsonParams.checkKeys(input, emptySet())
+                    start(single = operation == "trigger")
+                    buildJsonObject { if (method == "barcodeScanner.trigger") put("status", "scanning") }
+                }
+                "stop" -> {
+                    JsonParams.checkKeys(input, emptySet())
+                    controller?.stop()
+                    buildJsonObject {}
+                }
+                "getDeviceInfo" -> {
+                    JsonParams.checkKeys(input, emptySet())
+                    deviceInfo()
+                }
+                "getSymbologies" -> {
+                    JsonParams.checkKeys(input, emptySet())
+                    CameraScanSettings.decodeSymbologies(requireController().values())
+                }
+                "setSymbologies" -> {
+                    val values = CameraScanSettings.parseSymbologies(input)
+                    requireController().write(values)
+                    buildJsonObject {}
+                }
+                "getSymbologyOptions" -> {
+                    JsonParams.checkKeys(input, emptySet())
+                    CameraScanSettings.decodeOptions(requireController().values())
+                }
+                "setSymbologyOptions" -> {
+                    val values = CameraScanSettings.parseOptions(input)
+                    requireController().write(values)
+                    buildJsonObject {}
+                }
+                "isIllumination" -> {
+                    JsonParams.checkKeys(input, emptySet())
+                    buildJsonObject { put("enabled", illumination) }
+                }
+                "setIllumination" -> {
+                    JsonParams.checkKeys(input, setOf("enabled"))
+                    illumination = JsonParams.boolean(input, "enabled")
+                    buildJsonObject {}
+                }
+                "isBeep" -> {
+                    JsonParams.checkKeys(input, emptySet())
+                    buildJsonObject { put("enabled", deviceBeepEnabled && readBeep) }
+                }
+                "setBeep" -> {
+                    JsonParams.checkKeys(input, setOf("enabled"))
+                    readBeep = JsonParams.boolean(input, "enabled")
+                    buildJsonObject {}
+                }
+                "beep" -> {
+                    JsonParams.checkKeys(input, setOf("kind"))
+                    val kind = if ("kind" in input) JsonParams.string(input, "kind") else "ok"
+                    require(kind == "ok" || kind == "error") { "kind must be ok or error" }
+                    val sound = beeper ?: throw ScannerException("unavailable", "The camera scanner is not initialized")
+                    if (kind == "error") sound.errorBeep() else sound.beep()
+                    buildJsonObject {}
+                }
+                else -> return@withLock CommandResult.unsupportedMethod(method)
+            }
+            CommandResult.Success(body.toString())
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: IllegalArgumentException) {
+            CommandResult.badRequest(e.message ?: "Invalid parameters")
+        } catch (e: ScannerException) {
+            ScannerEvents.failure(e.code, e.message)
+        }
+    }
+
+    /**
+     * Starts a session. If Android refuses the camera to HAL (no visible window, or no CAMERA permission yet), opens
+     * [CameraScanActivity] for the session and tries once more.
+     */
+    private suspend fun start(single: Boolean) {
+        val active = requireController()
+        if (!isSupported()) throw ScannerException("unavailable", "This is not a Sunmi device with a camera")
+        synchronized(startLock) {
+            if (startInProgress) throw ScannerException("busy", "The camera scanner is already starting")
+            startInProgress = true
+            startAnnounced = false
+            idleHeld = false
+        }
+        try {
+            startOrRetry(active, single)
+        } finally {
+            val idle = synchronized(startLock) {
+                startInProgress = false
+                idleHeld && active.state == CameraScanController.State.IDLE
+            }
+            if (idle) reportState(CameraScanController.State.IDLE)
+        }
+    }
+
+    private fun reportState(state: CameraScanController.State) {
+        if (state == CameraScanController.State.IDLE && usingWindow) {
+            usingWindow = false
+            hideWindow()
+        }
+        emit("$ID.stateChanged", buildJsonObject { put("state", state.name) })
+    }
+
+    private suspend fun startOrRetry(active: CameraScanController, single: Boolean) {
+        try {
+            active.start(single, illumination)
+        } catch (e: ScannerException) {
+            if (e.code !in WINDOW_CODES) throw e
+            Log.i(TAG, "Camera refused (${e.code}); opening the camera window")
+            if (!showWindow(requireContext())) {
+                hideWindow()
+                throw ScannerException(e.code, "${e.message}; the camera window could not be shown or the permission was refused")
+            }
+            usingWindow = true
+            try {
+                active.start(single, illumination)
+            } catch (retry: ScannerException) {
+                if (usingWindow && active.state == CameraScanController.State.IDLE) {
+                    usingWindow = false
+                    hideWindow()
+                }
+                throw retry
+            }
+        }
+    }
+
+    private fun requireController(): CameraScanController =
+        controller ?: throw ScannerException("unavailable", "The camera scanner is not initialized")
+
+    private fun requireContext(): Context = context ?: throw ScannerException("unavailable", "The camera scanner is not initialized")
+
+    private fun status(): JsonObject = buildJsonObject {
+        val active = controller
+        put("state", active?.state?.name ?: "UNAVAILABLE")
+        put("available", active != null && isSupported())
+        put("session", active?.session?.name ?: "NONE")
+        put("illumination", illumination)
+        put("deviceBeep", deviceBeepEnabled && readBeep)
+        put("cameraWindow", usingWindow)
+    }
+
+    private fun deviceInfo(): JsonObject = buildJsonObject {
+        val camera = controller?.camera ?: frameSource?.describe()
+        put("decoderVersion", JsonPrimitive(controller?.decoderVersion))
+        put("cameraId", JsonPrimitive(camera?.cameraId))
+        put("facing", JsonPrimitive(camera?.facing))
+        put("width", JsonPrimitive(camera?.width))
+        put("height", JsonPrimitive(camera?.height))
+        put("flash", JsonPrimitive(frameSource?.describe()?.illumination))
+    }
+
+    private fun emit(event: String, body: JsonObject) {
+        try {
+            callback?.onEvent(event, body.toString())
         } catch (e: Exception) {
-            CommandResult.internalError(e.message ?: "Unknown SDK error")
+            Log.w(TAG, "Event callback failed for $event", e)
         }
     }
 
-    // --- Helpers ---
+    private fun descriptor() = PluginDescriptor(
+        pluginId = ID, name = "Sunmi: Scanner (Camera)", version = version,
+        experimental = true,
+        capabilities = getCapabilities(),
+        // Lowest of the barcodeScanner providers: a camera reads slower than a scanner head.
+        interfaces = listOf(InterfaceBinding("barcodeScanner", priority = 40)),
+        groups = listOf(
+            DescriptorGroup("Scanning", methods = listOf(
+                method("trigger", "Read one barcode with the camera, light on, until decoded or stopped. Returns once the camera runs."),
+                method("stop", "Stop reading and turn the camera off; already idle is a successful no-op."),
+                method("startContinuous", "Read each barcode shown to the camera until stop; a code still in view is reported once."),
+                method("getStatus", "Session state (IDLE, STARTING, SCANNING), whether the camera scanner can be used, the session kind, " +
+                    "the light and beep settings, and whether the invisible camera window is open for the session.",
+                    output = EXAMPLE_STATUS),
+                method("getDeviceInfo", "The decoder library's version (null until the first scan) and the camera used: id, facing, frame size, whether it has a light.",
+                    output = EXAMPLE_DEVICE),
+            )),
+            DescriptorGroup("Configuration", methods = listOf(
+                method("getSymbologies", "Which symbologies the decoder reads.", output = CameraScanSettings.factorySymbologies.toString()),
+                method("setSymbologies", "Enable or disable the given symbologies, also during a session; until HAL stops.",
+                    params = CameraScanSettings.factorySymbologies.toString()),
+                method("getSymbologyOptions", "ISBN conversion of EAN-13 and reading of inverse (light on dark) 2D codes.",
+                    output = CameraScanSettings.factoryOptions.toString()),
+                method("setSymbologyOptions", "Change the given options; until HAL stops.", params = CameraScanSettings.factoryOptions.toString()),
+                method("isIllumination", "Whether the light is on while reading.", output = "{\"enabled\":true}"),
+                method("setIllumination", "Light on or off from the next scan, until the plugin restarts; the setting is the default.",
+                    params = "{\"enabled\":false}"),
+                method("isBeep", "Whether a code read beeps.", output = "{\"enabled\":true}"),
+                method("setBeep", "Beep for codes read or not, until the plugin restarts.", params = "{\"enabled\":false}"),
+                method("beep", "Play a sound on the device's speaker, kind ok (default) or error.", params = "{\"kind\":\"ok\"}"),
+            )),
+            DescriptorGroup(events = listOf(
+                EventDescriptor("$ID.barcode", "Decoded barcode. data is the bytes as UTF-8, rawData the exact bytes; aimId is " +
+                    "derived from the symbology (the decoder reports no AIM modifier).", ID,
+                    exampleEvent = "{\"data\":\"5901234123457\",\"format\":\"EAN13\",\"rawData\":\"NTkwMTIzNDEyMzQ1Nw==\",\"aimId\":\"]E0\"}"),
+                EventDescriptor("$ID.stateChanged", "The scan session changed: STARTING, SCANNING or IDLE.", ID, exampleEvent = "{\"state\":\"SCANNING\"}"),
+                EventDescriptor("$ID.error", "The camera failed during a session, which ended.", ID,
+                    exampleEvent = "{\"code\":\"camera_in_use\",\"message\":\"Another app took the camera\"}"),
+            )),
+        ),
+    )
 
-    private fun buildConfigBundle(): Bundle {
-        val bundle = Bundle()
-        for ((key, value) in config) {
-            when (value) {
-                is Boolean -> bundle.putBoolean(key, value)
-                is Int -> bundle.putInt(key, value)
-                is String -> bundle.putString(key, value)
-            }
-        }
-        return bundle
-    }
+    private fun method(name: String, description: String, params: String = "{}", output: String = "{}") =
+        ScannerEvents.method(ID, name, description, params, output)
 
-    private fun emitEvent(event: String, data: String) {
-        eventCallback?.onEvent(event, data)
+    companion object {
+        const val ID = "sunmi.scanner.camera"
+        private const val TAG = "CameraScanner"
+        private const val SETTING_ILLUMINATION = "illumination"
+        private const val SETTING_DEVICE_BEEP = "deviceBeep"
+        private const val WINDOW_TIMEOUT_MS = 30_000L
+        private val WINDOW_CODES = setOf("camera_disabled", "permission_denied")
+        internal const val EXAMPLE_STATUS =
+            "{\"state\":\"IDLE\",\"available\":true,\"session\":\"NONE\",\"illumination\":true,\"deviceBeep\":true,\"cameraWindow\":false}"
+        internal const val EXAMPLE_DEVICE =
+            "{\"decoderVersion\":\"V1.5.8 (jar V1.3.0)\",\"cameraId\":\"0\",\"facing\":\"front\",\"width\":1280,\"height\":720,\"flash\":true}"
     }
 }

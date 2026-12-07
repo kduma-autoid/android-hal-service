@@ -143,7 +143,7 @@ subskrypcja `barcodeScanner.onScan@sunmi.scanner.inner` filtruje konkretny skane
 | [`newland.scanner.cem200`](newland-cem200.md) (`NewlandCem200ScannerPlugin`) | 105 (gdy USB jest gotowe) | wbudowany w flavor `sunmi`; inne buildy — osobne APK `plugin-newland-bundle` |
 | `sunmi.scanner.inner` (`SunmiInnerScannerPlugin`) | 100 | sunmi stable + development |
 | `sunmi.scanner.external` (`SunmiExternalScannerPlugin`) | 50 | sunmi development (experimental) |
-| `sunmi.scanner.camera` (`SunmiCameraScannerPlugin`) | 40 | sunmi development (experimental) |
+| [`sunmi.scanner.camera`](sunmi-camera-scanner.md) (`SunmiCameraScannerPlugin`) | 40 | sunmi development (experimental), bundle `sunmiscannersdk` |
 
 Flavor `generic` nie ma providera → `scanner.*` = `unavailable`.
 
