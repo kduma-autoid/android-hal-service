@@ -2,6 +2,19 @@ export interface ScreenDeviceInfo {
   info: Record<string, unknown>;
 }
 
+/** Saved settings of one customer screen; null when the Sunmi service has not saved that value. */
+export interface ScreenSettings {
+  screenEnabled: boolean | null;
+  touchEnabled: boolean | null;
+  /** 0-100. */
+  brightness: number | null;
+}
+
+export interface ScreenSettingsResponse {
+  /** Keyed by screen SN; connected screens only. */
+  settings: Record<string, ScreenSettings>;
+}
+
 /** option = screen parameter, dcFlag = data-channel flag report. */
 export type ScreenEventType = 'option' | 'dcFlag' | 'unknown';
 

@@ -34,6 +34,26 @@ describe('SunmiScreenClient', () => {
     });
   });
 
+  describe('getSettings', () => {
+    it('should read all connected screens without params', async () => {
+      const response = {
+        settings: { 'SCR-001': { screenEnabled: true, touchEnabled: false, brightness: 80 } },
+      };
+      (mockClient.execute as ReturnType<typeof vi.fn>).mockResolvedValue(response);
+
+      const result = await client.getSettings();
+
+      expect(mockClient.execute).toHaveBeenCalledWith('sunmi.screen.getSettings', {});
+      expect(result).toEqual(response);
+    });
+
+    it('should pass sn when given', async () => {
+      await client.getSettings('SCR-001');
+
+      expect(mockClient.execute).toHaveBeenCalledWith('sunmi.screen.getSettings', { sn: 'SCR-001' });
+    });
+  });
+
   describe('setScreenSwitch', () => {
     it('should call execute with sn and enabled=true', async () => {
       await client.setScreenSwitch('SCR-001', true);

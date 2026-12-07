@@ -2,6 +2,7 @@ package dev.duma.android.hal.plugins.sunmi.subscreen
 
 import android.content.Context
 import android.content.Intent
+import android.provider.Settings
 import com.sunmi.peripheralsdk.SubScreenManager
 import com.sunmi.usbscreen.ISetCall
 import dev.duma.android.hal.contract.BaseHalPlugin
@@ -83,6 +84,15 @@ class SunmiSubScreenPlugin(
                 exampleOutput = """{"info": {"sn": "SCR-001", "resolution": "1920x1080"}}"""
             ),
             MethodDescriptor(
+                "sunmi.screen.getSettings",
+                "Get screen on/off, touch on/off and brightness of connected screens, keyed by SN. " +
+                    "Optional sn limits the result to one screen. Read from the values the Sunmi service " +
+                    "saves in Settings.Global; a value it has not saved is null.",
+                "sunmi.screen",
+                exampleParameters = """{"sn": "SCR-001"}""",
+                exampleOutput = """{"settings": {"SCR-001": {"screenEnabled": true, "touchEnabled": true, "brightness": 80}}}"""
+            ),
+            MethodDescriptor(
                 "sunmi.screen.setScreenSwitch",
                 "Enable or disable a connected screen.",
                 "sunmi.screen",
@@ -139,6 +149,16 @@ class SunmiSubScreenPlugin(
                     info?.forEach { (k, v) -> json.put(k, v) }
                     CommandResult.Success(JSONObject().apply { put("info", json) }.toString())
                 }
+                "sunmi.screen.getSettings" -> {
+                    val connected = SubScreenManager.getDeviceInfo()?.keys.orEmpty()
+                    val sn = JSONObject(params.ifBlank { "{}" }).optString("sn", "")
+                    if (sn.isNotEmpty() && sn !in connected) {
+                        return@withLock CommandResult.badRequest("Screen $sn is not connected")
+                    }
+                    val settings = JSONObject()
+                    (if (sn.isNotEmpty()) listOf(sn) else connected).forEach { settings.put(it, readSettings(it)) }
+                    CommandResult.Success(JSONObject().apply { put("settings", settings) }.toString())
+                }
                 "sunmi.screen.setScreenSwitch" -> {
                     val json = JSONObject(params)
                     SubScreenManager.setScreenSwitch(json.getString("sn"), json.getBoolean("enabled"))
@@ -165,7 +185,28 @@ class SunmiSubScreenPlugin(
         this.callback = callback
     }
 
+    /**
+     * The Sunmi service saves each screen's settings in Settings.Global as
+     * `sunmi_subscreen_{power,touch,brightness}/<sn>` and updates them on every setParameter
+     * (verified on FLEX 3). Keys of unplugged screens stay, so callers pass connected SNs only.
+     */
+    private fun readSettings(sn: String): JSONObject {
+        val resolver = context?.contentResolver
+        fun read(key: String): Int? = resolver?.let {
+            Settings.Global.getString(it, "$key/$sn")?.trim()?.toIntOrNull()
+        }
+        return JSONObject().apply {
+            put("screenEnabled", read(KEY_POWER)?.let { it != 0 } ?: JSONObject.NULL)
+            put("touchEnabled", read(KEY_TOUCH)?.let { it != 0 } ?: JSONObject.NULL)
+            put("brightness", read(KEY_BRIGHTNESS) ?: JSONObject.NULL)
+        }
+    }
+
     companion object {
+        private const val KEY_POWER = "sunmi_subscreen_power"
+        private const val KEY_TOUCH = "sunmi_subscreen_touch"
+        private const val KEY_BRIGHTNESS = "sunmi_subscreen_brightness"
+
         private const val TYPE_OPTION = 1
         private const val TYPE_DC_FLAG = 2
 

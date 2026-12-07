@@ -1,5 +1,5 @@
 import type { IHalClient } from '@kduma-autoid/hal-client-common';
-import type { ScreenDeviceInfo, ScreensChangedEvent } from './types.js';
+import type { ScreenDeviceInfo, ScreenSettingsResponse, ScreensChangedEvent } from './types.js';
 import { SCREEN_EVENTS } from './types.js';
 
 export const PLUGIN_ID = 'sunmi.screen';
@@ -13,6 +13,14 @@ export class SunmiScreenClient {
 
   async getDeviceInfo(): Promise<ScreenDeviceInfo> {
     return this.client.execute<ScreenDeviceInfo>('sunmi.screen.getDeviceInfo', {});
+  }
+
+  /**
+   * Screen on/off, touch on/off and brightness of connected screens, keyed by SN.
+   * Pass `sn` to read one screen (rejects with bad_request when it is not connected).
+   */
+  async getSettings(sn?: string): Promise<ScreenSettingsResponse> {
+    return this.client.execute<ScreenSettingsResponse>('sunmi.screen.getSettings', sn ? { sn } : {});
   }
 
   async setScreenSwitch(sn: string, enabled: boolean): Promise<void> {
