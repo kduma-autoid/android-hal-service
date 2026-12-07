@@ -1,33 +1,28 @@
 package dev.duma.android.hal.plugins.sunmi.nfc
 
-import org.json.JSONArray
-import org.json.JSONObject
-import org.json.JSONTokener
-
+/** Builds the modules snapshot from the SDK module list, Sunmi settings and the main display. */
 internal class NfcAntennaSnapshotEngine {
-    private var state = AntennaState.INITIALIZING
+    private var state = NfcState.INITIALIZING
     private var modules: List<CachedNfcModule> = emptyList()
     private var settings = SettingsSnapshot.UNREADABLE
     private var display: DisplaySnapshot = DisplaySnapshot.Unavailable
-    private var trustedHostSn: String? = null
 
     @Synchronized
     fun beginInitialization() {
-        state = AntennaState.INITIALIZING
+        state = NfcState.INITIALIZING
         modules = emptyList()
-        trustedHostSn = null
     }
 
     @Synchronized
     fun markReady(newModules: List<CachedNfcModule>) {
         modules = newModules.toList()
-        state = AntennaState.READY
+        state = NfcState.READY
     }
 
     @Synchronized
     fun markUnavailable() {
         modules = emptyList()
-        state = AntennaState.UNAVAILABLE
+        state = NfcState.UNAVAILABLE
     }
 
     @Synchronized
@@ -37,110 +32,46 @@ internal class NfcAntennaSnapshotEngine {
     }
 
     @Synchronized
-    fun updateTrustedHostSn(sn: String?) {
-        trustedHostSn = sn?.trim()?.takeIf { it.isNotEmpty() }
-    }
+    fun isReady(): Boolean = state == NfcState.READY
+
+    /** The built-in module, the target of `switchModule` without an SN. */
+    @Synchronized
+    fun hostSn(): String? = modules.firstOrNull { NfcModuleType.fromSdk(it.sdkType) == NfcModuleType.HOST }?.sn
 
     @Synchronized
-    fun hasTrustedHostSn(): Boolean = trustedHostSn != null
+    fun hasModule(sn: String): Boolean = modules.any { it.sn == sn }
 
     @Synchronized
-    fun snapshot(): NfcAntennaSnapshot {
-        val externalSns = parseExternalNfcSerials(settings.externalDisplayInfoJson)
-        val hostSn = trustedHostSn
-        val duplicateSerials = modules.groupingBy { it.sn }.eachCount()
-            .filterValues { it > 1 }
-            .keys
-        val locationResolution = if (!settings.readable) {
-            LocationResolution.Unavailable(LocationUnavailableReason.SETTINGS_UNREADABLE)
-        } else {
-            NfcAntennaGeometry.resolve(settings.locationJson, display)
+    fun snapshot(): NfcModulesSnapshot {
+        val hostLocation by lazy {
+            if (!settings.readable) {
+                LocationResolution.Unavailable(LocationUnavailableReason.SETTINGS_UNREADABLE)
+            } else {
+                NfcAntennaGeometry.resolve(settings.locationJson, display)
+            }
         }
-
-        return NfcAntennaSnapshot(
+        return NfcModulesSnapshot(
             state = state,
             controller = settings.controller,
+            // peripheralmanager repeats the shared value on every module with a watermark
+            // and reports -1 for a module without one (seen on an accessory).
+            watermarkAlpha = modules.firstOrNull { it.watermarkAlpha >= 0 }?.watermarkAlpha,
             modules = modules.map { module ->
-                val hostMatch = hostSn != null && module.sn == hostSn
-                val externalMatch = module.sn in externalSns
-                val reader = when {
-                    module.sn in duplicateSerials -> NfcReader.UNKNOWN
-                    hostMatch && !externalMatch -> NfcReader.BUILTIN
-                    externalMatch && !hostMatch -> NfcReader.EXTERNAL
-                    else -> NfcReader.UNKNOWN
+                val type = NfcModuleType.fromSdk(module.sdkType)
+                val resolution = if (type == NfcModuleType.HOST) {
+                    hostLocation
+                } else {
+                    LocationResolution.Unavailable(LocationUnavailableReason.NOT_BUILT_IN)
                 }
-
-                when (reader) {
-                    NfcReader.BUILTIN -> when (locationResolution) {
-                        is LocationResolution.Resolved -> module.toSnapshot(
-                            reader = reader,
-                            location = locationResolution.location,
-                            reason = null
-                        )
-                        is LocationResolution.Unavailable -> module.toSnapshot(
-                            reader = reader,
-                            location = null,
-                            reason = locationResolution.reason
-                        )
-                    }
-                    NfcReader.EXTERNAL -> module.toSnapshot(
-                        reader = reader,
-                        location = null,
-                        reason = LocationUnavailableReason.EXTERNAL_LOCATION_UNKNOWN
-                    )
-                    NfcReader.UNKNOWN -> module.toSnapshot(
-                        reader = reader,
-                        location = null,
-                        reason = LocationUnavailableReason.READER_IDENTITY_UNKNOWN
-                    )
-                }
+                NfcModuleSnapshot(
+                    sn = module.sn,
+                    type = type,
+                    selected = module.selected,
+                    hasWatermark = module.watermarkAlpha >= 0,
+                    location = (resolution as? LocationResolution.Resolved)?.location,
+                    locationUnavailableReason = (resolution as? LocationResolution.Unavailable)?.reason
+                )
             }
         )
-    }
-
-    private fun CachedNfcModule.toSnapshot(
-        reader: NfcReader,
-        location: AntennaLocation?,
-        reason: LocationUnavailableReason?
-    ) = NfcModuleSnapshot(
-        sn = sn,
-        sdkType = sdkType,
-        selected = selected,
-        reader = reader,
-        location = location,
-        locationUnavailableReason = reason
-    )
-
-    private fun parseExternalNfcSerials(rawJson: String?): Set<String> {
-        if (rawJson.isNullOrBlank()) return emptySet()
-        return try {
-            buildSet { collectExternalNfcSerials(JSONTokener(rawJson).nextValue(), this) }
-        } catch (_: Exception) {
-            emptySet()
-        }
-    }
-
-    private fun collectExternalNfcSerials(value: Any?, output: MutableSet<String>) {
-        when (value) {
-            is JSONObject -> {
-                val sn = value.optString("sn", "").trim()
-                val nfcType = value.strictInt("nfc_type")
-                if (sn.isNotEmpty() && nfcType != null && nfcType != -1) output += sn
-                val keys = value.keys()
-                while (keys.hasNext()) collectExternalNfcSerials(value.opt(keys.next()), output)
-            }
-            is JSONArray -> {
-                for (index in 0 until value.length()) {
-                    collectExternalNfcSerials(value.opt(index), output)
-                }
-            }
-        }
-    }
-
-    private fun JSONObject.strictInt(key: String): Int? = when (val value = opt(key)) {
-        is Byte, is Short, is Int -> (value as Number).toInt()
-        is Long -> value.toInt().takeIf { it.toLong() == value }
-        is String -> value.toIntOrNull()
-        else -> null
     }
 }

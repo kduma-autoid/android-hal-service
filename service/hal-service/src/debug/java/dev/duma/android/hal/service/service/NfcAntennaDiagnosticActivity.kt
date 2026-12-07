@@ -121,7 +121,6 @@ class NfcAntennaDiagnosticActivity : Activity() {
             for (key in listOf(
                 "device_mgr_nfc_watermark_location",
                 "device_mgr_nfc_cur_controller",
-                "sub_display_device_info",
             )) {
                 val value = try {
                     Settings.Global.getString(contentResolver, key) ?: "<missing>"
@@ -136,7 +135,7 @@ class NfcAntennaDiagnosticActivity : Activity() {
         val registry = HalService.pluginRegistry
             ?: return null to "$header\nHAL is not running. Open the dashboard and start HAL, then return."
         return try {
-            when (val result = registry.executeOnPlugin("sunmi.nfc.getAntennaLocations", "{}")) {
+            when (val result = registry.executeOnPlugin("sunmi.nfc.getModules", "{}")) {
                 is CommandResult.Success -> {
                     val snapshot = JSONObject(result.body ?: "{}")
                     snapshot to "$header\n${snapshot.toString(2)}"

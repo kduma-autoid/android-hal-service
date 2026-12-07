@@ -1,7 +1,9 @@
 package dev.duma.android.hal.plugins.sunmi.nfc
 
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
@@ -13,70 +15,71 @@ class NfcAntennaSnapshotEngineTest {
     @Test
     fun `initial callback including null or empty establishes ready empty state`() {
         val engine = NfcAntennaSnapshotEngine()
-        assertEquals(AntennaState.INITIALIZING, engine.snapshot().state)
+        assertEquals(NfcState.INITIALIZING, engine.snapshot().state)
+        assertFalse(engine.isReady())
 
         engine.markReady(emptyList())
 
-        assertEquals(AntennaState.READY, engine.snapshot().state)
+        assertEquals(NfcState.READY, engine.snapshot().state)
+        assertTrue(engine.isReady())
         assertEquals(emptyList(), engine.snapshot().modules)
     }
 
     @Test
-    fun `trusted host and NFC external display serials assign locations without sdk type inference`() {
+    fun `sdk type gives the module type and only the host gets the location`() {
         val engine = configuredEngine()
-        engine.updateTrustedHostSn("HOST")
         engine.markReady(
             listOf(
-                CachedNfcModule("HOST", 91, true, 50),
-                CachedNfcModule("EXT", 0, false, 10),
-                CachedNfcModule("OTHER", 1, false, 10)
+                CachedNfcModule("HOST", 0, true, 50),
+                CachedNfcModule("LEGACY", 1, false, 50),
+                CachedNfcModule("READER", 2, false, -1),
+                CachedNfcModule("SCREEN", 3, false, 50),
+                CachedNfcModule("ODD", 9, false, 50)
             )
         )
 
         val modules = engine.snapshot().modules
-        assertEquals(NfcReader.BUILTIN, modules[0].reader)
-        assertEquals(PixelRect(1200, 470, 200, 200), modules[0].location?.rect)
-        assertEquals(NfcReader.EXTERNAL, modules[1].reader)
-        assertNull(modules[1].location)
-        assertEquals(LocationUnavailableReason.EXTERNAL_LOCATION_UNKNOWN, modules[1].locationUnavailableReason)
-        assertEquals(NfcReader.UNKNOWN, modules[2].reader)
-        assertEquals(LocationUnavailableReason.READER_IDENTITY_UNKNOWN, modules[2].locationUnavailableReason)
-        assertEquals(91, modules[0].sdkType)
-        assertEquals(true, modules[0].selected)
-    }
-
-    @Test
-    fun `host external and duplicate serial collisions remain unknown`() {
-        val engine = configuredEngine(externalJson = """{"sn":"COLLIDE","nfc_type":0}""")
-        engine.updateTrustedHostSn("COLLIDE")
-        engine.markReady(
-            listOf(
-                CachedNfcModule("COLLIDE", 0, true, 0),
-                CachedNfcModule("DUP", 0, false, 0),
-                CachedNfcModule("DUP", 0, false, 0)
-            )
+        assertEquals(
+            listOf(NfcModuleType.HOST, NfcModuleType.EXT, NfcModuleType.ACCESSORY, NfcModuleType.SUB_SCREEN, NfcModuleType.UNKNOWN),
+            modules.map { it.type }
         )
-
-        engine.snapshot().modules.forEach {
-            assertEquals(NfcReader.UNKNOWN, it.reader)
-            assertEquals(LocationUnavailableReason.READER_IDENTITY_UNKNOWN, it.locationUnavailableReason)
+        assertEquals(PixelRect(1200, 470, 200, 200), modules[0].location?.rect)
+        assertNull(modules[0].locationUnavailableReason)
+        modules.drop(1).forEach {
+            assertNull(it.location)
+            assertEquals(LocationUnavailableReason.NOT_BUILT_IN, it.locationUnavailableReason)
         }
+        assertEquals("HOST", engine.hostSn())
+        assertTrue(engine.hasModule("READER"))
+        assertFalse(engine.hasModule("OTHER"))
     }
 
     @Test
-    fun `controller and selection never infer reader identity`() {
-        val engine = configuredEngine(controller = NfcController.BUILTIN)
-        engine.markReady(listOf(CachedNfcModule("UNMATCHED", 0, true, 0)))
+    fun `watermark is shared and missing on modules reporting -1`() {
+        val engine = configuredEngine()
+        engine.markReady(listOf(CachedNfcModule("READER", 2, true, -1), CachedNfcModule("HOST", 0, false, 60)))
 
         val snapshot = engine.snapshot()
-        assertEquals(NfcController.BUILTIN, snapshot.controller)
-        assertEquals(NfcReader.UNKNOWN, snapshot.modules.single().reader)
+        assertEquals(60, snapshot.watermarkAlpha)
+        assertEquals(listOf(false, true), snapshot.modules.map { it.hasWatermark })
+
+        engine.markReady(listOf(CachedNfcModule("READER", 2, true, -1)))
+        assertNull(engine.snapshot().watermarkAlpha)
     }
 
     @Test
-    fun `settings and display failures produce exact location reasons for known builtin`() {
+    fun `controller comes from settings and does not change module types`() {
+        val engine = configuredEngine(controller = NfcController.EXTERNAL)
+        engine.markReady(listOf(CachedNfcModule("HOST", 0, true, 0)))
+
+        val snapshot = engine.snapshot()
+        assertEquals(NfcController.EXTERNAL, snapshot.controller)
+        assertEquals(NfcModuleType.HOST, snapshot.modules.single().type)
+    }
+
+    @Test
+    fun `settings and display failures produce exact location reasons for the host`() {
         val engine = configuredEngine()
-        engine.updateTrustedHostSn("HOST")
         engine.markReady(listOf(CachedNfcModule("HOST", 0, true, 0)))
 
         engine.updateEnvironment(SettingsSnapshot.UNREADABLE, DisplaySnapshot.Unavailable)
@@ -86,7 +89,7 @@ class NfcAntennaSnapshotEngineTest {
         )
 
         engine.updateEnvironment(
-            SettingsSnapshot(true, "[]", NfcController.UNKNOWN, null),
+            SettingsSnapshot(true, "[]", NfcController.UNKNOWN),
             DisplaySnapshot.Unavailable
         )
         assertEquals(
@@ -105,12 +108,23 @@ class NfcAntennaSnapshotEngineTest {
         assertEquals(listOf("ONE"), engine.snapshot().modules.map { it.sn })
     }
 
+    @Test
+    fun `snapshot json uses camelCase wire names`() {
+        val engine = configuredEngine()
+        engine.markReady(listOf(CachedNfcModule("READER", 2, true, -1)))
+
+        val json = org.json.JSONObject(engine.snapshot().toJson())
+        assertEquals("ready", json.getString("state"))
+        val module = json.getJSONArray("modules").getJSONObject(0)
+        assertEquals("accessory", module.getString("type"))
+        assertEquals("notBuiltIn", module.getString("locationUnavailableReason"))
+    }
+
     private fun configuredEngine(
-        externalJson: String? = """[{"sn":"EXT","nfc_type":0},{"sn":"NO_NFC","nfc_type":-1}]""",
-        controller: NfcController = NfcController.EXTERNAL
+        controller: NfcController = NfcController.BUILTIN
     ) = NfcAntennaSnapshotEngine().apply {
         updateEnvironment(
-            SettingsSnapshot(true, LOCATION, controller, externalJson),
+            SettingsSnapshot(true, LOCATION, controller),
             DisplaySnapshot.Available(DisplayMetricsSnapshot(0, 1920, 1080, 1920, 1080, 0))
         )
     }

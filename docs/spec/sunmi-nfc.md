@@ -1,24 +1,25 @@
-# Sunmi NFC: moduły i położenie anten
+# Sunmi NFC: moduły i położenie anteny
 
-Plugin `sunmi.nfc`, wersja deskryptora `2`, udostępnia odczyt
-`sunmi.nfc.getAntennaLocations` (parametry `{}`) oraz zdarzenie
-`sunmi.nfc.antennaLocationsChanged`. Oba zwracają ten sam pełny stan.
-Capability pozostaje `sunmi.nfc`; transporty HAL i AIDL nie wymagają zmian.
+Plugin `sunmi.nfc` (wersja deskryptora `1`, capability `sunmi.nfc`) ma trzy metody:
+`sunmi.nfc.getModules`, `sunmi.nfc.switchModule` i `sunmi.nfc.setWatermarkAlpha`,
+oraz jedno zdarzenie `sunmi.nfc.modulesChanged`. Odczyt i zdarzenie zwracają
+ten sam pełny snapshot.
 
-## Kontrakt
+## Snapshot
 
-Przykładowa odpowiedź na FLEX 3 z wybranym czytnikiem wbudowanym:
+Przykład z FLEX 3 z wybranym czytnikiem wbudowanym i podłączonym czytnikiem USB:
 
 ```json
 {
   "state": "ready",
   "controller": "builtin",
+  "watermarkAlpha": 100,
   "modules": [
     {
-      "sn": "HOST-SERIAL",
-      "sdkType": 0,
+      "sn": "LE12P59T00066",
+      "type": "host",
       "selected": true,
-      "reader": "builtin",
+      "hasWatermark": true,
       "location": {
         "displayId": 0,
         "displayWidthPx": 1920,
@@ -28,69 +29,87 @@ Przykładowa odpowiedź na FLEX 3 z wybranym czytnikiem wbudowanym:
         "estimated": false
       },
       "locationUnavailableReason": null
+    },
+    {
+      "sn": "S123456789100",
+      "type": "accessory",
+      "selected": false,
+      "hasWatermark": false,
+      "location": null,
+      "locationUnavailableReason": "notBuiltIn"
     }
   ]
 }
 ```
 
-`state` opisuje uzyskanie listy modułów:
+`state` mówi, czy jest już lista modułów:
 
 | Wartość | Znaczenie |
 |---|---|
 | `initializing` | SDK nie przekazało jeszcze pierwszej listy. `modules: []` nie oznacza wtedy braku czytników. |
-| `ready` | Otrzymano listę; może być pusta. Poszczególne położenia nadal mogą być nieznane. |
-| `unavailable` | Inicjalizacja nie powiodła się lub plugin nie ma działającego kontekstu. |
+| `ready` | Lista otrzymana; może być pusta. |
+| `unavailable` | Inicjalizacja SDK nie powiodła się lub plugin nie ma kontekstu. |
 
-Lista zawiera wszystkie moduły zgłoszone przez SDK, również nieaktywne.
-`selected` pochodzi z SDK, a `controller` z ustawień Sunmi (`builtin`, `external`
-lub `unknown`). Podczas przełączania te dwa źródła mogą chwilowo się różnić.
-Wywołanie `switchModule` nie ustawia optymistycznie `selected`.
+- `controller` pochodzi z `device_mgr_nfc_cur_controller`: `builtin`, `external`
+  lub `unknown`. `selected` pochodzi z SDK. W trakcie przełączania te dwa pola
+  mogą przez chwilę się nie zgadzać. `switchModule` nie ustawia `selected` z góry.
+- `type` to `NfcType` z SDK: `host` (wbudowany), `ext`, `accessory` (czytnik
+  zewnętrzny), `subScreen` (NFC w ekranie klienta) lub `unknown`.
+- `watermarkAlpha` (0–100) to jedna wartość wspólna dla wszystkich modułów ze
+  znakiem wodnym. Ma wartość `null`, gdy żaden moduł go nie ma.
+  `hasWatermark: false` oznacza, że SDK zgłasza dla modułu `-1`.
+- `location` dotyczy tylko modułu `host`. Dla innych modułów jest `null`
+  z powodem `notBuiltIn`.
 
-`sdkType` jest surową wartością SDK; przykład `0` nie definiuje jej znaczenia.
-`reader` przyjmuje `builtin`, `external` lub `unknown`. Rozpoznanie opiera się
-na dokładnym dopasowaniu SN hosta (TMS lub Android) i SN ekranu klienta.
-`ANDROID_ID`, pozycja na liście i numer `sdkType` nie identyfikują anteny hosta.
-Nieznany lub sprzeczny SN daje `reader: "unknown"`.
-Jeżeli TMS nie jest jeszcze gotowy, odczyt numeru hosta jest ponawiany w tle
-z rosnącym odstępem. Późniejsze rozpoznanie modułu powoduje nowe zdarzenie.
-
-`location` jest `null`, gdy położenia nie można ustalić. Pole
-`locationUnavailableReason` przyjmuje wtedy jedną z wartości:
+Gdy `location` jest `null`, `locationUnavailableReason` przyjmuje jedną z wartości:
 
 | Powód | Znaczenie |
 |---|---|
-| `external_location_unknown` | Położenie czytnika zewnętrznego nie jest dostępne. |
-| `reader_identity_unknown` | Nie ustalono jednoznacznie, do jakiego urządzenia należy moduł. |
-| `missing_location` | Brak wpisu położenia lub pusta tablica. Nie oznacza braku NFC. |
-| `invalid_location` | Niepoprawny JSON, liczby, wymiary lub granice prostokąta. |
-| `settings_unreadable` | System odmówił odczytu ustawienia. |
-| `display_unavailable` | Nie można odczytać głównego wyświetlacza. |
-| `unsupported_display_metrics` | Rozmiar ekranu nie odpowiada panelowi lub parametry są nieobsługiwane. |
+| `notBuiltIn` | Moduł nie jest czytnikiem wbudowanym; Sunmi nie podaje położenia anten zewnętrznych. |
+| `missingLocation` | Brak wpisu położenia lub pusta tablica. Nie oznacza braku NFC. |
+| `invalidLocation` | Niepoprawny JSON, liczby, wymiary lub granice prostokąta. |
+| `settingsUnreadable` | System odmówił odczytu ustawienia. |
+| `displayUnavailable` | Nie można odczytać głównego wyświetlacza. |
+| `unsupportedDisplayMetrics` | Rozmiar ekranu nie odpowiada panelowi lub jego parametry nie są obsługiwane. |
 
-Brak dostępnej pozycji jednego modułu nie usuwa pozostałych modułów.
-Położenie rozpoznanego czytnika wbudowanego pozostaje dostępne także wtedy,
-gdy wybrany jest czytnik zewnętrzny. Dla poprawnej pozycji powód ma wartość `null`.
+Gdy położenie jest poprawne, powód ma wartość `null`. Położenie hosta jest dostępne
+także wtedy, gdy wybrany jest inny moduł.
 
-## Współrzędne i źródła danych
+## Metody
+
+| Metoda | Parametry | Zachowanie |
+|---|---|---|
+| `getModules` | `{}` | Zwraca snapshot. |
+| `switchModule` | `{"sn": "..."}` | SN musi być na liście, inaczej `bad_request`. Pusty lub brak SN wybiera moduł `host` (`bad_request`, gdy go nie ma). Przed pierwszą listą zwraca `unavailable`. |
+| `setWatermarkAlpha` | `{"alpha": 0-100}` | Poza zakresem zwraca `bad_request`. Zwraca `unavailable` przed pierwszą listą oraz gdy adapter NFC jest wyłączony (kilka sekund po `switchModule`). |
+
+`modulesChanged` jest wysyłane z pełnym snapshotem po zmianie listy SDK,
+wyboru modułu, znaku wodnego, położenia, `device_mgr_nfc_cur_controller` lub
+głównego wyświetlacza (np. po obrocie). Identyczny snapshot nie jest wysyłany
+drugi raz. Obserwatory i listenery są zwalniane w `dispose()`, w obu pakietach
+APK udostępniających NFC. Odczyt nie zapisuje ustawień i nie przełącza kontrolera.
+
+## Współrzędne
 
 Położenie pochodzi z nieudokumentowanego klucza Sunmi
-`Settings.Global.device_mgr_nfc_watermark_location`. Wartości jego prostokąta
-mogą być stringami lub liczbami całkowitymi. Plugin korzysta z prostokąta
-wybranego przez system; nie agreguje dodatkowego klucza `left_and_right`.
+`Settings.Global.device_mgr_nfc_watermark_location`. Wartości prostokąta mogą
+być stringami lub liczbami całkowitymi. Plugin bierze prostokąt wybrany przez
+system i nie łączy go z kluczem `left_and_right`.
 
 Algorytm sprawdza, czy prostokąt mieści się w naturalnych wymiarach panelu,
 czy w wymiarach zamienionych miejscami. W drugim przypadku normalizuje
 ROTATION_90 do układu naturalnego, a następnie przelicza wynik dla bieżącego
-obrotu. Gdy obie interpretacje są możliwe, wybiera układ naturalny i ustawia
+obrotu. Gdy pasują obie interpretacje, wybiera układ naturalny i ustawia
 `estimated: true`. Niepoprawnych prostokątów nie przycina do ekranu.
 
 `displayWidthPx`, `displayHeightPx` i `rect` dotyczą pełnego wyświetlacza
-w jego bieżącym obrocie. `rotationDegrees` to `0`, `90`, `180` lub `270`
-względem orientacji naturalnej Androida. Wartości są w pikselach, nie w dp
-ani pikselach CSS. Niestandardowe skalowanie rozdzielczości nie jest obsługiwane.
+w bieżącym obrocie. `rotationDegrees` może wynosić `0`, `90`, `180` lub `270`
+i jest liczone względem orientacji naturalnej Androida. Wartości są w pikselach
+fizycznych, a nie w dp ani w pikselach CSS. Niestandardowe skalowanie
+rozdzielczości nie jest obsługiwane.
 
-Przed narysowaniem w natywnym widoku trzeba odjąć jego położenie na ekranie;
-nie odejmuje się insetów ponownie:
+Przed rysowaniem w natywnym widoku trzeba odjąć położenie widoku na ekranie.
+Insetów nie odejmuje się drugi raz:
 
 ```kotlin
 val origin = IntArray(2)
@@ -103,78 +122,43 @@ canvas.drawRect(
 )
 ```
 
-Widok musi należeć do wyświetlacza wskazanego przez `displayId`.
-Podgląd WWW jest schematem: pozycję i rozmiar markera liczy jako proporcje
-do wymiarów ekranu z HAL, bez użycia `window.devicePixelRatio`.
-Nie służy do potwierdzania wyrównania fizycznego z przeglądarki na innym komputerze.
+Widok musi należeć do wyświetlacza wskazanego przez `displayId`. Podgląd w demo
+WWW jest tylko schematem. Rysuje prostokąt jako proporcje wymiarów z HAL,
+bez `window.devicePixelRatio`.
 
-Plugin obserwuje położenie, `device_mgr_nfc_cur_controller`,
-`sub_display_device_info`, callbacki listy SDK i zmiany głównego wyświetlacza.
-Nowe zdarzenie przenosi pełny stan i jest deduplikowane. Obserwatory i listenery
-są zwalniane w `dispose()`, także w obu pakietach APK udostępniających NFC.
-Odczyt nie zapisuje ustawień, nie przełącza kontrolera i nie ukrywa systemowego znacznika.
-
-## TypeScript i zgodność
+## TypeScript
 
 ```typescript
 import { SunmiNfcClient } from '@kduma-autoid/hal-client-plugin-sunmi-nfc';
 
 const nfc = new SunmiNfcClient(halClient);
-let updates = 0;
-const unsubscribe = await nfc.onAntennaLocationsChanged(snapshot => {
-  updates++;
-  render(snapshot);
-});
-const beforeRead = updates;
-const initial = await nfc.getAntennaLocations();
-if (updates === beforeRead) render(initial);
-// Na opuszczenie widoku lub wymianę klienta:
+const unsubscribe = await nfc.onModulesChanged(render);
+render(await nfc.getModules());
+
+const host = (await nfc.getModules()).modules.find(m => m.type === 'host');
+if (host?.location) drawAntenna(host.location);
+
+await nfc.switchModule('S123456789100'); // switchModule() selects the host
 await unsubscribe();
 ```
 
-Wyeksportowany typ wyniku to `NfcAntennaLocationsSnapshot`.
-W aplikacji należy dodatkowo ignorować odpowiedzi poprzedniego połączenia.
-Najpierw sprawdzić metodę w `system.describe`, potem subskrybować i odczytać stan.
-Starszy HAL nie implementuje nowej metody; nie jest to ten sam przypadek co
-obsługiwany odczyt zwracający `location: null`.
-
-`switchModule` i `setWatermarkAlpha` działają jak dotąd; `setWatermarkAlpha`
-zwraca `unavailable`, gdy adapter NFC jest wyłączony (kilka sekund po
-`switchModule`). `getModules` i zdarzenie `modulesChanged` zwracają
-`{"watermarkAlpha": 0-100 | null, "modules": [{"sn", "type", "selected", "hasWatermark"}]}`,
-gdzie `type` to `host | ext | accessory | subScreen | unknown`. Po utracie WebSocket demo oznacza
-dane jako nieaktualne i udostępnia pełne ponowne połączenie; sam reconnect
-socketu nie gwarantuje odtworzenia uwierzytelnienia i subskrypcji.
+Typy: `NfcModules` (to samo co `NfcModulesChangedEvent`), `NfcModule`,
+`NfcAntennaLocation`, `NfcLocationUnavailableReason`. Demo pokazuje położenie
+anteny jako ikonę w tabeli modułów. Kliknięcie ikony otwiera pełny podgląd
+w oknie dialogowym.
 
 ## Weryfikacja na urządzeniach
 
-Handoff z 2026-10-21 potwierdza dane przez ADB oraz transformacje CPAD.
-Nie stanowi potwierdzenia odczytu z tego APK. Przed wydaniem trzeba wykonać
-poniższy test na FLEX 3 (Android 13) i OrderPAD 3 / CPAD (Android 14).
+Debugowy widok (nie ma go w APK release) co 500 ms wywołuje `sunmi.nfc.getModules`
+i rysuje obrys anteny na ekranie:
 
-1. Zbudować `:service:hal-service:assembleSunmiDevelopmentDebug` i zainstalować
-   APK o `targetSdk 36` jako zwykłą aplikację. Uruchomić HAL z dashboardu.
-2. Otworzyć debugowy widok (nie jest obecny w APK release):
+```bash
+adb shell am start -n dev.duma.android.hal.service/.service.NfcAntennaDiagnosticActivity
+```
 
-   ```bash
-   adb shell am start -n dev.duma.android.hal.service/.service.NfcAntennaDiagnosticActivity
-   ```
-
-3. Sprawdzić odczyty trzech ustawień widoczne w panelu, przejście
-   `initializing` → `ready`, listę SDK, rozpoznany SN hosta i czytnika zewnętrznego.
-   Brak pierwszego callbacku pozostaje stanem oczekiwania, a nie pustą listą.
-4. Dla czytnika wbudowanego porównać obrys ze znacznikiem Sunmi we wszystkich
-   rotacjach. Przycisk ukrycia szczegółów odsłania obrys. Kolor cyjan oznacza
-   rozstrzygnięty układ, przerywany bursztynowy — szacowany.
-5. W demo WWW sprawdzić zdarzenia po obrocie, zmianie czytnika w ustawieniach
-   i odłączeniu ekranu klienta; ponowne połączenie i opuszczenie widoku nie mogą
-   mnożyć subskrypcji. Debugowy widok odpytuje odczyt co 500 ms, więc sam nie
-   potwierdza poprawności dostarczania zdarzeń.
-6. Sprawdzić, że po wybraniu NPF10 jego położenie jest nieznane, a geometria
-   prawidłowo rozpoznanego hosta pozostaje dostępna. Przywrócić wcześniejszy
-   wybór czytnika, przezroczystość znacznika i obrót.
-
-Oczekiwane prostokąty, przy fabrycznej rozdzielczości:
+Kolor cyjan oznacza rozstrzygnięty układ, przerywany bursztynowy — szacowany.
+Widok odpytuje odczyt, więc nie potwierdza dostarczania zdarzeń; do tego służy
+demo WWW. Prostokąty oczekiwane przy fabrycznej rozdzielczości:
 
 | Obrót | FLEX 3, panel 1920×1080 | CPAD, panel naturalny 1200×1920 |
 |---|---|---|
@@ -183,7 +167,7 @@ Oczekiwane prostokąty, przy fabrycznej rozdzielczości:
 | 180° | `(520,410,200,200)` | `(0,0,460,460)` |
 | 270° | `(410,1200,200,200)` | `(0,740,460,460)` |
 
-Zapisać model, wersję OS, wynik odczytu aplikacji, otrzymanie pierwszego
-callbacku i zgodność każdej rotacji. Nie zmieniać kontrolera przez
-`settings put`: sam wpis nie przełącza sprzętu. Pozycje ekranów zewnętrznych,
-kalibracja i protokół USB firmware pozostają poza tym kontraktem.
+FLEX 3 przy 0° został sprawdzony z aplikacji. Pozostałe obroty i CPAD pochodzą
+z odczytu ADB i transformacji. Przed wydaniem trzeba je sprawdzić na urządzeniu.
+Nie zmieniaj kontrolera przez `settings put`, bo sam wpis nie przełącza sprzętu.
+Położenie anten zewnętrznych i kalibracja są poza tym kontraktem.

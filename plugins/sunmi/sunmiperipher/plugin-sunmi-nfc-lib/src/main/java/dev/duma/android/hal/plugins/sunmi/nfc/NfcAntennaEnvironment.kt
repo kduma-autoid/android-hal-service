@@ -66,16 +66,10 @@ internal class AndroidNfcAntennaEnvironment(
         } catch (_: Exception) {
             NfcController.UNKNOWN
         }
-        val externalInfo = try {
-            Settings.Global.getString(resolver, KEY_EXTERNAL_DISPLAY_INFO)
-        } catch (_: Exception) {
-            null
-        }
         return SettingsSnapshot(
             readable = locationReadable,
             locationJson = location,
-            controller = controller,
-            externalDisplayInfoJson = externalInfo
+            controller = controller
         )
     }
 
@@ -127,7 +121,7 @@ internal class AndroidNfcAntennaEnvironment(
     override fun start(onChanged: () -> Unit) {
         stop()
         this.onChanged = onChanged
-        for (key in listOf(KEY_WATERMARK_LOCATION, KEY_CURRENT_CONTROLLER, KEY_EXTERNAL_DISPLAY_INFO)) {
+        for (key in listOf(KEY_WATERMARK_LOCATION, KEY_CURRENT_CONTROLLER)) {
             try {
                 resolver.registerContentObserver(Settings.Global.getUriFor(key), false, settingsObserver)
                 settingsObserverRegistered = true
@@ -166,7 +160,6 @@ internal class AndroidNfcAntennaEnvironment(
     internal companion object {
         const val KEY_WATERMARK_LOCATION = "device_mgr_nfc_watermark_location"
         const val KEY_CURRENT_CONTROLLER = "device_mgr_nfc_cur_controller"
-        const val KEY_EXTERNAL_DISPLAY_INFO = "sub_display_device_info"
     }
 }
 
