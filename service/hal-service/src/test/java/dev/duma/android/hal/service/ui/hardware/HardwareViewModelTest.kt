@@ -100,4 +100,27 @@ class HardwareViewModelTest {
         )
         assertEquals(4, changed)
     }
+
+    @Test fun `quick writes run one after another, in order`() {
+        val running = java.util.concurrent.atomic.AtomicInteger()
+        val overlapped = java.util.concurrent.atomic.AtomicBoolean(false)
+        val done = java.util.concurrent.CountDownLatch(3)
+        val order = java.util.Collections.synchronizedList(mutableListOf<Int>())
+        val backend = object : HardwareBackend by FakeBackend() {
+            override fun moveProvider(interfaceId: String, pluginId: String, delta: Int) {
+                if (running.incrementAndGet() > 1) overlapped.set(true)
+                Thread.sleep(50) // a read-modify-write that another one must not interleave with
+                order += delta
+                running.decrementAndGet()
+                done.countDown()
+            }
+        }
+        val vm = HardwareViewModel(backend, pollMillis = 1_000, io = Dispatchers.Default)
+        vm.moveProvider("printer", "bt", 1)
+        vm.moveProvider("printer", "bt", 2)
+        vm.moveProvider("printer", "bt", 3)
+        assertTrue(done.await(5, java.util.concurrent.TimeUnit.SECONDS))
+        assertTrue("two writes ran at the same time", !overlapped.get())
+        assertEquals(listOf(1, 2, 3), order)
+    }
 }

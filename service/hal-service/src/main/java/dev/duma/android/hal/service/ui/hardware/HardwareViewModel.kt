@@ -5,6 +5,7 @@ import androidx.lifecycle.viewModelScope
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -76,11 +77,23 @@ class HardwareViewModel(
 
     fun moveProvider(interfaceId: String, pluginId: String, delta: Int) = write { backend.moveProvider(interfaceId, pluginId, delta) }
 
-    private fun write(action: () -> Unit) {
+    /**
+     * Writes are read-modify-write on the registry (a move reads the provider list and writes the new order), so
+     * they run one after another, in the order they were made; two quick moves would otherwise read the same list.
+     */
+    private val writes = Channel<() -> Unit>(Channel.UNLIMITED)
+
+    init {
         viewModelScope.launch(io) {
-            action()
-            refreshes.tryEmit(Unit)
-            onChanged()
+            for (action in writes) {
+                action()
+                refreshes.tryEmit(Unit)
+                onChanged()
+            }
         }
+    }
+
+    private fun write(action: () -> Unit) {
+        writes.trySend(action)
     }
 }
