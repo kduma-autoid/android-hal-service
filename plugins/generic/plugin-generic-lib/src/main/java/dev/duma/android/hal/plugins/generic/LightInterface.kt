@@ -12,7 +12,7 @@ import dev.duma.android.hal.contract.PluginDescriptor
 
 /**
  * Definer for the `light` interface — the unified indicator-light control surface shared by the
- * CPad built-in RGB LED (`sunmi.tms.led`) and the FLEX status light (`sunmi.statuslight`).
+ * built-in status light (`sunmi.tms.led`, CPad) and the external status light (`sunmi.statuslight`).
  *
  * This plugin only *registers* the contract (it provides no hardware and exposes no capabilities);
  * providers opt in via [dev.duma.android.hal.contract.InterfaceBinding]. Because the interface must
@@ -57,7 +57,7 @@ class LightInterface : HalPlugin {
                 MethodDescriptor(
                     "light.on",
                     "Turns the light on with a steady color. Colors: red, green, blue, yellow, cyan, magenta, white. " +
-                        "timeoutMs>0 auto-releases the light (only on providers advertising the 'timeout' feature).",
+                        "timeoutMs>0 auto-releases the light (only on providers advertising the 'timeout' feature; others reject it).",
                     PERMISSION,
                     exampleParameters = """{"color":"green","timeoutMs":0}""",
                     exampleOutput = """{}"""
@@ -72,7 +72,7 @@ class LightInterface : HalPlugin {
                 MethodDescriptor(
                     "light.flash",
                     "Blinks the light in a single color. onMs/offMs are the blink timings. " +
-                        "timeoutMs>0 auto-releases (only on providers advertising the 'timeout' feature).",
+                        "timeoutMs>0 auto-releases (only on providers advertising the 'timeout' feature; others reject it).",
                     PERMISSION,
                     exampleParameters = """{"color":"green","onMs":500,"offMs":500,"timeoutMs":0}""",
                     exampleOutput = """{}"""
