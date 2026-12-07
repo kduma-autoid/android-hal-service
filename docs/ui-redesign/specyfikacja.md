@@ -2,6 +2,8 @@
 
 > **Uwaga o dokumencie.** To pełna specyfikacja propozycji redesignu, przygotowana jako przegląd projektowy (product design) w systemie Material 3. Właściciel wybrał koncepcję A („Main v2”); zmiany z tej decyzji są w tekście oznaczone **[v2/A]**, a historia rund jest na końcu dokumentu. Zrzuty obecnego UI wyrenderowano w Robolectric/Roborazzi na fałszywych danych, zrzuty z urządzenia pochodzą z Sunmi FLEX 3, a makiety — z modułu Compose Material 3 renderowanego na JVM. Podsumowanie, galeria „przed i po” oraz plan wdrożenia: [README.md](README.md). Koncepcje v2: [koncepcje-v2.md](koncepcje-v2.md); alternatywne podejścia: [alternatywy.md](alternatywy.md). Odwołania do plików PNG są klikalnymi linkami do `img/`; nazwy skrócone (z „…”) lub niedołączone zostały jako zwykły kod.
 
+> **Stan dokumentu (synchronizacja z wdrożeniem).** Projekt jest zaakceptowany i wdrożony (PR #29). Sekcje 4 i 6 opisują **stan po rundzie 9** zgodny z kodem (`service/hal-service/.../service/ui/**`, `surface/`, `auth/`); tam, gdzie wcześniejsze rundy mówiły inaczej, obowiązuje ten opis. Sekcje 2 i 3 (audyt i założenia) opisują UI sprzed redesignu i zostają jako zapis wyjściowy. Makiety, które pokazują układ sprzed rundy 9, mają w tabelach w sekcji 10 dopisek „(starsza wersja)”; aktualne ekrany: [`img/round9/`](img/round9/) i [`img/device-impl/`](img/device-impl/). Etykiety w nawiasach „PL:” to polskie stringi aplikacji (`values-pl`).
+
 
 Źródła: brief produktu; zrzuty obecnego UI w [`img/current/`](img/current/INDEX.md) (94 pliki, 31 ekranów/stanów, phone light/dark oraz POS 1280×800dp) — przegląd obejmował każdy z 31 ekranów/stanów z indeksu w co najmniej jednym wariancie; uwagi o dark dla ekranów, których wariantu dark nie oglądano, wynikają z kodu (hardkodowane kolory), nie z oględzin. Kod przeczytany w całości: `PluginDetailActivity.kt`, `InterfaceDetailActivity.kt`; fragmentami: `DashboardActivity.kt`, `HalService.kt`; do tego `strings.xml`, manifest, `branding/README.md`. `GrantPermissionActivity.kt` i `GrantOverlayDialog.kt` opisane wg briefu i zrzutów, bez lektury kodu.
 
@@ -12,7 +14,7 @@ Konwencje: nazwy komponentów/API po angielsku (`ListItem`, `NavigationSuiteScaf
 ## 1. Streszczenie — 10 najważniejszych zmian
 
 1. **7 sekcji w szufladzie → 4 destynacje** (`Overview`, `Hardware`, `Connections`, `Access`) w `NavigationSuiteScaffold`: `NavigationBar` na compact, `NavigationRail` na medium/expanded. `Settings` jako akcja w top app barze. Szuflada modalna znika — przy 4 równorzędnych celach M3 zaleca navigation bar/rail, nie drawer.
-2. **Overview odpowiada na „czy działa i co wymaga uwagi"**: jedna karta statusu z jednym przyciskiem zależnym od stanu (Start *albo* Stop), adresy z kopiowaniem, lista „Needs attention" (brak overlay, brak powiadomień, wyłączony filtr klawiatury, interfejs bez providera). Po zatrzymaniu endpointy znikają zamiast pokazywać nieaktualne adresy. **[v2/A]** Wiersze „Needs attention" to wyłącznie linki z chevronem (decyzja właściciela); od 1200dp Overview ma 3 kolumny, a od 840dp status i Stop są w app barze każdej destynacji.
+2. **Overview odpowiada na „czy działa i co wymaga uwagi"**: jedna karta statusu z jednym przyciskiem zależnym od stanu (Start *albo* Stop), adresy z kopiowaniem, lista „Needs attention" (brak overlay, brak powiadomień, wyłączony filtr klawiatury, niepołączone aplikacje z pluginami i odrzucone kontrakty, wyłączony provider; **od rundy 9 tylko realne problemy**, brak sprzętu nie jest problemem). Po zatrzymaniu serwisu ekran to wyśrodkowany hero z przyciskiem „Start service” zamiast nieaktualnych adresów. **[v2/A]** Wiersze „Needs attention" to wyłącznie linki z chevronem (decyzja właściciela); od 1200dp Overview ma 3 kolumny, a od 840dp status i Stop są w app barze każdej destynacji.
 3. **Dialog zgody zaprojektowany od nowa jako jeden komponent Compose** wspólny dla overlay i Activity: ikona i nazwa klienta, czytelna tożsamość (pakiet / origin / nieznany), uprawnienia pogrupowane, wyraźne ostrzeżenie dla `*`, pasek upływu czasu (`LinearProgressIndicator`) zamiast licznika w etykiecie przycisku, kolejność akcji „Allow for today → Always allow → Don't allow" (najwęższa zgoda pierwsza — zasada najmniejszych uprawnień; to świadome odejście od kolejności systemowego dialogu Androida, który zaczyna od szerszego zakresu), odmowa zawsze ostatnia, nigdy pośrodku.
 4. **Statusy jako role semantyczne, nie hardkodowane kolory**: `ok / warning / error / neutral` = tonal container + ikona + tekst. Koniec z rozróżnianiem stanu samym kolorem i alfą 50%.
 5. **Motyw M3 z seeda marki `#4C5CF5`** (light + dark z tego samego źródła), dynamic color wyłączony; znika fiolet/teal z szablonu Android Studio i jasny dialog overlay w ciemnym motywie.
@@ -207,12 +209,12 @@ Foreground bez `contentIntent` (tap nic nie robi), ikony systemowe `ic_menu_mana
 |---|---|---|---|
 | **Overview** | `dashboard` | status, Start/Stop, adresy, Needs attention, liczniki | „Czy działa? Gdzie się łączyć? Co naprawić?" |
 | **Hardware** | `memory` (chip — nawiązanie do znaku marki) | zakładki `Plugins` \| `Interfaces` → szczegóły | „Jaki sprzęt jest obsługiwany i kto go obsługuje?" |
-| **Connections** | `lan` | transporty, eventy broadcast, (DEV) ustawienia serwera, Web demo | „Którędy klienci się łączą?" |
-| **Access** | `key` | zakładki `Tokens` \| `Sign-in` (device key, super permissions) | „Kto ma dostęp i na jakich zasadach?" |
+| **Connections** | `lan` | transporty (Commands, Events), eventy broadcast; adres HTTP REST do skopiowania | „Którędy klienci się łączą?" |
+| **Access** | `key` | zakładki `Tokens` \| `Requests` (historia próśb) oraz wiersz-link „Access policies” do Settings → Security | „Kto ma dostęp i kto o niego prosił?" |
 
-`Settings` (`settings`) — `IconButton` w top app barze każdej destynacji głównej: Device setup (uprawnienia Androida, filtr klawiatury), About (wersja, wariant), Open web demo.
+`Settings` (`settings`) — `IconButton` w top app barze każdej destynacji głównej; **hub z pięcioma grupami** (runda 9): Device and permissions (uprawnienia Androida, filtr klawiatury), Security (super uprawnienia, device key), Widget and tile, For developers (tylko DEV: Server settings, API documentation), About (wersja, wariant, raport diagnostyczny). Web demo nie jest w Settings: wiersz „Try it in the demo” jest w karcie „Connect” na Overview.
 
-**Dlaczego 4:** M3 Navigation bar: 3–5 destynacji o równej wadze; M3 Navigation rail: 3–7. Siedem dzisiejszych sekcji to nie siedem zadań — Broadcasts jest pod-ustawieniem jednego transportu, Security miesza uprawnienia systemowe z polityką autoryzacji. Cztery cele mieszczą się w barze z etykietami na 360dp i odpowiadają czterem pytaniom użytkownika. Settings poza barem, bo jest odwiedzane jednorazowo (wzorzec: akcja w app barze).
+**Dlaczego 4:** M3 Navigation bar: 3–5 destynacji o równej wadze; M3 Navigation rail: 3–7. Siedem dzisiejszych sekcji to nie siedem zadań — Broadcasts jest pod-ustawieniem jednego transportu, Security miesza uprawnienia systemowe z polityką autoryzacji (rozdzielone: uprawnienia → Settings → Device and permissions, polityka → Settings → Security). Cztery cele mieszczą się w barze z etykietami na 360dp i odpowiadają czterem pytaniom użytkownika. Settings poza barem, bo jest odwiedzane jednorazowo (wzorzec: akcja w app barze).
 
 ### 4.2 Mapowanie stare → nowe
 
@@ -220,39 +222,43 @@ Foreground bez `contentIntent` (tap nic nie robi), ikony systemowe `ic_menu_mana
 |---|---|
 | Dashboard: status, Start/Stop | Overview → Status card |
 | Dashboard: Endpoints (adresy) | Overview → Endpoints card |
-| Dashboard: lista REST | Connections → wiersz „HTTP REST" → `ModalBottomSheet` „HTTP endpoints" |
-| Dashboard: Server (development) | Connections → „Server settings" (tylko DEV) |
+| Dashboard: lista REST | Connections → wiersz „HTTP REST” z akcją kopiowania adresu; arkusz „HTTP endpoints” usunięty w rundzie 9, w Settings → For developers link „API documentation” |
+| Dashboard: Server (development) | Settings → For developers → „Server settings” (tylko DEV, osobny ekran) |
 | Transports | Connections (sekcje Commands / Events) |
 | Broadcasts | Connections → Android Broadcast → ekran „Broadcast events" |
 | Plugins | Hardware → Plugins |
 | Plugins: definery interfejsów | Hardware → Interfaces → szczegóły → zakładka Contract |
 | Interfaces | Hardware → Interfaces |
 | Tokens | Access → Tokens |
-| Security: Super Permissions, Device Key | Access → Sign-in |
-| Security: Permissions (overlay, notifications) | Settings → Device setup; skrót z Overview → Needs attention; onboarding |
-| Plugin detail: Keyboard filter | Plugin detail → Overview (status) + Settings → Device setup (włączenie) |
-| Drawer: Open Web Demo | Settings → Open web demo; (DEV) także Connections |
+| Security: Super Permissions, Device Key | Settings → Security (wiersz „Access policies” w Access prowadzi tam) |
+| Security: Permissions (overlay, notifications) | Settings → Device and permissions; skrót z Overview → Needs attention; onboarding |
+| Plugin detail: Keyboard filter | Hardware → plugin → Overview (karta „Keyboard filter”) + Settings → Device and permissions (wiersz „Keyboard filter”); zob. [`keyboard-filter.md`](../spec/keyboard-filter.md) |
+| Drawer: Open Web Demo | Overview → Connect → „Try it in the demo” (każdy build) oraz skrót launchera „Open demo” |
 | Drawer header: wersja | Settings → About; rail header |
+| Dashboard / `MainActivity` (Views) | Compose `MainActivity`; komponent `.service.DashboardActivity` to `activity-alias` na `MainActivity` (skróty launchera i konfiguracje kiosk/MDM nadal działają) |
+| `PluginDetailActivity`, `InterfaceDetailActivity` | usunięte; zastępują je Hardware → Plugin detail i Interface detail (6.4, 6.6) |
 
 ### 4.3 Drzewo ekranów
 
 ```
 Onboarding (pierwsze uruchomienie, pomijalny)
-MainActivity ── NavigationSuiteScaffold
-├─ Overview
+MainActivity (Compose; launcher przez activity-alias .service.DashboardActivity) ── NavigationSuiteScaffold
+├─ Overview            [Connect → „Try it in the demo” → przeglądarka]
 ├─ Hardware
 │   ├─ [tab] Plugins ──► Plugin detail  [tabs: Overview | Methods | Events | Interfaces]
 │   └─ [tab] Interfaces ──► Interface detail [tabs: Providers | Methods | Events]
 ├─ Connections
-│   ├─ Broadcast events
-│   ├─ HTTP endpoints (bottom sheet)
-│   └─ Server settings (DEV)
+│   └─ Broadcast events
 ├─ Access
 │   ├─ [tab] Tokens ──► Token detail ──► Revoke dialog
-│   └─ [tab] Sign-in
-└─ Settings (z app baru)
-    ├─ Device setup
-    └─ About
+│   ├─ [tab] Requests ──► Request detail
+│   └─ wiersz „Access policies” ──► Settings → Security
+└─ Settings (z app baru) — hub 5 grup
+    ├─ Device and permissions
+    ├─ Security            (super uprawnienia, device key)
+    ├─ Widget and tile
+    ├─ For developers      (tylko DEV) ──► Server settings (osobny ekran), API documentation (przeglądarka)
+    └─ About               ──► Diagnostics report
 Poza aplikacją: Grant request (overlay | Activity), powiadomienia (foreground, grant)
 ```
 
@@ -260,13 +266,14 @@ Poza aplikacją: Grant request (overlay | Activity), powiadomienia (foreground, 
 
 1. **Czy działa / jaki adres** — otwarcie aplikacji → Overview (0 tapnięć). Kopiowanie adresu: 1 tap.
 2. **Prośba o dostęp** — dialog nad aplikacją klienta → 1 tap. Bez overlay: powiadomienie → `Review` → dialog → tap; albo `Deny` wprost z powiadomienia.
-3. **Dlaczego plugin nie działa** — Overview „2 plugins unavailable" → Hardware/Plugins z filtrem `Issues` → wiersz ze statusem → szczegóły z banerem (co + dlaczego + co zrobić). Wcześniej: Drawer → Plugins → rozwiń ukryte → przewiń.
+3. **Dlaczego plugin nie działa** — Overview „N plugins have problems” (tylko odrzucony kontrakt lub aplikacja z pluginem, która się nie połączyła) → Hardware/Plugins, sekcja „Needs attention” → szczegóły z banerem (co + dlaczego + co zrobić). Plugin „Not connected” nie jest problemem: leży w sekcji „Can be connected”, „Not supported” w zwiniętej „Not for this device”. Wcześniej: Drawer → Plugins → rozwiń ukryte → przewiń.
 4. **Domyślny provider** — Hardware → Interfaces → `printer` → zakładka Providers jest pierwsza → strzałki / Switch. Wcześniej: przewinąć całą dokumentację.
 5. **Unieważnij token** — Access → token → `Revoke access` → potwierdź.
-6. **Uprawnienia Androida** — Overview → wiersz w Needs attention → Settings → Device setup (wiersz podświetlony) → `Allow` → system → powrót (stan odświeża się w `ON_RESUME`). Wiersz attention sam nie otwiera ustawień systemu.
-7. **Filtr klawiatury** — Overview → wiersz w Needs attention → Settings → Device setup → `Turn on` → ustawienia dostępności.
+6. **Uprawnienia Androida** — Overview → wiersz w Needs attention → Settings → Device and permissions (wiersz podświetlony) → `Allow` → system → powrót (stan odświeża się w `ON_RESUME`). Wiersz attention sam nie otwiera ustawień systemu.
+7. **Filtr klawiatury** — Overview → wiersz w Needs attention → Settings → Device and permissions → `Turn on` → ustawienia dostępności; albo Hardware → plugin → Overview → karta „Keyboard filter” → `Open accessibility settings`.
 8. **Eventy broadcast** — Connections → Android Broadcast → główny przełącznik + lista.
-9. **Device key** — Access → Sign-in → Switch → `Copy`.
+9. **Device key** — Access → „Access policies” (albo Settings → Security) → Switch → `Copy`.
+10. **Wypróbuj w demo** — Overview → Connect → „Try it in the demo” (albo skrót launchera „Open demo”).
 
 ---
 
@@ -323,10 +330,10 @@ Uwaga: wiersze **nadpisane** to wartości wiążące (dla makiet i produkcji). P
 | Status | Znaczenie w domenie | Kontener / treść | Ikona | Tekst |
 |---|---|---|---|---|
 | `Ok` | serwis działa, plugin aktywny, transport działa, uprawnienie przyznane | `successContainer` / `onSuccessContainer` | `check_circle` | Running · Active · On · Allowed |
-| `Warning` | experimental, filtr klawiatury wyłączony, brak overlay, LAN, pełny dostęp bezterminowo | `warningContainer` / `onWarningContainer` | `warning` (experimental: `science`) | Experimental · Needs setup · Off |
-| `Error` | unsupported, serwis nie wystartował, błąd, `*` w dialogu zgody | `errorContainer` / `onErrorContainer` | `error` (unsupported: `block`) | Not supported · Failed |
-| `Neutral` | unavailable (brak sprzętu), stopped (świadomie), wyłączone przez użytkownika, wygasłe | `surfaceContainerHighest` / `onSurfaceVariant` | `usb_off` (unavailable), `stop_circle` (stopped), `toggle_off` | Not connected · Stopped · Off |
-| `Info` | Default provider, Built-in/External, Super | `secondaryContainer` / `onSecondaryContainer` (Default: `primaryContainer`) | `star` (default), `admin_panel_settings` (super) | Default · Super |
+| `Warning` | **Problem** (runda 9): odrzucony kontrakt, wyłączony provider, filtr klawiatury wyłączony, brak overlay, LAN, pełny dostęp bezterminowo; baner pluginu eksperymentalnego | `warningContainer` / `onWarningContainer` | `warning` (experimental: `science`) | Experimental · Needs setup · Off |
+| `Error` | serwis nie wystartował lub zatrzymał się nieoczekiwanie, błąd, interfejs „niezarejestrowany” (binding bez definera), nieznana aplikacja w dialogu zgody | `errorContainer` / `onErrorContainer` | `error` | Failed · Interface not registered |
+| `Neutral` | **Stan / Nie dotyczy** (runda 9): „Not connected”, „Not supported” (`block`), „Experimental · off”; stopped (świadomie), wyłączone przez użytkownika, wygasłe | `surfaceContainerHighest` / `onSurfaceVariant` | `usb_off` (unavailable), `stop_circle` (stopped), `toggle_off` | Not connected · Stopped · Off |
+| `Info` | Default provider, Built-in/External, Super, plugin eksperymentalny z opt-inem | `secondaryContainer` / `onSecondaryContainer` (Default: `primaryContainer`) | `star` (default), `admin_panel_settings` (super) | Default · Super |
 
 „Serwis zatrzymany" jest **neutralny**, nie czerwony: zatrzymanie to decyzja użytkownika, nie awaria. Czerwony zarezerwowany dla błędów i ryzyka.
 
@@ -412,113 +419,135 @@ Znak marki: istniejący `ic_launcher_monochrome` (ścieżka z siatki 108) jako `
 
 Wspólne dla destynacji głównych: `NavigationSuiteScaffold { Scaffold(topBar = TopAppBar(title, actions = { IconButton(settings, cd = "Settings") }), snackbarHost = SnackbarHost) }`. `TopAppBar` **small** wszędzie: aplikacja jest gęstym narzędziem, a na terminalach landscape (800dp wysokości, bywa 480–600) large/medium zabierałby miejsce; M3 dopuszcza small jako domyślny dla ekranów zadaniowych. **[v2/A] Status w app barze:** od szerokości 840dp `actions` każdej destynacji głównej to `StatusLabel(Ok, "Running")` · `OutlinedButton("Stop")` · `IconButton(settings)`; Stopped → `StatusLabel(Neutral, "Stopped")` + `Button("Start service")`; Starting → `StatusLabel(Neutral, "Starting…")` + przycisk disabled. W układzie list-detail akcje są po prawej stronie okna, nad panelem szczegółów. Na compact bez zmian (na 411dp tytuł, DEV, etykieta i przycisk się nie mieszczą) — status jest w karcie na Overview.
 
-Etykiety nawigacji: `Overview`, `Hardware`, `Connections`, `Access`. `Badge` (kropka, bez liczby) na `Overview`, gdy „Needs attention" niepuste — M3 Badges: mała plakietka = „coś nowego/wymaga uwagi".
+Etykiety nawigacji: `Overview`, `Hardware`, `Connections`, `Access` (PL: Przegląd, Sprzęt, Połączenia, Dostęp). `Badge` (kropka, bez liczby) na `Overview`, gdy „Needs attention" niepuste — M3 Badges: mała plakietka = „coś nowego/wymaga uwagi".
 
 ### 6.1 Overview
 
-**Cel:** stan serwisu, adres, sprawy do załatwienia.
+**Cel:** stan serwisu, adres, sprawy do załatwienia, szybkie wejście do demo. **Stan po rundzie 9:** zatrzymany serwis to wyśrodkowany hero (wariant A), „Needs attention” zawiera wyłącznie realne problemy, a karta „Connect” ma wiersz „Try it in the demo”. Opis odpowiada kodowi (`ui/overview/OverviewScreen.kt`, `OverviewMapper.kt`); etykiety polskie w nawiasach.
 
-**Drzewo (compact):**
+**Drzewo (compact, serwis działa):**
 ```
 Scaffold
 ├ TopAppBar(title = "HAL Service" + DevBadge, actions = [IconButton(settings)])
-└ LazyColumn(contentPadding 16dp, spacedBy 12dp)
-   ├ StatusCard            — Card (filled; container wg stanu)
-   │   ├ Row: Icon 40dp (check_circle | stop_circle | error) + Column
-   │   │        Text "Running" (headlineSmall)
-   │   │        Text "Listening on 127.0.0.1:8400" (bodyMedium; adres w mono) — tylko dane, które backend już ma
-   │   ├ [Starting/Stopping] LinearProgressIndicator (indeterminate, fillMaxWidth)
-   │   └ Row(end): Running → OutlinedButton("Stop", icon stop)
-   │                Stopped → Button("Start service", icon play_arrow)
-   │                Starting → Button(enabled = false, "Starting…")
+└ LazyColumn(contentPadding 16dp, spacedBy 12dp)        — kolumna max 720dp, wyśrodkowana
+   ├ StatusCard            — Card (successContainer)
+   │   ├ Row: Icon 40dp (check_circle) + Column
+   │   │        Text "Running" (headlineSmall)             (PL: Działa)
+   │   │        Text "Listening on 127.0.0.1:8400" (bodyMedium; adres w mono)
+   │   └ Row(end): OutlinedButton("Stop", icon stop)       → dialog Stop (6.12)
    ├ AttentionCard (tylko gdy lista niepusta) — OutlinedCard
-   │   ├ SectionHeader "Needs attention"
-   │   └ ListItem × n: leading Icon(warning, tint = warning), headline, supporting, trailing Icon(chevron_right) — każdy wiersz klikalny w całości, bez mieszania z TextButton
-   ├ EndpointsCard (tylko Running) — OutlinedCard
-   │   ├ SectionHeader "Connect"
+   │   ├ SectionHeader "Needs attention"                   (PL: Wymaga uwagi)
+   │   └ LinkRow × n: leading Icon(warning, tint = warning), headline, supporting, trailing chevron_right
+   ├ ConnectCard — OutlinedCard
+   │   ├ SectionHeader "Connect"                           (PL: Połącz)
    │   ├ CopyableRow("WebSocket", "ws://127.0.0.1:8400/ws")
    │   ├ HorizontalDivider
    │   ├ CopyableRow("HTTP API", "http://127.0.0.1:8400/api")
-   │   └ [LAN] dwie podgrupy z overline "This device" (localhost) i "On the network" (adresy LAN), każda z CopyableRow × n. Bez banera w tej karcie — ostrzeżenie o LAN jest raz, w Needs attention.
-   └ SummaryCard (tylko Running) — OutlinedCard, 3 × ListItem (klikalne, trailing chevron_right)
-       ├ leading memory  · "Plugins"    · supporting "11 active · 2 experimental · 2 not connected · 2 not supported"
-       ├ leading schema  · "Interfaces" · supporting "5 of 6 ready · Light has no provider"
-       ├ leading key     · "Access"     · supporting "4 tokens · 1 with full access"
-       └ leading lan     · "Connections" · supporting "6 of 7 transports on · Broadcast off"
+   │   ├ [LAN] dwie podgrupy z etykietą "This device" (localhost) i "On the network" (adresy LAN), każda z CopyableRow × 2
+   │   ├ HorizontalDivider
+   │   └ DemoRow — LinkRow(leading open_in_new, "Try it in the demo", supporting mono "hal.duma.dev")   (PL: Wypróbuj w demo)
+   └ SummaryCard — OutlinedCard, 3 × LinkRow (klikalne, trailing chevron_right)
+       ├ leading memory · "Hardware"    · "2 of 6 interfaces available · 7 plugins working" (+ "N problems" tylko gdy są)
+       ├ leading key    · "Access"      · "4 tokens · 1 with full access"
+       └ leading lan    · "Connections" · "6 of 7 transports on · Broadcast off"
 ```
-Uzasadnienie: M3 Cards — filled dla treści o najwyższym nacisku (status), outlined dla grup równorzędnych; jedna akcja główna na ekranie (M3 Buttons: filled = najwyższy nacisk; „Stop" jako outlined, bo jest destrukcyjny i rzadki). FAB odrzucony: Start/Stop to przełącznik stanu, nie „główna akcja konstruktywna ekranu" (M3 FAB guidance).
+Kolejność kart w kolumnie: Status → Needs attention → Connect → Summary. Connect i Summary istnieją tylko przy działającym serwisie.
 
-**Kontener StatusCard:** Running → `successContainer`; Stopped → `surfaceContainerHighest`; Failed → `errorContainer`; Starting/Stopping → `surfaceContainerHigh`.
+**Wiersz „Try it in the demo” (runda 9, pkt 6, wariant A).** Web demo jest narzędziem do wypróbowania serwisu, nie funkcją dla programistów, więc leży obok adresów, z których korzysta, i jest widoczny w **każdym** buildzie (także stable). Tap otwiera `https://hal.duma.dev/` w przeglądarce; brak przeglądarki → `Snackbar("No browser available")`. Poza aplikacją to samo robi statyczny skrót launchera „Open demo” (`res/xml/shortcuts.xml`, `shortcutId = demo`, intencja `VIEW`), obecny w każdym buildzie obok skrótów Tokens, Device setup i Diagnostics.
 
-**Pozycje Needs attention** (kolejność = waga). **Decyzja właściciela: wiersz jest linkiem, bez przycisków.** `ListItem(leading Icon(warning), headline, supporting, trailing Icon(chevron_right))`, cały wiersz `clickable(onClickLabel = "Open <target>")`. Po wejściu docelowy wiersz jest przewinięty do widoku i jednorazowo podświetlony (`secondaryContainer`, wygaszenie po 2 s). Akcja systemowa jest dopiero na ekranie docelowym.
+**Kontener StatusCard:** tylko Running → `successContainer`. Pozostałe stany nie mają karty, tylko hero (niżej).
 
-| Wiersz (headline / supporting) | Cel nawigacji |
-|---|---|
-| Notifications are off / You won't see access requests. | Settings → Device setup, wiersz Notifications |
-| Can't show requests over other apps / Access requests will arrive as notifications instead. | Settings → Device setup, wiersz Show over other apps |
-| Keyboard filter is off / MSR605X Card Reader/Writer and 1 more may type into other apps. | Settings → Device setup, wiersz Keyboard filter |
-| Light has no working provider / Sunmi Status Light is not connected. Apps calling light.* will fail. | Hardware → Interfaces → Light → Providers |
-| Service is reachable from the network / Any device on this network can connect. | Connections → Server settings (DEV) |
+**Pozycje Needs attention** (kolejność = waga; **runda 9: tylko realne problemy**, brak sprzętu nie jest problemem). Wiersz jest linkiem, bez przycisków: `clickable(onClickLabel = "Open <target>")`; po wejściu docelowy wiersz jest przewinięty do widoku i podświetlony na 2 s. Akcja systemowa jest dopiero na ekranie docelowym. Tabela odpowiada `OverviewMapper.attention()`:
+
+| Wiersz (headline / supporting) | Kiedy | Cel nawigacji |
+|---|---|---|
+| Notifications are off / You won't see access requests. | brak zgody na powiadomienia (Android 13+) | Settings → Device and permissions, wiersz Notifications |
+| Can't show requests over other apps / Access requests will arrive as notifications instead. | brak zgody na overlay | Settings → Device and permissions, wiersz Show over other apps |
+| Keyboard filter is off / MSR605X Card Reader/Writer and 1 more may type into other apps. | filtr wyłączony, a jakiś plugin zgłasza reguły | Settings → Device and permissions, wiersz Keyboard filter |
+| N access requests were not shown / HAL Service could not show the dialog, so the app got a timeout. | były prośby bez wyświetlenia **i** nadal brak overlay | Access → Requests, filtr „Not shown” |
+| N plugins have problems / A plugin app failed to connect or a contract was ignored. | odrzucony kontrakt lub aplikacja z pluginem, która nie połączyła się | Hardware → Plugins (sekcja „Needs attention”) |
+| Light: its provider is switched off / Sunmi Status Light is ready but switched off. Apps calling light.* will fail until you turn it on. | provider istnieje i jest gotowy, ale wyłączony przełącznikiem (jeden przełącznik to naprawia) | Hardware → Interfaces → szczegóły interfejsu |
+| Light has no provider / Acme Cashier has access to it, but nothing provides it. Apps calling light.* will fail. | brak providera, **ale** aktywny token obejmuje ten interfejs | Hardware → Interfaces → szczegóły interfejsu |
+| Service is reachable from the network / Any device on this network can connect. | serwer nasłuchuje na wszystkich interfejsach | Settings → For developers → Server settings (tylko DEV; w buildach stable link jest ignorowany) |
+
+Wiersze zależne od serwisu (prośby, pluginy, interfejsy, LAN) pojawiają się tylko przy działającym serwisie; przy zatrzymanym zostają pierwsze trzy. Brak providera bez wyłączonego przełącznika i bez tokenu, który go potrzebuje, **nie** trafia do listy — to stan, nie problem (model ważności w 6.3). Gdy urządzenie blokuje otwarcie ustawienia systemowego (kiosk/MDM), supporting brzmi „Restricted on this device”.
 
 **Stany:**
-- *Loading* (pierwsze 0–500 ms): StatusCard w stanie Starting; reszta nierenderowana (bez szkieletów — dane są lokalne).
+- *Loading* (pierwsze 0–500 ms): `Starting`; reszta nierenderowana (bez szkieletów — dane są lokalne).
 - *Running* — jw.
-- *Stopped* — StatusCard neutralna: „Stopped", „Apps can't reach hardware until you start the service."; `Button("Start service")`; AttentionCard zostaje (uprawnienia nie zależą od serwisu); Endpoints i Summary **ukryte**.
-- *Starting* — progress; jeśli po 5 s brak gotowości → *Failed*: „Couldn't start", „The service didn't respond. Try again.", `Button("Try again")`.
+- *Stopped / Starting / Failed / Stopped unexpectedly* — **wariant A rundy 9: jedna wyśrodkowana kolumna `ServiceHero`** zamiast StatusCard, max 480dp także na tablecie:
+```
+Column(wyśrodkowana, max 480dp)
+├ Box 96dp (kółko surfaceContainerHigh) + Icon 64dp: stop (Stopped) | play_arrow (Starting) | error w kolorze error (Failed, Stopped unexpectedly)
+├ Text(headlineSmall): "Service is stopped" | "Service stopped unexpectedly" | "Couldn't start" | "Starting…"
+│                      (PL: Serwis jest zatrzymany | Serwis zatrzymał się nieoczekiwanie | Nie udało się uruchomić | Uruchamianie…)
+├ Text(bodyMedium, onSurfaceVariant): "Apps can't reach hardware until you start the service." | "The service didn't respond. Try again." | "Waiting for the service to respond."
+├ [Stopped unexpectedly] Text(mono, error, max 3 linie) — zapisany komunikat błędu z logu zatrzymań
+├ Starting → LinearProgressIndicator
+│  w pozostałych: Button(filled, min 56dp wysokości, min 220dp szerokości) "Start service" (play_arrow) | "Try again" (Failed)   (PL: Uruchom serwis | Spróbuj ponownie)
+├ [Failed, Stopped unexpectedly] TextButton("Diagnostics report ›") → ekran raportu diagnostycznego
+├ Text(bodySmall): przyczyna i czas z logu zatrzymań — "Stopped by you today at 16:12" | "Stopped by you on …" | "Stopped today at …" | "Stopped on …"
+└ Text(bodySmall): "It starts by itself after the device restarts."
+```
+  Pod hero jest tylko `AttentionCard` (też max 480dp), bo uprawnienia i filtr klawiatury nie zależą od serwisu; bez wpisów hero jest wyśrodkowany w oknie. Connect i Summary są **ukryte**. Po „Start service” hero przechodzi w *Starting* (progress, bez przycisku); jeśli po 5 s serwis nie odpowiada → *Failed*. Od 840dp status i przycisk są dodatkowo w app barze (Stopped → `StatusLabel(Neutral, "Stopped")` + `Button("Start service")`; Stopped unexpectedly → `StatusLabel(Error, "Stopped unexpectedly")`).
 - *Wszystko OK* — na compact/medium brak AttentionCard (pusta karta to szum); w układzie 3-kolumnowym kolumna 2 pokazuje `EmptyState(check_circle, "Nothing needs attention")`, bo pusta kolumna wyglądałaby jak błąd.
 
-**Interakcje:** Stop → `AlertDialog` (6.12). Copy → schowek + `Snackbar("Copied")` (na Androidzie 13+ system sam pokazuje potwierdzenie — wtedy snackbar pominąć). Tap w wiersz Summary → nawigacja do destynacji (zmiana zakładki nawigacji, nie push).
+**Interakcje:** Stop → `AlertDialog` (6.12). Copy → schowek + `Snackbar("Copied")` (na Androidzie 13+ system sam pokazuje potwierdzenie — wtedy snackbar pominięty). Tap w wiersz Summary → nawigacja do destynacji (zmiana zakładki nawigacji, nie push); wiersz Hardware otwiera Hardware → Plugins.
 
-**Compact vs expanded:** 840–1199dp = `Row` dwóch kolumn (każda `weight(1f)`, max łączna 1040dp, odstęp 24dp): lewa StatusCard + AttentionCard, prawa Endpoints + Summary.
+**Compact vs expanded:** 840–1199dp = `Row` dwóch kolumn (każda `weight(1f)`, max łączna 1040dp, odstęp 24dp): lewa StatusCard + AttentionCard, prawa Connect + Summary. Stany inne niż Running: ten sam hero w kolumnie 480dp.
 
-**[v2/A] ≥ 1200dp — 3 kolumny** (`Row`, padding 24dp, odstęp 16dp, `widthIn(max = 1320dp)`, wyśrodkowane). StatusCard znika z treści — status i Stop są w app barze.
+**[v2/A] ≥ 1200dp — 3 kolumny** (`Row`, padding 24dp, odstęp 16dp, max 1320dp, wyśrodkowane). StatusCard znika z treści — status i Stop są w app barze.
 ```
-├ Kolumna 1: OutlinedCard "Connect" (Text "Listening on 127.0.0.1:8400" · CopyableRow WebSocket · CopyableRow HTTP API)
-│            OutlinedCard Summary: Plugins · Access · Connections (bez wiersza Interfaces — jest kolumna 3)
+├ Kolumna 1: OutlinedCard "Connect" (Text "Listening on 127.0.0.1:8400" · CopyableRow WebSocket · CopyableRow HTTP API · DemoRow)
+│            OutlinedCard Summary: Hardware (bez licznika interfejsów) · Access · Connections
 ├ Kolumna 2: OutlinedCard "Needs attention" (wiersze-linki) | EmptyState gdy pusto
 └ Kolumna 3: OutlinedCard "Interfaces" (nagłówek: TextButton("See all") → Hardware/Interfaces)
-             ListItem × n: leading ikona urządzenia w kółku 40dp; headline nazwa; supporting "Sunmi Printer · 3 of 5 ready";
-             trailing chevron_right | StatusLabel(Error, "No provider"); problemy na górze; powyżej 8 pozycji wiersz "+N more"
+             ListItem × n: leading ikona urządzenia w kółku 40dp; headline nazwa;
+             supporting "Sunmi Printer · 3 of 5 ready" albo neutralna wskazówka
+             ("Connect Sunmi Status Light" | "Sunmi Status Light is switched off" | "Nothing provides it on this device");
+             trailing chevron_right | StatusLabel(Warning, "Provider off") tylko gdy provider jest wyłączony przełącznikiem;
+             kolejność: problemy, dostępne, niedostępne; powyżej 8 pozycji wiersz "+N more"
 ```
-Wireframe i pełne drzewo: [`koncepcje-v2.md`](koncepcje-v2.md), makieta [`V2A-02`](img/v2/V2A-02-overview-flex3-light.png).
+Wireframe i pełne drzewo koncepcji: [`koncepcje-v2.md`](koncepcje-v2.md); zmiany rundy 9 (hero, karta uwagi): [`runda-9.md`](runda-9.md), pkt 1 i 2.
 
-**Dostępność:** StatusCard `semantics(mergeDescendants)`, `liveRegion = Polite` dla zmiany stanu; ikony dekoracyjne `contentDescription = null`; `IconButton` copy: „Copy WebSocket address"; nagłówki `heading()`.
+**Dostępność:** StatusCard i hero `semantics(mergeDescendants)`, `liveRegion = Polite` dla zmiany stanu; ikony dekoracyjne `contentDescription = null`; `IconButton` copy: „Copy WebSocket address”; nagłówki `heading()`.
 
 ```
-compact                                  expanded (POS 1280×800)
-┌──────────────────────────────┐   ┌────┬───────────────────────────────────────────────────────┐
-│ HAL Service [DEV]         ⚙  │   │[H] │ HAL Service [DEV]                                   ⚙ │
-├──────────────────────────────┤   │DEV ├───────────────────────────┬───────────────────────────┤
-│┌────────────────────────────┐│   │    │┌─────────────────────────┐│┌─────────────────────────┐│
-││ ✔  Running                 ││   │ ▣  ││ ✔ Running               │││ Connect                 ││
-││    Listening on            ││   │Over││   127.0.0.1:8400        │││ WEBSOCKET               ││
-││    127.0.0.1:8400          ││   │    ││              [ ■ Stop ] │││ ws://127.0.0.1:8400/ws ⧉││
-││                 [ ■ Stop ] ││   │ ▢  │└─────────────────────────┘││ HTTP API                ││
-│└────────────────────────────┘│   │Hard│┌─────────────────────────┐││ http://127.0.0.1:8400… ⧉││
-│┌ Needs attention ───────────┐│   │    ││ Needs attention         ││└─────────────────────────┘│
-││ ⚠ Keyboard filter is off   ││   │ ▢  ││ ⚠ Keyboard filter off  ›││┌─────────────────────────┐│
-││   MSR605X… and 1 more    › ││   │Conn││ ⚠ Light: no provider   ›│││ ▢ Plugins             › ││
-││ ⚠ Light has no provider  › ││   │    │└─────────────────────────┘││   10 active · 2 not co… ││
-│└────────────────────────────┘│   │ ▢  │                           ││ ▢ Interfaces          › ││
-│┌ Connect ───────────────────┐│   │Acce│                           ││ ▢ Access              › ││
-││ WEBSOCKET                  ││   │    │                           │└─────────────────────────┘│
-││ ws://127.0.0.1:8400/ws   ⧉ ││   └────┴───────────────────────────┴───────────────────────────┘
-││ HTTP API                   ││
+Running (compact)                        Stopped (compact, wariant A)
+┌──────────────────────────────┐   ┌──────────────────────────────┐
+│ HAL Service [DEV]         ⚙  │   │ HAL Service [DEV]         ⚙  │
+├──────────────────────────────┤   ├──────────────────────────────┤
+│┌────────────────────────────┐│   │                              │
+││ ✔  Running                 ││   │             (■)              │
+││    Listening on            ││   │     Service is stopped       │
+││    127.0.0.1:8400          ││   │  Apps can't reach hardware   │
+││                 [ ■ Stop ] ││   │  until you start the service.│
+│└────────────────────────────┘│   │                              │
+│┌ Needs attention ───────────┐│   │     [ ▶ Start service ]      │
+││ ⚠ Keyboard filter is off   ││   │ Stopped by you today at 16:12│
+││   MSR605X… and 1 more    › ││   │  It starts by itself after   │
+│└────────────────────────────┘│   │  the device restarts.        │
+│┌ Connect ───────────────────┐│   │                              │
+││ WEBSOCKET                  ││   ├──────────────────────────────┤
+││ ws://127.0.0.1:8400/ws   ⧉ ││   │ ▣Overview ▢Hardw ▢Conn ▢Acc  │
+││ HTTP API                   ││   └──────────────────────────────┘
 ││ http://127.0.0.1:8400/api⧉ ││
+││ ↗ Try it in the demo       ││
+││   hal.duma.dev             ││
 │└────────────────────────────┘│
 │┌────────────────────────────┐│
-││ ▢ Plugins                › ││
-││ ▢ Interfaces             › ││
+││ ▢ Hardware               › ││
 ││ ▢ Access                 › ││
+││ ▢ Connections            › ││
 │└────────────────────────────┘│
 ├──────────────────────────────┤
 │ ▣Overview ▢Hardw ▢Conn ▢Acc  │
 └──────────────────────────────┘
 ```
 
-### 6.2 Connections (Transporty + Broadcasty + serwer)
+### 6.2 Connections (Transporty + Broadcasty)
 
-**Cel:** którędy klienci się łączą; włączanie Intent/Broadcast; wybór eventów; (DEV) port/bind.
+**Cel:** którędy klienci się łączą; włączanie Intent/Broadcast; wybór eventów. **Stan po rundzie 9:** ekran zawiera wyłącznie transporty. Server settings są osobnym ekranem w Settings → For developers (6.2.2), web demo jest na Overview (6.1), a arkusz „HTTP endpoints” został usunięty (pkt 4 rundy 9); zamiast niego wiersz „HTTP REST” ma akcję kopiowania adresu, a „API documentation” jest w Settings → For developers (6.9).
 
 **Drzewo:**
 ```
@@ -527,48 +556,43 @@ Scaffold(TopAppBar "Connections")
    ├ SectionHeader "Commands"            — supporting: "How apps call hardware"
    ├ ListItem(leading link,       "AIDL (Binder)",  supporting "Android apps · Always on", trailing StatusLabel(Ok,"Running"))
    ├ ListItem(leading swap_horiz, "WebSocket",      supporting "ws://127.0.0.1:8400/ws · Always on", trailing StatusLabel)
-   ├ ListItem(leading http,       "HTTP REST",      supporting "http://127.0.0.1:8400/api · Running · Always on", trailing Icon(chevron_right))  → sheet "HTTP endpoints"
+   ├ ListItem(leading http,       "HTTP REST",      supporting "http://127.0.0.1:8400/api", trailing Row(StatusLabel(Ok,"Running"), IconButton(content_copy, cd "Copy HTTP REST address")))
    ├ ListItem(leading send,       "Android Intent", supporting "Running", trailing Switch(checked))
    ├ SectionHeader "Events"              — supporting: "How apps receive hardware events"
    ├ ListItem("AIDL (Binder)", "Always on", StatusLabel(Ok))
    ├ ListItem("WebSocket", "Running", Switch(on))
-   ├ ListItem(leading cell_tower, "Android Broadcast", supporting "Off · 3 events selected", trailing Row(VerticalDivider, Switch(off)))  → tap w wiersz otwiera "Broadcast events"
-   ├ [DEV] SectionHeader "Development" + DevBadge
-   ├ [DEV] ListItem(leading tune, "Server settings", supporting "Port 8400 · Local only", trailing chevron_right)
-   └ [DEV] ListItem(leading open_in_new, "Open web demo", supporting "hal.duma.dev")
+   └ ListItem(leading cell_tower, "Android Broadcast", supporting "Off · 3 events selected", trailing Row(VerticalDivider, Switch(off)))  → tap w wiersz otwiera "Broadcast events"
 ```
-Uzasadnienie: M3 Lists — `ListItem` dwuliniowy z kontrolką trailing; Switch dla ustawień działających natychmiast (M3 Switch). Wiersz Broadcast = wzorzec „split list item" (tap w treść → pod-ekran, Switch osobnym celem dotyku z separatorem) znany z ustawień Androida. Transporty bez przełącznika mówią „Always on" — wyjaśnia brak kontrolki.
+Uzasadnienie: M3 Lists — `ListItem` dwuliniowy z kontrolką trailing; Switch dla ustawień działających natychmiast (M3 Switch). Wiersz Broadcast = wzorzec „split list item” (tap w treść → pod-ekran, Switch osobnym celem dotyku z separatorem) znany z ustawień Androida. Transporty bez przełącznika mówią „Always on” — wyjaśnia brak kontrolki.
+
+**Wiersz HTTP REST (runda 9, pkt 4).** Programista potrzebuje z niego adresu, nie listy endpointów, więc zamiast chevrona (dawny arkusz) wiersz ma w `trailingContent` etykietę stanu i `IconButton` kopiujący `http://…/api` do schowka (`Snackbar("Copied")`, na Androidzie 13+ system pokazuje własne potwierdzenie). Przycisk jest ukryty, gdy transport nie ma adresu. Lista endpointów (`POST /api/token`, `POST /api/execute`, `GET /api/health`, `GET /api/status`, `GET /api/describe`) nie ma już odpowiednika w UI; protokół opisuje [`protocol-http.md`](../spec/protocol-http.md), do którego prowadzi „API documentation”.
 
 Wiersz z przełącznikiem: `Modifier.toggleable(role = Role.Switch)` na całym wierszu (poza split-item), Switch z `onCheckedChange = null` — jeden cel dotyku ≥ 56dp.
 
-**Stany:** serwis zatrzymany → `ServiceStoppedState` („Start the service to manage connections."); pusto → `EmptyState(lan, "No transports", "This build doesn't include any transports.")`; błąd przełączenia (dziś cicho połykany) → Switch wraca + `Snackbar("Couldn't change Android Intent. Try again.")`.
+**Stany:** serwis zatrzymany → `ServiceStoppedState` („Start the service to manage connections.”); pusto → `EmptyState(lan, "No transports", "This build doesn't include any transports.")`; błąd przełączenia → Switch wraca + `Snackbar("Couldn't change Android Intent. Try again.")`.
 
-**Expanded:** dwie kolumny kart (`OutlinedCard` „Commands" | „Events"), DEV pod spodem na pełną szerokość (max 1040dp).
-
-**HTTP endpoints** — `ModalBottomSheet` (M3: treść uzupełniająca, bez opuszczania kontekstu): tytuł „HTTP endpoints", 5 × `ListItem(overline = "POST", headline = "/api/token" mono, supporting = "Request a token")`, na dole `CopyableRow("Base URL", …)`. Lista endpointów jest stała i zgodna z serwerem: `POST /api/token` „Request a token", `POST /api/execute` „Run a hardware method", `GET /api/health` „Health check", `GET /api/status` „Service status", `GET /api/describe` „API description".
+**Expanded (od 840dp, serwis działa):** dwie karty obok siebie (`OutlinedCard` „Commands” | „Events”, max 1040dp, wyśrodkowane).
 
 ```
 ┌──────────────────────────────┐
 │ Connections [DEV]         ⚙  │
 ├──────────────────────────────┤
 │ Commands                     │
+│ How apps call hardware       │
 │ ⛓ AIDL (Binder)   [✔Running] │
 │   Android apps · Always on   │
 │ ⇄ WebSocket       [✔Running] │
 │   ws://127.0.0.1:8400/ws     │
-│ ⌁ HTTP REST                › │
+│ ⌁ HTTP REST [✔Running]   ⧉   │
 │   http://127.0.0.1:8400/api  │
 │ ➤ Android Intent       (●━)  │
 │   Running                    │
 │ Events                       │
+│ How apps receive hardware…   │
 │ ⛓ AIDL (Binder)   [✔Running] │
 │ ⇄ WebSocket            (●━)  │
 │ ◉ Android Broadcast  │ (━○)  │
 │   Off · 3 events selected    │
-│ Development [DEV]            │
-│ ☰ Server settings          › │
-│   Port 8400 · Local only     │
-│ ↗ Open web demo              │
 ├──────────────────────────────┤
 │ ▢Over ▢Hardw ▣Conn ▢Access   │
 └──────────────────────────────┘
@@ -614,9 +638,9 @@ Stany: pusto → `EmptyState(cell_tower, "No events to send", "None of the activ
 └──────────────────────────────┘
 ```
 
-#### 6.2.2 Server settings (tylko DEV)
+#### 6.2.2 Server settings (tylko DEV, Settings → For developers)
 
-Formularz z zapisem — dlatego **Checkbox** (M3: checkbox w formularzach wymagających zatwierdzenia), nie Switch.
+**Osobny ekran**, nie dialog (runda 9, pkt 5: wariant z modalem odrzucony). Otwierany z Settings → For developers → „Server settings” oraz z wiersza „Service is reachable from the network” na Overview; w buildach stable nie istnieje. Formularz z zapisem — dlatego **Checkbox** (M3: checkbox w formularzach wymagających zatwierdzenia), nie Switch.
 ```
 Scaffold(TopAppBar(arrow_back, "Server settings" + DevBadge))
 └ Column(padding 16dp, max 560dp)
@@ -629,63 +653,79 @@ Scaffold(TopAppBar(arrow_back, "Server settings" + DevBadge))
    ├ Button("Save and restart", enabled = dirty && valid)
    └ Text(bodySmall) "Saving restarts the server. Connected apps are disconnected briefly."
 ```
-Po zapisie: `Snackbar("Saved. Restarting server…")`, powrót. Walidacja inline zamiast toastu (M3 Text fields: error w supporting text).
+Zajęty port (inna aplikacja już na nim nasłuchuje) → błąd przy polu „Another app is already using this port. Choose a different one.”; podczas zapisu przycisk „Restarting…”. Po zapisie: `Snackbar("Saved. Restarting server…")`, powrót do Settings. Walidacja inline zamiast toastu (M3 Text fields: error w supporting text).
 
 ### 6.3 Hardware → Plugins (lista)
 
 **Cel:** przegląd pluginów i ich zdrowia; wejście do szczegółów.
 
+**Model ważności (runda 9, pkt 2).** Dotychczas każdy plugin, który nie działał, trafiał do „Issues”, więc na telefonie bez szuflady kasowej i ekranu klienta połowa listy świeciła jako problem. Teraz każdy fakt sprzętowy ma jeden z trzech poziomów (`ui/state/Severity.kt`); tylko pierwszy jest ostrzeżeniem:
+
+| Poziom | Znaczenie | Plugin | Interfejs | Gdzie widać |
+|---|---|---|---|---|
+| **Problem** | powinno działać na tym urządzeniu i nie działa, a użytkownik może coś zrobić | odrzucony kontrakt („Contract ignored”); aplikacja z pluginem, która nie połączyła się | provider istnieje, jest gotowy, ale wyłączony przełącznikiem | kolor `warning`; sekcja „Needs attention” na liście, wiersz w „Needs attention” na Overview, plakietka widżetu i kafla |
+| **Stan** (State) | neutralny opis tego, co jest teraz podłączone | „Not connected” (urządzenie niepodłączone) | brak gotowego providera (niepodłączony, brak) | neutralna etykieta lub tekst, bez koloru ostrzeżenia, tylko na liście |
+| **Nie dotyczy** (Not applicable) | to urządzenie tego sprzętu nie ma i nie będzie miało | „Not supported” | — | wyciszony wiersz w zwiniętej sekcji |
+
+Brak sprzętu nie jest więc problemem, a brak providera jest neutralny. Nie ma już chipa „Issues”/„Problemy”.
+
 **Drzewo (panel listy):**
 ```
 Scaffold(TopAppBar "Hardware" + actions settings)
-├ PrimaryTabRow: Tab("Plugins 17") | Tab("Interfaces 6")      — [v2/A] liczniki w etykietach zakładek
-└ LazyColumn
-   ├ Row(horizontalScroll, padding 16dp, spacedBy 8dp) — FilterChip × 4 (single-select):
-   │     "All 17" · "Active 11" · "Issues 4" · "Experimental 2"       (leadingIcon check gdy wybrany)
-   ├ SectionHeader "Active · 11"
-   ├ ListItem × 10
-   ├ SectionHeader "Experimental · 2"
-   ├ ListItem × 2
-   ├ SectionHeader "Not connected · 2"
-   ├ ListItem × 2
-   ├ SectionHeader "Not supported on this device · 2"
-   └ ListItem × 2
+├ PrimaryTabRow: Tab("Plugins 25") | Tab("Interfaces 6")      — [v2/A] liczniki w etykietach zakładek (PL: Pluginy | Interfejsy)
+└ Column
+   ├ LazyColumn — sekcje w tej kolejności, puste pomijane
+   │  ├ SectionHeader "Needs attention · N"       (kolor warning)   (PL: Wymaga uwagi) — tylko prawdziwe problemy:
+   │  │     pluginy z odrzuconym kontraktem + aplikacje z pluginami (BundleAppRow), które nie połączyły się
+   │  ├ SectionHeader "Working · N"               (PL: Działa)           — Active + Experimental z opt-inem
+   │  ├ ListItem × n
+   │  ├ SectionHeader "Can be connected · N"      (PL: Można podłączyć)  — Not connected (neutralne)
+   │  ├ ListItem × n
+   │  ├ CollapsibleHeader "Not for this device · N" (PL: Nie dla tego urządzenia) — Not supported; ZWINIĘTA domyślnie, stan przeżywa obrót ekranu
+   │  ├ ListItem × n (wyciszone), gdy rozwinięta
+   │  └ SectionHeader "Plugin apps · N"           (PL: Aplikacje z pluginami) — pozostałe zainstalowane aplikacje oferujące usługi pluginów, ze stanem połączenia
+   └ FilterChip("Experimental N")                 — jedyny chip, przypięty pod listą, tylko gdy są pluginy eksperymentalne
 ```
+Plugin eksperymentalny bez opt-inu (`Experimental · off`) nie ma sekcji na liście głównej; widać go po wybraniu chipa „Experimental”, który zastępuje sekcje jedną listą „Experimental · N” (opt-in i bez). Chip „All”, „Active” i „Issues” usunięto: sekcje robią to samo bez klikania.
+
 `ListItem` pluginu (3 linie):
-- `leadingContent`: `Icon(memory | extension)` w kółku 40dp `secondaryContainer` (wbudowany / zewnętrzny); cd: „Built-in plugin" / „External plugin".
-- `headlineContent`: „Sunmi Printer" (`bodyLarge`).
-- `supportingContent`: linia 1 mono `sunmi.printer`; linia 2 „v3 · Built-in · 4 methods, 2 events" (plurals!).
-- `trailingContent`: `StatusLabel` **tylko gdy stan ≠ Active** (Active = brak etykiety; ograniczamy szum — M3: wyróżniaj wyjątki). Gdy plugin ma reguły, a filtr jest wyłączony: `StatusLabel(Warning, keyboard, "Filter off")` (sama ikona okazała się nieczytelna). Na compact etykiety statusu są **pod** supporting text (trzecia linia `supportingContent`), nie w `trailingContent` — trailing zwęża tekst do 4 linii; na expanded w panelu listy tak samo. Liczniki: zero pomijane („1 method", nie „1 method, 0 events").
-- Experimental bez opt-in: `StatusLabel(Warning, "Experimental · off")`; z opt-in: `StatusLabel(Warning, "Experimental")`.
-- „Capabilities" z listy usunięte (są w szczegółach); puste wartości nigdy nie renderowane.
+- `leadingContent`: `Icon(memory | extension)` w kółku 40dp `secondaryContainer` (wbudowany / zewnętrzny; wyciszony `surfaceContainerHigh` dla „Not supported”); cd: „Built-in plugin” / „External plugin”.
+- `headlineContent`: „Sunmi Printer” (`bodyLarge`).
+- `supportingContent`: linia 1 mono `sunmi.printer`; linia 2 „v3 · Built-in · 4 methods, 2 events” (plurals; zero pomijane). Dla „Not connected” id i neutralna etykieta stoją w jednej linii, bez liczników metod (o nieobecnym urządzeniu nie ma czego mówić).
+- Etykiety statusu **tylko wyjątki**: `StatusLabel(Warning, "Contract ignored")` (Problem), neutralne „Not connected”, `StatusLabel(Info, science, "Experimental")` (plugin eksperymentalny z opt-inem, w „Working”) i neutralne „Experimental · off” (tylko pod chipem Experimental). Active = brak etykiety. „Not supported” nie ma etykiety — niesie ją wyciszenie i nagłówek sekcji. Gdy plugin ma reguły, a filtr klawiatury jest wyłączony: `StatusLabel(Warning, keyboard, "Filter off")`. Etykiety są **pod** supporting text (trzecia linia), nie w `trailingContent`.
+- „Capabilities” z listy usunięte (są w szczegółach); puste wartości nigdy nie renderowane.
 
-Uzasadnienie: `PrimaryTabRow` — M3 Tabs: primary tabs pod top app barem dla głównych grup treści destynacji. `FilterChip` — M3 Chips: filtrowanie kolekcji; zastępuje przycisk „N hidden plugins". Grupowanie nagłówkami zamiast ukrywania: problemy widoczne bez akcji. Z listy znikają tylko **czyste definery**: pluginy bez własnych metod i eventów, których wszystkie zadeklarowane kontrakty są honorowane (`heldInterfaces`) — dziś to `interface.*`; ich treść jest w Interfaces. Plugin, który definiuje interfejs *i* ma własne API, zostaje na liście. Plugin, którego kontrakt został odrzucony („defined · ignored"), zostaje na liście zawsze, z `StatusLabel(Warning, "Contract ignored")`, i liczy się do filtra `Issues`.
+`BundleAppRow` (aplikacje z pluginami): nazwa aplikacji, `Version x`, stan („Connected · 2 plugins”, „Couldn't connect”, „Disconnected”, „Detected”, „No plugin”, „Not compatible”) i akcja „Open app info”; przyczyny błędów tłumaczone są na zdania (np. „Android refused to bind the app's plugin service…”). Aplikacja z problemem jest w sekcji „Needs attention”, reszta w „Plugin apps”.
 
-**Stany:** zatrzymany → `ServiceStoppedState`; pusto → `EmptyState(memory, "No plugins", "This build has no hardware plugins. Install a plugin bundle to add hardware.")`; filtr bez wyników → „No plugins match this filter" + `TextButton("Show all")`.
+Uzasadnienie: `PrimaryTabRow` — M3 Tabs: primary tabs pod top app barem dla głównych grup treści destynacji. Grupowanie nagłówkami zamiast ukrywania: stan widoczny bez akcji, a to, co nie dotyczy urządzenia, nie zajmuje ekranu. Z listy znikają tylko **czyste definery**: pluginy bez własnych metod i eventów, których wszystkie zadeklarowane kontrakty są honorowane (`heldInterfaces`) — dziś to `interface.*`; ich treść jest w Interfaces. Plugin, który definiuje interfejs *i* ma własne API, zostaje na liście. Plugin, którego kontrakt został odrzucony („defined · ignored”), zostaje na liście zawsze, z `StatusLabel(Warning, "Contract ignored")`, w sekcji „Needs attention”.
 
-**Compact vs expanded:** `NavigableListDetailPaneScaffold`. Compact/medium: lista pełnoekranowa, tap → szczegóły (push, predictive back). Expanded: lista 360dp (zakładki i chipy w panelu listy), szczegóły po prawej; wybrany wiersz `ListItemDefaults.colors(containerColor = secondaryContainer)` + kształt `large`; przy braku wyboru w panelu szczegółów `EmptyState(memory, "Select a plugin")`; domyślnie wybrany pierwszy element.
+**Stany:** zatrzymany → `ServiceStoppedState` („Start the service to see plugins and interfaces.”); pusto → `EmptyState(memory, "No plugins", "This build has no hardware plugins. Install a plugin bundle to add hardware.")`; chip bez wyników → „No plugins match this filter” + `TextButton("Show all")`.
 
-**Dostępność:** wiersz `clickable(onClickLabel = "Open plugin details")`, scalona semantyka: „Sunmi NFC, sunmi.nfc, version 1, built-in, not supported on this device". Chipy: `Role.RadioButton`-podobne `selected`. Nagłówki `heading()`.
+**Compact vs expanded:** Compact/medium: lista pełnoekranowa, tap → szczegóły (push; Back wraca do listy). Od 840dp lista 360dp (zakładki i chip w panelu listy), szczegóły po prawej; wybrany wiersz `ListItemDefaults.colors(containerColor = secondaryContainer)` + kształt `large`; przy braku wyboru w panelu szczegółów `EmptyState(memory, "Select a plugin")`.
+
+**Dostępność:** wiersz `clickable(onClickLabel = "Open plugin details")`, scalona semantyka: „Sunmi NFC, sunmi.nfc, v1 · Built-in, Not supported”. Nagłówek zwijanej sekcji: `Role.Button`, onClickLabel „Expand”/„Collapse”. Nagłówki `heading()`.
 
 ```
 compact                              expanded
 ┌──────────────────────────────┐  ┌────┬──────────────────────┬─────────────────────────────────┐
 │ Hardware [DEV]            ⚙  │  │[H] │ Hardware [DEV]     ⚙ │ Sunmi Printer                   │
-│  Plugins     Interfaces      │  │    │ Plugins  Interfaces  │ sunmi.printer · v3 · Built-in   │
-│  ━━━━━━━                     │  │ ▢  │ ━━━━━━               │ Overview Methods Events Interf. │
-│ [✓All 17][Active 11][Issues 4│  │    │ [✓All][Active][Issue │ ━━━━━━━━                        │
-│ Active · 11                  │  │ ▣  │ Active · 11          │ ┌─────────────────────────────┐ │
-│ (▣) Bluetooth ESC/POS Printer│  │Hard│ (▣) Bluetooth ESC/…  │ │ ✔ Active                    │ │
-│     bt.printer               │  │    │ (▣) Dymo M10 Postal… │ └─────────────────────────────┘ │
-│     v1 · External · 1 method │  │ ▢  │ (▣) MSR605X…     ⌨⚠ │ Settings                        │
-│ (▣) Dymo M10 Postal Scale    │  │    │ (▢) Sunmi Card Read… │ Cut the paper after…      (●━)  │
-│     dymo.m10                 │  │ ▢  │ (▢) Sunmi Device In… │ Beep when a print job…    (━○)  │
-│     v2 · External · 1 method,│  │    │▐(▢) Sunmi Printer   ▌│ High print density        (━○)  │
-│ (▣) MSR605X Card Reader… ⌨⚠ │  │    │ (▢) Sunmi Scanner    │ About                           │
-│ …                            │  │    │ …                    │ Capabilities  printer print …   │
-│ Not connected · 2            │  │    │ Not connected · 2    │                                 │
-│ (▢) Legacy Serial [⏻ Not con]│  │    │ (▢) Legacy… [Not co] │                                 │
-├──────────────────────────────┤  └────┴──────────────────────┴─────────────────────────────────┘
+│  Plugins 25  Interfaces 6    │  │    │ Plugins  Interfaces  │ sunmi.printer · v3 · Built-in   │
+│  ━━━━━━━━━━                  │  │ ▢  │ ━━━━━━               │ Overview Methods Events Interf. │
+│ Needs attention · 1          │  │    │ Needs attention · 1  │ ━━━━━━━━                        │
+│ (▣) Legacy Bridge [⚠Contract │  │ ▣  │ (▣) Legacy Bridge …  │ ┌─────────────────────────────┐ │
+│     ignored]                 │  │Hard│ Working · 7          │ │ Settings                    │ │
+│ Working · 7                  │  │    │ (▣) Bluetooth ESC/…  │ │ Cut the paper after…  (●━)  │ │
+│ (▣) Bluetooth ESC/POS Printer│  │ ▢  │ (▣) Dymo M10 Postal… │ │ Beep when a print job… (━○) │ │
+│     bt.printer               │  │    │ (▣) MSR605X…     ⌨⚠ │ └─────────────────────────────┘ │
+│     v1 · External · 1 method │  │ ▢  │▐(▢) Sunmi Printer   ▌│ About                           │
+│ (▣) MSR605X Card Reader… ⌨⚠ │  │    │ …                    │ Source  Built-in                │
+│ …                            │  │    │ Can be connected · 3 │                                 │
+│ Can be connected · 3         │  │    │ (▢) Legacy… [Not co] │                                 │
+│ (▢) Legacy Serial            │  │    │ Not for this device ⌄│                                 │
+│     legacy.printer [Not conn]│  │    │                      │                                 │
+│ Not for this device · 7    ⌄ │  │    │ [Experimental 2]     │                                 │
+│ [Experimental 2]             │  └────┴──────────────────────┴─────────────────────────────────┘
+├──────────────────────────────┤
 │ ▢Over ▣Hardw ▢Conn ▢Access   │
 └──────────────────────────────┘
 ```
@@ -709,13 +749,14 @@ Uzasadnienie: M3 Tabs — secondary tabs do podziału treści *wewnątrz* obszar
 1. **Status** — `Banner` wg stanu (kolejność sekcji Overview po weryfikacji na SS2222: Status → Settings → Keyboard filter → Experimental opt-in → About; numeracja poniżej zachowana z poprzedniej wersji):
    - Active: brak banera (pojedynczy `StatusLabel(Ok, "Active")` w nagłówku).
    - Not connected: `Banner(Neutral, "Hardware not connected", "This plugin starts working when its device is attached.")`.
-   - Not supported: `Banner(Error, "Not supported on this device", "This device doesn't have the hardware this plugin needs. Its methods can't be called.")`.
+   - Not supported: `Banner(Neutral, "Not supported on this device", "This device doesn't have the hardware this plugin needs. Its methods can't be called.")` — od rundy 9 neutralny (poziom „Nie dotyczy”), nie błąd.
+   - Contract ignored: `Banner(Warning, "Contract ignored", "This plugin defines an interface that HAL is not using. See the Interfaces tab.")` — jedyny stan pluginu na poziomie Problem.
    - Experimental (cały plugin): `Banner(Warning, "Experimental plugin", "Its methods may change or fail. They are off until you turn them on.")`.
 2. **Keyboard filter** (gdy `keyboardFilterRulesOf(pluginId)` niepuste) — `OutlinedCard`. Filtr to jedna usługa dostępności dla całego HAL: status jest globalny, karta w pluginie pokazuje tylko, *które urządzenia tego pluginu* filtr obejmuje (reguły = gotowe stringi z rejestru, wyświetlane bez parsowania). **Stan On** (np. SS2222): karta zwinięta do jednego `ListItem(leading keyboard, headline "Keyboard filter", supporting mono "USB 324F:0113", trailing StatusLabel(Ok, "On"))` + `TextButton("Accessibility settings")`; bez `FilledTonalButton` i bez akapitu pomocy — nic nie wymaga działania. **Stan Off** — pełna karta:
-   `ListItem(leading keyboard, headline "Keyboard filter", supporting "Stops this device from typing into other apps.", trailing StatusLabel(Ok "On" | Warning "Off"))`; `Text` mono „USB 0801:0003 · USB 1A86:7523" (overline „Matches"); gdy Off: `FilledTonalButton("Open accessibility settings", icon open_in_new)`; `bodySmall`: „Shows the Android setting only. Test with the device to confirm." Odświeżanie w `onResume`.
+   `ListItem(leading keyboard, headline "Keyboard filter", supporting "Stops this device from typing into other apps.", trailing StatusLabel(Ok "On" | Warning "Off"))`; `Text` mono „USB 0801:0003 · USB 1A86:7523" (overline „Matches"); gdy Off: `FilledTonalButton("Open accessibility settings", icon open_in_new)`; `bodySmall`: „Shows the Android setting only. Test with the device to confirm." Odświeżanie po powrocie do aplikacji. Tap otwiera `ACTION_ACCESSIBILITY_SETTINGS`; gdy urządzenie to blokuje (kiosk/MDM), aplikacja pokazuje `Snackbar("Couldn't open Android settings")`, oznacza wiersz jako Restricted i przechodzi do Settings → Device and permissions → Keyboard filter, gdzie jest instrukcja „How to turn it on”. Szczegóły działania filtra: [`keyboard-filter.md`](../spec/keyboard-filter.md).
 3. **Experimental opt-in** (gdy `desc.experimental` lub plugin ma jakąkolwiek metodę **lub event** experimental — dziś warunek pomija eventy; do poprawienia przy migracji) — `ListItem(leading science, headline "Experimental methods", supporting "2 methods and 1 event that may change or fail.", trailing Switch)`; Switch = `experimentalConfig.isPluginEnabled/enablePlugin/disablePlugin` (opt-in jest per plugin, nie per metoda). Baner „Experimental plugin" **tylko gdy `desc.experimental == true`** (cały plugin); dla pluginu częściowo experimental jest tylko ten wiersz (naprawia niespójność z listą). Gdy `experimentalConfig == null` — wiersz ukryty. Tekst banera zależy od przełącznika: off → „Its methods may change or fail. They are off until you turn them on."; on → „Its methods may change or fail. You turned them on for this device." Nagłówek pluginu w całości experimental ma `StatusLabel(Warning, science, "Experimental")` zamiast „Active".
 4. **Settings** — `SectionHeader "Settings"`, `ListItem(headline = tytuł, supporting = opis, trailing = Switch)` × n (treść z deskryptora). Switch zamiast Checkbox: zapis natychmiastowy. Opisy bywają długie (SS2222: 159 i 208 znaków, dwa zdania) — `supportingContent` **bez `maxLines`**, szerokość tekstu max 720dp, Switch wyrównany do góry wiersza (`ListItem` trzyliniowy), cały wiersz `toggleable`. Experimental i Settings współistnieją bez zależności: ustawienia działają niezależnie od opt-inu.
-5. **About** — `SectionHeader "About"`; `ListItem(overline "Source", headline "External app", supporting mono "dev.duma.android.hal.bundle.msr605x")`; `ListItem(overline "Capabilities", headline = FlowRow { SuggestionChip × n })` — pominięte, gdy puste **lub gdy jedyną wartością jest `pluginId`** (typowe dla realnych pluginów Sunmi). Chipy nieklikalne zastąpić `StatusLabel(Info)`, jeśli nie niosą akcji (M3: chip = element interaktywny) → **decyzja: `StatusLabel(Info)`**, nie chipy.
+5. **About** — `SectionHeader "About"`; `ListItem(overline "Source", headline "External app", supporting mono "dev.duma.android.hal.bundle.msr605x")`; dla pluginu z zewnętrznej aplikacji dodatkowo `ListItem(overline "App connection")` ze stanem połączenia (np. „Connected · 1 plugin”, „Couldn't connect”), wyjaśnieniem przyczyny i „Last connected …”; `ListItem(overline "Capabilities", headline = FlowRow { SuggestionChip × n })` — pominięte, gdy puste **lub gdy jedyną wartością jest `pluginId`** (typowe dla realnych pluginów Sunmi). Chipy nieklikalne zastąpić `StatusLabel(Info)`, jeśli nie niosą akcji (M3: chip = element interaktywny) → **decyzja: `StatusLabel(Info)`**, nie chipy.
 
 **Zakładka Methods:**
 Skala realna to 11–25+ metod w 2–6 grupach, więc nad listą: (1) gdy grup ≥ 2 — `Row(horizontalScroll)` z `FilterChip` per grupa („All 11", „Scanning 5", „Configuration 6"; single-select); (2) gdy metod ≥ 10 — `OutlinedTextField(leadingIcon = search, placeholder = "Filter methods")` filtrujący po nazwie i opisie (to nie `SearchBar` — filtr lokalny listy; przeniesione z (B) do (A)); (3) `TextButton("Expand all")` tylko gdy metod < 10. Nagłówki grup jako `stickyHeader`. Nagłówek `MethodCard` pokazuje nazwę **względem `pluginId`** (`trigger`, `query.getStatus`), bo pełne nazwy (`sunmi.printerx.printer.query.getStatus`) łamią się w mono na 2–3 linie; pełna nazwa jest w rozwinięciu jako `CopyableRow("Method", …)`. Gdy wszystkie metody mają to samo uprawnienie (SS2222: `sunmi.scanner.ss2222`) — raz nad listą, jak w 6.6. `SecondaryTabRow` na compact przy 4 zakładkach → `SecondaryScrollableTabRow(edgePadding = 16.dp)`, żeby licznik „Interfaces 1" nie był ucinany.
@@ -777,33 +818,47 @@ Overview (MSR605X)                  Methods (Sunmi Printer)
 
 ### 6.5 Hardware → Interfaces (lista)
 
-**Drzewo:** jak 6.3 (ta sama rama, zakładka Interfaces), bez chipów.
+**Drzewo:** jak 6.3 (ta sama rama, zakładka Interfaces), bez chipów; **runda 9, pkt 2C: dwie sekcje wg dostępności** zamiast jednej listy z czerwoną etykietą:
+```
+LazyColumn
+├ SectionHeader "Available · 2"                      (PL: Dostępne)                          — ma co najmniej jednego gotowego providera
+├ ListItem × n
+├ SectionHeader "Unavailable on this device · 4"     (PL: Niedostępne na tym urządzeniu)     — brak gotowego providera
+└ ListItem × n (wyciszone)
+```
 `ListItem`:
-- `leadingContent`: **[v2/A]** ikona urządzenia wg mapy z 5.5 (`print`, `barcode_scanner`…; fallback `schema`) w kółku 40dp.
-- `headlineContent`: „Printer" (nazwa czytelna z definera, np. z „[Interface] Printer" → „Printer"); fallback: id.
-- `supportingContent`: linia 1 mono `printer` ; linia 2 „Default: Sunmi Printer · 3 of 5 providers ready".
-- `trailingContent`: `StatusLabel(Error, "No provider")` gdy 0 gotowych (`light`); w innych przypadkach brak.
-Sortowanie: problemy na górze, potem alfabetycznie.
+- `leadingContent`: **[v2/A]** ikona urządzenia wg mapy z 5.5 (`print`, `barcode_scanner`…; fallback `schema`) w kółku 40dp; w sekcji „Unavailable” kółko wyciszone (`surfaceContainerHigh`).
+- `headlineContent`: „Printer” (nazwa czytelna z definera, np. z „[Interface] Printer” → „Printer”); fallback: id.
+- `supportingContent`: linia 1 mono `printer`; linia 2 — dostępny: „Default: Sunmi Printer · 3 of 5 providers ready”; niedostępny: neutralna wskazówka zamiast błędu, wg powodu: „Connect Sunmi Status Light” (provider istnieje, ale urządzenie niepodłączone), „Sunmi Status Light is switched off” (provider wyłączony przełącznikiem), „Nothing provides it on this device” (brak providera).
+- Etykieta: **tylko** `StatusLabel(Warning, "Provider off")` dla interfejsu, którego jedyny kłopot to wyłączony provider (poziom Problem). Dawna czerwona etykieta „No provider” zniknęła — brak providera to Stan, nie błąd.
+Sortowanie: w sekcji „Unavailable” najpierw interfejsy z wyłączonym providerem (Problem), potem alfabetycznie; w „Available” alfabetycznie.
 Stany: zatrzymany → `ServiceStoppedState`; pusto → `EmptyState(schema, "No interfaces", "No plugin defines an interface in this build.")`.
 Expanded: list-detail jak pluginy.
 
 ```
 ┌──────────────────────────────┐
 │ Hardware [DEV]            ⚙  │
-│  Plugins     Interfaces      │
-│              ━━━━━━━━━━      │
-│ (⬡) Light        [⛔No provid]│
-│     light                    │
-│     0 of 1 providers ready   │
+│  Plugins 25  Interfaces 6    │
+│              ━━━━━━━━━━━━    │
+│ Available · 2                │
 │ (⬡) Barcode Scanner          │
 │     barcodeScanner           │
 │     Default: Sunmi Scanner · │
 │     1 of 1 providers ready   │
-│ (⬡) Printer                  │
-│     printer                  │
-│     Default: Sunmi Printer · │
-│     3 of 5 providers ready   │
-│ …                            │
+│ (⬡) Demo                     │
+│     demo                     │
+│     Default: [Demo] Alpha ·  │
+│     2 of 2 providers ready   │
+│ Unavailable on this device · 2│
+│ (⬡) Light                    │
+│     light                    │
+│     Sunmi Status Light is    │
+│     switched off             │
+│     [⚠ Provider off]         │
+│ (⬡) Scale                    │
+│     scale                    │
+│     Connect Dymo M10 Postal  │
+│     Scale                    │
 └──────────────────────────────┘
 ```
 
@@ -834,17 +889,17 @@ LazyColumn
 - `headlineContent`: „Sunmi Printer" (nazwa pluginu, klikalna → Plugin detail przez `TextButton`-owy link w menu; patrz interakcje).
 - `supportingContent`: mono `sunmi.printer`; linia 2 = źródło (`Built-in` / `External` / `Unknown`) + stan złożony z **dwóch niezależnych osi** (dziś sklejonych w jeden status z precedencją `unsupported > unavailable > disabled > DEFAULT > available`): oś sprzętu — „Ready" (`available`) / `StatusLabel(Neutral, usb_off, "Not connected")` (`!available`); oś użytkownika — Switch (`enabled`). Przykłady: „Built-in · Ready", „External · Ready" + Switch off (bez słowa „Off" w tekście — niesie je Switch; w `stateDescription` „Off"), „Built-in · Not connected". Provider jednocześnie wyłączony i odłączony pokazuje oba fakty (dziś tylko „unavailable"). `priority N` **nie jest w wierszu**: priorytet rozstrzyga kolejność tylko do pierwszej ręcznej zmiany (reguła routingu: kolejność użytkownika → priority → external przed built-in → wersja); jest widoczny w Plugin detail → Interfaces → Provides.
 - `trailingContent`: `Switch` = **preferencja użytkownika** (on/off), z `thumbContent` ikoną `check` gdy on. Dla „Not connected": Switch pozostaje aktywny i pokazuje faktyczne ustawienie, a stan sprzętu niesie `StatusLabel(Neutral, usb_off, "Not connected")` w supporting — kontrolka = ustawienie, etykieta = stan; nic nie jest wyszarzane alfą.
-- Unsupported (`!ref.supported`): brak strzałek i Switcha; `trailingContent = StatusLabel(Error, block, "Not supported")`. Uwaga implementacyjna: dziś unsupported uczestniczą w kolejności i mają aktywne kontrolki, a `setInterfaceOrder(interfaceId, ids)` przyjmuje **pełną** listę id — UI wysyła kolejność sekcji Order + id unsupported doklejone na końcu w dotychczasowej kolejności względnej; ich `enabled` nie jest zmieniane.
+- Unsupported (`!ref.supported`): brak strzałek i Switcha; etykieta `StatusLabel(Neutral, block, "Not supported")` (od rundy 9 neutralna — poziom „Nie dotyczy”). Uwaga implementacyjna: dziś unsupported uczestniczą w kolejności i mają aktywne kontrolki, a `setInterfaceOrder(interfaceId, ids)` przyjmuje **pełną** listę id — UI wysyła kolejność sekcji Order + id unsupported doklejone na końcu w dotychczasowej kolejności względnej; ich `enabled` nie jest zmieniane.
 
 **Decyzja otwarta (właściciel): tabela czasowników.** Szablon ogólny działa dla każdego interfejsu, także nieznanego. Opcjonalnie dla znanych interfejsów można go nadpisać tekstem zadaniowym: `printer` → nagłówek „Used for printing" + „Apps print on the first one that is on and connected."; `barcodeScanner` → „Used for scanning"; `magneticCardReader` → „Used for reading cards"; `scale` → „Used for weighing"; `light` → „Used for the status light"; pozostałe → szablon. Koszt: tylko stringi (po 2 na interfejs, do tłumaczenia i utrzymania przy każdym nowym interfejsie). **Nierozstrzygnięte — makiety V2A pokazują szablon ogólny.**
 
-Uzasadnienie: M3 nie definiuje komponentu reorder; przyciski ikonowe są wzorcem w pełni dostępnym (brak zależności od gestu — WCAG 2.5.1/2.5.7 Dragging Movements). Drag-and-drop z uchwytem `drag_handle` to opcjonalne ulepszenie (B). Zmiany zapisują się natychmiast; po zmianie domyślnego: `Snackbar("Sunmi Printer is now the default for printer")` z akcją `Undo` (przywraca poprzednią kolejność — operacja odwracalna, więc Snackbar+Undo zamiast dialogu, zgodnie z M3).
+Uzasadnienie: M3 nie definiuje komponentu reorder; przyciski ikonowe są wzorcem w pełni dostępnym (brak zależności od gestu — WCAG 2.5.1/2.5.7 Dragging Movements). Drag-and-drop z uchwytem `drag_handle` to opcjonalne ulepszenie (B). Zmiany zapisują się natychmiast, bez dialogu; wynik widać od razu (etykieta „Default” przechodzi na nowy pierwszy wiersz). Snackbar z akcją `Undo`, przewidziany w projekcie, nie został wdrożony: operacja jest odwracalna tą samą strzałką lub przełącznikiem.
 
 `customActions` na wierszu: „Move up", „Move down", „Turn off/on", „Open plugin" — TalkBack nie musi trafiać w małe cele.
 
 **Zakładka Methods / Events:** `MethodCard` jak w 6.4 (z etykietami Super/Experimental, jeśli deskryptor metody je ustawia — dziś ekran interfejsu ich nie pokazuje); dodatkowa etykieta `StatusLabel(Info, "Needs: escpos")` (neutralna, nie zielona) wyliczana jak w kodzie: pierwsza cecha kontraktu, której `methods` zawiera nazwę metody. Zakładka Events tylko gdy `contract.events` niepuste; brak metod → „No methods". „Permission" pokazane raz nad listą, gdy identyczne dla wszystkich: `CopyableRow("Permission for all methods", "printer")`.
 
-**Stany:** „No implementors" → `EmptyState(extension, "No providers", "No installed plugin implements printer. Calls to printer.* will fail.")`; `pluginRegistry == null` → `ServiceStoppedState`; nieznane id (`getInterfaceContract == null`) → `EmptyState(error, "Interface not available", …, Button("Back to interfaces"))`.
+**Stany:** „No providers” (brak implementorów) → `EmptyState(extension, "No providers", "No installed plugin implements printer. Calls to printer.* will fail.")`; `pluginRegistry == null` → `ServiceStoppedState`; nieznane id (`getInterfaceContract == null`) → `EmptyState(error, "Interface not available", …, Button("Back to interfaces"))`.
 
 **Expanded:** panel szczegółów; `ProviderRow` z `Row` strzałek; treść max 720dp.
 
@@ -876,25 +931,42 @@ compact                                 expanded (panel szczegółów)
 └──────────────────────────────┘
 ```
 
-### 6.7 Access → Tokens (lista + szczegóły)
+### 6.7 Access → Tokens i Requests (lista + szczegóły)
 
-**Cel:** kto ma dostęp; unieważnienie.
+**Cel:** kto ma dostęp i kto o niego prosił; unieważnienie. **Stan po rundzie 9 (pkt 3, wariant A):** Access ma **dwie zakładki — Tokens i Requests** — oraz wiersz-link „Access policies” (PL: Zasady przyznawania dostępu) na górze listy. Super uprawnienia i device key przeniesiono do Settings → Security (6.8); dawna zakładka „Sign-in” nie istnieje. Zakładka Requests to historia próśb o dostęp (improvement #11 z [`usprawnienia.md`](usprawnienia.md)).
 
 **Drzewo (lista):**
 ```
 Scaffold(TopAppBar "Access")
-├ PrimaryTabRow: "Tokens 4" | "Sign-in"      — [v2/A] licznik w etykiecie
-└ PullToRefreshBox { LazyColumn }        — M3 pull-to-refresh zastępuje SwipeRefreshLayout
-   └ SwipeToDismissBox(enableDismissFromStartToEnd = false) { ListItem } × n
+├ PrimaryTabRow: "Tokens 4" | "Requests"      — [v2/A] licznik w etykiecie Tokens (PL: Tokeny | Prośby)
+├ [Tokens, ładowanie] LinearProgressIndicator pod zakładkami
+└ Column
+   ├ PoliciesLink — ListItem(leading shield, headline "Access policies", trailing chevron_right) + HorizontalDivider
+   │      cały wiersz klikalny, onClickLabel "Open Settings, Security" → Settings → Security
+   └ treść zakładki (LazyColumn):
+      Tokens:   SwipeToDismissBox(tylko end→start) { ListItem } × n
+      Requests: chipy filtra → grupy po dniach → ListItem × n → notka o retencji
 ```
-`ListItem` tokenu (3 linie):
-- `leadingContent`: `Icon(android | language | dns)` w kółku 40dp (typ klienta; cd „Android app" / „Web app" / „Service").
-- `headlineContent`: „Acme Cashier".
-- `supportingContent`: linia 1 mono `com.acme.cashier` lub `https://pos.example-shop.com`; linia 2 „3 permissions · Expires in 21 h" | „Never expires" (bez powtarzania „Full access" — niesie to etykieta) | „Service methods only · Expires in 1 h".
-- `trailingContent`: `StatusLabel(Warning, all_inclusive, "Full access")` dla `*`; inaczej brak.
-- Swipe (end→start): tło `errorContainer`, `Icon(key_off)` + „Revoke"; puszczenie **nie usuwa**, tylko otwiera dialog revoke i wraca (`confirmValueChange = { false }`).
+Wiersz „Access policies” jest wspólny dla obu zakładek i zawsze widoczny (także przy pustej liście i zatrzymanym serwisie); zastępuje dawną zakładkę „Sign-in”, bo zasady przyznawania dostępu są ustawieniami, a nie elementem codziennej pracy z tokenami.
 
-Uzasadnienie: M3 Lists — swipe jako skrót wyłącznie obok widocznej alternatywy. Alternatywy: (1) przycisk `Revoke access` w szczegółach; (2) `customActions = [CustomAccessibilityAction("Revoke access")]` na wierszu. Podpowiedź „Swipe to revoke" usunięta.
+**Tokens.** `ListItem` tokenu (3 linie):
+- `leadingContent`: `Icon(android | language | dns)` w kółku 40dp (typ klienta; cd „Android app” / „Web app” / „Service”).
+- `headlineContent`: „Acme Cashier”.
+- `supportingContent`: linia 1 mono `com.acme.cashier` lub `https://pos.example-shop.com`; linia 2 „3 permissions · Expires in 21 h” | „Never expires” (bez powtarzania „Full access” — niesie to etykieta) | „Service methods only · Expires in 1 h”.
+- `trailingContent`: `StatusLabel(Warning, all_inclusive, "Full access")` dla `*`; inaczej brak.
+- Swipe (end→start): tło `errorContainer`, `Icon(key_off)` + „Revoke”; puszczenie **nie usuwa**, tylko otwiera dialog revoke i wraca.
+
+Uzasadnienie: M3 Lists — swipe jako skrót wyłącznie obok widocznej alternatywy. Alternatywy: (1) przycisk `Revoke access` w szczegółach; (2) `customActions = [CustomAccessibilityAction("Revoke access")]` na wierszu. Podpowiedź „Swipe to revoke” usunięta.
+
+**Requests** (`ui/access/RequestsUi.kt`). Historia próśb, które wymagały odpowiedzi osoby przy urządzeniu:
+```
+LazyColumn
+├ Row(horizontalScroll) FilterChip × 5: "All 12" · "Allowed 5" · "Denied 3" · "Timed out 2" · "Not shown 2"     (PL: Wszystkie · Zezwolone · Odrzucone · Bez odpowiedzi · Niepokazane)
+├ SectionHeader "Today" | "Yesterday" | data      — grupy po dniach, najnowsze na górze
+├ ListItem(headline client id, supporting mono tożsamość + "Allowed for today" | "Always allowed" | "Denied" | "Timed out" | "Cancelled — the app gave up" | "Not shown — no permission to display")
+└ Text(bodySmall) "Keeps the last 50 requests from the past 30 days."
+```
+Szczegóły prośby („Access request”): sekcje Outcome (Result, Time, Waited, Shown as: „Dialog over other apps” | „Dialog opened from the notification” | „Notification (nobody opened it)” | „Could not be shown”) i „Asked for” (lista uprawnień jak w 6.10), Client ID; przy „Not shown” wyjaśnienie i przycisk „Open device setup” (→ Settings → Device and permissions). Stany: pusto → `EmptyState(history, "No access requests yet", "Requests that needed a person's answer are listed here.")`; filtr bez wyników → „No requests match this filter” + „Show all”. Filtr „Not shown” jest celem wiersza „N access requests were not shown” z Needs attention.
 
 **Token detail** (panel szczegółów / ekran na compact):
 ```
@@ -908,47 +980,68 @@ Scaffold(TopAppBar(arrow_back, title = "Acme Cashier"))
    ├ SectionHeader "Permissions"
    ├ PermissionList (6.10) — albo ListItem("Service methods only", supporting "Can call system.* only.")
    ├ SectionHeader "Grant"
-   ├ ListItem(overline "Granted", headline "29 Nov 2026, 07:15", supporting "By a person on this device" | "Service key dev-42" | "Device key")
-   ├ ListItem(overline "Expires", headline "Never" | "1 Dec 2026, 06:15", supporting "in 21 h")
+   ├ ListItem(overline "Granted", headline "29 Nov 2026, 07:15", supporting "by a person on this device" | "by service key dev-42" | "by device key")
+   ├ ListItem(overline "Expires", headline "Never" | "1 Dec 2026, 06:15 (in 21 h)")
    ├ ListItem(overline "Token", headline mono "hal_c…12e90")
    └ OutlinedButton("Revoke access", icon key_off, colors = contentColor error, border error)   — fillMaxWidth na compact
 ```
 Daty: `DateUtils`/`DateTimeFormatter` w locale urządzenia + czas względny.
 
-**Stany:** pusto → `EmptyState(key, "No active tokens", "Apps appear here after they are granted access.")`; zatrzymany → `ServiceStoppedState`; ładowanie (Room, IO) → `LinearProgressIndicator` pod zakładkami (M3: linear dla ładowania treści obszaru); po revoke → `Snackbar("Access revoked for pos-frontend")` (bez Undo — unieważnienie jest natychmiastowe i nieodwracalne, dlatego wcześniej dialog).
+**Stany:** pusto → `EmptyState(key, "No active tokens", "Apps appear here after they are granted access.")`; zatrzymany → `ServiceStoppedState` („Start the service to see access tokens.”) tylko w Tokens — Requests i „Access policies” działają bez serwisu; ładowanie (Room, IO) → `LinearProgressIndicator` pod zakładkami; token już nieistniejący → `EmptyState(error, "Token not found", "It may have been revoked or may have expired.")` + „Back to tokens”; po revoke → `Snackbar("Access revoked for pos-frontend")` (bez Undo — unieważnienie jest natychmiastowe i nieodwracalne, dlatego wcześniej dialog).
 
-**Expanded:** list-detail; po revoke wybór przechodzi na następny token.
+**Expanded:** list-detail dla **obu** zakładek (lista 360dp z zakładkami i wierszem „Access policies”, panel szczegółów max 840dp), więc układ nie skacze między zakładkami; po revoke wybór przechodzi na następny token.
 
 ```
-compact lista                        compact szczegóły
+Tokens, compact lista                compact szczegóły
 ┌──────────────────────────────┐   ┌──────────────────────────────┐
 │ Access [DEV]              ⚙  │   │ ← Acme Cashier               │
-│  Tokens      Sign-in         │   │ ┌──────────────────────────┐ │
-│  ━━━━━━                      │   │ │ ⚠ Full access            │ │
-│ (🌐) pos-frontend            │   │ │ This client can call     │ │
-│     https://pos.example-shop…│   │ │ every method except…     │ │
-│     3 permissions · Expires  │   │ └──────────────────────────┘ │
-│     in 21 h                  │   │ Client                       │
-│ (🤖) Acme Cashier [∞ Full ac]│   │ TYPE     Android app         │
-│     com.acme.cashier         │   │ PACKAGE  com.acme.cashier  ⧉ │
-│     Full access · Never exp… │   │ SIGNING CERTIFICATE          │
-│ (🌐) dev-portal-test         │   │ 3fa91c0b7de4…                │
-│     http://localhost:5173    │   │ Permissions                  │
-│     Service methods only ·   │   │ ∞ Everything  *              │
-│     Expires in 1 h           │   │ Grant                        │
-│ (▤) label-printer-bridge     │   │ GRANTED 29 Nov 2026, 07:15   │
-│     dev.duma.labelbridge     │   │ By a person on this device   │
-│     8 permissions · Expires  │   │ EXPIRES Never                │
-│     in 23 days               │   │ TOKEN   hal_c…12e90          │
-├──────────────────────────────┤   │ [ ⚿ Revoke access          ] │
-│ ▢Over ▢Hardw ▢Conn ▣Access   │   └──────────────────────────────┘
+│  Tokens 4     Requests       │   │ ┌──────────────────────────┐ │
+│  ━━━━━━━━                    │   │ │ ⚠ Full access            │ │
+│ 🛡 Access policies         › │   │ │ This client can call     │ │
+│ ──────────────────────────── │   │ │ every method except…     │ │
+│ (🌐) pos-frontend            │   │ └──────────────────────────┘ │
+│     https://pos.example-shop…│   │ Client                       │
+│     3 permissions · Expires  │   │ TYPE     Android app         │
+│     in 21 h                  │   │ PACKAGE  com.acme.cashier  ⧉ │
+│ (🤖) Acme Cashier [∞ Full ac]│   │ SIGNING CERTIFICATE          │
+│     com.acme.cashier         │   │ 3fa91c0b7de4…                │
+│     Never expires            │   │ Permissions                  │
+│ (🌐) dev-portal-test         │   │ ∞ Everything  *              │
+│     http://localhost:5173    │   │ Grant                        │
+│     Service methods only ·   │   │ GRANTED 29 Nov 2026, 07:15   │
+│     Expires in 1 h           │   │ by a person on this device   │
+│ (▤) label-printer-bridge     │   │ EXPIRES Never                │
+│     dev.duma.labelbridge     │   │ TOKEN   hal_c…12e90          │
+│     8 permissions · Expires… │   │ [ ⚿ Revoke access          ] │
+├──────────────────────────────┤   └──────────────────────────────┘
+│ ▢Over ▢Hardw ▢Conn ▣Access   │
+└──────────────────────────────┘
+
+Requests, compact lista
+┌──────────────────────────────┐
+│ Access [DEV]              ⚙  │
+│  Tokens 4     Requests       │
+│               ━━━━━━━━━      │
+│ 🛡 Access policies         › │
+│ [All 5][Allowed 2][Denied 1]…│
+│ Today                        │
+│ pos-frontend                 │
+│ https://pos.example-shop.com │
+│ Allowed for today · 09:12    │
+│ unknown-client               │
+│ Not shown — no permission to │
+│ display · 08:40              │
+│ Keeps the last 50 requests…  │
+├──────────────────────────────┤
+│ ▢Over ▢Hardw ▢Conn ▣Access   │
 └──────────────────────────────┘
 ```
 
-### 6.8 Access → Sign-in (bezpieczeństwo autoryzacji)
+### 6.8 Settings → Security (dawniej Access → Sign-in)
 
-**Cel:** zasady nadawania dostępu: super przez dialog, device key.
+**Cel:** zasady nadawania dostępu: super przez dialog, device key. **Runda 9, pkt 3:** te dwa ustawienia przeniesiono z zakładki „Sign-in” w Access do grupy „Security” w Settings (6.9); w Access zostaje tylko wiersz-link „Access policies” (6.7), który tam prowadzi. Powód: to rzadko zmieniane ustawienia, a nie codzienna praca z tokenami, i dzięki temu Access ma dwie zakładki o jednym charakterze (kto ma dostęp, kto prosił).
 
+Zawartość grupy (`ui/settings/SecurityUi.kt`) bez zmian względem dawnej zakładki:
 ```
 LazyColumn (max 840dp)
 ├ SectionHeader "Access requests"
@@ -966,15 +1059,14 @@ LazyColumn (max 840dp)
      │      IconButton(content_copy, cd "Copy key")
      └ Text(bodySmall) "Unique to this device. Anyone with this key can grant themselves access — share it only with apps you trust."
 ```
-Włączenie super: `AlertDialog(icon = admin_panel_settings, title = "Allow super permissions in requests?", text = "People using this device will be able to approve access to sensitive methods, such as raw printer commands or writing cards.", confirm = "Allow", dismiss = "Cancel")` — podniesienie uprawnień wymaga potwierdzenia (M3 Dialogs: decyzje o istotnych skutkach); wyłączenie — bez dialogu.
-Kopiowanie: `ClipData` z `ClipDescription.EXTRA_IS_SENSITIVE = true`; `Snackbar("Device key copied")` (< API 33). Klucz maskuje się ponownie w `onStop`. `FLAG_SECURE` na oknie, gdy klucz jest odsłonięty — do decyzji (utrudnia screenshot testy na urządzeniu; Roborazzi bez wpływu).
-Zakładka Sign-in **działa także przy zatrzymanym serwisie** (jak dziś Security).
+Włączenie super: `AlertDialog(title = "Allow super permissions in requests?", text = "People using this device will be able to approve access to sensitive methods, such as raw printer commands or writing cards.", confirm = "Allow", dismiss = "Cancel")` — podniesienie uprawnień wymaga potwierdzenia (M3 Dialogs: decyzje o istotnych skutkach); wyłączenie — bez dialogu.
+Kopiowanie: `ClipData` z `EXTRA_IS_SENSITIVE = true` (API 33+; na starszych własny klucz o tej nazwie); `Snackbar("Device key copied")`. Klucz maskuje się ponownie w `ON_STOP` (po opuszczeniu ekranu), a gdy jest odsłonięty, okno ma `FLAG_SECURE` (brak zrzutów ekranu); flaga jest zawsze zdejmowana przy wyjściu z ekranu (`SecurityHost`).
+Grupa działa **także przy zatrzymanym serwisie** (stan czyta bezpośrednio z konfiguracji, nie z serwisu).
 
 ```
 ┌──────────────────────────────┐
-│ Access [DEV]              ⚙  │
-│  Tokens      Sign-in         │
-│              ━━━━━━━         │
+│ ← Security                   │
+├──────────────────────────────┤
 │ Access requests              │
 │ 🛡 Allow super permissions   │
 │   in requests          (━○)  │
@@ -993,49 +1085,70 @@ Zakładka Sign-in **działa także przy zatrzymanym serwisie** (jak dziś Securi
 └──────────────────────────────┘
 ```
 
-### 6.9 Settings, Device setup, About
+### 6.9 Settings: hub z pięcioma grupami
 
-**Settings** (`TopAppBar(arrow_back, "Settings")`, pełnoekranowo nad nawigacją — bar/rail ukryty; M3: ekrany drugiego poziomu bez nawigacji głównej na compact; na expanded rail może zostać — przyjąć: **ukryty wszędzie**, prościej):
+**Runda 9, pkt 7 (wariant A).** Settings to hub pięciu grup; każda ma w wierszu jednolinijkowe podsumowanie stanu. Dawny płaski ekran „Device setup + About” i wiersz „Open web demo” zniknęły (demo jest na Overview, 6.1). Kod: `ui/settings/SettingsScreen.kt`, `SettingsGroup.kt`, `SecurityUi.kt`.
+
+**Hub** (`TopAppBar(arrow_back, "Settings")`, pełnoekranowo nad nawigacją — bar/rail ukryty wszędzie):
+
+| Grupa (EN / PL) | Ikona | Podsumowanie w wierszu | Zawartość |
+|---|---|---|---|
+| Device and permissions / Urządzenie i uprawnienia | `phone_android` | „Everything granted” albo „2 things to set up” | wiersze Notifications, Show over other apps, Keyboard filter (niżej) |
+| Security / Bezpieczeństwo | `shield` | „Super: off · Key: on” | super uprawnienia i device key (6.8) |
+| Widget and tile / Widżet i kafel | `widgets` | „Requests on the widget: on” | przełącznik „Show recent access requests on the widget” (prywatność ekranu głównego) oraz informacja o kaflu Szybkich ustawień |
+| For developers / Dla programistów | `code` | „Port 8400 · local only” | **tylko build DEV** (+ `DevBadge`): wiersz „Server settings” (osobny ekran, 6.2.2) i „API documentation” (link do `protocol-http.md` w przeglądarce) |
+| About / O aplikacji | `info` | numer wersji | wersja, wariant, „Diagnostics report” |
+
+W buildach stable grupa „For developers” nie istnieje (4 grupy); linki do niej (m.in. z wiersza „Service is reachable from the network”) są ignorowane.
+
+**Układ.** Telefon: hub jest listą (wiersz = ikona, nazwa, podsumowanie, chevron); tap **pushuje stronę grupy** (`TopAppBar(arrow_back, nazwa grupy)`), Back wraca do hubu. Od 840dp: hub jako lista 360dp po lewej z zaznaczoną grupą (`secondaryContainer`), strona grupy po prawej (max 840dp, nazwa grupy jako nagłówek w panelu); domyślnie wybrana „Device and permissions”. Stabilne cele wejścia: onboarding, „Needs attention” i długi tap w kafel prowadzą do **Device and permissions** (`settings/device-setup`), skrót launchera „Device setup” tak samo; widżet może prowadzić do dowolnej grupy (`settings/<group>`).
+
+**Device and permissions** — każdy wiersz ma stan także wtedy, gdy wszystko jest w porządku:
 ```
 LazyColumn (max 840dp)
-├ SectionHeader "Device setup"
-   — [v2/A] każdy wiersz Device setup ma stan także wtedy, gdy wszystko jest w porządku: StatusLabel(Ok, "Allowed" | "On"), a dla filtra klawiatury dodatkowo "Used by 3 plugins" w supporting
 ├ ListItem(leading notifications, "Notifications", supporting "Shows access requests and service status.",
 │          trailing StatusLabel(Ok "Allowed") | FilledTonalButton("Allow"))
 ├ ListItem(leading layers, "Show over other apps", supporting "Shows access requests on top of the app that asks. Without it they arrive as notifications.",
 │          trailing StatusLabel(Ok "Allowed") | FilledTonalButton("Allow"))
-├ ListItem(leading keyboard, "Keyboard filter", supporting "Stops scanners and card readers from typing into other apps. Used by MSR605X Card Reader/Writer, Sunmi Card Reader.",
-│          trailing StatusLabel(Ok "On") | FilledTonalButton("Turn on"))        [ukryty, gdy żaden plugin nie ma reguł]
-├ SectionHeader "About"
-├ ListItem(leading = kafel ze znakiem 40dp, headline "HAL Service", supporting "Version 0.0.13 (16)")
-├ ListItem(overline "Build", headline "Generic · Development", trailing DevBadge)
-├ ListItem(leading open_in_new, "Open web demo", supporting "hal.duma.dev")       → brak przeglądarki: Snackbar("No browser available")
-└ ListItem(leading description, "Open-source licenses")     (B — jeśli potrzebne)
+└ ListItem(leading keyboard, "Keyboard filter", supporting "Stops scanners and card readers from typing into other apps. Used by MSR605X Card Reader/Writer, Sunmi Card Reader.",
+           trailing StatusLabel(Ok "On") | FilledTonalButton("Turn on"))      [ukryty, gdy żaden plugin nie zgłasza reguł]
 ```
-Przycisk w `trailingContent` zamiast osobnego wiersza z szarym przyciskiem: stan i akcja w jednym miejscu. Na compact, gdy tekst + przycisk się nie mieszczą (duża czcionka), przycisk przechodzi pod supporting text (`ListItem` trzyliniowy z przyciskiem w `supportingContent`).
+„Used by …” wymienia nazwy pluginów (do dwóch), a dla większej liczby „Used by 3 plugins.”. Wiersz Notifications jest pomijany poniżej Androida 13. Na compact przycisk jest pod supporting text, od 840dp w `trailingContent`. **Restricted (improvement #4):** gdy urządzenie nie pozwala aplikacjom otworzyć ustawienia (kiosk/MDM), wiersz pokazuje `StatusLabel(Neutral, lock, "Restricted")`, wyjaśnienie dla administratora i wiersz „How to turn it on”, który otwiera arkusz (`ModalBottomSheet`) z poleceniem `adb` i pakietem; po przejściu przez ograniczenie „Try opening settings again”. Podsumowanie grupy liczy brakujące wiersze („N things to set up”). Wiersz wskazany linkiem jest przewijany do widoku i podświetlany na 2 s.
 
-Akcje: Notifications → `rememberLauncherForActivityResult(RequestPermission)`; po trwałej odmowie → ustawienia powiadomień aplikacji. Overlay → `ACTION_MANAGE_OVERLAY_PERMISSION` z `package:`; Keyboard filter → `ACTION_ACCESSIBILITY_SETTINGS`. Stan odświeżany w `ON_RESUME` (`LifecycleResumeEffect`).
+Akcje: Notifications → `RequestPermission`; po trwałej odmowie → ustawienia powiadomień aplikacji. Overlay → `ACTION_MANAGE_OVERLAY_PERMISSION` z `package:`; Keyboard filter → `ACTION_ACCESSIBILITY_SETTINGS`. Gdy system odmawia otwarcia ustawienia → `Snackbar("Couldn't open Android settings")` i oznaczenie wiersza jako Restricted. Stan odświeżany po każdym powrocie do aplikacji (`ON_RESUME`).
+
+**About:** `ListItem(leading kafel ze znakiem 40dp, "HAL Service", "Version 0.0.15 (18)")`; `ListItem(overline "Build", headline "Generic · Development", trailing DevBadge)` (wariant: Generic/Sunmi · Development/Stable); `ListItem(leading description, "Diagnostics report", supporting "Copy or share the device state for support.", trailing chevron_right)` → ekran raportu (kopiuj / udostępnij).
 
 ```
-┌──────────────────────────────┐
-│ ← Settings                   │
-├──────────────────────────────┤
-│ Device setup                 │
-│ 🔔 Notifications  [✔ Allowed]│
-│   Shows access requests and… │
-│ ▤ Show over other apps       │
-│   Shows access requests on   │
-│   top of the app…   [Allow]  │
-│ ⌨ Keyboard filter  [Turn on] │
-│   Stops scanners and card…   │
-│ About                        │
-│ [H] HAL Service              │
-│     Version 0.0.13 (16)      │
-│ BUILD                        │
-│ Generic · Development  [DEV] │
-│ ↗ Open web demo              │
-└──────────────────────────────┘
+Telefon: hub                         Telefon: Device and permissions
+┌──────────────────────────────┐   ┌──────────────────────────────┐
+│ ← Settings                   │   │ ← Device and permissions     │
+├──────────────────────────────┤   ├──────────────────────────────┤
+│ 📱 Device and permissions    │   │ 🔔 Notifications  [✔ Allowed]│
+│    Everything granted      › │   │   Shows access requests and… │
+│ 🛡 Security                  │   │ ▤ Show over other apps       │
+│    Super: off · Key: off   › │   │   Shows access requests on   │
+│ ▦ Widget and tile            │   │   top of the app…            │
+│    Requests on the widget: on│   │   [Allow]                    │
+│ </> For developers [DEV]   › │   │ ⌨ Keyboard filter            │
+│    Port 8400 · local only    │   │   Stops scanners and card…   │
+│ ⓘ About                    › │   │   [Turn on]                  │
+│    Version 0.0.15 (18)       │   │                              │
+└──────────────────────────────┘   └──────────────────────────────┘
+
+Tablet / FLEX 3 (od 840dp): hub 360dp │ strona grupy
+┌─────────────────────────┬──────────────────────────────────────┐
+│ ▣ Device and permissions│ Security                             │
+│ 🛡 Security      (zazn.)│ Access requests                      │
+│ ▦ Widget and tile       │ 🛡 Allow super permissions… (━○)     │
+│ </> For developers [DEV]│ Device key                           │
+│ ⓘ About                 │ ⚿ Sign in with device key   (●━)     │
+└─────────────────────────┴──────────────────────────────────────┘
 ```
+
+#### 6.9.1 Server settings w hubie
+
+Server settings (6.2.2) są **osobnym ekranem** pushowanym z grupy „For developers” (`Screen.ServerSettings`), nie modalem ani dialogiem: wariant z dialogiem pełnoekranowym/560dp odrzucono w rundzie 9 (pkt 5), makiety `R9-09` i `R9-10` są nieaktualne.
 
 ### 6.10 Dialog zgody (Grant request) — overlay i Activity
 
@@ -1204,14 +1317,14 @@ Scaffold (bez nawigacji; bottomBar = Row z przyciskami)
 
 | Stan | Gdzie | Realizacja |
 |---|---|---|
-| Serwis zatrzymany | Hardware, Connections, Access/Tokens, szczegóły | `ServiceStoppedState` z `Button("Start service")` — start możliwy z każdego miejsca; Overview: StatusCard neutralna, bez Endpoints/Summary; Access/Sign-in i Settings działają normalnie |
+| Serwis zatrzymany | Hardware, Connections, Access/Tokens, szczegóły | `ServiceStoppedState` z `Button("Start service")` — start możliwy z każdego miejsca; Overview: wyśrodkowany hero (6.1) bez Connect/Summary; Access/Requests, „Access policies” i Settings działają normalnie |
 | Uruchamianie | Overview; przycisk w `ServiceStoppedState` | `LinearProgressIndicator` indeterminate + przycisk disabled „Starting…"; timeout 5 s → Failed |
-| Błąd startu | Overview | StatusCard `errorContainer`, „Couldn't start", `Button("Try again")` |
+| Błąd startu / nieoczekiwane zatrzymanie | Overview | hero w tonie error: „Couldn't start” + `Button("Try again")` albo „Service stopped unexpectedly” + zapisany komunikat; link „Diagnostics report” |
 | Pusto | listy | `EmptyState` z ikoną, tytułem, zdaniem wyjaśnienia |
 | Ładowanie | Tokens (Room) | `LinearProgressIndicator` pod zakładkami; brak szkieletów |
 | Nie znaleziono | szczegóły | `EmptyState(error, …)` + powrót |
 | Błąd akcji | wszędzie | `Snackbar` z opisem i ewentualnie „Retry" |
-| Sukces akcji | kopiowanie, zapis, revoke, reorder | `Snackbar` (reorder z `Undo`) |
+| Sukces akcji | kopiowanie, zapis, revoke | `Snackbar`; zmiana kolejności providerów bez snackbara (widać ją od razu) |
 
 ### 6.15 Kluczowe stringi (EN, do `strings.xml`)
 
@@ -1223,7 +1336,8 @@ Scaffold (bez nawigacji; bottomBar = Row z przyciskami)
 | `status_stopped_body` | Apps can't reach hardware until you start the service. |
 | `action_start` / `action_stop` / `action_retry` | Start service / Stop / Try again |
 | `attention_title` | Needs attention |
-| `attention_interface_title` / `_body` | %1$s has no working provider / %2$s is not connected. Apps calling %3$s.* will fail. |
+| `attention_interface_off_title` / `_body` | %1$s: its provider is switched off / %1$s is ready but switched off. Apps calling %2$s.* will fail until you turn it on. |
+| `attention_interface_wanted_title` / `_body` | %1$s has no provider / %1$s has access to it, but nothing provides it. Apps calling %2$s.* will fail. |
 | `attention_empty` | Nothing needs attention |
 | `connect_title` | Connect |
 | `plugin_state_active` / `_not_connected` / `_not_supported` / `_experimental` / `_experimental_off` | Active / Not connected / Not supported / Experimental / Experimental · off |
@@ -1244,7 +1358,11 @@ Scaffold (bez nawigacji; bottomBar = Row z przyciskami)
 | `grant_unknown_title` / `_body` | Unknown app / HAL Service can't verify which app is asking. |
 | `notif_service_title` / `_text` | HAL Service is running / Listening on %1$s |
 | `notif_grant_title` / `_text` | %1$s wants to use hardware / Tap to review. Denies automatically in 60 s. |
-| `service_stopped_title` | Service is stopped |
+| `overview_hero_stopped_title` / `overview_hero_unexpected_title` | Service is stopped / Service stopped unexpectedly |
+| `hw_group_problem` / `_working` / `_connectable` / `_not_applicable` | Needs attention · %1$d / Working · %1$d / Can be connected · %1$d / Not for this device · %1$d |
+| `hw_if_group_available` / `_unavailable` | Available · %1$d / Unavailable on this device · %1$d |
+| `access_policies_title` | Access policies |
+| `overview_demo_title` | Try it in the demo |
 | `copied` | Copied |
 
 Zasady: sentence case; bez „please"; bez wersalików; czasownik w przyciskach; terminy stałe — *plugin, interface, provider, token, access request, super permission, device key* (jedno słowo na jedno pojęcie: „provider", nie „implementor"; „access request", nie „permission request" — „permission" zostaje dla uprawnień Androida i stringów uprawnień HAL).
@@ -1330,7 +1448,7 @@ Etap 1: repozytorium **odpytuje statyki** (`HalService.isServiceRunning`, rejest
 @Serializable data class Access(val tab: AccessTab = Tokens)
 @Serializable object Settings; @Serializable object Onboarding
 ```
-`MainActivity : ComponentActivity` → `HalTheme { HalApp() }`; `HalApp` = `NavigationSuiteScaffold(navigationSuiteItems = …) { NavHost(…) }` z `saveState/restoreState` dla destynacji głównych. Szczegóły pluginu/interfejsu/tokenu **nie są osobnymi trasami NavHost** — żyją w `NavigableListDetailPaneScaffold` (`rememberListDetailPaneScaffoldNavigator<String>()`), co daje poprawny back i predictive back na obu klasach okna. Deep link z Overview („No provider for light") = nawigacja do `Hardware(tab = Interfaces)` z argumentem `selectedId`. Stare `PluginDetailActivity`/`InterfaceDetailActivity` usuwane na końcu (lub trampoliny do `MainActivity` z extra, jeśli coś zewnętrznego je woła).
+`MainActivity : ComponentActivity` → `HalTheme { HalApp() }`; `HalApp` = `NavigationSuiteScaffold(navigationSuiteItems = …) { NavHost(…) }` z `saveState/restoreState` dla destynacji głównych. Szczegóły pluginu/interfejsu/tokenu **nie są osobnymi trasami NavHost** — żyją w `NavigableListDetailPaneScaffold` (`rememberListDetailPaneScaffoldNavigator<String>()`), co daje poprawny back i predictive back na obu klasach okna. Deep link z Overview („No provider for light") = nawigacja do `Hardware(tab = Interfaces)` z argumentem `selectedId`. Stare `PluginDetailActivity`/`InterfaceDetailActivity` usuwane na końcu (lub trampoliny do `MainActivity` z extra, jeśli coś zewnętrznego je woła). **Stan wdrożenia:** zamiast `NavHost` i `NavigableListDetailPaneScaffold` aplikacja używa prostej nawigacji opartej na stanie (`AppNavState` w `ui/shell/Navigation.kt`: wybrana destynacja, stos pushowanych ekranów — Settings, Diagnostics, Broadcast events, Server settings — oraz osobne stosy stron Hardware i Access, zapisywane przez `Saver`); układ list-detail od 840dp składają ekrany ręcznie. `MainActivity` jest osiągana przez `activity-alias` `.service.DashboardActivity`.
 
 **Motyw:** `ui/theme/Color.kt` (wygenerowane), `Theme.kt` (`HalTheme(darkTheme, content)` → `MaterialTheme(colorScheme, typography, shapes)` + `CompositionLocalProvider(LocalHalColors)`), `Type.kt` (`HalType.mono*`). Motyw okna XML: `Theme.Material3.DayNight.NoActionBar` z `windowBackground` = surface (bez błysku przy starcie); splash screen API (`core-splashscreen`) z kaflem marki.
 
@@ -1357,17 +1475,17 @@ ui/preview/          PreviewData (fake dane — także dla testów; w source sec
 
 ## 9. Plan migracji
 
-Zasada: aplikacja działa po każdym etapie; stary i nowy UI współistnieją; każdy etap to osobny PR ze zrzutami before/after.
+Zasada: aplikacja działa po każdym etapie; stary i nowy UI współistnieją; każdy etap to osobny PR ze zrzutami before/after. **Stan:** plan zrealizowany w PR #29; tabela poniżej to zapis pierwotnych założeń, z adnotacjami o odstępstwach.
 
 | Etap | Zakres | Dlaczego w tej kolejności | Ryzyka / zabezpieczenia |
 |---|---|---|---|
 | **0. Fundament** | Compose + M3 w Gradle; `HalTheme`, kolory z seeda, komponenty wspólne, `PreviewData`, harness Roborazzi dla Compose. **Szybka wygrana bez Compose:** motyw XML starych Activity → `Theme.Material3.DayNight.NoActionBar` z paletą indygo (naprawia X1, X2 od razu). | Wszystko inne od tego zależy. | Rozmiar APK (+~2–3 MB po R8); minSdk 24 OK; sprawdzić build 4 wariantów. Zmiana motywu MDC→M3 może przestawić wygląd starych widoków — zrzuty obecnego harnessu jako regresja. |
 | **1. Dialog zgody + powiadomienia** | `GrantRequestContent`, Compose w `GrantPermissionActivity`, `GrantOverlayWindow`, `NotificationCompat`, ikona `ic_stat_hal`, akcje. | Najczęstsza interakcja większości ludzi; kod izolowany (2 pliki + fragment `HalService`); największy zysk bezpieczeństwa. | Overlay `ComposeView` na Android 7–9/Sunmi → test na urządzeniu, plan B (7.3). Zachować kontrakt `CompletableDeferred` i deadline. Flaga `BuildConfig`/prefs `useComposeGrantDialog` do szybkiego wyłączenia. |
-| **2. Warstwa stanu + szkielet** | `HalStateRepository` (polling statyków), `MainActivity` z `NavigationSuiteScaffold`, Overview, onboarding, Settings. Stary `DashboardActivity` zostaje launcherem; nowy UI dostępny z pozycji szuflady „Try new UI" (DEV) lub przez `activity-alias`. | Overview + onboarding usuwają P1 (Start/Stop, wyrzucanie do ustawień). | Dwa launchery → `activity-alias` z `enabled` przełączanym flagą; nie zmieniać nazwy komponentu launchera (skróty na ekranach terminali!) — docelowo alias o **starej nazwie** `DashboardActivity` wskazuje `MainActivity`. |
-| **3. Connections** | Transporty, Broadcast events, Server settings (DEV), HTTP sheet. | Proste listy, weryfikują wzorce komponentów. | Refleksja po `IntentTransport.Companion` — przenieść do repozytorium, błędy → Snackbar. |
+| **2. Warstwa stanu + szkielet** | `HalStateRepository` (polling statyków), `MainActivity` z `NavigationSuiteScaffold`, Overview, onboarding, Settings. Pierwotny plan: stary `DashboardActivity` zostaje launcherem, a nowy UI jest dostępny z pozycji szuflady „Try new UI” (DEV). **Ostatecznie** nie było przełącznika ani pozycji „Try new UI”: Compose `MainActivity` jest jedynym UI od razu. | Overview + onboarding usuwają P1 (Start/Stop, wyrzucanie do ustawień). | Dwa launchery → `activity-alias` z `enabled` przełączanym flagą; nie zmieniać nazwy komponentu launchera (skróty na ekranach terminali!) — docelowo alias o **starej nazwie** `DashboardActivity` wskazuje `MainActivity`. |
+| **3. Connections** | Transporty, Broadcast events, Server settings (DEV; po rundzie 9 w Settings → For developers), HTTP sheet (usunięty w rundzie 9). | Proste listy, weryfikują wzorce komponentów. | Refleksja po `IntentTransport.Companion` — przenieść do repozytorium, błędy → Snackbar. |
 | **4. Hardware** | Listy + list-detail, Plugin detail, Interface detail. | Największy ekran; korzysta z dojrzałych komponentów. | Mapowanie deskryptorów (grupy, experimental, features) — testy jednostkowe mapperów na danych z obecnego harnessu; długie JSON-y (wydajność `LazyColumn` — bloki kodu jako osobne itemy). |
-| **5. Access** | Tokens (DAO → `Flow`), Token detail, revoke, Sign-in. | Zależne od Room; device key = zmiana wrażliwa. | Maskowanie klucza nie może zepsuć istniejących procedur wdrożeniowych — komunikat w release notes. |
-| **6. Przełączenie i sprzątanie** | `MainActivity` domyślna we wszystkich wariantach; usunięcie `DashboardActivity`, `PluginDetailActivity`, `InterfaceDetailActivity`, zależności Views, starych kolorów; `values-pl` dla grant + powiadomień. | — | Zewnętrzne intencje do starych Activity → trampoliny przez jedno wydanie. Stare testy screenshotowe usuwane dopiero tutaj. |
+| **5. Access** | Tokens (DAO → `Flow`), Token detail, revoke, Sign-in (po rundzie 9: Settings → Security; w Access zakładka Requests). | Zależne od Room; device key = zmiana wrażliwa. | Maskowanie klucza nie może zepsuć istniejących procedur wdrożeniowych — komunikat w release notes. |
+| **6. Przełączenie i sprzątanie** | `MainActivity` domyślna we wszystkich wariantach; usunięcie `DashboardActivity`, `PluginDetailActivity`, `InterfaceDetailActivity`, zależności Views, starych kolorów; `values-pl` dla grant + powiadomień. **Wykonane:** komponent `.service.DashboardActivity` istnieje już tylko jako `activity-alias` na `MainActivity` (skróty i konfiguracje kiosk/MDM nadal działają); stary AlertDialog zgody został wyłącznie jako automatyczny fallback dla okna overlay. | — | Zewnętrzne intencje do starych Activity → trampoliny przez jedno wydanie. Stare testy screenshotowe usuwane dopiero tutaj. |
 | **7. (opcjonalnie) Backend reaktywny** | `HalService` publikuje `StateFlow`; usunięcie tickera. | Poza zakresem UI. | — |
 
 Ryzyka ogólne: (a) Robolectric + Compose + okna overlay — testować composable, nie okno; (b) terminale z nietypową gęstością/`fontScale` — preview z `fontScale = 1.3`; (c) tryb kiosk może blokować `ACTION_MANAGE_OVERLAY_PERMISSION`/ustawienia dostępności — przyciski „Allow" muszą obsłużyć `ActivityNotFoundException` Snackbarem „Couldn't open Android settings".
@@ -1401,7 +1519,7 @@ Katalog makiet: [`img/proposed/`](img/proposed/). Nazwy: `NN-name-{phone|pos}-{l
 - Sunmi Label Printer · `sunmi.label` · v1 · Built-in · 1/0 · **Not supported**
 - Sunmi NFC · `sunmi.nfc` · v1 · Built-in · 1/1 · **Not supported** · `sunmi.nfc.poll`, event `sunmi.nfc.tag`
 
-Liczniki chipów: All 17 · Active 11 · Issues 4 · Experimental 2. (Definery `interface.*` — 6 szt. — nie na liście.)
+Liczniki chipów (model sprzed rundy 9): All 17 · Active 11 · Issues 4 · Experimental 2; od rundy 9 zostaje jeden chip „Experimental”, a pozostałe stany to sekcje listy. (Definery `interface.*` — 6 szt. — nie na liście.)
 
 **Interfejsy:** Barcode Scanner `barcodeScanner` v1 · 2 metody · 1/1 · default Sunmi Scanner | Demo `demo` v1 · 3 metody, 1 event · 2/2 · features `uppercase, reverse` · default [Demo] Alpha | Light `light` v1 · 4 metody · **0/1** · features `multiFlash, timeout` (provider Sunmi Status Light — not connected) | Magnetic Card Reader `magneticCardReader` v1 · 4 metody · 2/2 · features `read, write` · providerzy MSR605X i Sunmi Card Reader · default MSR605X (założenie — zrzuty nie pokazują kolejności) | Printer `printer` v1 · 5 metod · 3/5 · features `escpos, tspl, zpl, image, cut` · default Sunmi Printer | Scale `scale` v1 · 2 metody · 1/1 · default Dymo M10.
 
@@ -1421,49 +1539,49 @@ Liczniki chipów: All 17 · Active 11 · Issues 4 · Experimental 2. (Definery `
 
 **Prośby o dostęp:** (a) Acme Cashier / `com.acme.cashier`, `printer.print`, `barcodeScanner.read`, `magneticCardReader.read`, 42 s; (b) `pos-frontend` / origin `https://pos.example-shop.com`, `*`, 42 s; (c) `unknown-client` / `com.unknown.app` (niezainstalowany), `scale.read`, 42 s; (d) overlay: `pos-frontend` / origin, `printer.print`, `barcodeScanner.read`, 42 s.
 
-**Needs attention (stan domyślny Overview):** „Keyboard filter is off — MSR605X Card Reader/Writer and 1 more may type into other apps."; „Light has no working provider — Sunmi Status Light is not connected. Apps calling light.* will fail." (overlay i powiadomienia przyznane).
+**Needs attention (stan domyślny Overview):** „Keyboard filter is off — MSR605X Card Reader/Writer and 1 more may type into other apps."; „Light has no working provider — Sunmi Status Light is not connected. Apps calling light.* will fail." (overlay i powiadomienia przyznane). **Uwaga (runda 9):** drugi wiersz dotyczy modelu sprzed rundy 9; dziś niepodłączony provider nie trafia do „Needs attention”, a wiersz o interfejsie pojawia się tylko dla wyłączonego providera albo gdy token potrzebuje interfejsu bez providera (6.1).
 
 ### 10.2 Makiety — priorytet 1 (rdzeń, porównanie 1:1)
 
 | Plik | Ekran i stan | Odpowiednik „before" |
 |---|---|---|
-| [`01-overview-running-phone-light.png`](img/proposed/01-overview-running-phone-light.png), [`-phone-dark.png`](img/proposed/01-overview-running-phone-dark.png), [`-pos-light.png`](img/proposed/01-overview-running-pos-light.png) | Overview, running, 2 pozycje attention | `01-dashboard-running-*` |
-| [`02-overview-stopped-phone-light.png`](img/proposed/02-overview-stopped-phone-light.png), [`-phone-dark.png`](img/proposed/02-overview-stopped-phone-dark.png) | Overview, stopped (bez Connect/Summary; attention pusta) | `03-dashboard-stopped-*` |
+| [`01-overview-running-phone-light.png`](img/proposed/01-overview-running-phone-light.png), [`-phone-dark.png`](img/proposed/01-overview-running-phone-dark.png), [`-pos-light.png`](img/proposed/01-overview-running-pos-light.png) | Overview, running, 2 pozycje attention (starsza wersja) — karta Connect bez wiersza demo, attention z „Light: no provider” | `01-dashboard-running-*` |
+| [`02-overview-stopped-phone-light.png`](img/proposed/02-overview-stopped-phone-light.png), [`-phone-dark.png`](img/proposed/02-overview-stopped-phone-dark.png) | Overview, stopped (bez Connect/Summary; attention pusta) (starsza wersja) — dziś wyśrodkowany hero, zob. [`R9-01`](img/round9/R9-01-overview-stopped-phone-dark.png) | `03-dashboard-stopped-*` |
 | [`03-overview-setup-needed-phone-light.png`](img/proposed/03-overview-setup-needed-phone-light.png) | Overview, running, attention: notifications off, overlay off, keyboard filter off | `13-security-not-granted-*` |
 | [`04-grant-request-app-phone-light.png`](img/proposed/04-grant-request-app-phone-light.png), [`-phone-dark.png`](img/proposed/04-grant-request-app-phone-dark.png), [`-pos-light.png`](img/proposed/04-grant-request-app-pos-light.png) | Dialog zgody (a) na przyciemnionym tle | `25-grant-dialog-package-*` |
 | [`05-grant-request-full-access-phone-light.png`](img/proposed/05-grant-request-full-access-phone-light.png), [`-phone-dark.png`](img/proposed/05-grant-request-full-access-phone-dark.png) | Dialog zgody (b) — baner Full access, „Always allow" jako TextButton | `26-grant-dialog-origin-all-permissions-*` |
 | [`06-grant-request-unknown-app-phone-light.png`](img/proposed/06-grant-request-unknown-app-phone-light.png) | Dialog zgody (c) — Unknown app | `27-grant-dialog-unknown-package-*` |
 | [`07-grant-request-overlay-phone-dark.png`](img/proposed/07-grant-request-overlay-phone-dark.png) | Dialog zgody (d) w ciemnym motywie (dowód spójności overlay) | [`28-grant-overlay-dialog-phone-dark.png`](img/current/28-grant-overlay-dialog-phone-dark.png) |
-| [`08-plugins-phone-light.png`](img/proposed/08-plugins-phone-light.png), [`-phone-dark.png`](img/proposed/08-plugins-phone-dark.png), [`-full-phone-light.png`](img/proposed/08-plugins-full-phone-light.png) | Hardware → Plugins, filtr All; `-full` = cała lista | `07-plugins-collapsed-*`, `08-plugins-expanded-*` |
-| [`09-plugins-detail-pos-light.png`](img/proposed/09-plugins-detail-pos-light.png), [`-pos-dark.png`](img/proposed/09-plugins-detail-pos-dark.png) | Hardware list-detail: lista + Sunmi Printer / Overview | [`07-plugins-collapsed-pos-light.png`](img/current/07-plugins-collapsed-pos-light.png), `15-…-pos-light.png` |
+| [`08-plugins-phone-light.png`](img/proposed/08-plugins-phone-light.png), [`-phone-dark.png`](img/proposed/08-plugins-phone-dark.png), [`-full-phone-light.png`](img/proposed/08-plugins-full-phone-light.png) | Hardware → Plugins, filtr All; `-full` = cała lista (starsza wersja) — chipy All/Active/Issues zastąpione sekcjami, zob. [`R9-04`](img/round9/R9-04-hardware-plugins-phone-dark.png) | `07-plugins-collapsed-*`, `08-plugins-expanded-*` |
+| [`09-plugins-detail-pos-light.png`](img/proposed/09-plugins-detail-pos-light.png), [`-pos-dark.png`](img/proposed/09-plugins-detail-pos-dark.png) | Hardware list-detail: lista + Sunmi Printer / Overview (starsza wersja) — lista z chipami All/Active/Issues | [`07-plugins-collapsed-pos-light.png`](img/current/07-plugins-collapsed-pos-light.png), `15-…-pos-light.png` |
 | [`10-plugin-overview-printer-phone-light.png`](img/proposed/10-plugin-overview-printer-phone-light.png) | Plugin detail Sunmi Printer, zakładka Overview (3 ustawienia) | [`15-plugin-detail-settings-methods-events-phone-light.png`](img/current/15-plugin-detail-settings-methods-events-phone-light.png) |
 | [`10a-plugin-overview-ss2222-phone-light.png`](img/proposed/10a-plugin-overview-ss2222-phone-light.png), [`-phone-dark.png`](img/proposed/10a-plugin-overview-ss2222-phone-dark.png), [`-pos-light.png`](img/proposed/10a-plugin-overview-ss2222-pos-light.png) | Plugin detail SS2222, Overview: nagłówek „Sunmi: SS2222 USB Scanner", `sunmi.scanner.ss2222 · v1 · Built-in`, etykieta Active; Settings (2 przełączniki on, pełne długie opisy); karta Keyboard filter w stanie **On** (zwinięta, `USB 324F:0113`); wiersz „Experimental methods" off („2 methods that may change or fail."), bez banera; About bez Capabilities. `pos` = list-detail z SS2222 zaznaczonym na liście | [`device/14-plugin-detail-settings.png`](img/device/14-plugin-detail-settings.png) |
 | [`10b-plugin-methods-ss2222-phone-light.png`](img/proposed/10b-plugin-methods-ss2222-phone-light.png) | SS2222, Methods: „Permission for all methods" `sunmi.scanner.ss2222`; chipy grup „All 11 / Scanning 5 / Configuration 6" (All wybrany); pole „Filter methods"; sticky „Scanning"; karty z nazwami względnymi; `getStatus` rozwinięta (Method — pełna nazwa, Result pretty-print 7 linii), reszta zwinięta; widoczny początek grupy „Configuration" | [`device/14b-plugin-detail-settings-scrolled.png`](img/device/14b-plugin-detail-settings-scrolled.png) |
 | [`10c-plugin-interfaces-phone-light.png`](img/proposed/10c-plugin-interfaces-phone-light.png) | Sunmi Printer, zakładka Interfaces: sekcja Provides (`printer`, features, „Supports 4 of 5 methods", „Not supported: printer.printZpl (needs zpl)") + sekcja Defines z jednym przykładem „Contract ignored" (`scale` — „scale is already defined by Dymo M10 Postal Scale.") — przykład zmyślony, tylko dla pokazania stanu | — |
 | [`11-plugin-methods-printer-phone-light.png`](img/proposed/11-plugin-methods-printer-phone-light.png), [`-phone-dark.png`](img/proposed/11-plugin-methods-printer-phone-dark.png) | Zakładka Methods: `print` zwinięta, `printEscPos` rozwinięta (Super, Permission, Parameters, Result), reszta zwinięta | `15-…-full-phone-*` |
 | [`12-plugin-overview-keyboard-filter-phone-light.png`](img/proposed/12-plugin-overview-keyboard-filter-phone-light.png) | MSR605X, Overview: karta Keyboard filter Off | `16-plugin-detail-keyboard-filter-external-*` |
-| [`13-interfaces-phone-light.png`](img/proposed/13-interfaces-phone-light.png) | Hardware → Interfaces (Light z „No provider" na górze) | [`09-interfaces-phone-light.png`](img/current/09-interfaces-phone-light.png) |
+| [`13-interfaces-phone-light.png`](img/proposed/13-interfaces-phone-light.png) | Hardware → Interfaces (Light z „No provider" na górze) (starsza wersja) — dziś sekcje Available / Unavailable, zob. [`R9-05`](img/round9/R9-05-hardware-interfaces-phone-dark.png) | [`09-interfaces-phone-light.png`](img/current/09-interfaces-phone-light.png) |
 | [`14-interface-providers-printer-phone-light.png`](img/proposed/14-interface-providers-printer-phone-light.png), [`-phone-dark.png`](img/proposed/14-interface-providers-printer-phone-dark.png), [`-pos-light.png`](img/proposed/14-interface-providers-printer-pos-light.png) | Interface detail Printer, zakładka Providers (5 providerów; pos = list-detail) | `22-interface-detail-printer-implementors-*` |
-| [`15-tokens-phone-light.png`](img/proposed/15-tokens-phone-light.png), [`-phone-dark.png`](img/proposed/15-tokens-phone-dark.png) | Access → Tokens, 4 tokeny | `11-tokens-list-*` |
+| [`15-tokens-phone-light.png`](img/proposed/15-tokens-phone-light.png), [`-phone-dark.png`](img/proposed/15-tokens-phone-dark.png) | Access → Tokens, 4 tokeny (starsza wersja) — zakładki Tokens \| Sign-in, dziś Tokens \| Requests + „Access policies”, zob. [`R9-06`](img/round9/R9-06-access-tokens-tablet-dark.png) | `11-tokens-list-*` |
 | [`16-token-detail-full-access-phone-light.png`](img/proposed/16-token-detail-full-access-phone-light.png) | Token detail Acme Cashier (`*`) | `11-tokens-list-*` |
-| [`17-tokens-detail-pos-light.png`](img/proposed/17-tokens-detail-pos-light.png) | Access list-detail: lista + label-printer-bridge (8 uprawnień) | — |
+| [`17-tokens-detail-pos-light.png`](img/proposed/17-tokens-detail-pos-light.png) | Access list-detail: lista + label-printer-bridge (8 uprawnień) (starsza wersja) — zakładki Tokens \| Sign-in | — |
 | [`18-revoke-dialog-phone-light.png`](img/proposed/18-revoke-dialog-phone-light.png), [`-phone-dark.png`](img/proposed/18-revoke-dialog-phone-dark.png) | Dialog revoke dla pos-frontend nad listą | `12-tokens-revoke-dialog-*` |
-| [`19-connections-phone-light.png`](img/proposed/19-connections-phone-light.png), [`-phone-dark.png`](img/proposed/19-connections-phone-dark.png), [`-pos-light.png`](img/proposed/19-connections-pos-light.png) | Connections, stan z danych | `05-transports-*` |
+| [`19-connections-phone-light.png`](img/proposed/19-connections-phone-light.png), [`-phone-dark.png`](img/proposed/19-connections-phone-dark.png), [`-pos-light.png`](img/proposed/19-connections-pos-light.png) | Connections, stan z danych (starsza wersja) — z sekcją Development, Server settings i web demo oraz wierszem HTTP REST z chevronem; dziś te elementy są poza Connections | `05-transports-*` |
 | [`20-broadcast-events-phone-light.png`](img/proposed/20-broadcast-events-phone-light.png) | Broadcast events, główny Switch **off**, 3 zaznaczone (wyszarzone) | `06-broadcasts-*` |
-| [`21-signin-key-hidden-phone-light.png`](img/proposed/21-signin-key-hidden-phone-light.png) | Access → Sign-in: super on, device key on, klucz zamaskowany | `14-security-granted-*` |
+| [`21-signin-key-hidden-phone-light.png`](img/proposed/21-signin-key-hidden-phone-light.png) | Access → Sign-in: super on, device key on, klucz zamaskowany (starsza wersja) — ekran jest dziś grupą Settings → Security, zob. [`R9-08`](img/round9/R9-08-settings-security-tablet-dark.png) | `14-security-granted-*` |
 | [`22-onboarding-phone-light.png`](img/proposed/22-onboarding-phone-light.png), [`-phone-dark.png`](img/proposed/22-onboarding-phone-dark.png), [`-pos-light.png`](img/proposed/22-onboarding-pos-light.png) | Onboarding: nic nie przyznane, 3 wiersze | (dziś brak — wyrzucenie do ustawień) |
-| [`23-settings-phone-light.png`](img/proposed/23-settings-phone-light.png) | Settings: notifications Allowed, overlay [Allow], keyboard filter [Turn on], About z DEV | `13-…`, `04-drawer-open-*` |
+| [`23-settings-phone-light.png`](img/proposed/23-settings-phone-light.png) | Settings: notifications Allowed, overlay [Allow], keyboard filter [Turn on], About z DEV (starsza wersja) — płaski Settings; dziś hub pięciu grup, zob. [`R9-07`](img/round9/R9-07-settings-hub-phone-dark.png) | `13-…`, `04-drawer-open-*` |
 
 ### 10.2a Makiety koncepcji A — **aktualne wersje** Overview, Hardware i Providers
 
-Katalog [`img/v2/`](img/v2/) (nazwy bez zmian). Zastępują jako obowiązujące: `01-overview-running-*` (Overview), `13-interfaces-phone-light` i `09-…-pos` w części dotyczącej interfejsów (Hardware), `14-interface-providers-printer-*` (Providers). Starsze pliki w [`img/proposed/`](img/proposed/) zostają jako historia; ich opisy w tabeli wyżej dotyczą wersji sprzed koncepcji A (m.in. „Fix" i „No provider for \"light\"" są nieaktualne).
+Katalog [`img/v2/`](img/v2/) (nazwy bez zmian). Zastępują jako obowiązujące: `01-overview-running-*` (Overview), `13-interfaces-phone-light` i `09-…-pos` w części dotyczącej interfejsów (Hardware), `14-interface-providers-printer-*` (Providers). Od rundy 9 część z nich też jest starsza (zob. „(starsza wersja)” w tabeli); najnowsze ekrany są w [`img/round9/`](img/round9/) i [`img/device-impl/`](img/device-impl/). Starsze pliki w [`img/proposed/`](img/proposed/) zostają jako historia; ich opisy w tabeli wyżej dotyczą wersji sprzed koncepcji A (m.in. „Fix" i „No provider for \"light\"" są nieaktualne).
 
 | Plik | Ekran i stan | Zastępuje |
 |---|---|---|
-| [`V2A-01-overview-phone-light.png`](img/v2/V2A-01-overview-phone-light.png) | Overview compact: attention z chevronami (2 wiersze), Summary z 4 wierszami | [`01-overview-running-phone-light.png`](img/proposed/01-overview-running-phone-light.png) |
-| [`V2A-02-overview-flex3-light.png`](img/v2/V2A-02-overview-flex3-light.png) | Overview w 3 kolumnach (1506×847dp), status i Stop w app barze, kolumna Interfaces z ikonami | [`01-overview-running-pos-light.png`](img/proposed/01-overview-running-pos-light.png) |
-| [`V2A-05-overview-flex3-dark.png`](img/v2/V2A-05-overview-flex3-dark.png) | jak wyżej, motyw ciemny | [`01-overview-running-phone-dark.png`](img/proposed/01-overview-running-phone-dark.png) (częściowo) |
-| [`V2A-03-hardware-interfaces-flex3-light.png`](img/v2/V2A-03-hardware-interfaces-flex3-light.png) | Hardware list-detail: zakładki „Plugins 17 \| Interfaces 6", lista z ikonami urządzeń, Printer / Providers | [`14-interface-providers-printer-pos-light.png`](img/proposed/14-interface-providers-printer-pos-light.png) |
+| [`V2A-01-overview-phone-light.png`](img/v2/V2A-01-overview-phone-light.png) | Overview compact: attention z chevronami (2 wiersze), Summary z 4 wierszami (starsza wersja) — attention z „Light: no provider”, karta Connect bez wiersza demo | [`01-overview-running-phone-light.png`](img/proposed/01-overview-running-phone-light.png) |
+| [`V2A-02-overview-flex3-light.png`](img/v2/V2A-02-overview-flex3-light.png) | Overview w 3 kolumnach (1506×847dp), status i Stop w app barze, kolumna Interfaces z ikonami (starsza wersja) — jw.; układ 3 kolumn bez zmian | [`01-overview-running-pos-light.png`](img/proposed/01-overview-running-pos-light.png) |
+| [`V2A-05-overview-flex3-dark.png`](img/v2/V2A-05-overview-flex3-dark.png) | jak wyżej, motyw ciemny (starsza wersja) — jw. | [`01-overview-running-phone-dark.png`](img/proposed/01-overview-running-phone-dark.png) (częściowo) |
+| [`V2A-03-hardware-interfaces-flex3-light.png`](img/v2/V2A-03-hardware-interfaces-flex3-light.png) | Hardware list-detail: zakładki „Plugins 17 \| Interfaces 6", lista z ikonami urządzeń, Printer / Providers (starsza wersja) — lista interfejsów bez sekcji Available / Unavailable | [`14-interface-providers-printer-pos-light.png`](img/proposed/14-interface-providers-printer-pos-light.png) |
 | [`V2A-04-interface-providers-phone-light.png`](img/v2/V2A-04-interface-providers-phone-light.png) | Providers: ikona w tytule, szablon „Apps that use Printer…", „Preferred order", strzałki w kolumnie | [`14-interface-providers-printer-phone-light.png`](img/proposed/14-interface-providers-printer-phone-light.png) |
 
 Specyfikacja tych makiet (drzewa, wireframe'y): [`koncepcje-v2.md`](koncepcje-v2.md), sekcje 0 i „Koncepcja A".
@@ -1475,19 +1593,19 @@ Specyfikacja tych makiet (drzewa, wireframe'y): [`koncepcje-v2.md`](koncepcje-v2
 | [`24-service-stopped-hardware-phone-light.png`](img/proposed/24-service-stopped-hardware-phone-light.png) | Hardware przy zatrzymanym serwisie (`ServiceStoppedState`) | `03b-transports-service-not-running-*` |
 | [`25-tokens-empty-phone-light.png`](img/proposed/25-tokens-empty-phone-light.png) | Tokens — pusto | `10-tokens-empty-*` |
 | [`26-overview-starting-phone-light.png`](img/proposed/26-overview-starting-phone-light.png) | Overview — Starting (progress, przycisk disabled) | — |
-| [`27-overview-lan-phone-light.png`](img/proposed/27-overview-lan-phone-light.png) | Overview — LAN: baner „Reachable from the network" + adresy | `02-dashboard-running-lan-*` |
+| [`27-overview-lan-phone-light.png`](img/proposed/27-overview-lan-phone-light.png) | Overview — LAN: baner „Reachable from the network" + adresy (starsza wersja) — bez wiersza demo; link LAN prowadzi dziś do Settings → For developers | `02-dashboard-running-lan-*` |
 | [`28-plugin-experimental-phone-light.png`](img/proposed/28-plugin-experimental-phone-light.png) | Sunmi Kiosk Mode: baner Experimental, Switch on; | `17-plugin-detail-experimental-plugin-*` |
 | [`29-plugin-partial-experimental-phone-light.png`](img/proposed/29-plugin-partial-experimental-phone-light.png) | Sunmi Card Reader, Overview: keyboard filter + wiersz „Experimental methods" (off), **bez banera** | `18-plugin-detail-experimental-methods-collapsed-*` |
 | [`30-plugin-unsupported-phone-light.png`](img/proposed/30-plugin-unsupported-phone-light.png), [`-phone-dark.png`](img/proposed/30-plugin-unsupported-phone-dark.png) | Sunmi NFC: baner Not supported | `19-plugin-detail-unsupported-*` |
 | [`31-plugin-not-available-phone-light.png`](img/proposed/31-plugin-not-available-phone-light.png) | Plugin detail — błąd | `21-*`, `21b-*` |
 | [`32-interface-methods-printer-phone-light.png`](img/proposed/32-interface-methods-printer-phone-light.png) | Interface Printer, Methods: `printImage` rozwinięta, etykiety „Needs: …" | `22-…-full-*`, `20-plugin-detail-interface-definer-*` |
 | [`33-broadcast-events-on-phone-light.png`](img/proposed/33-broadcast-events-on-phone-light.png) | Broadcast events, główny Switch on | `06-broadcasts-*` |
-| [`34-server-settings-phone-light.png`](img/proposed/34-server-settings-phone-light.png) | Server settings (DEV): custom port zaznaczony, pole z błędem „Enter a number from 1 to 65535", LAN zaznaczony + baner | `01-dashboard-running-full-*` |
-| [`35-signin-key-shown-phone-light.png`](img/proposed/35-signin-key-shown-phone-light.png) | Sign-in: klucz odsłonięty | `14-security-granted-*` |
-| [`36-signin-off-phone-light.png`](img/proposed/36-signin-off-phone-light.png) | Sign-in: oba wyłączone | `13-security-not-granted-*` |
+| [`34-server-settings-phone-light.png`](img/proposed/34-server-settings-phone-light.png) | Server settings (DEV): custom port zaznaczony, pole z błędem „Enter a number from 1 to 65535", LAN zaznaczony + baner (starsza wersja) — ekran bez zmian, ale dziś w Settings → For developers (nie w Connections) | `01-dashboard-running-full-*` |
+| [`35-signin-key-shown-phone-light.png`](img/proposed/35-signin-key-shown-phone-light.png) | Sign-in: klucz odsłonięty (starsza wersja) — dziś Settings → Security | `14-security-granted-*` |
+| [`36-signin-off-phone-light.png`](img/proposed/36-signin-off-phone-light.png) | Sign-in: oba wyłączone (starsza wersja) — dziś Settings → Security | `13-security-not-granted-*` |
 | [`37-stop-dialog-phone-light.png`](img/proposed/37-stop-dialog-phone-light.png) | Dialog Stop nad Overview | — |
-| [`38-http-endpoints-sheet-phone-light.png`](img/proposed/38-http-endpoints-sheet-phone-light.png) | Bottom sheet HTTP endpoints | `01-dashboard-running-full-*` |
-| [`39-plugins-filter-issues-phone-light.png`](img/proposed/39-plugins-filter-issues-phone-light.png) | Plugins, filtr Issues (4) | `08-plugins-expanded-*` |
+| [`38-http-endpoints-sheet-phone-light.png`](img/proposed/38-http-endpoints-sheet-phone-light.png) | Bottom sheet HTTP endpoints (starsza wersja) — arkusz usunięty w rundzie 9 | `01-dashboard-running-full-*` |
+| [`39-plugins-filter-issues-phone-light.png`](img/proposed/39-plugins-filter-issues-phone-light.png) | Plugins, filtr Issues (4) (starsza wersja) — chip Issues usunięty w rundzie 9 | `08-plugins-expanded-*` |
 | [`40-plugin-methods-pos-light.png`](img/proposed/40-plugin-methods-pos-light.png) | List-detail: lista + Sunmi Printer / Methods (jedna rozwinięta) | [`15-…-full-pos-light.png`](img/current/15-plugin-detail-settings-methods-events-full-pos-light.png) |
 | [`41-overview-fontscale-phone-light.png`](img/proposed/41-overview-fontscale-phone-light.png) | Overview przy `fontScale = 1.3` (dowód skalowania) | — |
 | `42-notifications-phone-light.png` | (opcjonalnie) statyczna makieta dwóch powiadomień jako composable imitujące szablon systemowy — tylko poglądowo | — |
@@ -1532,4 +1650,5 @@ Specyfikacja tych makiet (drzewa, wireframe'y): [`koncepcje-v2.md`](koncepcje-v2
 | 5 | Właściciel wybrał koncepcję A. Wprowadzone tutaj (oznaczenia **[v2/A]**): wiersze attention jako linki z tabelą celów; Overview w 3 kolumnach od 1200dp; status i Stop w app barze od 840dp; nazwy i ikony urządzeń dla interfejsów; język zadania na ekranie providerów („Preferred order"); liczniki w etykietach zakładek; stan w każdym wierszu Summary, Connections i Device setup; nowe stringi; sekcja 10.2a z makietami V2A jako aktualnymi. **Otwarte:** tabela czasowników („Used for printing") — 6.6. Kolejne propozycje: [`usprawnienia.md`](usprawnienia.md). |
 | 6 | Bez zmian w treści specyfikacji. Decyzje właściciela do [`usprawnienia.md`](usprawnienia.md) (tam pełna specyfikacja, makiety `I-01…I-08` i kolejność wdrożenia): **przyjęte** — raport diagnostyczny (#1), „Stopped unexpectedly" (#2), języki dialogu zgody i powiadomień: EN, PL, DE, ES, FR, PT (#3), gęstość dotykowa (#5), fokus klawiatury i skaner + Enter (#6), stan aplikacji-pluginów (#7), kafel Quick Settings i skróty (#8; kafel przede wszystkim uruchamia zatrzymany serwis), dialog zgody zawsze na ekranie operatora (#10), historia próśb o dostęp (#11), widżet ekranu głównego w Jetpack Glance (#13, nowy). **Oczekuje:** stan „Restricted" dla zablokowanych ustawień (#4). **Opcjonalne:** „Copy as curl/JS" (#9). **Odłożone:** test urządzenia z panelu (#12). Przyjęte pozycje zmieniają założenia tej specyfikacji w trzech miejscach, do naniesienia przy implementacji: 6.1 (stan Stopped ma wariant „unexpectedly"), 6.7 (trzecia zakładka „Requests" w Access), 7.1 (teksty powiadomień w 6 językach). |
 | 7 | Bez zmian w treści specyfikacji. W [`usprawnienia.md`](usprawnienia.md): **przyjęte** — autostart po aktualizacji aplikacji (`MY_PACKAGE_REPLACED`), stan „Restricted" (#4, przyrost 1), widżet 1×1 (ikona z plakietką stanu), krótki tekst awarii „Crashed · Tap to start". Dodana analiza force stop (da się załagodzić wszystko poza force stop; ten przypadek akceptujemy, z opcjonalnym wskaźnikiem wieku informacji) oraz sekcja **„Spike techniczny przed wdrożeniem"** — 25 niezweryfikowanych założeń z tego pliku, `fable-v2.md` i [`usprawnienia.md`](usprawnienia.md), jako przyrost 0 przed wdrożeniem. Z tego pliku do spike'a trafiły m.in.: `ComposeView` w oknie overlay (7.3), insety taskbara Sunmi (5.4), biblioteki adaptacyjne na `minSdk 24` (6, 8), polling statyków (8), `activity-alias` (9), powiadomienie z odliczaniem (7.1). |
-| 8 | Runda 9 (poprawki po testach na urządzeniach, [`runda-9.md`](runda-9.md)); sekcje 6.x poniżej pozostają w wersji sprzed rundy 9, a runda 9 ma pierwszeństwo. Decyzje właściciela: stan zatrzymany jako wyśrodkowany hero (wariant A); Hardware w sekcjach wg dostępności i nowy model ważności Problem / Stan / Nie dotyczy (brak sprzętu nie jest problemem, brak providera jest neutralny); Access z dwiema zakładkami (Tokeny, Prośby), super uprawnienia i device key w Settings → Bezpieczeństwo; arkusz „HTTP endpoints” usunięty, w „Dla programistów” link „Dokumentacja API”; Settings jako hub z 5 grupami; „Wypróbuj w demo” w karcie „Połącz” na Overview plus skrót aplikacji w każdym buildzie; Server settings zostaje osobnym ekranem (wariant z dialogiem odrzucony). **Usunięcie starego UI:** Compose `MainActivity` jest launcherem we wszystkich wariantach przez `activity-alias` `.service.DashboardActivity`; dialog zgody jest w Compose wszędzie, a stary AlertDialog zostaje wyłącznie jako automatyczny fallback runtime dla okna overlay. Wdrożenie w PR #29, wyniki testów na urządzeniach w [`usprawnienia.md`](usprawnienia.md) („Wyniki spike'a”). |
+| 8 | Runda 9 (poprawki po testach na urządzeniach, [`runda-9.md`](runda-9.md)); sekcje 6.x pozostawały w wersji sprzed rundy 9 (runda 9 miała pierwszeństwo) do synchronizacji opisanej w wierszu 9. Decyzje właściciela: stan zatrzymany jako wyśrodkowany hero (wariant A); Hardware w sekcjach wg dostępności i nowy model ważności Problem / Stan / Nie dotyczy (brak sprzętu nie jest problemem, brak providera jest neutralny); Access z dwiema zakładkami (Tokeny, Prośby), super uprawnienia i device key w Settings → Bezpieczeństwo; arkusz „HTTP endpoints” usunięty, w „Dla programistów” link „Dokumentacja API”; Settings jako hub z 5 grupami; „Wypróbuj w demo” w karcie „Połącz” na Overview plus skrót aplikacji w każdym buildzie; Server settings zostaje osobnym ekranem (wariant z dialogiem odrzucony). **Usunięcie starego UI:** Compose `MainActivity` jest launcherem we wszystkich wariantach przez `activity-alias` `.service.DashboardActivity`; dialog zgody jest w Compose wszędzie, a stary AlertDialog zostaje wyłącznie jako automatyczny fallback runtime dla okna overlay. Wdrożenie w PR #29, wyniki testów na urządzeniach w [`usprawnienia.md`](usprawnienia.md) („Wyniki spike'a”). |
+| 9 | **Synchronizacja z wdrożeniem (stan po PR #29).** Sekcje 4 i 6 przepisane do stanu po rundzie 9 i do kodu (`service/hal-service/.../ui/**`, `surface/`, `auth/`), zamiast adnotacji „6.x pozostają w wersji sprzed rundy 9”. **4.1–4.4:** destynacje (Access = Tokens \| Requests, Connections bez serwera i demo), mapowanie stare → nowe, drzewo ekranów (hub Settings z 5 grupami, brak arkusza HTTP), przepływy. **5.1:** statusy Warning / Error / Neutral wg modelu Problem / Stan / Nie dotyczy. **6.1** Overview: wyśrodkowany hero dla stanów Stopped / Starting / Failed / Stopped unexpectedly, tabela „Needs attention” tylko z realnymi problemami, wiersz „Try it in the demo” w karcie Connect i skrót „Open demo”. **6.2** Connections: wiersz HTTP REST z akcją kopiowania, arkusz „HTTP endpoints” usunięty; Server settings (6.2.2) jako osobny ekran w Settings → For developers. **6.3 / 6.5** Hardware: model ważności Problem / Stan / Nie dotyczy; pluginy w sekcjach „Needs attention / Working / Can be connected / Not for this device” (ostatnia zwinięta) i jeden chip „Experimental”; interfejsy „Available / Unavailable on this device”; brak chipa „Problemy”. **6.4 / 6.6:** banery i etykiety „Not supported” neutralne, „Contract ignored” jako Problem, stan aplikacji-pluginu w About, fallback karty filtra klawiatury, brak snackbara Undo przy zmianie kolejności providerów. **6.7:** Access = zakładki Tokens i Requests + wiersz „Access policies”. **6.8:** Sign-in przeniesione do Settings → Security. **6.9:** Settings jako hub 5 grup (Server settings tylko DEV i jako osobny ekran). **9:** adnotacje o zrealizowanym planie; usunięty stary UI, `MainActivity` osiągane przez `activity-alias` `.service.DashboardActivity`, brak pozycji „Try new UI”. **10:** makiety pokazujące układ sprzed rundy 9 oznaczone „(starsza wersja)”. Zaktualizowane też [`keyboard-filter.md`](../spec/keyboard-filter.md) i wzmianki o usuniętych Activity w `docs/spec`. |

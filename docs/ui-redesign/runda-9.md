@@ -429,7 +429,7 @@ Cele linków „Wymaga uwagi" po zmianach: uprawnienia i filtr klawiatury → Us
 
 **Do sprawdzenia przed wdrożeniem:** czy `/api/describe` otwiera się w przeglądarce bez tokenu (4B); czy demo przyjmuje parametr interfejsu/metody (6C); adres dokumentacji API.
 
-**Wpływ na wcześniejsze dokumenty** (sekcje 6.x specyfikacji zostają w wersji sprzed rundy 9; runda 9 ma pierwszeństwo, zob. „Historia zmian”): `specyfikacja.md` 6.1 (lista pozycji attention i stan Stopped), 6.2 (arkusz endpointów, sekcja Development), 6.3/6.5 (sekcje i etykiety), 6.7–6.9 (zakładki Dostępu, Ustawienia), tabela statusów w 5.1 („Not supported" z Error na neutralny); `usprawnienia.md` #13b (plakietki kafli urządzeń) i tabela celów deep linków.
+**Wpływ na wcześniejsze dokumenty** (zmiany zostały naniesione w sekcjach 4, 5.1 i 6.x specyfikacji, zob. „Historia zmian”, wiersz 9): `specyfikacja.md` 6.1 (lista pozycji attention i stan Stopped), 6.2 (arkusz endpointów, sekcja Development), 6.3/6.5 (sekcje i etykiety), 6.7–6.9 (zakładki Dostępu, Ustawienia), tabela statusów w 5.1 („Not supported" z Error na neutralny); `usprawnienia.md` #13b (plakietki kafli urządzeń) i tabela celów deep linków.
 
 ---
 
