@@ -203,10 +203,27 @@ Zrealizowane w miejscu (wersja `1`): jeden snapshot dla `getModules` i
       Wystawione w `getModules` / `modulesChanged` jako jedno `watermarkAlpha` na
       poziomie snapshotu (`null`, gdy żaden moduł nie ma znaku wodnego) i
       `hasWatermark` na module (`waterMarkAlpha != -1`).
-- [ ] `switchModule` na akcesorium i na NFC ekranu; czy `selected` i
-      `controller` zmieniają się zgodnie.
+- [x] `switchModule` na akcesorium i na NFC ekranu; czy `selected` i
+      `controller` zmieniają się zgodnie. FLEX 3 (2026-12-07): tak, `selected`
+      idzie za przełączeniem w `modulesChanged`, a `device_mgr_nfc_cur_controller`
+      to `0` dla hosta i `1` dla akcesorium i NFC ekranu.
 - [ ] Kiedy pojawia się typ `ext` (stały SN `S123456789010`).
 - [x] DC_FLAG: flagi 0–3 to włączniki 0/1 bez widocznego efektu na NP511.
       Zostawione na 0.
-- [ ] Zachowanie po odłączeniu ekranu z NFC: kolejność zdarzeń `screensChanged`
-      i `modulesChanged`.
+- [x] Zachowanie po odłączeniu ekranu z NFC: kolejność zdarzeń `screensChanged`
+      i `modulesChanged`. FLEX 3 (2026-12-07), NP511 z wybranym hostem:
+      - odłączenie: `screensChanged` z pustą listą, 6 ms później `modulesChanged`
+        bez modułu `subScreen`; wybór hosta bez zmian;
+      - podłączenie NP511, a potem NPF10: moduł `subScreen` przychodzi w
+        `modulesChanged` około 1 s po `screensChanged` z nowym ekranem;
+      - przy podłączaniu czytnik USB (`accessory`) na chwilę znika z listy i wraca
+        po około 2 s (USB urządzenia jest ponownie wykrywane). Klient nie powinien
+        traktować zniknięcia modułu jako trwałego;
+      - odłączenie NP511 z wybranym jego NFC: Sunmi samo wraca do hosta.
+        `screensChanged` bez NP511, 25 ms później `modulesChanged` z wybranym
+        hostem, ale jeszcze `controller: external`, a po kolejnych ~480 ms
+        `modulesChanged` z `controller: builtin`. Adapter NFC włącza się
+        ponownie po ~2 s (log Sunmi `ACTION_ADAPTER_STATE_CHANGED -> 3`); z kodu
+        wynika, że `setWatermarkAlpha` zwraca w tym czasie `unavailable`
+        (nie sprawdzone). Przejściowa niezgodność `selected` i `controller` jest
+        opisana w specyfikacji.
