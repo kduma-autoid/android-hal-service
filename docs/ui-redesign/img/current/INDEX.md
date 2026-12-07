@@ -1,0 +1,98 @@
+# Current UI screenshots
+
+Fake data from CurrentUiScreenshotTest (genericDevelopment, Robolectric native graphics, SDK 34). No status bar / system insets are rendered.
+
+- 01-dashboard-running-full-phone-dark.png — Dashboard, service running, bound 127.0.0.1:8400, development server block (custom port off, LAN off); phone 411x891dp, dark theme; FULL-LENGTH (toolbar + entire scroll content)
+- 01-dashboard-running-full-phone-light.png — Dashboard, service running, bound 127.0.0.1:8400, development server block (custom port off, LAN off); phone 411x891dp, light theme; FULL-LENGTH (toolbar + entire scroll content)
+- 01-dashboard-running-phone-dark.png — Dashboard, service running, bound 127.0.0.1:8400, development server block (custom port off, LAN off); phone 411x891dp, dark theme; viewport
+- 01-dashboard-running-phone-light.png — Dashboard, service running, bound 127.0.0.1:8400, development server block (custom port off, LAN off); phone 411x891dp, light theme; viewport
+- 01-dashboard-running-pos-light.png — Dashboard, service running, bound 127.0.0.1:8400, development server block (custom port off, LAN off); POS landscape 1280x800dp mdpi, light theme; viewport
+- 02-dashboard-running-lan-full-phone-dark.png — Dashboard, running, bound 0.0.0.0 with LAN-access setting on (the "Reachable on this network" block only appears if the JVM host has non-loopback IPv4 interfaces; the sandbox had none, so it is absent); phone 411x891dp, dark theme; FULL-LENGTH (toolbar + entire scroll content)
+- 02-dashboard-running-lan-full-phone-light.png — Dashboard, running, bound 0.0.0.0 with LAN-access setting on (the "Reachable on this network" block only appears if the JVM host has non-loopback IPv4 interfaces; the sandbox had none, so it is absent); phone 411x891dp, light theme; FULL-LENGTH (toolbar + entire scroll content)
+- 02-dashboard-running-lan-phone-dark.png — Dashboard, running, bound 0.0.0.0 with LAN-access setting on (the "Reachable on this network" block only appears if the JVM host has non-loopback IPv4 interfaces; the sandbox had none, so it is absent); phone 411x891dp, dark theme; viewport
+- 02-dashboard-running-lan-phone-light.png — Dashboard, running, bound 0.0.0.0 with LAN-access setting on (the "Reachable on this network" block only appears if the JVM host has non-loopback IPv4 interfaces; the sandbox had none, so it is absent); phone 411x891dp, light theme; viewport
+- 03-dashboard-stopped-phone-dark.png — Dashboard, service stopped (all registries null); phone 411x891dp, dark theme; viewport
+- 03-dashboard-stopped-phone-light.png — Dashboard, service stopped (all registries null); phone 411x891dp, light theme; viewport
+- 03b-transports-service-not-running-phone-dark.png — Transports section while the service is stopped ("Service not running"); phone 411x891dp, dark theme; viewport
+- 03b-transports-service-not-running-phone-light.png — Transports section while the service is stopped ("Service not running"); phone 411x891dp, light theme; viewport
+- 04-drawer-open-phone-dark.png — Navigation drawer open over Dashboard, version from test manifest; phone 411x891dp, dark theme; viewport
+- 04-drawer-open-phone-light.png — Navigation drawer open over Dashboard, version from test manifest; phone 411x891dp, light theme; viewport
+- 05-transports-phone-dark.png — Transports: 4 command transports (all running, Intent has switch), 3 event transports (AIDL fixed; WebSocket running+on; Broadcast stopped+off); phone 411x891dp, dark theme; viewport
+- 05-transports-phone-light.png — Transports: 4 command transports (all running, Intent has switch), 3 event transports (AIDL fixed; WebSocket running+on; Broadcast stopped+off); phone 411x891dp, light theme; viewport
+- 06-broadcasts-full-phone-dark.png — Broadcasts: checkbox per event from all supported plugins; scanner.scanned, card.swiped, dymo weightChanged checked; phone 411x891dp, dark theme; FULL-LENGTH (toolbar + entire scroll content)
+- 06-broadcasts-full-phone-light.png — Broadcasts: checkbox per event from all supported plugins; scanner.scanned, card.swiped, dymo weightChanged checked; phone 411x891dp, light theme; FULL-LENGTH (toolbar + entire scroll content)
+- 06-broadcasts-phone-dark.png — Broadcasts: checkbox per event from all supported plugins; scanner.scanned, card.swiped, dymo weightChanged checked; phone 411x891dp, dark theme; viewport
+- 06-broadcasts-phone-light.png — Broadcasts: checkbox per event from all supported plugins; scanner.scanned, card.swiped, dymo weightChanged checked; phone 411x891dp, light theme; viewport
+- 07-plugins-collapsed-full-phone-dark.png — Plugins list, hidden group collapsed (external bt/dymo/msr605x, built-in card/device/printer/scanner/demo); phone 411x891dp, dark theme; FULL-LENGTH (toolbar + entire scroll content)
+- 07-plugins-collapsed-full-phone-light.png — Plugins list, hidden group collapsed (external bt/dymo/msr605x, built-in card/device/printer/scanner/demo); phone 411x891dp, light theme; FULL-LENGTH (toolbar + entire scroll content)
+- 07-plugins-collapsed-phone-dark.png — Plugins list, hidden group collapsed (external bt/dymo/msr605x, built-in card/device/printer/scanner/demo); phone 411x891dp, dark theme; viewport
+- 07-plugins-collapsed-phone-light.png — Plugins list, hidden group collapsed (external bt/dymo/msr605x, built-in card/device/printer/scanner/demo); phone 411x891dp, light theme; viewport
+- 07-plugins-collapsed-pos-light.png — Plugins list, hidden group collapsed (external bt/dymo/msr605x, built-in card/device/printer/scanner/demo); POS landscape 1280x800dp mdpi, light theme; viewport
+- 08-plugins-expanded-full-phone-dark.png — Plugins list with hidden group expanded: experimental (kiosk opted in, network opted out/dimmed), unavailable, unsupported, interface definers; phone 411x891dp, dark theme; FULL-LENGTH (toolbar + entire scroll content)
+- 08-plugins-expanded-full-phone-light.png — Plugins list with hidden group expanded: experimental (kiosk opted in, network opted out/dimmed), unavailable, unsupported, interface definers; phone 411x891dp, light theme; FULL-LENGTH (toolbar + entire scroll content)
+- 08-plugins-expanded-full-pos-light.png — Plugins list with hidden group expanded: experimental (kiosk opted in, network opted out/dimmed), unavailable, unsupported, interface definers; POS landscape 1280x800dp mdpi, light theme; FULL-LENGTH (toolbar + entire scroll content)
+- 08-plugins-expanded-phone-dark.png — Plugins list with hidden group expanded: experimental (kiosk opted in, network opted out/dimmed), unavailable, unsupported, interface definers; phone 411x891dp, dark theme; viewport
+- 08-plugins-expanded-phone-light.png — Plugins list with hidden group expanded: experimental (kiosk opted in, network opted out/dimmed), unavailable, unsupported, interface definers; phone 411x891dp, light theme; viewport
+- 08-plugins-expanded-pos-light.png — Plugins list with hidden group expanded: experimental (kiosk opted in, network opted out/dimmed), unavailable, unsupported, interface definers; POS landscape 1280x800dp mdpi, light theme; viewport
+- 09-interfaces-phone-dark.png — Interfaces list: printer, barcodeScanner, magneticCardReader, scale, light, demo (real definers) with provider counts; phone 411x891dp, dark theme; viewport
+- 09-interfaces-phone-light.png — Interfaces list: printer, barcodeScanner, magneticCardReader, scale, light, demo (real definers) with provider counts; phone 411x891dp, light theme; viewport
+- 10-tokens-empty-phone-dark.png — Tokens, none active; phone 411x891dp, dark theme; viewport
+- 10-tokens-empty-phone-light.png — Tokens, none active; phone 411x891dp, light theme; viewport
+- 11-tokens-list-phone-dark.png — Tokens: 4 fake tokens (web origin-bound, android package+cert, no permissions via service key, service with 8 permissions); phone 411x891dp, dark theme; viewport
+- 11-tokens-list-phone-light.png — Tokens: 4 fake tokens (web origin-bound, android package+cert, no permissions via service key, service with 8 permissions); phone 411x891dp, light theme; viewport
+- 12-tokens-revoke-dialog-phone-dark.png — Tokens with the swipe-to-revoke confirmation dialog for pos-frontend; phone 411x891dp, dark theme; viewport
+- 12-tokens-revoke-dialog-phone-light.png — Tokens with the swipe-to-revoke confirmation dialog for pos-frontend; phone 411x891dp, light theme; viewport
+- 13-security-not-granted-full-phone-dark.png — Security: overlay and notifications NOT GRANTED (buttons shown), device key off, super permissions off; phone 411x891dp, dark theme; FULL-LENGTH (toolbar + entire scroll content)
+- 13-security-not-granted-full-phone-light.png — Security: overlay and notifications NOT GRANTED (buttons shown), device key off, super permissions off; phone 411x891dp, light theme; FULL-LENGTH (toolbar + entire scroll content)
+- 13-security-not-granted-phone-dark.png — Security: overlay and notifications NOT GRANTED (buttons shown), device key off, super permissions off; phone 411x891dp, dark theme; viewport
+- 13-security-not-granted-phone-light.png — Security: overlay and notifications NOT GRANTED (buttons shown), device key off, super permissions off; phone 411x891dp, light theme; viewport
+- 14-security-granted-full-phone-dark.png — Security: both GRANTED, super-permissions switch on, device key enabled (random key shown); phone 411x891dp, dark theme; FULL-LENGTH (toolbar + entire scroll content)
+- 14-security-granted-full-phone-light.png — Security: both GRANTED, super-permissions switch on, device key enabled (random key shown); phone 411x891dp, light theme; FULL-LENGTH (toolbar + entire scroll content)
+- 14-security-granted-phone-dark.png — Security: both GRANTED, super-permissions switch on, device key enabled (random key shown); phone 411x891dp, dark theme; viewport
+- 14-security-granted-phone-light.png — Security: both GRANTED, super-permissions switch on, device key enabled (random key shown); phone 411x891dp, light theme; viewport
+- 15-plugin-detail-settings-methods-events-full-phone-dark.png — Plugin detail Sunmi Printer (built-in): 3 settings, grouped methods (one SUPER REQUIRED), events, printer interface section; phone 411x891dp, dark theme; FULL-LENGTH (toolbar + entire scroll content)
+- 15-plugin-detail-settings-methods-events-full-phone-light.png — Plugin detail Sunmi Printer (built-in): 3 settings, grouped methods (one SUPER REQUIRED), events, printer interface section; phone 411x891dp, light theme; FULL-LENGTH (toolbar + entire scroll content)
+- 15-plugin-detail-settings-methods-events-full-pos-light.png — Plugin detail Sunmi Printer (built-in): 3 settings, grouped methods (one SUPER REQUIRED), events, printer interface section; POS landscape 1280x800dp mdpi, light theme; FULL-LENGTH (toolbar + entire scroll content)
+- 15-plugin-detail-settings-methods-events-phone-dark.png — Plugin detail Sunmi Printer (built-in): 3 settings, grouped methods (one SUPER REQUIRED), events, printer interface section; phone 411x891dp, dark theme; viewport
+- 15-plugin-detail-settings-methods-events-phone-light.png — Plugin detail Sunmi Printer (built-in): 3 settings, grouped methods (one SUPER REQUIRED), events, printer interface section; phone 411x891dp, light theme; viewport
+- 15-plugin-detail-settings-methods-events-pos-light.png — Plugin detail Sunmi Printer (built-in): 3 settings, grouped methods (one SUPER REQUIRED), events, printer interface section; POS landscape 1280x800dp mdpi, light theme; viewport
+- 16-plugin-detail-keyboard-filter-external-full-phone-dark.png — Plugin detail MSR605X (external) with keyboard filter panel (filter disabled), super-required methods; phone 411x891dp, dark theme; FULL-LENGTH (toolbar + entire scroll content)
+- 16-plugin-detail-keyboard-filter-external-full-phone-light.png — Plugin detail MSR605X (external) with keyboard filter panel (filter disabled), super-required methods; phone 411x891dp, light theme; FULL-LENGTH (toolbar + entire scroll content)
+- 16-plugin-detail-keyboard-filter-external-phone-dark.png — Plugin detail MSR605X (external) with keyboard filter panel (filter disabled), super-required methods; phone 411x891dp, dark theme; viewport
+- 16-plugin-detail-keyboard-filter-external-phone-light.png — Plugin detail MSR605X (external) with keyboard filter panel (filter disabled), super-required methods; phone 411x891dp, light theme; viewport
+- 17-plugin-detail-experimental-plugin-full-phone-dark.png — Plugin detail Sunmi Kiosk Mode, whole-plugin experimental, enabled via checkbox; phone 411x891dp, dark theme; FULL-LENGTH (toolbar + entire scroll content)
+- 17-plugin-detail-experimental-plugin-full-phone-light.png — Plugin detail Sunmi Kiosk Mode, whole-plugin experimental, enabled via checkbox; phone 411x891dp, light theme; FULL-LENGTH (toolbar + entire scroll content)
+- 17-plugin-detail-experimental-plugin-phone-dark.png — Plugin detail Sunmi Kiosk Mode, whole-plugin experimental, enabled via checkbox; phone 411x891dp, dark theme; viewport
+- 17-plugin-detail-experimental-plugin-phone-light.png — Plugin detail Sunmi Kiosk Mode, whole-plugin experimental, enabled via checkbox; phone 411x891dp, light theme; viewport
+- 18-plugin-detail-experimental-methods-collapsed-phone-dark.png — Plugin detail Sunmi Card Reader: experimental methods/events collapsed behind buttons; phone 411x891dp, dark theme; viewport
+- 18-plugin-detail-experimental-methods-collapsed-phone-light.png — Plugin detail Sunmi Card Reader: experimental methods/events collapsed behind buttons; phone 411x891dp, light theme; viewport
+- 18b-plugin-detail-experimental-methods-expanded-full-phone-dark.png — Same plugin with experimental method/event groups expanded; phone 411x891dp, dark theme; FULL-LENGTH (toolbar + entire scroll content)
+- 18b-plugin-detail-experimental-methods-expanded-full-phone-light.png — Same plugin with experimental method/event groups expanded; phone 411x891dp, light theme; FULL-LENGTH (toolbar + entire scroll content)
+- 19-plugin-detail-unsupported-phone-dark.png — Plugin detail Sunmi NFC, UNSUPPORTED ON THIS DEVICE; phone 411x891dp, dark theme; viewport
+- 19-plugin-detail-unsupported-phone-light.png — Plugin detail Sunmi NFC, UNSUPPORTED ON THIS DEVICE; phone 411x891dp, light theme; viewport
+- 20-plugin-detail-interface-definer-full-phone-dark.png — Plugin detail of definer plugin interface.printer (real contract with features); phone 411x891dp, dark theme; FULL-LENGTH (toolbar + entire scroll content)
+- 20-plugin-detail-interface-definer-full-phone-light.png — Plugin detail of definer plugin interface.printer (real contract with features); phone 411x891dp, light theme; FULL-LENGTH (toolbar + entire scroll content)
+- 20-plugin-detail-interface-definer-phone-dark.png — Plugin detail of definer plugin interface.printer (real contract with features); phone 411x891dp, dark theme; viewport
+- 20-plugin-detail-interface-definer-phone-light.png — Plugin detail of definer plugin interface.printer (real contract with features); phone 411x891dp, light theme; viewport
+- 21-plugin-detail-not-found-phone-dark.png — Plugin detail with no plugin id: "Plugin not found"; phone 411x891dp, dark theme; viewport
+- 21-plugin-detail-not-found-phone-light.png — Plugin detail with no plugin id: "Plugin not found"; phone 411x891dp, light theme; viewport
+- 21b-plugin-detail-descriptor-not-available-phone-dark.png — Plugin detail with unknown id: "Plugin descriptor not available"; phone 411x891dp, dark theme; viewport
+- 21b-plugin-detail-descriptor-not-available-phone-light.png — Plugin detail with unknown id: "Plugin descriptor not available"; phone 411x891dp, light theme; viewport
+- 22-interface-detail-printer-implementors-full-phone-dark.png — Interface detail printer: methods + implementors (default, available, disabled, unavailable, unsupported); phone 411x891dp, dark theme; FULL-LENGTH (toolbar + entire scroll content)
+- 22-interface-detail-printer-implementors-full-phone-light.png — Interface detail printer: methods + implementors (default, available, disabled, unavailable, unsupported); phone 411x891dp, light theme; FULL-LENGTH (toolbar + entire scroll content)
+- 22-interface-detail-printer-implementors-full-pos-light.png — Interface detail printer: methods + implementors (default, available, disabled, unavailable, unsupported); POS landscape 1280x800dp mdpi, light theme; FULL-LENGTH (toolbar + entire scroll content)
+- 22-interface-detail-printer-implementors-phone-dark.png — Interface detail printer: methods + implementors (default, available, disabled, unavailable, unsupported); phone 411x891dp, dark theme; viewport
+- 22-interface-detail-printer-implementors-phone-light.png — Interface detail printer: methods + implementors (default, available, disabled, unavailable, unsupported); phone 411x891dp, light theme; viewport
+- 22-interface-detail-printer-implementors-pos-light.png — Interface detail printer: methods + implementors (default, available, disabled, unavailable, unsupported); POS landscape 1280x800dp mdpi, light theme; viewport
+- 23-interface-detail-demo-phone-dark.png — Interface detail demo (real demo definer/providers); phone 411x891dp, dark theme; viewport
+- 23-interface-detail-demo-phone-light.png — Interface detail demo (real demo definer/providers); phone 411x891dp, light theme; viewport
+- 24-interface-detail-not-found-phone-dark.png — Interface detail for unknown id: "Interface not found"; phone 411x891dp, dark theme; viewport
+- 24-interface-detail-not-found-phone-light.png — Interface detail for unknown id: "Interface not found"; phone 411x891dp, light theme; viewport
+- 25-grant-dialog-package-phone-dark.png — GrantPermissionActivity dialog, package caller (Acme Cashier / com.acme.cashier), 3 permissions, Deny countdown 42; dialog drawn on dimmed backdrop; phone 411x891dp, dark theme; viewport
+- 25-grant-dialog-package-phone-light.png — GrantPermissionActivity dialog, package caller (Acme Cashier / com.acme.cashier), 3 permissions, Deny countdown 42; dialog drawn on dimmed backdrop; phone 411x891dp, light theme; viewport
+- 26-grant-dialog-origin-all-permissions-phone-dark.png — GrantPermissionActivity, origin caller https://pos.example-shop.com, all permissions (*); phone 411x891dp, dark theme; viewport
+- 26-grant-dialog-origin-all-permissions-phone-light.png — GrantPermissionActivity, origin caller https://pos.example-shop.com, all permissions (*); phone 411x891dp, light theme; viewport
+- 27-grant-dialog-unknown-package-phone-dark.png — GrantPermissionActivity, package not installed (falls back to package name); phone 411x891dp, dark theme; viewport
+- 27-grant-dialog-unknown-package-phone-light.png — GrantPermissionActivity, package not installed (falls back to package name); phone 411x891dp, light theme; viewport
+- 28-grant-overlay-dialog-phone-dark.png — GrantOverlayDialog (system overlay variant), origin caller; uses fixed Material Light dialog theme; phone 411x891dp, dark theme; viewport
+- 28-grant-overlay-dialog-phone-light.png — GrantOverlayDialog (system overlay variant), origin caller; uses fixed Material Light dialog theme; phone 411x891dp, light theme; viewport
