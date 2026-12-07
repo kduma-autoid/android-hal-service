@@ -23,7 +23,7 @@ HAL nie zmienia trybu USB skanera i nie wymaga skanowania kodów konfiguracyjnyc
 3. `QRYSYS`: model musi zaczynać się od `NLS-CEM200`, inaczej `unexpected_model`;
 4. odczytuje zakończenie kodu (`TSU`), które potem obcina z każdego kodu;
 5. ustawia tymczasowo AIM (`AIDENA1`), tryb Level (`SCNMOD0`, skaner czyta tylko na żądanie), sesję bez limitu
-   (`ORTSET0`) i, przy beepie z urządzenia, cichy skaner (`GRBENA0`).
+   (`ORTSET0`) i, przy beepie z urządzenia, cichy skaner (`GRBENA0`); na koniec `SCNTRG0`, bo świeżo zasilony skaner ignoruje pierwsze `SCNTRG1`.
 
 Wszystkie zapisy są tymczasowe (`#`). Przed pierwszą zmianą każdego ustawienia HAL zapisuje jego dotychczasową wartość
 w SharedPreferences. Zamknięcie przywraca te wartości i ustawia `FE 00`, więc skaner znów pisze jako klawiatura.

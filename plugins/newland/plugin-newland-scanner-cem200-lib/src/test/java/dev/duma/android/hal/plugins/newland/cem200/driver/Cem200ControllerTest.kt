@@ -92,6 +92,7 @@ class Cem200ControllerTest {
         assertEquals("NLS-CEM200-SM", info.model)
         assertEquals("UJ101.YM.G04.1", info.firmwareVersion)
         assertEquals(1, scanner.feature)
+        assertEquals(listOf(0), scanner.triggers) // a freshly powered scanner ignores its first SCNTRG1 otherwise
         assertEquals(mapOf("AIDENA" to 1, "SCNMOD" to 0, "ORTSET" to 0, "GRBENA" to 0), scanner.values.filterKeys { it in setOf("AIDENA", "SCNMOD", "ORTSET", "GRBENA") })
         assertEquals(mapOf("AIDENA" to 0, "SCNMOD" to 2, "ORTSET" to 10000, "GRBENA" to 1), store.saved)
         assertContentEquals(byteArrayOf(0x0D), pair.first.terminator)
@@ -129,14 +130,14 @@ class Cem200ControllerTest {
         val (controller, events) = pair
         controller.initialize(muteBeep = false)
         controller.start(single = true)
-        assertEquals(listOf(1), scanner.triggers)
+        assertEquals(listOf(0, 1), scanner.triggers)
         assertFailsWith<ScannerException> { controller.start(single = true) }
         controller.onMessage("]E05901234123457\r".toByteArray())
         assertEquals(listOf("]E05901234123457\r"), events.barcodes)
         assertEquals(1, events.ended)
         assertEquals(Cem200Controller.Session.NONE, controller.session)
         controller.stop() // idle: nothing to send
-        assertEquals(listOf(1), scanner.triggers)
+        assertEquals(listOf(0, 1), scanner.triggers)
     }
 
     @Test
@@ -146,7 +147,7 @@ class Cem200ControllerTest {
         controller.initialize(muteBeep = false)
         controller.start(single = true)
         controller.stop()
-        assertEquals(listOf(1, 0), scanner.triggers)
+        assertEquals(listOf(0, 1, 0), scanner.triggers)
         controller.start(single = false)
         assertEquals(3, scanner.values["SCNMOD"])
         assertEquals(1, scanner.values["RRDENA"])

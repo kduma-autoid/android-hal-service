@@ -107,6 +107,8 @@ internal class Cem200Controller(
         val setup = linkedMapOf(Control.AIM_ID to 1, Control.SCAN_MODE to Control.MODE_LEVEL, Control.SESSION_TIMEOUT to Control.NO_TIMEOUT)
         if (muteBeep) setup[Control.GOOD_READ_BEEP] = 0
         write(setup)
+        // A scanner fresh from power-up ignores its first SCNTRG1 (no read until SCNTRG0 and SCNTRG1 again).
+        write(mapOf(Control.TRIGGER to 0))
         session = Session.NONE
         return info
     }

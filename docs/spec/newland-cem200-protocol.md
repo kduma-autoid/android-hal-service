@@ -96,7 +96,7 @@ wszystko naraz, jak `F2 11` w SS2222).
 
 Sesja Level (`SCNMOD0`) daje **jeden kod na `SCNTRG1`** ✔; potem skaner czeka na kolejne `SCNTRG1`. Limit sesji to `ORTSET`
 (ms, fabrycznie `10000`): przy `3000` kod pokazany po 1,5 s został odczytany, po 4 s już nie ✔. **`ORTSET0` = bez limitu** (kod po
-12 s odczytany) ✔. Drugie `SCNTRG1` w trakcie sesji **nie przedłuża jej** ✔. `SCNTRG0` kończy sesję ✔.
+12 s odczytany) ✔. Drugie `SCNTRG1` w trakcie sesji **nie przedłuża jej** ✔. `SCNTRG0` kończy sesję ✔. **Świeżo zasilony skaner** (po wpięciu) ignoruje pierwsze `SCNTRG1`: brak odczytu aż do `SCNTRG0` i ponownego `SCNTRG1` ✔; po zabiciu pluginu ani po restarcie HAL-a tego nie ma. Dlatego HAL wysyła `SCNTRG0` na koniec przygotowania skanera.
 
 Kody z ekranu (rolling QR, 8 klatek po 300 ms): w trybie **Sense** (`SCNMOD2`) skaner nie przeczytał w 8 s **nic**, w trybie
 **Continuous** (`SCNMOD3`) w 10 s 56 odczytów, wszystkie klatki ✔. Powtórki tego samego kodu wstrzymuje reread timeout
