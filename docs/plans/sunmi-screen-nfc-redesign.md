@@ -224,12 +224,21 @@ Bazuje na PR #8 (położenie anten), ale rodzaj czytnika bierze z `type` z SDK.
 ## 6. Do sprawdzenia na urządzeniu
 
 - [x] `type` modułów NFC w HAL (0 / 3 / 2 dla host / subScreen / accessory).
-- [ ] Czy `sunmi_subscreen_power|touch|brightness/<sn>` to stan bieżący.
+- [~] Czy `sunmi_subscreen_power|touch|brightness/<sn>` to stan bieżący.
       Po wyłączeniu ekranu o 17:12 ustawienia nadal pokazują `power=1`, `touch=1`.
+      FLEX 3 (2026-12-07): przy zmianach przez `setParameter` z HAL wszystkie trzy
+      zmieniają się od razu (touch 1→0, power 1→0 i z powrotem, jasność 80).
+      Włączenie ekranu nie przywraca dotyku: zostaje `touch=0`. Nie sprawdzone:
+      zmiany zrobione inaczej (uśpienie, przycisk, ustawienia systemu).
+      Klucze odłączonych ekranów zostają, więc trzeba filtrować po
+      `sub_display_device_info`.
 - [ ] Odczyt przez `setParameter(..., value = -1)` (`GET_VALUE`) dla parametrów
       innych niż nazwa ekranu.
 - [ ] Zakres głośności (key 1).
-- [ ] Skala `watermarkAlpha`: `Nfc.waterMarkAlpha` vs ustawienie `0.01`.
+- [x] Skala `watermarkAlpha`: `Nfc.waterMarkAlpha` to 0–100, jedno ustawienie dla
+      hosta i ekranu (60 → oba moduły 60, `device_mgr_nfc_watermark_alpha=0.6`).
+      Akcesorium bez znaku wodnego ma `-1`. Zmiana wysyła `modulesChanged`.
+      Wystawione jako `watermarkAlpha` w `getModules` / `modulesChanged`.
 - [ ] `switchModule` na akcesorium i na NFC ekranu; czy `selected` i
       `controller` zmieniają się zgodnie.
 - [ ] Kiedy pojawia się typ `ext` (stały SN `S123456789010`).
