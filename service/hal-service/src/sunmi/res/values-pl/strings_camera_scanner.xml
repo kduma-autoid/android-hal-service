@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Buildy Sunmi mają skaner z kamery (sunmi.scanner.camera), który też potrzebuje tego uprawnienia. -->
+<resources>
+    <string name="onboarding_overlay_body">Aby pokazywać prośby o dostęp nad aplikacją, która o nie prosi, i aby skaner z kamery czytał, gdy HAL działa w tle. Otwiera ustawienia Androida.</string>
+    <string name="settings_overlay_body">Pokazuje prośby o dostęp nad aplikacją, która o nie prosi; bez tego przychodzą jako powiadomienia. Potrzebuje go też skaner z kamery, aby czytać w tle i pokazywać podgląd.</string>
+</resources>

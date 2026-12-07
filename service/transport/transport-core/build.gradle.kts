@@ -35,4 +35,5 @@ android {
 dependencies {
     api(project(":service:hal-contract"))
     implementation(libs.kotlinx.coroutines.core)
+    testImplementation(libs.junit)
 }
