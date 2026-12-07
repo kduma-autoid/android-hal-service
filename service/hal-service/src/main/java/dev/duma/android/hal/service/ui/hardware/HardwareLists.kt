@@ -38,6 +38,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -81,6 +82,8 @@ fun HardwareListPane(
     val initial = LocalHardwareInitial.current
     var filter by rememberSaveable(initial.filterNonce) { mutableStateOf(initial.filter) }
     val lists = state.lists
+    // One saved state per tab, so switching Plugins <-> Interfaces keeps each list's scroll position.
+    val tabStates = rememberSaveableStateHolder()
     Column(modifier) {
         PrimaryTabRow(
             selectedTabIndex = tab.ordinal,
@@ -103,6 +106,7 @@ fun HardwareListPane(
             )
         }
         Box(Modifier.weight(1f).fillMaxSize()) {
+          tabStates.SaveableStateProvider(tab.name) {
             when {
                 !state.loaded -> Unit
                 lists == null -> Box(Modifier.fillMaxSize(), Alignment.Center) {
@@ -111,6 +115,7 @@ fun HardwareListPane(
                 tab == HardwareTab.Plugins -> PluginList(lists.plugins, filter, { filter = it }, selected, callbacks, inset)
                 else -> InterfaceList(lists.interfaces, selected, callbacks, inset)
             }
+          }
         }
     }
 }

@@ -12,7 +12,9 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.platform.LocalContext
 import androidx.core.net.toUri
@@ -157,6 +159,7 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
     val connectionsVm: ConnectionsViewModel = viewModel(factory = factory)
     val accessVm: AccessViewModel = viewModel(factory = factory)
     val wide = windowWidthDp() >= ListDetailBreakpoint
+    val screenStates = rememberSaveableStateHolder()
 
     val shell by shellVm.uiState.collectAsStateWithLifecycle()
     val nav = rememberSaveable(saver = AppNavState.Saver) { AppNavState().also { ShortcutTarget.apply(it, initialTarget) } }
@@ -209,6 +212,17 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
         val openPolicies: () -> Unit = { nav.open(NavTarget.Settings(SettingsGroup.Security)) }
         ConnectionsMessages(connectionsVm, nav, showMessage)
         AccessMessages(accessVm, nav, wide, showMessage)
+        // Every top-level screen is replaced as a whole on a narrow window, so its list leaves composition. The
+        // holder keeps each screen's saved state (list scroll positions) under a stable key until it is closed.
+        val screenKey = screenKey(nav, wide, onboarding)
+        var shownKey by remember { mutableStateOf(screenKey) }
+        SideEffect {
+            if (shownKey != screenKey) {
+                if (isDetailKey(shownKey) && shownKey.substringBefore('/') != screenKey.substringBefore('/')) screenStates.removeState(shownKey)
+                shownKey = screenKey
+            }
+        }
+        screenStates.SaveableStateProvider(screenKey) {
         when {
             onboarding -> {
                 val finish = { OnboardingPrefs.markDone(context); onboarding = false }
@@ -277,10 +291,27 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
                 }
             }
         }
+        }
         AccessDialogs(accessVm)
         if (shell.stopDialogVisible) StopServiceDialog(onConfirm = shellVm::confirmStop, onDismiss = shellVm::dismissStop)
     }
 }
+
+/** Identity of the screen the top-level `when` shows; mirrors its branches. Detail pages carry what they show. */
+private fun screenKey(nav: AppNavState, wide: Boolean, onboarding: Boolean): String = when {
+    onboarding -> "onboarding"
+    nav.top == Screen.SettingsPage -> "settings-page/${nav.settingsGroup}"
+    nav.top == Screen.Settings -> "settings"
+    nav.top == Screen.Diagnostics -> "diagnostics"
+    nav.top == Screen.BroadcastEvents -> "broadcast"
+    nav.top == Screen.ServerSettings -> "server"
+    nav.destination == MainDestination.Access && !wide && nav.accessOpened != null -> "access-detail/${nav.accessOpened}"
+    nav.destination == MainDestination.Hardware && !wide && nav.hardwareTop != null -> "hardware-detail/${nav.hardwareTop}"
+    else -> "main/${nav.destination}"
+}
+
+/** Pushed pages whose state is dropped when they close; the hub, main destinations and onboarding stay. */
+private fun isDetailKey(key: String) = !key.startsWith("main/") && key != "settings" && key != "onboarding"
 
 private fun shareText(context: Context, text: String) {
     val send = Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text)
