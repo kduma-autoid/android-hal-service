@@ -41,6 +41,7 @@ class SunmiScannerPlugin(private val appContext: Context? = null) : BaseHalPlugi
         description = "Demo stub that returns fixed scan results; no hardware needed.",
         version = version,
         capabilities = getCapabilities(),
+        experimental = true,
         methods = listOf(
             MethodDescriptor(
                 "sunmi.scanner.trigger",

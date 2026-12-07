@@ -152,7 +152,6 @@ dependencies {
     // flavour, so they land in both sunmiStable and sunmiDevelopment; AGP matches each plugin's
     // `stability` variant to the app's (stable → experimental compiled out, development → kept).
     val sunmiCommonPlugins = listOf(
-        ":plugins:sunmi:plugin-sunmi-scanner-lib",
         ":plugins:sunmi:plugin-sunmi-scanner-ss2222-lib",
         ":plugins:sunmi:sunmiperipher:plugin-sunmi-statuslight-lib",
         ":plugins:sunmi:sunmiperipher:plugin-sunmi-nfc-lib",
@@ -172,6 +171,7 @@ dependencies {
     // below), so they never reach a stable APK.
     val sunmiDevelopmentOnlyPlugins = listOf(
         ":plugins:sunmi:plugin-sunmi-printer-lib",
+        ":plugins:sunmi:plugin-sunmi-scanner-lib",
         ":plugins:sunmi:sunmiperipher:plugin-sunmi-card-lib",
         ":plugins:sunmi:sunmiperipher:plugin-sunmi-docker-lib",
         ":plugins:sunmi:tms:plugin-sunmi-software-lib",
