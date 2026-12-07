@@ -3,7 +3,7 @@ package dev.duma.android.hal.service.auth
 import android.os.Bundle
 import androidx.activity.OnBackPressedCallback
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import dev.duma.android.hal.service.ui.theme.enableTransparentEdgeToEdge
 import androidx.activity.ComponentActivity
 import dev.duma.android.hal.service.service.HalService
 import dev.duma.android.hal.service.ui.grant.GrantRequestContent
@@ -25,7 +25,7 @@ class GrantPermissionActivity : ComponentActivity() {
     private var decided = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        enableTransparentEdgeToEdge()
         super.onCreate(savedInstanceState)
         current = this
         opened = true

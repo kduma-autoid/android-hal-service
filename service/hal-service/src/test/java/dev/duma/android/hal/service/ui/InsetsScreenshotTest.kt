@@ -92,6 +92,13 @@ class InsetsScreenshotTest : ComposeScreenshotTest("") {
         }
     }
 
+    /** The bottom NavigationBar's container fills behind the system navigation bar inset (light and dark). */
+    @Test fun navigationBarFillsBehindInset() {
+        for (dark in listOf(false, true)) {
+            captureScreen("overview-navbar-fill", phone, dark = dark, navBarPx = bar) { OverviewPreviewContent(PreviewHalState.running) }
+        }
+    }
+
     @Test fun overview() = both("overview") { OverviewPreviewContent(PreviewHalState.running) }
 
     @Test fun connections() = both("connections") { ConnectionsPreviewContent() }

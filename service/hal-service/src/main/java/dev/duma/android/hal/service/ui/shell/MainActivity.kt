@@ -6,7 +6,7 @@ import android.os.Bundle
 import android.view.ViewGroup
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
-import androidx.activity.enableEdgeToEdge
+import dev.duma.android.hal.service.ui.theme.enableTransparentEdgeToEdge
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
@@ -23,7 +23,7 @@ class MainActivity : ComponentActivity() {
     private var newTarget by mutableStateOf<DeepLinkRequest?>(null)
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        enableEdgeToEdge()
+        enableTransparentEdgeToEdge()
         super.onCreate(savedInstanceState)
         // Opening the UI brings the service up: only on first creation, never on a recreation. A keyboard
         // coming or going (a scanner handed back on Stop) recreates the activity, and would start the service
