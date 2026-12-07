@@ -121,6 +121,7 @@ class SunmiInnerScannerPlugin(
     override fun getDescriptor() = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
         name = "Sunmi: Scanner (Built-in)",
+        description = "Built-in barcode scanner of Sunmi devices, through the Sunmi InnerScanner SDK.",
         version = version,
         capabilities = getCapabilities(),
         methods = buildMethodList(),

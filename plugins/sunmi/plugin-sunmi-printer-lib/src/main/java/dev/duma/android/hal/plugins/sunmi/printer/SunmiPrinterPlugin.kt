@@ -34,6 +34,7 @@ class SunmiPrinterPlugin(private val appContext: Context? = null) : BaseHalPlugi
     private fun fullDescriptor(): PluginDescriptor = PluginDescriptor(
         pluginId = pluginId,
         name = "[DEMO] Sunmi Printer",
+        description = "Demo stub that returns fixed print responses; no hardware needed.",
         version = version,
         capabilities = getCapabilities(),
         experimental = true,

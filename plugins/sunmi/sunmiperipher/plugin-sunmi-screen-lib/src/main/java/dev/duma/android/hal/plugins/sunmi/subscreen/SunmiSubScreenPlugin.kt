@@ -72,6 +72,7 @@ class SunmiSubScreenPlugin(
     override fun getDescriptor(): PluginDescriptor = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
         name = "Sunmi: Customer Screen",
+        description = "Sunmi USB customer screens: connection state and display settings, through the Sunmi USB screen service.",
         version = version,
         capabilities = getCapabilities(),
         methods = listOf(

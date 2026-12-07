@@ -39,6 +39,7 @@ class SunmiPrinterXManagerPlugin(context: Context? = null) : BasePrinterXPlugin(
     override fun getDescriptor() = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
         name = "Sunmi: Printer Manager",
+        description = "Lists the printers available through the Sunmi printer service and reports when they change.",
         version = version,
         capabilities = getCapabilities(),
         methods = listOf(

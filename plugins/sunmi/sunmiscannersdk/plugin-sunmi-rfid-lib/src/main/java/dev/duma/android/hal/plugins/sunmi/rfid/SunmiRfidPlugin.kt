@@ -125,6 +125,7 @@ class SunmiRfidPlugin(
     override fun getDescriptor() = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
         name = "Sunmi: UHF RFID",
+        description = "UHF RFID reader of the Sunmi L2K-UHF, through the Sunmi RFID SDK.",
         version = version,
         capabilities = getCapabilities(),
         methods = buildMethodList(),

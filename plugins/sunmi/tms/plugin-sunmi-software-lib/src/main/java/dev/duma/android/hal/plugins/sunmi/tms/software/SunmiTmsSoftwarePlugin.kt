@@ -26,6 +26,7 @@ class SunmiTmsSoftwarePlugin(context: Context? = null) : BaseTmsPlugin(context) 
     private fun fullDescriptor() = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
         name = "Sunmi: TMS (Software)",
+        description = "Installs and uninstalls apps through the Sunmi TMS service.",
         version = version,
         experimental = true,
         capabilities = getCapabilities(),

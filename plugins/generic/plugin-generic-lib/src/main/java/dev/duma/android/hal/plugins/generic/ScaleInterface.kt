@@ -60,6 +60,7 @@ class ScaleInterface : HalPlugin {
         val SCALE_CONTRACT = InterfaceContract(
             interfaceId = "scale",
             version = 1,
+            description = "Weight readings from a connected scale.",
             methods = listOf(
                 MethodDescriptor(
                     "scale.getInfo",

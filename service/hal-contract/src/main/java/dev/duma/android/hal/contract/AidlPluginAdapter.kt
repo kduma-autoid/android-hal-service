@@ -20,11 +20,17 @@ class AidlPluginAdapter(
     internal companion object {
         private const val TAG = "AidlPluginAdapter"
 
+        /**
+         * A bundle may be built against a newer contract than this core: fields it adds (e.g. a
+         * descriptor `description`) must not make decoding fail and take the bundle down.
+         */
+        internal val json = Json { ignoreUnknownKeys = true }
+
         /** Decodes the bundle's keyboard filter rules; missing or malformed input means none. */
         fun decodeKeyboardFilterRules(json: String?): List<KeyboardFilterRule> {
             if (json.isNullOrBlank()) return emptyList()
             return try {
-                Json.decodeFromString<List<KeyboardFilterRule>>(json)
+                this.json.decodeFromString<List<KeyboardFilterRule>>(json)
             } catch (e: Exception) {
                 Log.w(TAG, "Malformed keyboard filter rule list: ${e.message}")
                 emptyList()
@@ -68,7 +74,7 @@ class AidlPluginAdapter(
 
     override fun getDescriptor(): PluginDescriptor {
         val json = binder.descriptorJson
-        return Json.decodeFromString(json)
+        return AidlPluginAdapter.json.decodeFromString(json)
     }
 
     /**
@@ -118,7 +124,7 @@ class AidlPluginAdapter(
 
     /** Settings of the remote plugin; empty for bundles built before settings existed. */
     override fun getSettings(): List<PluginSetting> = try {
-        binder.settingsJson?.takeIf { it.isNotBlank() }?.let { Json.decodeFromString<List<PluginSetting>>(it) }
+        binder.settingsJson?.takeIf { it.isNotBlank() }?.let { json.decodeFromString<List<PluginSetting>>(it) }
             ?: emptyList()
     } catch (e: Exception) {
         emptyList()

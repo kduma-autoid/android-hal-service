@@ -82,6 +82,7 @@ class SunmiStatusLightPlugin(
     override fun getDescriptor(): PluginDescriptor = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
         name = "Sunmi: Status Light (External)",
+        description = "External status light: a USB accessory sold separately for the Sunmi CPad or Sunmi FLEX 3.",
         version = version,
         capabilities = getCapabilities(),
         methods = listOf(

@@ -267,6 +267,7 @@ class DymoM10Plugin(
     override fun getDescriptor() = PluginDescriptor(
         pluginId = pluginId,
         name = "Dymo M10: USB Scale",
+        description = "Reads weight from the Dymo M10 USB postal scale. Works on any device with USB host support.",
         version = version,
         capabilities = getCapabilities(),
         interfaces = listOf(InterfaceBinding("scale", priority = 100)),

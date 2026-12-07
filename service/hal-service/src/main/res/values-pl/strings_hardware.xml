@@ -60,6 +60,12 @@
     <string name="hw_interface_scale">Waga</string>
     <string name="hw_interface_light">Światło</string>
     <string name="hw_interface_demo">Demo</string>
+    <string name="hw_interface_printer_description">Drukowanie ESC/POS, TSPL i ZPL, obrazów oraz cięcie papieru na dowolnej dostępnej drukarce.</string>
+    <string name="hw_interface_barcode_scanner_description">Skanowanie kodów kreskowych dowolnym dostępnym skanerem: wbudowanym, USB lub kamerą.</string>
+    <string name="hw_interface_magnetic_card_reader_description">Odczyt kart z paskiem magnetycznym, a zapis tam, gdzie czytnik go obsługuje.</string>
+    <string name="hw_interface_scale_description">Odczyt wagi z podłączonej wagi.</string>
+    <string name="hw_interface_light_description">Lampka statusu: stałe kolory i sekwencje błysków na lampce, którą ma urządzenie.</string>
+    <string name="hw_interface_demo_description">Interfejs demonstracyjny do testowania wyboru dostawcy; nie wymaga sprzętu.</string>
 
     <string name="hw_tab_overview">Przegląd</string>
     <string name="hw_tab_methods">Metody %1$d</string>

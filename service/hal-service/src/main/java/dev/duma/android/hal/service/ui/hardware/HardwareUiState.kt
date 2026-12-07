@@ -48,6 +48,8 @@ data class PluginListItem(
     val events: Int,
     /** The plugin declares keyboard filter rules and the filter is off in Android settings. */
     val keyboardFilterOff: Boolean = false,
+    /** The descriptor's short summary (what it does, which hardware), shown under the name. */
+    val description: String? = null,
 )
 
 /**
@@ -157,6 +159,8 @@ data class InterfaceListItem(
     val switchedOff: Int = 0,
     /** What to tell the user while nothing is ready: neutral unless a switch is involved. */
     val hint: InterfaceHint = InterfaceHint.None,
+    /** Short summary of what the interface is for, shown under the name. */
+    val description: String? = null,
 ) {
     val severity: Severity get() = if (ready > 0) Severity.Ok else if (switchedOff > 0) Severity.Problem else Severity.State
     val available: Boolean get() = ready > 0
@@ -233,6 +237,8 @@ data class PluginDetailUi(
     val defines: List<DefinedInterfaceUi>,
     /** The app that serves an external plugin, when the registry tracked its binding. */
     val bundle: BundleAppUi? = null,
+    /** The descriptor's short summary, shown under the header. */
+    val description: String? = null,
 ) {
     val interfaceCount get() = provides.size + defines.size
     val methodGroups get() = methods.map { it.doc.group }.filter { it.isNotEmpty() }.distinct()
@@ -268,6 +274,8 @@ data class InterfaceDetailUi(
     val events: List<EventItem>,
     /** Set when every method has the same permission (shown once above the list). */
     val commonPermission: String?,
+    /** Short summary of what the interface is for, shown under the header. */
+    val description: String? = null,
 ) {
     val providerCount get() = order.size + unsupported.size
 }

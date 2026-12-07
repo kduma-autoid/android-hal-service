@@ -53,6 +53,7 @@ class LightInterface : HalPlugin {
         val LIGHT_CONTRACT = InterfaceContract(
             interfaceId = "light",
             version = 1,
+            description = "Status light: solid colours and flash patterns on whichever light the device has.",
             methods = listOf(
                 MethodDescriptor(
                     "light.on",
