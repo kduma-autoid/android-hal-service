@@ -477,7 +477,6 @@ watch(nfcReady, onNfcReady);
         <span class="slider-val">{{ nfcAlpha }}</span>
       </div>
     </div>
-    <div v-else class="hint">The active module has no watermark.</div>
   </div>
 
   <!-- Screen events -->
