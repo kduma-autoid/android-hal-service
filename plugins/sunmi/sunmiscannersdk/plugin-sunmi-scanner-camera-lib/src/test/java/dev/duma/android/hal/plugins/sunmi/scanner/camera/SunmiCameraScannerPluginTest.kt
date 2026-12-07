@@ -19,7 +19,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
-import org.junit.Assume.assumeTrue
 import org.junit.Before
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -47,7 +46,6 @@ class SunmiCameraScannerPluginTest {
     )
 
     @Before fun setUp() {
-        assumeTrue(BuildConfig.WITH_EXPERIMENTAL)
         ShadowBuild.setBrand("SUNMI")
         shadowOf(context.packageManager).setSystemFeature(PackageManager.FEATURE_CAMERA_ANY, true)
         plugin.setEventCallback(object : HalPluginEventCallback {

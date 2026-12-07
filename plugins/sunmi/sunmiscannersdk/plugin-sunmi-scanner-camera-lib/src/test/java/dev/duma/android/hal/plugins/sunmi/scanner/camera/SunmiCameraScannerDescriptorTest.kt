@@ -8,27 +8,21 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 class SunmiCameraScannerDescriptorTest {
     private val plugin = SunmiCameraScannerPlugin()
 
-    @Test fun `the plugin is experimental, lowest of the barcodeScanner providers, and empty in stable builds`() = runTest {
+    @Test fun `the plugin is not experimental, lowest of the barcodeScanner providers, in every build`() = runTest {
         val descriptor = plugin.getDescriptor()
-        if (BuildConfig.WITH_EXPERIMENTAL) {
-            assertTrue(descriptor.experimental)
-            assertEquals("barcodeScanner", descriptor.interfaces.single().interfaceId)
-            assertEquals(40, descriptor.interfaces.single().priority)
-        } else {
-            assertTrue(descriptor.allMethods.isEmpty())
-            assertTrue(descriptor.interfaces.isEmpty())
-            assertEquals("unsupported_method", (plugin.execute("${plugin.pluginId}.trigger", "{}") as CommandResult.Failure).code)
-            assertEquals("unsupported_method", (plugin.execute("barcodeScanner.trigger", "{}") as CommandResult.Failure).code)
-        }
+        assertFalse(descriptor.experimental)
+        assertTrue(descriptor.allMethods.none { it.experimental })
+        assertEquals("barcodeScanner", descriptor.interfaces.single().interfaceId)
+        assertEquals(40, descriptor.interfaces.single().priority)
     }
 
     @Test fun `the examples have every key the methods take and return`() {
-        if (!BuildConfig.WITH_EXPERIMENTAL) return
         val methods = plugin.getDescriptor().allMethods.associateBy { it.name.removePrefix("${plugin.pluginId}.") }
         assertEquals(
             setOf("trigger", "stop", "startContinuous", "getStatus", "getDeviceInfo", "getSymbologies", "setSymbologies",
@@ -56,7 +50,6 @@ class SunmiCameraScannerDescriptorTest {
     }
 
     @Test fun `without initialization methods fail cleanly and invalid input is a bad request`() = runTest {
-        if (!BuildConfig.WITH_EXPERIMENTAL) return@runTest
         assertEquals("bad_request", (plugin.execute("${plugin.pluginId}.setSymbologies", """{"ITF":1}""") as CommandResult.Failure).code)
         assertEquals("bad_request", (plugin.execute("${plugin.pluginId}.trigger", """{"timeout":5}""") as CommandResult.Failure).code)
         assertEquals("unavailable", (plugin.execute("${plugin.pluginId}.trigger", "{}") as CommandResult.Failure).code)

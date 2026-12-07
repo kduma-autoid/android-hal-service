@@ -392,7 +392,6 @@ class SunmiCameraScannerPlugin internal constructor(
 
     private fun descriptor() = PluginDescriptor(
         pluginId = ID, name = "Sunmi: Scanner (Camera)", version = version,
-        experimental = true,
         capabilities = getCapabilities(),
         // Lowest of the barcodeScanner providers: a camera reads slower than a scanner head.
         interfaces = listOf(InterfaceBinding("barcodeScanner", priority = 40)),
