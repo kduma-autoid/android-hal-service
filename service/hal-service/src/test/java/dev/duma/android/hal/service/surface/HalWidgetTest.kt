@@ -4,6 +4,7 @@ import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
 import androidx.glance.appwidget.testing.unit.GlanceAppWidgetUnitTest
 import androidx.glance.appwidget.testing.unit.runGlanceAppWidgetUnitTest
+import kotlin.time.Duration.Companion.minutes
 import androidx.glance.testing.unit.hasText
 import dev.duma.android.hal.service.auth.AccessDecision
 import dev.duma.android.hal.service.ui.overview.AttentionKind
@@ -12,6 +13,9 @@ import org.junit.Test
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
+
+/** CI runners are much slower than a dev machine; the Glance test default (10 s) times out there. */
+private val WIDGET_TEST_TIMEOUT = 2.minutes
 
 /** Text of each widget layout per state, checked with Glance's unit-test framework (no launcher needed). */
 @RunWith(RobolectricTestRunner::class)
@@ -44,7 +48,7 @@ class HalWidgetTest {
         widget: WidgetData,
         checks: GlanceAppWidgetUnitTest.() -> Unit,
     ) = runBlocking {
-        runGlanceAppWidgetUnitTest {
+        runGlanceAppWidgetUnitTest(timeout = WIDGET_TEST_TIMEOUT) {
             setContext(androidx.test.core.app.ApplicationProvider.getApplicationContext())
             setAppWidgetSize(size)
             provideComposable { HalWidgetContent(state, widget) }
@@ -54,7 +58,7 @@ class HalWidgetTest {
 
     private fun render(state: SurfaceState, size: DpSize, checks: GlanceAppWidgetUnitTest.() -> Unit) =
         runBlocking {
-            runGlanceAppWidgetUnitTest {
+            runGlanceAppWidgetUnitTest(timeout = WIDGET_TEST_TIMEOUT) {
                 setContext(androidx.test.core.app.ApplicationProvider.getApplicationContext())
                 setAppWidgetSize(size)
                 provideComposable { HalWidgetContent(state) }
