@@ -64,10 +64,15 @@ fun SecurityHost(
 
     LaunchedEffect(Unit) { vm.refresh() }
     LifecycleEventEffect(Lifecycle.Event.ON_STOP) { vm.hideKey() }
+    // The view model outlives this screen (it belongs to the activity): leaving Settings must mask the key too,
+    // or it would be visible again on return.
+    DisposableEffect(vm) { onDispose { vm.hideKey() } }
     val window = context.activity()?.window
     DisposableEffect(state.keyShown, window) {
-        if (state.keyShown) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
-        onDispose { if (state.keyShown) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
+        // Captured now: when the effect is disposed because the key was hidden, `state.keyShown` already reads false.
+        val secured = state.keyShown && window != null
+        if (secured) window?.addFlags(WindowManager.LayoutParams.FLAG_SECURE)
+        onDispose { if (secured) window?.clearFlags(WindowManager.LayoutParams.FLAG_SECURE) }
     }
 
     val callbacks = remember(vm) {
