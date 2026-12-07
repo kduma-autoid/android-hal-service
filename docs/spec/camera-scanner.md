@@ -35,7 +35,9 @@ sesji, ustawień i metod dotyczy też tych pluginów:
 Kilka skanerów kamerowych w jednym procesie (w buildzie `sunmi` są trzy) dzieli kamerę: czyta tylko jeden naraz.
 `CameraLock` procesu trzyma `pluginId` czytającego; `trigger`/`startContinuous` innego skanera kamerowego kończy się
 wtedy `busy` („The camera is in use by …”). Usługę kamery zatrzymuje dopiero ostatni plugin, który jej używał, i nie
-w trakcie cudzej sesji.
+w trakcie cudzej sesji. Blokada obejmuje tylko jeden proces: bundle działa we własnym, więc gdy jest zainstalowany,
+wbudowane w HAL skanery kamerowe mogą otworzyć kamerę w trakcie jego sesji (Android odda ją nowszemu klientowi, a sesja
+bundle'a skończy się błędem `camera_in_use`).
 
 ## Metody i zdarzenia
 

@@ -149,6 +149,10 @@ class CameraScanController(
         frameTap?.let { tap -> runCatching { tap(luminance, width, height) } }
         val found = try {
             active.decode(luminance, width, height)
+        } catch (e: InterruptedException) {
+            // The camera thread is being stopped: keep its interrupt for the code that stops it.
+            Thread.currentThread().interrupt()
+            return
         } catch (e: Exception) {
             // Once per session: a decoder that fails on every frame would flood the log.
             if (!decodeFailureLogged) {

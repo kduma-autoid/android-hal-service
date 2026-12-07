@@ -18,8 +18,13 @@ import java.util.concurrent.TimeUnit
  * the encoded segments), so binary payloads are not exact.
  */
 internal class MlKitDecoder : BarcodeDecoder {
-    private val enabled = HashSet<Int>()
+    /** The enabled symbologies; replaced, never changed, so [decode] can read it without the decode lock. */
+    @Volatile private var enabled: Set<Int> = emptySet()
+    /** Decoding holds this lock, while ML Kit works, so [configure] does not wait for a frame. */
+    private val decoding = Any()
     private var scanner: BarcodeScanner? = null
+    /** The symbologies [scanner] was made for. */
+    private var scannerFormats: Set<Int> = emptySet()
     private var nv21 = ByteArray(0)
     @Volatile private var closed = false
 
@@ -28,18 +33,21 @@ internal class MlKitDecoder : BarcodeDecoder {
     @Synchronized
     override fun configure(symbol: Int, config: Int, value: Int): Boolean {
         if (config != DecoderSettings.ENABLE || symbol !in MlKitSettings.formats) return false
-        val changed = if (value != 0) enabled.add(symbol) else enabled.remove(symbol)
-        if (changed) {
-            scanner?.close()
-            scanner = null
-        }
+        // The scanner is made again, for the new set, before the next frame.
+        enabled = if (value != 0) enabled + symbol else enabled - symbol
         return true
     }
 
-    @Synchronized
-    override fun decode(luminance: ByteArray, width: Int, height: Int): List<BarcodeDecoder.Decoded> {
-        if (closed || enabled.isEmpty()) return emptyList()
-        val active = scanner ?: newScanner().also { scanner = it }
+    override fun decode(luminance: ByteArray, width: Int, height: Int): List<BarcodeDecoder.Decoded> = synchronized(decoding) {
+        val wanted = enabled
+        if (closed || wanted.isEmpty()) return emptyList()
+        val active = scanner?.takeIf { scannerFormats == wanted } ?: run {
+            scanner?.close()
+            newScanner(wanted).also {
+                scanner = it
+                scannerFormats = wanted
+            }
+        }
         val luma = width * height
         val size = luma + 2 * ((width + 1) / 2) * ((height + 1) / 2)
         if (nv21.size != size) {
@@ -52,12 +60,12 @@ internal class MlKitDecoder : BarcodeDecoder {
         return found.mapNotNull { barcode ->
             val symbol = MlKitSettings.symbol(barcode.format)
             val text = barcode.rawValue ?: return@mapNotNull null
-            if (symbol !in enabled) null else BarcodeDecoder.Decoded(symbol, text.toByteArray(Charsets.UTF_8))
+            if (symbol !in wanted) null else BarcodeDecoder.Decoded(symbol, text.toByteArray(Charsets.UTF_8))
         }
     }
 
-    private fun newScanner(): BarcodeScanner {
-        val formats = enabled.map { MlKitSettings.formats.getValue(it) }
+    private fun newScanner(wanted: Set<Int>): BarcodeScanner {
+        val formats = wanted.map { MlKitSettings.formats.getValue(it) }
         val options = BarcodeScannerOptions.Builder()
             .setBarcodeFormats(formats.first(), *formats.drop(1).toIntArray())
             .build()
@@ -68,11 +76,12 @@ internal class MlKitDecoder : BarcodeDecoder {
         }
     }
 
-    @Synchronized
     override fun close() {
         closed = true
-        scanner?.close()
-        scanner = null
+        synchronized(decoding) {
+            scanner?.close()
+            scanner = null
+        }
     }
 
     private companion object {

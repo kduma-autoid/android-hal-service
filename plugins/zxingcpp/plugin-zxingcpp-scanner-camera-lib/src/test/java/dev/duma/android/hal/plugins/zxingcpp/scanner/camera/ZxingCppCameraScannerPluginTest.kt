@@ -72,6 +72,8 @@ class ZxingCppCameraScannerPluginTest {
         val all = ZxingCppSettings.formats.keys
         assertEquals(Sym.UPCA to "036000291452", ZxingCppSettings.normalize(Sym.EAN13, "0036000291452", all))
         assertEquals(Sym.EAN13 to "0036000291452", ZxingCppSettings.normalize(Sym.EAN13, "0036000291452", all - Sym.UPCA))
+        // UPC-A with EAN-13 off: still UPC-A, which the decoder then keeps.
+        assertEquals(Sym.UPCA to "036000291452", ZxingCppSettings.normalize(Sym.EAN13, "0036000291452", all - Sym.EAN13))
         assertEquals(Sym.EAN13 to "5901234123457", ZxingCppSettings.normalize(Sym.EAN13, "5901234123457", all))
         assertEquals(Sym.UPCE to "01234565", ZxingCppSettings.normalize(Sym.UPCE, "0012345000065", all))
         // One of each UPC-E pattern (last digit 0-2, 3, 4, 5-9), and number system 1.

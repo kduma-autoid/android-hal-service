@@ -62,14 +62,16 @@ internal class ZxingCppDecoder : BarcodeDecoder {
         val found = readY.invoke(reader, buffer, width, 0, 0, width, height, 0, reader.options) as List<BarcodeReader.Result>
         return found.mapNotNull { result ->
             val reported = ZxingCppSettings.symbol(result.format.name)
-            if (reported !in enabled) return@mapNotNull null
             val text = result.text
             val aimId = result.symbologyIdentifier?.takeIf { it.startsWith("]") }
             if (reported == Sym.EAN13 || reported == Sym.UPCE) {
-                // EAN/UPC data is digits; zxing-cpp gives UPC-A and UPC-E in their 13-digit form.
+                // EAN/UPC data is digits; zxing-cpp gives UPC-A and UPC-E in their 13-digit form, so a UPC-A comes as
+                // EAN-13 even with EAN-13 off: it is checked against the enabled set once it is UPC-A again.
                 val (symbol, data) = ZxingCppSettings.normalize(reported, text ?: return@mapNotNull null, enabled)
+                if (symbol !in enabled) return@mapNotNull null
                 return@mapNotNull BarcodeDecoder.Decoded(symbol, data.toByteArray(Charsets.US_ASCII), aimId)
             }
+            if (reported !in enabled) return@mapNotNull null
             val bytes = result.bytes ?: text?.toByteArray(Charsets.UTF_8) ?: return@mapNotNull null
             BarcodeDecoder.Decoded(reported, bytes, aimId)
         }
