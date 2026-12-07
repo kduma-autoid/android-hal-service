@@ -1,0 +1,68 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Connections (ui/connections) -->
+    <string name="conn_title">Connections</string>
+    <string name="conn_commands">Commands</string>
+    <string name="conn_commands_hint">How apps call hardware</string>
+    <string name="conn_events">Events</string>
+    <string name="conn_events_hint">How apps receive hardware events</string>
+
+    <string name="conn_t_aidl">AIDL (Binder)</string>
+    <string name="conn_t_aidl_apps">Android apps</string>
+    <string name="conn_t_ws">WebSocket</string>
+    <string name="conn_t_http">HTTP REST</string>
+    <string name="conn_t_intent">Android Intent</string>
+    <string name="conn_t_broadcast">Android Broadcast</string>
+    <string name="conn_always_on">Always on</string>
+    <string name="conn_running">Running</string>
+    <string name="conn_stopped">Stopped</string>
+    <string name="conn_off">Off</string>
+    <string name="conn_join">%1$s · %2$s</string>
+    <plurals name="conn_events_selected">
+        <item quantity="one">%d event selected</item>
+        <item quantity="other">%d events selected</item>
+    </plurals>
+    <string name="conn_toggle_cd">%1$s, switch</string>
+    <string name="conn_open_broadcast_cd">Choose broadcast events</string>
+    <string name="conn_broadcast_switch_cd">Send %1$s</string>
+
+    <string name="conn_stopped_body">Start the service to manage connections.</string>
+    <string name="conn_empty_title">No transports</string>
+    <string name="conn_empty_body">This build doesn\'t include any transports.</string>
+
+    <string name="conn_toggle_failed">Couldn\'t change %1$s. Try again.</string>
+    <string name="conn_broadcast_failed">Couldn\'t change broadcast events. Try again.</string>
+    <string name="conn_save_failed">Couldn\'t save the server settings. Try again.</string>
+    <string name="conn_saved_restarting">Saved. Restarting server…</string>
+
+    <!-- Development rows -->
+
+    <!-- HTTP endpoints sheet -->
+
+    <!-- Broadcast events -->
+    <string name="conn_bc_title">Broadcast events</string>
+    <string name="conn_bc_master">Send events as Android broadcasts</string>
+    <string name="conn_bc_public">Any app on this device can receive the selected events without a token.</string>
+    <string name="conn_bc_empty_title">No events to send</string>
+    <string name="conn_bc_empty_body">None of the active plugins emit events.</string>
+    <string name="conn_bc_stopped_body">Start the service to choose broadcast events.</string>
+    <string name="conn_bc_unavailable_title">No broadcast transport</string>
+    <string name="conn_bc_unavailable_body">This build doesn\'t send events as Android broadcasts.</string>
+    <string name="conn_bc_experimental">Experimental</string>
+
+    <!-- Server settings -->
+    <string name="conn_srv_title">Server settings</string>
+    <string name="conn_srv_custom_port">Use a custom port</string>
+    <string name="conn_srv_custom_port_hint">Default is %1$d</string>
+    <string name="conn_srv_port">Port</string>
+    <string name="conn_srv_port_error">Enter a number from 1 to 65535</string>
+    <string name="conn_srv_port_busy">Another app is already using this port. Choose a different one.</string>
+    <string name="conn_srv_lan">Allow connections from the network</string>
+    <string name="conn_srv_lan_hint">Listens on 0.0.0.0 and treats network clients like local ones.</string>
+    <string name="conn_srv_lan_warning_title">Anyone on this network can reach the service</string>
+    <string name="conn_srv_lan_warning_body">Use only on a trusted network.</string>
+    <string name="conn_srv_save">Save and restart</string>
+    <string name="conn_srv_saving">Restarting…</string>
+    <string name="conn_srv_note">Saving restarts the server. Connected apps are disconnected briefly.</string>
+    <string name="conn_copy_address">Copy %1$s address</string>
+</resources>

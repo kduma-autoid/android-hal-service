@@ -1,0 +1,97 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Overview screen (ui/overview). -->
+    <string name="overview_listening">Listening on %1$s</string>
+    <string name="overview_stopped_body">Apps can\'t reach hardware until you start the service.</string>
+    <string name="overview_starting_body">Waiting for the service to respond.</string>
+    <string name="overview_failed_body">The service didn\'t respond. Try again.</string>
+
+    <string name="attention_title">Needs attention</string>
+    <string name="attention_empty">Nothing needs attention</string>
+    <string name="attention_open">Open %1$s</string>
+    <string name="attention_restricted">Restricted on this device</string>
+    <string name="attention_notifications_title">Notifications are off</string>
+    <string name="attention_notifications_body">You won\'t see access requests.</string>
+    <string name="attention_overlay_title">Can\'t show requests over other apps</string>
+    <string name="attention_overlay_body">Access requests will arrive as notifications instead.</string>
+    <string name="attention_keyboard_title">Keyboard filter is off</string>
+    <string name="attention_keyboard_one">%1$s may type into other apps.</string>
+    <plurals name="attention_keyboard_more">
+        <item quantity="one">%1$s and %2$d more may type into other apps.</item>
+        <item quantity="other">%1$s and %2$d more may type into other apps.</item>
+    </plurals>
+    <string name="attention_lan_title">Service is reachable from the network</string>
+    <string name="attention_lan_body">Any device on this network can connect.</string>
+    <string name="attention_target_hardware">Hardware</string>
+    <string name="attention_target_connections">Connections</string>
+
+    <string name="connect_title">Connect</string>
+    <string name="connect_websocket">WebSocket</string>
+    <string name="connect_http">HTTP API</string>
+    <string name="connect_this_device">This device</string>
+    <string name="connect_on_network">On the network</string>
+
+    <string name="summary_access">Access</string>
+    <string name="summary_connections">Connections</string>
+    <string name="summary_interfaces_none">No interfaces</string>
+    <plurals name="summary_tokens">
+        <item quantity="one">%d token</item>
+        <item quantity="other">%d tokens</item>
+    </plurals>
+    <plurals name="summary_tokens_full">
+        <item quantity="one">%d with full access</item>
+        <item quantity="other">%d with full access</item>
+    </plurals>
+    <plurals name="summary_transports_on">
+        <item quantity="one">%1$d of %2$d transport on</item>
+        <item quantity="other">%1$d of %2$d transports on</item>
+    </plurals>
+    <string name="summary_broadcast_off">Broadcast off</string>
+
+    <string name="interfaces_title">Interfaces</string>
+    <string name="interfaces_see_all">See all</string>
+    <plurals name="interfaces_more">
+        <item quantity="one">+%d more</item>
+        <item quantity="other">+%d more</item>
+    </plurals>
+
+    <string name="overview_hero_stopped_title">Service is stopped</string>
+    <string name="overview_hero_unexpected_title">Service stopped unexpectedly</string>
+    <string name="overview_hero_diagnostics">Diagnostics report</string>
+    <string name="overview_hero_autostart">It starts by itself after the device restarts.</string>
+    <string name="overview_stopped_by_you_today">Stopped by you today at %1$s</string>
+    <string name="overview_stopped_by_you_at">Stopped by you on %1$s</string>
+    <string name="overview_stopped_at_today">Stopped today at %1$s</string>
+    <string name="overview_stopped_at">Stopped on %1$s</string>
+    <string name="overview_demo_title">Try it in the demo</string>
+    <string name="overview_demo_host" translatable="false">hal.duma.dev</string>
+    <string name="overview_demo_open">Open the web demo</string>
+
+    <string name="attention_interface_off_title">%1$s: its provider is switched off</string>
+    <string name="attention_interface_off_body">%1$s is ready but switched off. Apps calling %2$s.* will fail until you turn it on.</string>
+    <string name="attention_interface_wanted_title">%1$s has no provider</string>
+    <string name="attention_interface_wanted_body">%1$s has access to it, but nothing provides it. Apps calling %2$s.* will fail.</string>
+    <plurals name="attention_plugins_title">
+        <item quantity="one">%d plugin has a problem</item>
+        <item quantity="other">%d plugins have problems</item>
+    </plurals>
+    <string name="attention_plugins_body">A plugin app failed to connect or a contract was ignored.</string>
+    <string name="attention_target_device_setup">Device and permissions</string>
+
+    <string name="summary_hardware">Hardware</string>
+    <string name="summary_interfaces_available">%1$d of %2$d interfaces available</string>
+    <plurals name="summary_plugins_working">
+        <item quantity="one">%d plugin working</item>
+        <item quantity="other">%d plugins working</item>
+    </plurals>
+    <plurals name="summary_problems">
+        <item quantity="one">%d problem</item>
+        <item quantity="other">%d problems</item>
+    </plurals>
+    <string name="summary_plugins_none">No plugins</string>
+    <string name="interfaces_hint_connect">Connect %1$s</string>
+    <string name="interfaces_hint_switched_off">%1$s is switched off</string>
+    <string name="interfaces_hint_nothing">Nothing provides it on this device</string>
+    <string name="interfaces_provider_off">Provider off</string>
+    <string name="interfaces_ready">%1$s · %2$d of %3$d ready</string>
+</resources>

@@ -1,0 +1,62 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="conn_title">Połączenia</string>
+    <string name="conn_commands">Polecenia</string>
+    <string name="conn_commands_hint">Jak aplikacje wywołują sprzęt</string>
+    <string name="conn_events">Zdarzenia</string>
+    <string name="conn_events_hint">Jak aplikacje odbierają zdarzenia sprzętu</string>
+
+    <string name="conn_t_aidl_apps">Aplikacje na Androidzie</string>
+    <string name="conn_t_http">HTTP REST</string>
+    <string name="conn_t_intent">Android Intent</string>
+    <string name="conn_t_broadcast">Android Broadcast</string>
+    <string name="conn_always_on">Zawsze włączone</string>
+    <string name="conn_running">Działa</string>
+    <string name="conn_stopped">Zatrzymane</string>
+    <string name="conn_off">Wyłączone</string>
+    <plurals name="conn_events_selected">
+        <item quantity="one">%d wybrane zdarzenie</item>
+        <item quantity="few">%d wybrane zdarzenia</item>
+        <item quantity="many">%d wybranych zdarzeń</item>
+        <item quantity="other">%d wybranego zdarzenia</item>
+    </plurals>
+    <string name="conn_toggle_cd">%1$s, przełącznik</string>
+    <string name="conn_open_broadcast_cd">Wybierz zdarzenia broadcastu</string>
+    <string name="conn_broadcast_switch_cd">Wysyłaj: %1$s</string>
+
+    <string name="conn_stopped_body">Uruchom serwis, aby zarządzać połączeniami.</string>
+    <string name="conn_empty_title">Brak transportów</string>
+    <string name="conn_empty_body">Ta wersja nie zawiera żadnych transportów.</string>
+
+    <string name="conn_toggle_failed">Nie udało się zmienić: %1$s. Spróbuj ponownie.</string>
+    <string name="conn_broadcast_failed">Nie udało się zmienić zdarzeń broadcastu. Spróbuj ponownie.</string>
+    <string name="conn_save_failed">Nie udało się zapisać ustawień serwera. Spróbuj ponownie.</string>
+    <string name="conn_saved_restarting">Zapisano. Restartuję serwer…</string>
+
+
+
+    <string name="conn_bc_title">Zdarzenia broadcastu</string>
+    <string name="conn_bc_master">Wysyłaj zdarzenia jako broadcasty Androida</string>
+    <string name="conn_bc_public">Każda aplikacja na tym urządzeniu może odbierać wybrane zdarzenia bez tokenu.</string>
+    <string name="conn_bc_empty_title">Brak zdarzeń do wysłania</string>
+    <string name="conn_bc_empty_body">Żaden z aktywnych pluginów nie wysyła zdarzeń.</string>
+    <string name="conn_bc_stopped_body">Uruchom serwis, aby wybrać zdarzenia broadcastu.</string>
+    <string name="conn_bc_unavailable_title">Brak transportu broadcast</string>
+    <string name="conn_bc_unavailable_body">Ta wersja nie wysyła zdarzeń jako broadcastów Androida.</string>
+    <string name="conn_bc_experimental">Eksperymentalne</string>
+
+    <string name="conn_srv_title">Ustawienia serwera</string>
+    <string name="conn_srv_custom_port">Użyj własnego portu</string>
+    <string name="conn_srv_custom_port_hint">Domyślnie %1$d</string>
+    <string name="conn_srv_port">Port</string>
+    <string name="conn_srv_port_error">Wpisz liczbę od 1 do 65535</string>
+    <string name="conn_srv_port_busy">Ten port jest już zajęty przez inną aplikację. Wybierz inny.</string>
+    <string name="conn_srv_lan">Zezwalaj na połączenia z sieci</string>
+    <string name="conn_srv_lan_hint">Nasłuchuje na 0.0.0.0 i traktuje klientów z sieci jak lokalnych.</string>
+    <string name="conn_srv_lan_warning_title">Każdy w tej sieci może połączyć się z serwisem</string>
+    <string name="conn_srv_lan_warning_body">Używaj tylko w zaufanej sieci.</string>
+    <string name="conn_srv_save">Zapisz i uruchom ponownie</string>
+    <string name="conn_srv_saving">Restartuję…</string>
+    <string name="conn_srv_note">Zapis restartuje serwer. Połączone aplikacje rozłączą się na chwilę.</string>
+    <string name="conn_copy_address">Kopiuj adres: %1$s</string>
+</resources>
