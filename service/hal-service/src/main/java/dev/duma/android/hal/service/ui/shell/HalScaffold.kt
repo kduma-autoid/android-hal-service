@@ -57,6 +57,7 @@ import androidx.compose.ui.semantics.contentDescription
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import dev.duma.android.hal.service.BuildConfig
 import dev.duma.android.hal.service.R
 import dev.duma.android.hal.service.ui.components.BrandTile
 import dev.duma.android.hal.service.ui.components.DevBadge
@@ -118,7 +119,7 @@ fun HalMainScaffold(
             Scaffold(
                 modifier = m,
                 containerColor = MaterialTheme.colorScheme.surface,
-                topBar = { HalTopBar(title, shell, callbacks, showDev = !rail) },
+                topBar = { HalTopBar(title, shell, callbacks, showDev = !rail && BuildConfig.DEVELOPMENT) },
                 snackbarHost = { SnackbarHost(snackbarHostState) },
                 bottomBar = {
                     if (!rail) {
@@ -147,7 +148,7 @@ fun HalMainScaffold(
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
                             BrandTile(size = 48.dp)
-                            DevBadge()
+                            if (BuildConfig.DEVELOPMENT) DevBadge()
                         }
                     },
                 ) {

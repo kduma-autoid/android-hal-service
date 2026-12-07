@@ -45,7 +45,11 @@ enum class ScreenshotDevice(val id: String, private val size: String, private va
     /** POS terminal, 1280x800dp at mdpi. */
     Pos("pos", "w1280dp-h800dp", "land", "mdpi"),
     /** Sunmi FLEX 3: 1920x1080px at 204dpi = 1506x847dp. */
-    Flex3("flex3", "w1506dp-h847dp", "land", "204dpi");
+    Flex3("flex3", "w1506dp-h847dp", "land", "204dpi"),
+    /** App store listing, portrait: rendered at 2x of 480x854 px. */
+    StorePortrait("store-portrait", "w480dp-h854dp", "port", "xhdpi"),
+    /** App store listing, landscape (16:9): rendered at 2x of 854x480 px, tall enough in dp for the grant dialog. */
+    StoreLandscape("store-landscape", "w1138dp-h640dp", "land", "hdpi");
 
     /** Qualifiers in the order Android requires: size, orientation, night mode, density. */
     fun qualifiers(dark: Boolean, locale: String? = null) =
