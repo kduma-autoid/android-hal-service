@@ -156,6 +156,7 @@ dependencies {
         ":plugins:sunmi:tms:plugin-sunmi-led-lib",
         ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-rfid-lib",
         ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-inner-lib",
+        ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-camera-lib",
         ":plugins:sunmi:printerx:plugin-sunmi-manager-lib",
         ":plugins:sunmi:printerx:plugin-sunmi-printer-lib",
         ":plugins:sunmi:printerx:plugin-sunmi-drawer-lib",
@@ -172,7 +173,6 @@ dependencies {
         ":plugins:sunmi:tms:plugin-sunmi-system-lib",
         ":plugins:sunmi:tms:plugin-sunmi-network-lib",
         ":plugins:sunmi:tms:plugin-sunmi-kiosk-lib",
-        ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-camera-lib",
         ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-external-lib",
     )
     sunmiCommonPlugins.forEach {

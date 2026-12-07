@@ -5,6 +5,7 @@ import dev.duma.android.hal.transport.core.CallerContext
 import dev.duma.android.hal.transport.core.CommandHandler
 import dev.duma.android.hal.transport.core.CommandTransport
 import dev.duma.android.hal.transport.core.TransportConfig
+import dev.duma.android.hal.transport.core.toErrorJson
 import dev.duma.android.hal.transport.ktor.core.KtorServerManager
 import io.ktor.http.*
 import io.ktor.server.application.*
@@ -127,7 +128,7 @@ class HttpTransport : CommandTransport {
                 )
             }
             is CommandResult.Failure -> call.respondText(
-                """{"error":"${result.code}","message":"${result.message}"}""",
+                result.toErrorJson(),
                 ContentType.Application.Json,
                 result.type.toHttpStatus()
             )
