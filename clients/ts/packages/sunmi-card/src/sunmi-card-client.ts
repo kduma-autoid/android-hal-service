@@ -23,7 +23,8 @@ export class SunmiCardClient {
 
   /**
    * Opens Sunmi's card reader settings screen on the device, where its MSR function can be switched off
-   * so it no longer competes with HAL for the reader.
+   * so it no longer competes with HAL for the reader. Fails with `unavailable` when the HAL app may not
+   * display over other apps, since Android 10+ then blocks opening a screen from the background.
    */
   async openSunmiSettings(): Promise<SunmiCardOpenSettingsResult> {
     return this.client.execute<SunmiCardOpenSettingsResult>('sunmi.card.openSunmiSettings', {});

@@ -7,6 +7,7 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
+import android.os.Build
 import android.provider.Settings
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -328,6 +329,15 @@ class SunmiCardPlugin(
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         if (ctx.packageManager.resolveActivity(intent, 0) == null) {
             return CommandResult.unavailable("Sunmi card reader settings screen not found")
+        }
+        // The plugin runs in a background service. From Android 10 on, the system silently drops an
+        // activity start from there unless the app may draw over other apps, so without that grant
+        // "opened" would be a lie.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q && !Settings.canDrawOverlays(ctx)) {
+            return CommandResult.unavailable(
+                "Android blocks opening screens from the background: allow this app to display over other apps, " +
+                    "or open Sunmi's card reader settings on the device"
+            )
         }
         ctx.startActivity(intent)
         return CommandResult.Success(JSONObject().put("opened", true).toString())

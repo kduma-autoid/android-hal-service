@@ -416,7 +416,7 @@ logach: `adb shell setprop log.tag.SunmiCard DEBUG`.
 | Metoda | Params | Wynik |
 |--------|--------|-------|
 | sunmi.card.getInfo | `{}` | `{name, version, sn, connected, attached, permission, sunmiService}` |
-| sunmi.card.openSunmiSettings | `{}` | `{opened}` — otwiera ekran Sunmi z przełącznikiem funkcji MSR |
+| sunmi.card.openSunmiSettings | `{}` | `{opened}` — otwiera ekran Sunmi z przełącznikiem funkcji MSR; `unavailable`, gdy aplikacja nie ma zgody na wyświetlanie nad innymi (Android 10+ blokuje wtedy start ekranu z tła) |
 
 `connected` = plugin trzyma czytnik i moduł odpowiedział; `version`/`sn` z modułu (`null` gdy nie trzyma).
 `sunmiService`: `enabled` (Sunmi konkuruje o czytnik), `disabled`, `absent` (brak albo wyłączony `CardService`, np. CPad),
