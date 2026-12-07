@@ -36,6 +36,9 @@ internal class CameraScanController(
     /** Codes seen in a continuous session → when last seen. */
     private val seen = HashMap<String, Long>()
 
+    /** Gets each frame of a session before it is decoded, on the camera thread; the array is reused after it returns. */
+    @Volatile var frameTap: ((luminance: ByteArray, width: Int, height: Int) -> Unit)? = null
+
     /** How a continuous session reports a code it keeps seeing; changes apply at once. */
     @Volatile var duplicateFilter = DuplicateFilter()
     private var starting: CompletableDeferred<FrameSource.CameraInfo>? = null
@@ -136,6 +139,7 @@ internal class CameraScanController(
 
     private fun handleFrame(luminance: ByteArray, width: Int, height: Int) {
         val active = synchronized(lock) { decoder.takeIf { session != Session.NONE } } ?: return
+        frameTap?.let { tap -> runCatching { tap(luminance, width, height) } }
         val found = try {
             active.decode(luminance, width, height)
         } catch (e: RuntimeException) {

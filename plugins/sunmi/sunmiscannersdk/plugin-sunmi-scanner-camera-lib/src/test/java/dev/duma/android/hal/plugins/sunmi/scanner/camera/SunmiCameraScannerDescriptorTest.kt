@@ -32,7 +32,7 @@ class SunmiCameraScannerDescriptorTest {
         val methods = plugin.getDescriptor().allMethods.associateBy { it.name.removePrefix("${plugin.pluginId}.") }
         assertEquals(
             setOf("trigger", "stop", "startContinuous", "getStatus", "getDeviceInfo", "getSymbologies", "setSymbologies",
-                "getSymbologyOptions", "setSymbologyOptions", "isIllumination", "setIllumination", "getDuplicateFilter", "setDuplicateFilter", "isBeep", "setBeep", "beep"),
+                "getSymbologyOptions", "setSymbologyOptions", "isIllumination", "setIllumination", "isPreview", "setPreview", "getDuplicateFilter", "setDuplicateFilter", "isBeep", "setBeep", "beep"),
             methods.keys,
         )
         fun output(name: String) = Json.parseToJsonElement(methods.getValue(name).exampleOutput).jsonObject
@@ -44,7 +44,7 @@ class SunmiCameraScannerDescriptorTest {
         // What is read can be written back.
         assertEquals(CameraScanSettings.symbologies.size, CameraScanSettings.parseSymbologies(params("setSymbologies")).size)
         assertEquals(CameraScanSettings.options.values.sumOf { it.size }, CameraScanSettings.parseOptions(params("setSymbologyOptions")).size)
-        assertEquals(setOf("state", "available", "session", "illumination", "deviceBeep", "cameraWindow"), output("getStatus").keys)
+        assertEquals(setOf("state", "available", "session", "illumination", "deviceBeep", "preview", "cameraWindow"), output("getStatus").keys)
         assertEquals(setOf("decoderVersion", "cameraId", "facing", "width", "height", "flash"), output("getDeviceInfo").keys)
         assertEquals(setOf("enabled"), output("isIllumination").keys)
         assertEquals(setOf("enabled"), params("setIllumination").keys)

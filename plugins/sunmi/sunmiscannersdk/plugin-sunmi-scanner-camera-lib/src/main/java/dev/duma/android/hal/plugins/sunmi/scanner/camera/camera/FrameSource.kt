@@ -16,8 +16,18 @@ internal interface FrameSource {
         fun onFailure(code: String, message: String)
     }
 
-    /** The camera used and its frame size; [illumination] is whether its light is (or, from [describe], can be) on. */
-    data class CameraInfo(val cameraId: String, val facing: String, val width: Int, val height: Int, val illumination: Boolean)
+    /**
+     * The camera used and its frame size; [illumination] is whether its light is (or, from [describe], can be) on.
+     * [sensorOrientation] is how far frames are turned from the device's natural orientation (degrees clockwise).
+     */
+    data class CameraInfo(
+        val cameraId: String,
+        val facing: String,
+        val width: Int,
+        val height: Int,
+        val illumination: Boolean,
+        val sensorOrientation: Int = 0,
+    )
 
     /** The camera [start] would open, without opening it; null if there is none. */
     fun describe(): CameraInfo?

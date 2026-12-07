@@ -39,7 +39,7 @@ internal class Camera2FrameSource(context: Context) : FrameSource {
             val characteristics = manager.getCameraCharacteristics(id)
             val size = chooseSize(characteristics)
             FrameSource.CameraInfo(id, facing(characteristics), size?.width ?: 0, size?.height ?: 0,
-                characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true)
+                characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true, sensorOrientation(characteristics))
         }
     } catch (e: Exception) {
         null
@@ -87,7 +87,7 @@ internal class Camera2FrameSource(context: Context) : FrameSource {
             val characteristics = manager.getCameraCharacteristics(id)
             val size = chooseSize(characteristics) ?: return fail("camera_error", "The camera has no YUV output")
             val light = illumination && characteristics.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true
-            val info = FrameSource.CameraInfo(id, facing(characteristics), size.width, size.height, light)
+            val info = FrameSource.CameraInfo(id, facing(characteristics), size.width, size.height, light, sensorOrientation(characteristics))
             val imageReader = ImageReader.newInstance(size.width, size.height, ImageFormat.YUV_420_888, 3)
             synchronized(this) {
                 if (generation != epoch) return imageReader.close()
@@ -215,6 +215,9 @@ internal class Camera2FrameSource(context: Context) : FrameSource {
             ?: sizes.filter { it.width <= WIDTH && it.height <= HEIGHT }.maxByOrNull { it.width * it.height }
             ?: sizes.minByOrNull { it.width * it.height }
     }
+
+    private fun sensorOrientation(characteristics: CameraCharacteristics) =
+        characteristics.get(CameraCharacteristics.SENSOR_ORIENTATION) ?: 0
 
     private fun facing(characteristics: CameraCharacteristics) = when (characteristics.get(CameraCharacteristics.LENS_FACING)) {
         CameraCharacteristics.LENS_FACING_BACK -> "back"

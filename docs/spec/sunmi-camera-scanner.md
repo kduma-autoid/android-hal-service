@@ -56,6 +56,15 @@ odmówi (`camera_disabled`) albo brak uprawnienia `CAMERA` (`permission_denied`)
 też o uprawnienie `CAMERA`, jeśli go nie ma (wtedy przyjmuje dotyk do czasu odpowiedzi). Zostaje otwarte do końca
 sesji; aplikacja pod nim jest w tym czasie wstrzymana (`onPause`). `getStatus.cameraWindow` mówi, czy okno jest otwarte.
 
+### Podgląd
+
+Przy włączonym podglądzie (ustawienie albo `setPreview`) plugin otwiera okno przed kamerą, więc kamera startuje od razu,
+bez odmowy i drugiej próby. Okno to małe okienko w górnym rogu ekranu (dłuższy bok 45% krótszego boku ekranu) z obrazem
+kamery i ostatnim kodem (zielony pasek na 2 s). Obraz to klatki, które dostaje dekoder: szare, zmniejszone do ok. 640 px
+szerokości, obrócone do ekranu według `SENSOR_ORIENTATION` i obrotu ekranu (kamera przednia jak lustro). Okienko nie
+bierze fokusu, a dotyk poza nim trafia do aplikacji pod spodem; dotknięcie okienka kończy sesję (`stop`). Gdy okna nie da
+się otworzyć, odczyt idzie bez podglądu. Na D3 Mini (poziomo, kamera przednia) i L3 (pionowo, tylna) obraz stoi prosto.
+
 ## Sesje
 
 - `trigger`: czyta jeden kod, bez limitu czasu; po kodzie sesja kończy się sama (`stateChanged` → `IDLE`), kamera
@@ -75,6 +84,8 @@ Ustawienia pluginu:
 - **„Turn on the scan light while reading”** (`illumination`, domyślnie włączone) — światło w trakcie odczytu. Na czas
   działania pluginu zmienia je też `setIllumination`. Działa od następnej sesji.
 - **„Beep for each code read”** (`deviceBeep`, domyślnie włączone) — dźwięk z `plugins/common/scan-feedback-lib`.
+- **„Show a live camera preview while reading”** (`preview`, domyślnie wyłączone) — okienko z podglądem (niżej). Na czas
+  działania pluginu zmienia je też `setPreview`. Działa od następnej sesji.
 
 ## Metody
 
@@ -85,11 +96,12 @@ Natywne nazwy mają prefiks `sunmi.scanner.camera.`. Parametry to obiekty JSON; 
 | `trigger` | `{}` | `{}` (z interfejsu `{"status":"scanning"}`), potem jeden wynik |
 | `stop` | `{}` | `{}`; w bezczynności od razu |
 | `startContinuous` | `{}` | `{}`, kolejne wyniki |
-| `getStatus` | `{}` | `state`, `available`, `session` (`NONE`/`SINGLE`/`CONTINUOUS`), `illumination`, `deviceBeep`, `cameraWindow` |
+| `getStatus` | `{}` | `state`, `available`, `session` (`NONE`/`SINGLE`/`CONTINUOUS`), `illumination`, `deviceBeep`, `preview`, `cameraWindow` |
 | `getDeviceInfo` | `{}` | `decoderVersion` (`null` przed pierwszym odczytem), `cameraId`, `facing`, `width`, `height`, `flash` |
 | `getSymbologies` / `setSymbologies` | `{}` / podzbiór kluczy | `{"EAN13":true,…}` |
 | `getSymbologyOptions` / `setSymbologyOptions` | `{}` / podzbiór | opcje poniżej |
 | `isIllumination` / `setIllumination` | `{}` / `{"enabled":false}` | światło przy odczycie |
+| `isPreview` / `setPreview` | `{}` / `{"enabled":true}` | okienko z podglądem przy odczycie |
 | `getDuplicateFilter` / `setDuplicateFilter` | `{}` / `{"mode":"session"}`, `{"timeoutMs":2500}` | `{"mode":"reread","timeoutMs":1000}`; `mode`: `reread`, `session`, `off`; `timeoutMs` 0–3600000 |
 | `isBeep` / `setBeep` | `{}` / `{"enabled":false}` | dźwięk przy kodzie, do restartu pluginu |
 | `beep` | `{}`, `{"kind":"ok"}` lub `{"kind":"error"}` | dźwięk z urządzenia |

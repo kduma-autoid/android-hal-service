@@ -42,16 +42,22 @@ class SunmiCameraScannerPlugin internal constructor(
     private val newBeeper: (Context) -> Beeper,
     private val newDecoder: () -> BarcodeDecoder,
     private val newFrameSource: (Context) -> FrameSource,
-    private val showWindow: suspend (Context) -> Boolean,
+    private val showWindow: suspend (Context, CameraScanActivity.Preview?) -> Boolean,
     private val hideWindow: () -> Unit,
+    private val previewFrame: (ByteArray, Int, Int) -> Unit = { _, _, _ -> },
+    private val previewCode: (String) -> Unit = {},
+    private val setPreviewTap: ((() -> Unit)?) -> Unit = {},
 ) : BaseHalPlugin() {
     constructor(appContext: Context? = null) : this(
         appContext,
         ::Beeper,
         ::SunmiImageDecoder,
         ::Camera2FrameSource,
-        { CameraScanActivity.show(it, WINDOW_TIMEOUT_MS) },
+        { context, preview -> CameraScanActivity.show(context, WINDOW_TIMEOUT_MS, preview) },
         CameraScanActivity::hide,
+        CameraScanActivity::frame,
+        CameraScanActivity::code,
+        { CameraScanActivity.onTap = it },
     )
 
     override val pluginId = ID
@@ -69,8 +75,12 @@ class SunmiCameraScannerPlugin internal constructor(
     /** [SETTING_DEVICE_BEEP]: the device beeps for each code read. */
     @Volatile private var deviceBeepEnabled = true
     @Volatile private var readBeep = true
+    /** [SETTING_PREVIEW], or what [setPreview] chose until the plugin restarts. */
+    @Volatile private var preview = false
     /** The session runs with [CameraScanActivity] open. */
     @Volatile private var usingWindow = false
+    /** ...showing the preview. */
+    @Volatile private var previewShown = false
 
     /** While [start] runs (it may try twice), state changes are held so a retry shows as one STARTING. */
     private val startLock = Any()
@@ -99,12 +109,20 @@ class SunmiCameraScannerPlugin internal constructor(
             description = "HAL plays the good-read beep from the device's speaker, at the media volume.",
             default = true,
         ),
+        PluginSetting(
+            key = SETTING_PREVIEW,
+            title = "Show a live camera preview while reading",
+            description = "A small window in the top corner shows what the camera sees and the last code read; touching it " +
+                "stops reading. The app below is paused while it is open. Applies from the next scan.",
+            default = false,
+        ),
     )
 
     override fun onSettingChanged(key: String, value: Boolean) {
         when (key) {
             SETTING_ILLUMINATION -> illumination = value
             SETTING_DEVICE_BEEP -> deviceBeepEnabled = value
+            SETTING_PREVIEW -> preview = value
         }
     }
 
@@ -118,6 +136,7 @@ class SunmiCameraScannerPlugin internal constructor(
         context = ctx
         illumination = pluginContext.getBooleanSetting(SETTING_ILLUMINATION, default = true)
         deviceBeepEnabled = pluginContext.getBooleanSetting(SETTING_DEVICE_BEEP, default = true)
+        preview = pluginContext.getBooleanSetting(SETTING_PREVIEW, default = false)
         readBeep = true
         beeper?.release()
         beeper = newBeeper(ctx)
@@ -145,13 +164,17 @@ class SunmiCameraScannerPlugin internal constructor(
                 val body = ScannerEvents.barcode(bytes, 0, bytes.size, format, aimId)
                 emit("$ID.barcode", body)
                 emit("barcodeScanner.onScan", body)
+                if (previewShown) previewCode(String(bytes, Charsets.UTF_8))
             }
 
             override fun onError(code: String, message: String) {
                 if (generation.get() != epoch) return
                 emit("$ID.error", buildJsonObject { put("code", code); put("message", message) })
             }
-        })
+        }).also { created ->
+            created.frameTap = { luminance, width, height -> if (previewShown) previewFrame(luminance, width, height) }
+            setPreviewTap { created.stop() }
+        }
         pluginContext.setPluginAvailable(isSupported())
     }
 
@@ -168,8 +191,10 @@ class SunmiCameraScannerPlugin internal constructor(
         controller?.close()
         controller = null
         frameSource = null
+        setPreviewTap(null)
         if (usingWindow) {
             usingWindow = false
+            previewShown = false
             hideWindow()
         }
     }
@@ -245,6 +270,15 @@ class SunmiCameraScannerPlugin internal constructor(
                     active.duplicateFilter = CameraScanController.DuplicateFilter(mode, timeout)
                     buildJsonObject {}
                 }
+                "isPreview" -> {
+                    JsonParams.checkKeys(input, emptySet())
+                    buildJsonObject { put("enabled", preview) }
+                }
+                "setPreview" -> {
+                    JsonParams.checkKeys(input, setOf("enabled"))
+                    preview = JsonParams.boolean(input, "enabled")
+                    buildJsonObject {}
+                }
                 "isBeep" -> {
                     JsonParams.checkKeys(input, emptySet())
                     buildJsonObject { put("enabled", deviceBeepEnabled && readBeep) }
@@ -288,6 +322,7 @@ class SunmiCameraScannerPlugin internal constructor(
             idleHeld = false
         }
         try {
+            if (preview) openPreview()
             startOrRetry(active, single)
         } finally {
             val idle = synchronized(startLock) {
@@ -298,9 +333,23 @@ class SunmiCameraScannerPlugin internal constructor(
         }
     }
 
+    /** Opens the preview window before the camera; without it the session goes on with no preview. */
+    private suspend fun openPreview() {
+        val camera = frameSource?.describe() ?: return
+        val shown = CameraScanActivity.Preview(camera.width, camera.height, camera.sensorOrientation, camera.facing == "front")
+        if (showWindow(requireContext(), shown)) {
+            usingWindow = true
+            previewShown = true
+        } else {
+            Log.w(TAG, "The preview window could not be shown; reading without it")
+            hideWindow()
+        }
+    }
+
     private fun reportState(state: CameraScanController.State) {
         if (state == CameraScanController.State.IDLE && usingWindow) {
             usingWindow = false
+            previewShown = false
             hideWindow()
         }
         emit("$ID.stateChanged", buildJsonObject { put("state", state.name) })
@@ -310,9 +359,10 @@ class SunmiCameraScannerPlugin internal constructor(
         try {
             active.start(single, illumination)
         } catch (e: ScannerException) {
-            if (e.code !in WINDOW_CODES) throw e
+            // With the window already open (the preview), there is nothing more to try.
+            if (e.code !in WINDOW_CODES || usingWindow) throw e
             Log.i(TAG, "Camera refused (${e.code}); opening the camera window")
-            if (!showWindow(requireContext())) {
+            if (!showWindow(requireContext(), null)) {
                 hideWindow()
                 throw ScannerException(e.code, "${e.message}; the camera window could not be shown or the permission was refused")
             }
@@ -322,6 +372,7 @@ class SunmiCameraScannerPlugin internal constructor(
             } catch (retry: ScannerException) {
                 if (usingWindow && active.state == CameraScanController.State.IDLE) {
                     usingWindow = false
+                    previewShown = false
                     hideWindow()
                 }
                 throw retry
@@ -350,6 +401,7 @@ class SunmiCameraScannerPlugin internal constructor(
         put("session", active?.session?.name ?: "NONE")
         put("illumination", illumination)
         put("deviceBeep", deviceBeepEnabled && readBeep)
+        put("preview", preview)
         put("cameraWindow", usingWindow)
     }
 
@@ -383,7 +435,7 @@ class SunmiCameraScannerPlugin internal constructor(
                 method("stop", "Stop reading and turn the camera off; already idle is a successful no-op."),
                 method("startContinuous", "Read each barcode shown to the camera until stop; a code still in view is reported as the duplicate filter says."),
                 method("getStatus", "Session state (IDLE, STARTING, SCANNING), whether the camera scanner can be used, the session kind, " +
-                    "the light and beep settings, and whether the invisible camera window is open for the session.",
+                    "the light, beep and preview settings, and whether the camera window (invisible, or the preview) is open for the session.",
                     output = EXAMPLE_STATUS),
                 method("getDeviceInfo", "The decoder library's version (null until the first scan) and the camera used: id, facing, frame size, whether it has a light.",
                     output = EXAMPLE_DEVICE),
@@ -398,6 +450,9 @@ class SunmiCameraScannerPlugin internal constructor(
                 method("isIllumination", "Whether the light is on while reading.", output = "{\"enabled\":true}"),
                 method("setIllumination", "Light on or off from the next scan, until the plugin restarts; the setting is the default.",
                     params = "{\"enabled\":false}"),
+                method("isPreview", "Whether reading shows the live camera preview window.", output = "{\"enabled\":false}"),
+                method("setPreview", "Live preview window on or off from the next scan, until the plugin restarts; the setting is the default.",
+                    params = "{\"enabled\":true}"),
                 method("getDuplicateFilter", "How continuous reading reports a code it keeps seeing: reread (not again until out of " +
                     "view for timeoutMs; the default, 1000 ms), session (each code once until stop) or off (every frame it is decoded in).",
                     output = EXAMPLE_DUPLICATE_FILTER),
@@ -426,12 +481,13 @@ class SunmiCameraScannerPlugin internal constructor(
         private const val TAG = "CameraScanner"
         private const val SETTING_ILLUMINATION = "illumination"
         private const val SETTING_DEVICE_BEEP = "deviceBeep"
+        private const val SETTING_PREVIEW = "preview"
         private const val WINDOW_TIMEOUT_MS = 30_000L
         private const val MAX_REREAD_MS = 3_600_000L
         internal const val EXAMPLE_DUPLICATE_FILTER = "{\"mode\":\"reread\",\"timeoutMs\":1000}"
         private val WINDOW_CODES = setOf("camera_disabled", "permission_denied")
         internal const val EXAMPLE_STATUS =
-            "{\"state\":\"IDLE\",\"available\":true,\"session\":\"NONE\",\"illumination\":true,\"deviceBeep\":true,\"cameraWindow\":false}"
+            "{\"state\":\"IDLE\",\"available\":true,\"session\":\"NONE\",\"illumination\":true,\"deviceBeep\":true,\"preview\":false,\"cameraWindow\":false}"
         internal const val EXAMPLE_DEVICE =
             "{\"decoderVersion\":\"V1.5.8 (jar V1.3.0)\",\"cameraId\":\"0\",\"facing\":\"front\",\"width\":1280,\"height\":720,\"flash\":true}"
     }
