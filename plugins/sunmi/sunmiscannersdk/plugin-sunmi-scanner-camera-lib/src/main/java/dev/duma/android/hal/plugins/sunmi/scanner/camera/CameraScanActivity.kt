@@ -74,8 +74,8 @@ class CameraScanActivity : Activity() {
         @Volatile private var current: CameraScanActivity? = null
         @Volatile private var ready: CompletableDeferred<Boolean>? = null
         @Volatile private var created: CompletableDeferred<Unit>? = null
-        /** Android blocks a window started from the background without an exemption, silently: give up soon. */
-        private const val CREATE_TIMEOUT_MS = 3_000L
+        /** Android blocks a window started from the background without an exemption, silently; slow devices need a while. */
+        private const val CREATE_TIMEOUT_MS = 10_000L
 
         /**
          * Opens the window and waits until it is shown with the CAMERA permission granted; false if it was refused,

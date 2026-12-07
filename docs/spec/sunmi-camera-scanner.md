@@ -63,8 +63,8 @@ aplikacją z pierwszego planu zabiera jej cały dotyk (`ActivityRecordInputSink`
 
 Okno otwierane z tła Android wpuszcza tylko z wyjątkiem, a dla HAL jest nim uprawnienie „Wyświetlanie nad innymi
 aplikacjami” (`SYSTEM_ALERT_WINDOW`). Bez niego start okna jest blokowany po cichu („Background activity launch
-blocked”), więc HAL w tle w ogóle nie dostaje kamery: plugin czeka 3 s na otwarcie okna i kończy `trigger` błędem
-`camera_disabled` z dopiskiem o uprawnieniu (sprawdzone na L3; cały start ok. 3,8 s). Usługa uruchomiona wcześniej
+blocked”), więc HAL w tle w ogóle nie dostaje kamery: plugin czeka do 10 s na otwarcie okna (zapas na wolne urządzenia)
+i kończy `trigger` błędem `camera_disabled` z dopiskiem o uprawnieniu (sprawdzone na L3). Usługa uruchomiona wcześniej
 działa dalej i bez uprawnienia, a po jego przyznaniu kamera działa od następnego startu, bez restartu HAL. Dashboard HAL
 sam otwiera ekran tego uprawnienia, gdy go brakuje.
 
