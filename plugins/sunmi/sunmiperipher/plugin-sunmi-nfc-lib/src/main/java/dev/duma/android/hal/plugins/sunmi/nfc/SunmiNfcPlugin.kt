@@ -2,6 +2,7 @@ package dev.duma.android.hal.plugins.sunmi.nfc
 
 import android.content.Context
 import android.content.Intent
+import android.nfc.NfcAdapter
 import com.sunmi.nfc.INfcListener
 import com.sunmi.nfc.Nfc
 import com.sunmi.peripheralsdk.NfcManager
@@ -23,6 +24,7 @@ import org.json.JSONObject
  * Controls NFC modules (under-screen + external) on SUNMI FLEX 3.
  *
  * Emits event: sunmi.nfc.modulesChanged — when available NFC modules list changes.
+ * The last list is cached, so `sunmi.nfc.getModules` answers without waiting for a change.
  *
  * @param context Android Context needed to bind NfcManager service.
  *                Pass null only when constructing without a device (e.g. reflection-based
@@ -40,9 +42,15 @@ class SunmiNfcPlugin(
     private var pluginContext: PluginContext? = null
     private val mutex = Mutex()
 
+    /** Last list from the SDK listener, which delivers it right after registration and on every change. */
+    @Volatile
+    private var lastModulesJson: String? = null
+
     private val nfcListener = object : INfcListener.Stub() {
         override fun onNfcListChanged(nfcList: MutableList<Nfc>?) {
-            callback?.onEvent("sunmi.nfc.modulesChanged", buildNfcListJson(nfcList))
+            val json = buildNfcListJson(nfcList)
+            lastModulesJson = json
+            callback?.onEvent("sunmi.nfc.modulesChanged", json)
         }
     }
 
@@ -61,6 +69,14 @@ class SunmiNfcPlugin(
         capabilities = getCapabilities(),
         methods = listOf(
             MethodDescriptor(
+                "sunmi.nfc.getModules",
+                "Get the current NFC modules (same shape as sunmi.nfc.modulesChanged). " +
+                    "Fails with unavailable until the Sunmi service has reported the list.",
+                "sunmi.nfc",
+                exampleParameters = "{}",
+                exampleOutput = MODULES_EXAMPLE
+            ),
+            MethodDescriptor(
                 "sunmi.nfc.switchModule",
                 "Switch active NFC module by serial number.",
                 "sunmi.nfc",
@@ -69,7 +85,9 @@ class SunmiNfcPlugin(
             ),
             MethodDescriptor(
                 "sunmi.nfc.setWatermarkAlpha",
-                "Set NFC watermark transparency (0-100).",
+                "Set NFC watermark transparency (0-100). One value shared by every module with a " +
+                    "watermark; set while an accessory is active, it is applied when switching back. " +
+                    "Fails with unavailable while the NFC adapter is off (a few seconds after switchModule).",
                 "sunmi.nfc",
                 exampleParameters = """{"alpha": 100}""",
                 exampleOutput = """{}"""
@@ -81,7 +99,7 @@ class SunmiNfcPlugin(
                 "Fired when the list of available NFC modules changes. type: host (built-in), " +
                     "ext (legacy external), accessory (external NFC reader), subScreen (NFC in external screen), unknown.",
                 "sunmi.nfc",
-                exampleEvent = """{"modules": [{"sn": "NFC-001", "type": "host", "selected": true}, {"sn": "NFC-002", "type": "subScreen", "selected": false}]}"""
+                exampleEvent = MODULES_EXAMPLE
             )
         )
     )
@@ -98,6 +116,11 @@ class SunmiNfcPlugin(
     override suspend fun onExecute(method: String, params: String): CommandResult = mutex.withLock {
         return@withLock try {
             when (method) {
+                "sunmi.nfc.getModules" -> {
+                    val json = lastModulesJson
+                        ?: return@withLock CommandResult.unavailable("NFC module list not received yet")
+                    CommandResult.Success(json)
+                }
                 "sunmi.nfc.switchModule" -> {
                     val json = JSONObject(params)
                     val sn = json.optString("sn", "").ifEmpty {
@@ -111,6 +134,14 @@ class SunmiNfcPlugin(
                     val alpha = JSONObject(params).getInt("alpha")
                     if (alpha < 0 || alpha > 100) {
                         return@withLock CommandResult.badRequest("alpha must be 0-100")
+                    }
+                    // While switching modules the Sunmi service restarts the NFC adapter for a few
+                    // seconds and drops watermark calls ("setWaterMark but nfc adapter closed!")
+                    // without saving them, so report that instead of a false success.
+                    if (isNfcAdapterOff()) {
+                        return@withLock CommandResult.unavailable(
+                            "NFC adapter is off (switching modules?), retry when it is on"
+                        )
                     }
                     NfcManager.setNfcWaterMarkAlpha(alpha)
                     CommandResult.Success()
@@ -126,6 +157,20 @@ class SunmiNfcPlugin(
         this.callback = callback
     }
 
+    /** True when the device has an NFC adapter and it is not on. `isEnabled` needs no permission. */
+    private fun isNfcAdapterOff(): Boolean {
+        val adapter = try {
+            context?.let { NfcAdapter.getDefaultAdapter(it) }
+        } catch (_: Exception) {
+            null
+        } ?: return false
+        return try {
+            !adapter.isEnabled
+        } catch (_: Exception) {
+            false
+        }
+    }
+
     private fun buildNfcListJson(nfcList: MutableList<Nfc>?): String {
         val arr = JSONArray()
         nfcList?.forEach { nfc ->
@@ -133,6 +178,7 @@ class SunmiNfcPlugin(
                 put("sn", nfc.sn)
                 put("type", moduleType(nfc.type))
                 put("selected", nfc.isSelect)
+                put("watermarkAlpha", nfc.waterMarkAlpha)
             })
         }
         return JSONObject().apply { put("modules", arr) }.toString()
@@ -148,6 +194,12 @@ class SunmiNfcPlugin(
         2 -> "accessory"
         3 -> "subScreen"
         else -> "unknown"
+    }
+
+    private companion object {
+        const val MODULES_EXAMPLE =
+            """{"modules": [{"sn": "NFC-001", "type": "host", "selected": true, "watermarkAlpha": 100}, """ +
+                """{"sn": "NFC-002", "type": "subScreen", "selected": false, "watermarkAlpha": 100}]}"""
     }
 
     /**

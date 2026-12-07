@@ -19,6 +19,23 @@ describe('SunmiNfcClient', () => {
     client = new SunmiNfcClient(mockClient);
   });
 
+  describe('getModules', () => {
+    it('should call execute with correct method and return modules', async () => {
+      const modules = {
+        modules: [
+          { sn: 'NFC-001', type: 'host', selected: true, watermarkAlpha: 100 },
+          { sn: 'NFC-002', type: 'subScreen', selected: false, watermarkAlpha: 100 },
+        ],
+      };
+      (mockClient.execute as ReturnType<typeof vi.fn>).mockResolvedValue(modules);
+
+      const result = await client.getModules();
+
+      expect(mockClient.execute).toHaveBeenCalledWith('sunmi.nfc.getModules', {});
+      expect(result).toEqual(modules);
+    });
+  });
+
   describe('switchModule', () => {
     it('should call execute with provided sn', async () => {
       await client.switchModule('NFC-001');

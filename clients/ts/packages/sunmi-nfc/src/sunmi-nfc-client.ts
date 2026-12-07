@@ -1,5 +1,5 @@
 import type { IHalClient } from '@kduma-autoid/hal-client-common';
-import type { NfcModulesChangedEvent } from './types.js';
+import type { NfcModules, NfcModulesChangedEvent } from './types.js';
 import { NFC_EVENTS } from './types.js';
 
 export const PLUGIN_ID = 'sunmi.nfc';
@@ -9,6 +9,14 @@ export class SunmiNfcClient {
 
   constructor(client: IHalClient) {
     this.client = client;
+  }
+
+  /**
+   * Current NFC modules, without waiting for a change. Rejects with `unavailable` until the
+   * Sunmi service has reported the list (shortly after the HAL service starts).
+   */
+  async getModules(): Promise<NfcModules> {
+    return this.client.execute<NfcModules>('sunmi.nfc.getModules', {});
   }
 
   async switchModule(sn?: string): Promise<void> {

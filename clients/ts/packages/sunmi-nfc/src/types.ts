@@ -10,11 +10,16 @@ export interface NfcModule {
   type?: NfcModuleType;
   /** Whether this module is the currently active reader. Absent on older HAL services. */
   selected?: boolean;
+  /** Watermark transparency the Sunmi service reports for this module. Absent on older HAL services. */
+  watermarkAlpha?: number;
 }
 
 export interface NfcModulesChangedEvent {
   modules: NfcModule[];
 }
+
+/** Result of `getModules`: the same shape as the `modulesChanged` event. */
+export type NfcModules = NfcModulesChangedEvent;
 
 export const NFC_EVENTS = {
   MODULES_CHANGED: 'sunmi.nfc.modulesChanged',
