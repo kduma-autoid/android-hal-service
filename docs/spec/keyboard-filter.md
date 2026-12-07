@@ -70,9 +70,36 @@ Działa również w bundlu (Settings.Secure jest czytelne dla każdej aplikacji)
 ustawień — nie dowodzi, że usługa otrzymuje zdarzenia (Android/OEM, inne filtry dostępności, HAL musi
 działać); skuteczność trzeba sprawdzić na sprzęcie.
 
-Panel pluginu w aplikacji HAL (`PluginDetailActivity`) dla pluginów ze zgłoszonymi regułami pokazuje
-ich listę (np. `USB 324F:0113`), status i przycisk do ustawień dostępności. Włączenie usługi wykonuje
-użytkownik.
+Włączenie usługi wykonuje zawsze użytkownik; aplikacja pokazuje stan i prowadzi do ustawień dostępności.
+Stan jest odświeżany po każdym powrocie do aplikacji (`ON_RESUME`).
+
+## Gdzie to widać w aplikacji
+
+Interfejs jest w Jetpack Compose (`service/hal-service/.../service/ui/`); dawna `PluginDetailActivity` została usunięta.
+Filtr jest jedną usługą dla całego HAL, więc status jest globalny, a ekrany pokazują tylko to, których urządzeń
+dotyczy i dokąd przejść, żeby go włączyć. Wszystkie miejsca pojawiają się tylko wtedy, gdy co najmniej jeden
+(wspierany) plugin zgłasza reguły.
+
+- **Sprzęt → plugin → Przegląd: karta „Filtr klawiatury”** (`PluginDetail.kt`, `KeyboardFilterCard`). Karta zawiera
+  reguły tego pluginu jako gotowe napisy z rejestru (np. `USB 324F:0113`, bez parsowania).
+  - Filtr **włączony**: jeden wiersz „Filtr klawiatury” z regułami i etykietą „Wł.” oraz przycisk „Ustawienia
+    dostępności”; nic nie wymaga działania.
+  - Filtr **wyłączony**: pełna karta z opisem („Nie pozwala temu urządzeniu wpisywać znaków w innych aplikacjach.”),
+    etykietą „Wył.”, listą „Obejmuje”, przyciskiem „Otwórz ustawienia dostępności” i uwagą, że aplikacja pokazuje
+    tylko ustawienie Androida i trzeba sprawdzić działanie na urządzeniu.
+  - Przycisk otwiera `Settings.ACTION_ACCESSIBILITY_SETTINGS`. Gdy urządzenie tego nie pozwala (kiosk/MDM), aplikacja
+    pokazuje komunikat „Nie udało się otworzyć ustawień Androida”, oznacza wiersz jako zablokowany i przechodzi do
+    Ustawienia → Urządzenie i uprawnienia → Filtr klawiatury (patrz niżej).
+- **Sprzęt → lista pluginów:** plugin z regułami przy wyłączonym filtrze ma etykietę „Filtr wyłączony”.
+- **Ustawienia → Urządzenie i uprawnienia → wiersz „Filtr klawiatury”** (`SettingsScreen.kt`). Etykieta „Włączony”
+  albo przycisk „Włącz”; w opisie lista pluginów korzystających z filtra („Używany przez: …”, dla więcej niż dwóch
+  „Używany przez N pluginy”). Wiersz jest ukryty, gdy żaden plugin nie zgłasza reguł. Przy blokadzie urządzenia wiersz
+  pokazuje „Zablokowane” i wiersz „Jak to włączyć” (arkusz z poleceniem `adb`; polecenie zastępuje listę włączonych
+  usług dostępności, więc przy innych włączonych usługach trzeba dopisać komponent).
+- **Przegląd → „Wymaga uwagi”:** wiersz „Filtr klawiatury jest wyłączony” (nazwa pierwszego pluginu i liczba
+  pozostałych) prowadzi do wiersza w Ustawienia → Urządzenie i uprawnienia, podświetlonego po wejściu. Pojawia się,
+  gdy filtr jest wyłączony, a jakiś plugin zgłasza reguły.
+- **Onboarding:** opcjonalny krok „Filtr klawiatury” (tylko gdy są pluginy z regułami).
 
 ## Diagnostyka
 
