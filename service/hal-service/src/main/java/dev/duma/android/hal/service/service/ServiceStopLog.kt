@@ -128,8 +128,18 @@ class ServiceStopLog(
     /** Whether a process marked the service as running and has not stopped it cleanly since. */
     fun wasRunning(): Boolean = prefs.getInt(KEY_RUNNING_PID, -1) != -1
 
-    /** The app was updated: its process dies by design, which is not a failure. Called before the restart. */
+    /** Whether the running marker belongs to this process, i.e. the service already came up here. */
+    fun isMarkedRunningHere(): Boolean = prefs.getInt(KEY_RUNNING_PID, -1) == pid
+
+    /**
+     * The app was updated: the old process died by design, which is not a failure. Called before the restart.
+     *
+     * Only the old process's marker goes. `MY_PACKAGE_REPLACED` reaches the new process late, often after the
+     * service was already started in it (`adb install` + `am start-foreground-service`, Android Studio's Run
+     * launching the app): dropping that marker would leave the tile and widget saying "stopped" while it runs.
+     */
     fun markUpdated() {
+        if (isMarkedRunningHere()) return
         prefs.edit().remove(KEY_RUNNING_PID).remove(KEY_RUNNING_SINCE).apply()
     }
 
