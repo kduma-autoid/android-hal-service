@@ -15,6 +15,7 @@ import {
   PLUGIN_ID as NFC_PLUGIN_ID,
   type NfcModule,
   type NfcModules,
+  type NfcAntennaLocation,
 } from '@kduma-autoid/hal-client-plugin-sunmi-nfc';
 
 const { client, isConnected } = useHalClient();
@@ -118,7 +119,7 @@ async function switchNfcModule(row: NfcModule) {
   if (!nfcReady.value || row.selected || nfcSwitchingTo.value !== null) return;
   nfcSwitchingTo.value = row.sn;
   // The built-in reader is selected without an sn (HAL uses the device serial).
-  const ok = await exec(() => nfc.value!.switchModule(row.type === 'host' ? undefined : row.sn));
+  const ok = await exec(() => nfc.value!.switchModule(row.sn));
   if (!ok) {
     nfcSwitchingTo.value = null;
     loadNfcModules();
@@ -160,7 +161,7 @@ function applyNfcModules(snapshot: NfcModules) {
   nfcModulesAt.value = now();
   // Other changes (e.g. the watermark) also send modulesChanged: wait for the new selection.
   const target = nfcSwitchingTo.value;
-  if (target !== null && modules.some((m) => m.selected && (m.sn === target || (target === '' && m.type === 'host')))) {
+  if (target !== null && modules.some((m) => m.selected && m.sn === target)) {
     nfcSwitchingTo.value = null;
   }
   // One value shared by every module with a watermark.
@@ -199,10 +200,53 @@ const NFC_TYPE_LABELS: Record<string, string> = {
 };
 
 function nfcLabel(m: NfcModule) {
-  const kind = NFC_TYPE_LABELS[m.type ?? 'unknown'] ?? m.type;
+  const kind = NFC_TYPE_LABELS[m.type] ?? m.type;
   if (m.type !== 'subScreen') return kind;
   const s = screens.value.find((x) => x.sn === m.sn);
   return s ? `${kind} ${s.nickname ?? s.model ?? ''}`.trim() : kind;
+}
+
+// Antenna location popup, keyed by SN so it follows the live snapshot.
+const locationDialog = ref<HTMLDialogElement | null>(null);
+const locationSn = ref<string | null>(null);
+const locationModule = computed(() => nfcModules.value?.find((m) => m.sn === locationSn.value) ?? null);
+
+function showLocation(m: NfcModule) {
+  if (!m.location) return;
+  locationSn.value = m.sn;
+  locationDialog.value?.showModal();
+}
+
+function closeLocation() {
+  locationDialog.value?.close();
+}
+
+// Close it when the module disappears or loses its location.
+watch(locationModule, (m) => {
+  if (locationSn.value !== null && !m?.location) closeLocation();
+});
+
+const LOCATION_REASONS: Record<string, string> = {
+  notBuiltIn: 'Sunmi reports the antenna location of the built-in reader only',
+  missingLocation: 'No location reported',
+  invalidLocation: 'Invalid location reported',
+  settingsUnreadable: 'Device settings unreadable',
+  displayUnavailable: 'Display unavailable',
+  unsupportedDisplayMetrics: 'Display metrics unsupported',
+};
+
+function locationTitle(m: NfcModule) {
+  if (m.location) return 'Show the antenna location';
+  return LOCATION_REASONS[m.locationUnavailableReason ?? ''] ?? 'Location unavailable';
+}
+
+function locationRectStyle(location: NfcAntennaLocation): Record<string, string> {
+  return {
+    left: `${(location.rect.x / location.displayWidthPx) * 100}%`,
+    top: `${(location.rect.y / location.displayHeightPx) * 100}%`,
+    width: `${(location.rect.width / location.displayWidthPx) * 100}%`,
+    height: `${(location.rect.height / location.displayHeightPx) * 100}%`,
+  };
 }
 
 function onScreenReady(ready: boolean) {
@@ -234,6 +278,7 @@ onMounted(() => {
 
 watch(screenReady, onScreenReady);
 watch(nfcReady, onNfcReady);
+
 </script>
 
 <template>
@@ -345,7 +390,7 @@ watch(nfcReady, onNfcReady);
     <div v-else-if="nfcModules.length === 0" class="empty-msg">No NFC modules.</div>
     <table v-else class="ev-table nfc-table">
       <thead>
-        <tr><th></th><th>module</th><th>SN</th><th>watermark</th></tr>
+        <tr><th></th><th>module</th><th>SN</th><th>watermark</th><th>antenna</th></tr>
       </thead>
       <tbody>
         <tr
@@ -369,6 +414,28 @@ watch(nfcReady, onNfcReady);
           </td>
           <td><code>{{ m.sn }}</code></td>
           <td>{{ m.hasWatermark ? 'yes' : 'no' }}</td>
+          <td>
+            <button
+              class="location-btn"
+              :class="{ none: !m.location }"
+              :disabled="!m.location"
+              :title="locationTitle(m)"
+              @click.stop="showLocation(m)"
+            >
+              <svg viewBox="0 0 24 16" width="24" height="16" aria-hidden="true">
+                <rect x="1" y="1" width="22" height="14" rx="2" fill="none" stroke="currentColor" stroke-width="1.5" />
+                <rect
+                  v-if="m.location"
+                  :x="1 + (m.location.rect.x / m.location.displayWidthPx) * 22"
+                  :y="1 + (m.location.rect.y / m.location.displayHeightPx) * 14"
+                  :width="Math.max(2, (m.location.rect.width / m.location.displayWidthPx) * 22)"
+                  :height="Math.max(2, (m.location.rect.height / m.location.displayHeightPx) * 14)"
+                  fill="currentColor"
+                />
+                <text v-else x="12" y="11.5" text-anchor="middle" font-size="9" fill="currentColor">?</text>
+              </svg>
+            </button>
+          </td>
         </tr>
       </tbody>
     </table>
@@ -387,6 +454,41 @@ watch(nfcReady, onNfcReady);
         <span class="slider-val">{{ nfcAlpha }}</span>
       </div>
     </div>
+
+    <dialog ref="locationDialog" class="location-dialog" @click.self="closeLocation" @close="locationSn = null">
+      <template v-if="locationModule?.location">
+        <div class="dialog-head">
+          <strong>{{ nfcLabel(locationModule) }}</strong> <code>{{ locationModule.sn }}</code>
+          <button class="btn-link close" title="Close" @click="closeLocation">✕</button>
+        </div>
+        <div
+          class="device-preview"
+          :style="{ aspectRatio: `${locationModule.location.displayWidthPx} / ${locationModule.location.displayHeightPx}` }"
+        >
+          <div class="device-preview-label">
+            Display {{ locationModule.location.displayWidthPx }}×{{ locationModule.location.displayHeightPx }} px
+          </div>
+          <div
+            class="antenna-rect"
+            :class="{ estimated: locationModule.location.estimated }"
+            :style="locationRectStyle(locationModule.location)"
+          >
+            NFC antenna
+          </div>
+        </div>
+        <div class="preview-note">
+          {{ locationModule.location.estimated ? 'Estimated natural-coordinate interpretation' : 'Device coordinates' }}
+          · rotation {{ locationModule.location.rotationDegrees }}° · display {{ locationModule.location.displayId }}
+        </div>
+        <code class="rect-values">
+          rect: x={{ locationModule.location.rect.x }}, y={{ locationModule.location.rect.y }},
+          width={{ locationModule.location.rect.width }}, height={{ locationModule.location.rect.height }} px
+        </code>
+        <div class="preview-note">
+          Scaled from full-device pixels; not the browser's screen and not affected by its DPR.
+        </div>
+      </template>
+    </dialog>
   </div>
 
 </template>
@@ -594,4 +696,30 @@ input:disabled {
   opacity: 0.45;
   cursor: not-allowed;
 }
+.preview-note { color: #777; font-size: 12px; }
+.device-preview {
+  position: relative; width: 100%; overflow: hidden; margin-top: 10px;
+  border: 2px solid #64748b; border-radius: 6px; background: linear-gradient(135deg, #f8fafc, #e2e8f0);
+}
+.device-preview-label { padding: 6px; color: #64748b; font-size: 10px; font-family: monospace; }
+.location-btn {
+  border: 1px solid #cbd5e1; border-radius: 4px; background: #fff; color: #1e88e5;
+  padding: 2px 4px; line-height: 0; cursor: pointer;
+}
+.location-btn:hover:not(:disabled) { background: #eff6ff; }
+.location-btn.none { color: #b0b7c3; cursor: help; }
+.location-dialog {
+  width: min(640px, 90vw); border: none; border-radius: 8px; padding: 16px;
+  box-shadow: 0 10px 30px rgba(0, 0, 0, 0.25);
+}
+.location-dialog::backdrop { background: rgba(15, 23, 42, 0.45); }
+.dialog-head { display: flex; align-items: center; gap: 8px; margin-bottom: 4px; }
+.dialog-head .close { margin-left: auto; font-size: 16px; }
+.antenna-rect.estimated { border-style: dashed; border-color: #f59e0b; background: rgba(245, 158, 11, 0.2); }
+.antenna-rect {
+  position: absolute; display: flex; align-items: center; justify-content: center;
+  min-width: 28px; min-height: 22px; box-sizing: border-box; border: 2px solid #1e88e5;
+  border-radius: 4px; background: rgba(30, 136, 229, 0.22); color: #0f4c81; font-size: 10px; text-align: center;
+}
+.rect-values { display: block; margin-top: 4px; color: #475569; font-size: 11px; }
 </style>

@@ -160,66 +160,26 @@ Wszystkie przez `IUsbScreenInterface.setParameter` bezpośrednio, bez
 `workMode`, `cpuTest`, `ddrTest`, `memTest`, `tpTest`, `unknown`.
 Raporty DC_FLAG (`type=2`) tylko logujemy: to włączniki 0/1 w firmware ekranu bez widocznego efektu (§1.1).
 
-## 4. `sunmi.nfc` v2
+## 4. `sunmi.nfc` (zrobione w PR #8, bez zmiany wersji)
 
-Bazuje na PR #8 (położenie anten), ale rodzaj czytnika bierze z `type` z SDK.
+Zrealizowane w miejscu (wersja `1`): jeden snapshot dla `getModules` i
+`modulesChanged`. Kontrakt jest opisany w `docs/spec/sunmi-nfc.md`.
 
-### Snapshot (odczyt i zdarzenie)
-
-```json
-{
-  "state": "ready",
-  "controller": "builtin",
-  "watermarkAlpha": 1,
-  "modules": [
-    { "sn": "LE12P59T00066", "type": "host", "selected": true,
-      "location": { "displayId": 0, "rect": { "x": 1440, "y": 0, "width": 480, "height": 400 }, "...": "..." },
-      "locationUnavailableReason": null },
-    { "sn": "MS02P43R40005", "type": "subScreen", "selected": false,
-      "screen": { "sn": "MS02P43R40005", "model": "NP511", "nickname": "Customer display 1" },
-      "location": null, "locationUnavailableReason": "subScreenLocationUnknown" },
-    { "sn": "S123456789100", "type": "accessory", "selected": false,
-      "location": null, "locationUnavailableReason": "accessoryLocationUnknown" }
-  ]
-}
-```
-
-- `type`: `host | ext | accessory | subScreen | unknown` (na tej gałęzi
-  `modulesChanged` już tak emituje).
-- `screen` tylko dla `subScreen`, dopasowany po SN z `sub_display_device_info`.
-- `controller` z `device_mgr_nfc_cur_controller` (`builtin | external | unknown`).
-- `watermarkAlpha` z `Nfc.waterMarkAlpha` lub `device_mgr_nfc_watermark_alpha`
-  (w ustawieniu jest `0.01`, więc skala do ustalenia — §6).
-- Enumy powodów w camelCase (zmiana względem snake_case z PR #8).
-
-### Metody i zdarzenia
-
-| Nazwa | Opis |
-|---|---|
-| `getModules` | snapshot; łączy dzisiejsze `getAntennaLocations` z PR #8 |
-| `switchModule {sn}` | SN musi być na liście (`bad_request`); pusty SN → moduł `host` z listy |
-| `setWatermarkAlpha {alpha}` | bez zmian, 0–100 |
-| `modulesChanged` | snapshot; zastępuje osobne `antennaLocationsChanged` z PR #8 |
-
-### Co znika
-
-- Rozpoznawanie hosta po SN (TMS / `Build.getSerial()` / `ANDROID_ID`) i ponawianie
-  odczytu TMS w tle — host to moduł z `type: host`.
-- `reader` z PR #8 i powód `reader_identity_unknown` (zostaje tylko dla `unknown`).
-- Heurystykę SN można zostawić jako kontrolę spójności z ostrzeżeniem w logu.
+- Host to moduł z `type: host` z SDK. Znikają rozpoznawanie po SN (TMS,
+  `Build.getSerial()`, `ANDROID_ID`), ponawianie odczytu TMS i pole `reader`.
+- `location` ma tylko host; inne moduły mają `null` i powód `notBuiltIn`.
+  Pola `screen` przy `subScreen` nie dodano: ekran łączy się z modułem po SN
+  z `sunmi.screen.getScreens`.
+- Powody w camelCase. `getAntennaLocations` i `antennaLocationsChanged` usunięte.
+- `switchModule`: SN musi być na liście; pusty SN wybiera `host`.
 
 ## 5. Etapy
 
-1. **Ta gałąź** (gotowe, niezacommitowane): poprawne pola callbacku ekranu,
-   `type` jako enum w obu zdarzeniach, `type`/`selected` w `modulesChanged`,
-   typy TS.
-2. **PR #8**: zamiana heurystyki na `type` z SDK. Decyzja: poprawić PR #8 przed
-   merge'em czy zmergować i poprawić w etapie 4.
-3. **`sunmi.screen` v2** wg §3 + `docs/spec/sunmi-screen.md`.
-4. **`sunmi.nfc` v2** wg §4 (po merge'u PR #8).
-5. **Klienci TS i demo**: `@kduma-autoid/hal-client-plugin-sunmi-screen` i
-   `-sunmi-nfc` w nowych wersjach głównych; `ScreensNfcView.vue` pokazuje ekrany
-   z ich modułami NFC razem.
+1. [x] Pola callbacku ekranu, `type` jako enum, typy TS.
+2. [x] `sunmi.screen` wg §3 (PR #24, `getScreens` + `screensChanged`).
+3. [x] `sunmi.nfc` wg §4 (PR #8).
+4. [x] Klienci TS i demo: `ScreensNfcView.vue` pokazuje ekrany i moduły NFC;
+   położenie anteny jako ikona w tabeli z podglądem w oknie dialogowym.
 
 ## 6. Do sprawdzenia na urządzeniu
 

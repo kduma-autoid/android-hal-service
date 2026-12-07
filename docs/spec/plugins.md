@@ -1,5 +1,14 @@
 # Pluginy — implementacja
 
+## plugin-sunmi-nfc-lib: SunmiNfcPlugin
+
+Wersja deskryptora `1`, capability `sunmi.nfc`. `sunmi.nfc.getModules` i zdarzenie
+`sunmi.nfc.modulesChanged` zwracają jeden snapshot: stan, kontroler, wspólny znak wodny
+oraz moduły z typem, wyborem i położeniem anteny czytnika wbudowanego. Do tego
+`sunmi.nfc.switchModule` i `sunmi.nfc.setWatermarkAlpha`.
+Pełny kontrakt, ograniczenia współrzędnych i procedura testu na Sunmi:
+[Sunmi NFC](sunmi-nfc.md).
+
 Urządzenia emulujące klawiaturę (skanery, czytniki kart) zgłaszają się do wspólnego filtra klawiatury HAL:
 [`keyboard-filter.md`](keyboard-filter.md).
 

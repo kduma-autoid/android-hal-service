@@ -22,10 +22,22 @@ describe('SunmiNfcClient', () => {
   describe('getModules', () => {
     it('should call execute with correct method and return modules', async () => {
       const modules = {
+        state: 'ready',
+        controller: 'builtin',
         watermarkAlpha: 100,
         modules: [
-          { sn: 'NFC-001', type: 'host', selected: true, hasWatermark: true },
-          { sn: 'NFC-002', type: 'accessory', selected: false, hasWatermark: false },
+          {
+            sn: 'NFC-001', type: 'host', selected: true, hasWatermark: true,
+            location: {
+              displayId: 0, displayWidthPx: 1920, displayHeightPx: 1080, rotationDegrees: 0,
+              rect: { x: 1200, y: 470, width: 200, height: 200 }, estimated: false,
+            },
+            locationUnavailableReason: null,
+          },
+          {
+            sn: 'NFC-002', type: 'accessory', selected: false, hasWatermark: false,
+            location: null, locationUnavailableReason: 'notBuiltIn',
+          },
         ],
       };
       (mockClient.execute as ReturnType<typeof vi.fn>).mockResolvedValue(modules);
@@ -121,7 +133,7 @@ describe('SunmiNfcClient', () => {
       const handler = vi.fn();
       await client.onModulesChanged(handler);
 
-      const eventData = { modules: [{ sn: 'NFC-001' }] };
+      const eventData = { state: 'initializing', controller: 'unknown', watermarkAlpha: null, modules: [] };
       capturedHandler('sunmi.nfc.modulesChanged', eventData);
 
       expect(handler).toHaveBeenCalledWith(eventData);
