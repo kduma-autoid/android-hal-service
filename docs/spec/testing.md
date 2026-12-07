@@ -464,7 +464,7 @@ z `source`) i subskrypcje `@source` -- patrz sekcja transportow/EventBus.
 
 ## Co NIE testować
 
-- DashboardActivity UI (testuj ręcznie)
+- UI Compose (`MainActivity` i ekrany w `ui/`): logikę testuj w mapperach i ViewModelach, wygląd ręcznie
 - AndroidManifest configuration
 - Ktor server lifecycle (start/stop)
 - AIDL binding/unbinding (wymaga instrumented test)

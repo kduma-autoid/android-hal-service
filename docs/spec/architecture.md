@@ -171,11 +171,13 @@ Plugin nie wie skąd przyszła komenda. Format zawsze: `(method, params) → res
 
 ```
 service/hal-service/src/main/java/.../
-├── auth/                 — TokenManager, ServiceKeyVerifier, AuthManager, GrantPermissionActivity
+├── auth/                 — TokenManager, ServiceKeyVerifier, AuthManager, GrantPermissionActivity, GrantOverlayWindow
 ├── core/                 — ServiceCommandHandler, TransportBootstrap
 ├── plugin/               — PluginRegistry, PluginContextImpl, EventBus
 ├── config/               — BroadcastConfig, TransportConfig
-└── service/              — HalService, BootReceiver, DashboardActivity
+├── service/              — HalService, BootReceiver, HalNotifications
+├── surface/              — widżet ekranu głównego (Glance), kafel Quick Settings
+└── ui/                   — Jetpack Compose + Material 3: shell/MainActivity, overview, hardware, connections, access, settings
 ```
 
 ## Kolejność inicjalizacji w HalService.onCreate
