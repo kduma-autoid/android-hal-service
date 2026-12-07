@@ -4,7 +4,7 @@
     <string name="settings_notifications_title">Powiadomienia</string>
     <string name="settings_notifications_body">Pokazują prośby o dostęp i stan serwisu.</string>
     <string name="settings_overlay_title">Wyświetlanie nad innymi aplikacjami</string>
-    <string name="settings_overlay_body">Pokazuje prośby o dostęp nad aplikacją, która o nie prosi. Bez tego przychodzą jako powiadomienia.</string>
+    <string name="settings_overlay_body">Pokazuje prośby o dostęp nad aplikacją, która o nie prosi; bez tego przychodzą jako powiadomienia. Potrzebuje go też skaner z kamery, aby czytać w tle i pokazywać podgląd.</string>
     <string name="settings_keyboard_title">Filtr klawiatury</string>
     <string name="settings_keyboard_body">Nie pozwala skanerom i czytnikom kart pisać w innych aplikacjach.</string>
     <string name="settings_keyboard_used_by">Używany przez: %1$s.</string>

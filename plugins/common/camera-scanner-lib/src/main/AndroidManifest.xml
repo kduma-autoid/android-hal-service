@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <uses-permission android:name="android.permission.CAMERA" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_CAMERA" />
+    <!-- The live preview is an overlay window. -->
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
+    <uses-feature
+        android:name="android.hardware.camera.any"
+        android:required="false" />
+    <uses-feature
+        android:name="android.hardware.camera.flash"
+        android:required="false" />
+
+    <application>
+        <!-- Lets HAL use the camera with no window of its own; see CameraScanService. -->
+        <service
+            android:name="dev.duma.android.hal.plugins.common.camerascanner.CameraScanService"
+            android:exported="false"
+            android:foregroundServiceType="camera" />
+        <!-- Invisible window, open for a moment, to start the service and ask for CAMERA; see CameraScanActivity. -->
+        <activity
+            android:name="dev.duma.android.hal.plugins.common.camerascanner.CameraScanActivity"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar"
+            android:exported="false"
+            android:taskAffinity="dev.duma.android.hal.camerascanner"
+            android:excludeFromRecents="true"
+            android:noHistory="false" />
+    </application>
+
+</manifest>

@@ -1,8 +1,8 @@
 package dev.duma.android.hal.plugins.sunmi.scanner.camera
 
 import dev.duma.android.hal.plugins.sunmi.scanner.camera.CameraScanSettings.Cfg
-import dev.duma.android.hal.plugins.sunmi.scanner.camera.CameraScanSettings.Key
-import dev.duma.android.hal.plugins.sunmi.scanner.camera.CameraScanSettings.Sym
+import dev.duma.android.hal.plugins.common.camerascanner.DecoderSettings.Key
+import dev.duma.android.hal.plugins.common.camerascanner.Sym
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonObject
 import org.junit.jupiter.api.Test
@@ -59,5 +59,11 @@ class CameraScanSettingsTest {
         assertEquals("DATA_MATRIX" to "]d1", CameraScanSettings.describe(Sym.DATA_MATRIX))
         assertEquals("ITF" to "]I0", CameraScanSettings.describe(Sym.I25))
         assertEquals("UNKNOWN" to null, CameraScanSettings.describe(99))
+    }
+
+    @Test fun `UPC-E gets its number system back, as the other decoders report it`() {
+        assertEquals("01234565", String(CameraScanSettings.normalize(Sym.UPCE, "1234565".toByteArray())))
+        assertEquals("01234565", String(CameraScanSettings.normalize(Sym.UPCE, "01234565".toByteArray())))
+        assertEquals("1234565", String(CameraScanSettings.normalize(Sym.EAN8, "1234565".toByteArray())))
     }
 }

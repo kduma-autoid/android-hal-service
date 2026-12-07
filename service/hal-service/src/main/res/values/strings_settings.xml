@@ -5,7 +5,7 @@
     <string name="settings_notifications_title">Notifications</string>
     <string name="settings_notifications_body">Shows access requests and service status.</string>
     <string name="settings_overlay_title">Show over other apps</string>
-    <string name="settings_overlay_body">Shows access requests on top of the app that asks. Without it they arrive as notifications.</string>
+    <string name="settings_overlay_body">Shows access requests on top of the app that asks; without it they arrive as notifications. The camera scanner also needs it to read in the background and to show its preview.</string>
     <string name="settings_keyboard_title">Keyboard filter</string>
     <string name="settings_keyboard_body">Stops scanners and card readers from typing into other apps.</string>
     <string name="settings_keyboard_used_by">Used by %1$s.</string>

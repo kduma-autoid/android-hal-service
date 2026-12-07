@@ -133,6 +133,11 @@ dependencies {
     // advertise `demo.echo`/`ping`/`emit` in describe or list the interface in the Dashboard. The
     // real definers stay in plugin-generic-lib, which every build needs.
     "developmentImplementation"(project(":plugins:generic:plugin-generic-demo-lib"))
+    // Camera barcode scanners for any device with a camera, built into every flavour (also as bundle APKs:
+    // :plugins:mlkit:plugin-mlkit-bundle, :plugins:zxingcpp:plugin-zxingcpp-bundle). On Sunmi devices they rank
+    // below the Sunmi camera scanner, which shares their camera code (:plugins:common:camera-scanner-lib).
+    implementation(project(":plugins:mlkit:plugin-mlkit-scanner-camera-lib"))
+    implementation(project(":plugins:zxingcpp:plugin-zxingcpp-scanner-camera-lib"))
     // MSR605X USB magnetic card reader/writer: built in only in the sunmi flavour. Every other build
     // gets it from the standalone bundle APK (:plugins:msr605x:plugin-msr605x-bundle), which also
     // overrides the built-in copy when installed.

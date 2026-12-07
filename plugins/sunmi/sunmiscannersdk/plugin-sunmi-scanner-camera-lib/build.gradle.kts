@@ -50,6 +50,8 @@ android {
 
 dependencies {
     implementation(project(":service:hal-contract"))
+    // api: the plugin class extends CameraScannerPlugin.
+    api(project(":plugins:common:camera-scanner-lib"))
     implementation(project(":plugins:common:usb-scanner-lib"))
     implementation(project(":plugins:common:scan-feedback-lib"))
     // Sunmi's Camera-Based Barcode Scanner SDK ("Method 2"), from docs.sunmi.com: the Java side; libsunmiscan.so

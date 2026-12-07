@@ -153,8 +153,10 @@ subskrypcja `barcodeScanner.onScan@sunmi.scanner.inner` filtruje konkretny skane
 | `sunmi.scanner.inner` (`SunmiInnerScannerPlugin`) | 100 | sunmi stable + development |
 | `sunmi.scanner.external` (`SunmiExternalScannerPlugin`) | 50 | sunmi development (experimental) |
 | [`sunmi.scanner.camera`](sunmi-camera-scanner.md) (`SunmiCameraScannerPlugin`) | 40 | sunmi stable + development, bundle `sunmiscannersdk` |
+| [`mlkit.scanner.camera`](camera-scanner.md) (`MlKitCameraScannerPlugin`) | 35 | każdy build; osobne APK `plugin-mlkit-bundle` |
+| [`zxingcpp.scanner.camera`](camera-scanner.md) (`ZxingCppCameraScannerPlugin`) | 30 | każdy build; osobne APK `plugin-zxingcpp-bundle` |
 
-Flavor `generic` nie ma providera → `scanner.*` = `unavailable`.
+Flavor `generic` bez skanera USB ma tylko skanery kamerowe; default to `mlkit.scanner.camera` (na urządzeniu z kamerą).
 
 ## plugin-generic-lib: MagneticCardReaderInterface (definer interfejsu `magneticCardReader`)
 
