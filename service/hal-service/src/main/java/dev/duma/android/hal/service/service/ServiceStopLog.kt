@@ -59,10 +59,15 @@ object StopClassifier {
         }
     }
 
-    /** Chooses the exit entry of the process that died: same pid, else the newest one since the service came up. */
-    fun pickExit(exits: List<ExitInfo>, deadPid: Int, since: Long): ExitInfo? =
-        exits.firstOrNull { it.pid == deadPid }
-            ?: exits.filter { it.timestamp >= since }.maxByOrNull { it.timestamp }
+    /**
+     * Chooses the exit entry of the process that died: same pid, else the newest one, among the entries since the
+     * service came up. Older entries are dropped first: Android reuses pids, so an old exit with the same number
+     * says nothing about this one.
+     */
+    fun pickExit(exits: List<ExitInfo>, deadPid: Int, since: Long): ExitInfo? {
+        val recent = exits.filter { it.timestamp >= since }
+        return recent.firstOrNull { it.pid == deadPid } ?: recent.maxByOrNull { it.timestamp }
+    }
 }
 
 /**

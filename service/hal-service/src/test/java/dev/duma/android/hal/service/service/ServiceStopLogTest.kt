@@ -215,4 +215,11 @@ class ServiceStopLogTest {
         l.recordUserStop()
         assertFalse(l.wasRunning())
     }
+
+    @Test fun `pickExit ignores an older entry that reused the dead pid`() {
+        val old = ExitInfo(10, 1_000, REASON_LOW_MEMORY, null) // an earlier process with the same pid
+        val real = ExitInfo(11, 5_000, REASON_CRASH, null)
+        assertEquals(real, StopClassifier.pickExit(listOf(real, old), deadPid = 10, since = 3_000))
+        assertNull(StopClassifier.pickExit(listOf(old), deadPid = 10, since = 3_000))
+    }
 }
