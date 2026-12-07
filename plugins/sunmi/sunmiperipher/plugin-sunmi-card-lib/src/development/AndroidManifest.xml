@@ -1,0 +1,25 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Declaring the reader as handled by this app makes the system's USB permission dialog offer
+             "always", which keeps the grant across reboots. The activity itself shows nothing.
+             Development only: a stable build does not register the plugin, so it has no use for the
+             reader and should not be offered as its handler on attach. -->
+        <activity
+            android:name="dev.duma.android.hal.plugins.sunmi.card.SunmiCardUsbAttachActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:noHistory="true"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED" />
+            </intent-filter>
+            <meta-data
+                android:name="android.hardware.usb.action.USB_DEVICE_ATTACHED"
+                android:resource="@xml/sunmi_card_device_filter" />
+        </activity>
+    </application>
+
+</manifest>

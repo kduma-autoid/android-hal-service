@@ -1,3 +1,13 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- The card reader is a USB device (CH340 bridge); USB host is optional so the host app still
+         installs on devices without it (the plugin then reports itself unsupported). -->
+    <uses-feature
+        android:name="android.hardware.usb.host"
+        android:required="false" />
+
+    <!-- The USB attach activity is in src/development: the plugin is experimental as a whole, so a
+         stable build never registers it and must not claim the reader on attach either. -->
+
 </manifest>

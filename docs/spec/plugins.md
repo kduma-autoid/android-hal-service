@@ -180,7 +180,7 @@ przy błędzie odczytu.
 | plugin | priority | features | build |
 |--------|----------|----------|-------|
 | `msr605x` (`Msr605xPlugin`) | 100 (default) | `read`, `write` | wbudowany w flavor `sunmi`; inne buildy — osobne APK `plugin-msr605x-bundle` |
-| `sunmi.card` (`SunmiCardPlugin`) | 50 | — (pasywny) | sunmi development (experimental) |
+| `sunmi.card` (`SunmiCardPlugin`) | 50 | — (pasywny) | sunmi development (experimental); FLEX 3 i CPad, USB bezpośrednio |
 
 `magneticCardReader.read` bez sufiksu trafia do providera z cechą `read` nawet gdy defaultem jest pasywny
 czytnik; `magneticCardReader.read@sunmi.card` → `unavailable`.
@@ -351,3 +351,83 @@ Sterownik referencyjny traktuje `'1'`/`'2'`/`'4'` jako „R/W error” / „comm
 **Eventy:** `msr605x.swipe` (każde przeciągnięcie — z nasłuchiwania albo `read`; obok unified
 `magneticCardReader.onSwipe`), `msr605x.attached`,
 `msr605x.detached`.
+
+## plugin-sunmi-card-lib: SunmiCardPlugin
+
+Czytnik kart magnetycznych wbudowany w **Sunmi FLEX 3** i **CPad (OrderPAD 3)**: moduł MEGAHUNT SecureHead
+Reader V5.0.0F-S za mostkiem USB-UART **WCH CH340** (VID `0x1A86`, PID `0x7523`). Plugin steruje nim bezpośrednio
+przez Android USB host API — bez SDK i usług Sunmi, więc działa też na CPad, gdzie usługa Sunmi jest
+wyłączona. Czytnik pasywny: nasłuchuje stale i zgłasza każde przeciągnięcie. Plugin jest experimental
+(sunmi development; wbudowany w hal-service i w `plugin-sunmi-bundle` / `plugin-sunmi-sunmiperipher-bundle`).
+W buildzie `stable` plugin nie jest rejestrowany, więc nie przejmuje czytnika.
+
+Pliki: `SunmiMsrProtocol` (komendy, odpowiedzi, składanie ramek, parser ścieżek — czysty Kotlin, testy
+JUnit 5), `Ch340Uart` (sterownik CH340: 9600 baud 8E1, odczyt po jednym pakiecie USB), `SunmiCardPlugin`.
+
+**Protokół** (z Sunmi Peripheral Manager v1.0.64, zweryfikowany na sprzęcie):
+- komenda: `STX, 'R'|'S', kod, [len, dane…], ETX, XOR`; odpowiedź: `ACK` + ramka `STX … ETX, BCC`
+  (dla `S` — samo `ACK`);
+- inicjalizacja jak w Sunmi: `R 0x83`, `S 0x1A '1'`, `R 0x22` (wersja, np. `MEGAHUNT SecureHead Reader
+  V5.0.0F-S`), `R 0x4E` (numer seryjny);
+- karta przychodzi sama jako ASCII `Decode Begin\r\n` · `T1 %…?` · `T2 ;…?` · `T3 ;…?` · `Decode End\r\n`
+  (ścieżki, których karta nie ma, są pominięte).
+
+Odczyt idzie po jednym pakiecie USB (32 B). Transfer przerwany timeoutem odrzuca to, co już odebrał, więc
+większy bufor gubił całe 32-bajtowe kawałki ramki. Bajty spoza ramki `Decode Begin … Decode End` (np. koniec
+ramki bez początku) są odrzucane, nie zgłaszane.
+
+**Współistnienie z Sunmi (FLEX 3).** Usługa Sunmi `com.sunmi.peripheralmanager:CardRemote` też otwiera
+czytnik (biblioteka WCH, zwykłe USB host API) i każdą kartę **wpisuje do aplikacji na pierwszym planie**
+(`InputManager.injectInputEvent` — poza zasięgiem usługi dostępności, patrz filtr klawiatury). Plugin
+przejmuje czytnik (`claimInterface(force = true)`), co zatrzymuje wpisywanie. Sunmi otwiera czytnik ponownie
+tylko przy podłączeniu USB, restarcie swojej usługi albo zmianie ustawienia `msr_function_enabled`:
+- przy podłączeniu plugin czeka 5 s (Sunmi otwiera czytnik i inicjalizuje go do ~4 s), dopiero potem przejmuje;
+- gdy transfery USB zaczynają od razu zwracać błąd zamiast timeoutu (ktoś przejął interfejs), plugin uznaje
+  czytnik za utracony (`available = false`) i po 5 s przejmuje go z powrotem.
+
+Ustawienie systemowe `msr_function_enabled` (`Settings.System`, Sunmi): `0` (albo brak) — `CardRemote` zamyka
+czytnik i go nie otwiera; `1` — otwiera od razu. Czytnik **zostaje na USB** w obu stanach. Zalecana
+konfiguracja to `0`: wtedy nic nie konkuruje z pluginem, także po restarcie i ponownym podłączeniu. Zwykła
+aplikacja nie może tego klucza zapisać (`IllegalArgumentException` — niepubliczny klucz `Settings.System`,
+także z `WRITE_SETTINGS`), więc ustawia się go na ekranie Sunmi (`sunmi.card.openSunmiSettings`, akcja
+`com.sunmi.card.action.MSR_MANAGE`) albo przez `adb shell settings put system msr_function_enabled 0`.
+
+Usługę Sunmi włącza flaga firmware `ph_enable_cardService` (zasób `bool` w
+`/system_ext/etc/sunmi/smconf/<model>/etc/sunmi/sunmi-res/SunmiOSRes.apk`): FLEX 3 ma `true`, CPad `false`.
+Przy `false` Peripheral Manager przy starcie wyłącza `CardService` i `MsrManageActivity`
+(`setComponentEnabledSetting`), więc na CPad nie ma ani usługi, ani ekranu MSR w Ustawieniach, a
+`openSunmiSettings` nie ma czego otworzyć. To ustawienie firmware, którego aplikacja nie zmieni.
+
+**USB i dostępność:** plugin jest dostępny, gdy czytnik jest podłączony, aplikacja ma uprawnienie USB (prosi
+sama przy wykryciu) **i** moduł odpowiedział na `R 0x22` jak czytnik kart. Gdy kilka pluginów prosi o
+uprawnienie USB naraz, system pokazuje jeden dialog, a reszta żądań nie dostaje odpowiedzi (FLEX: `msr605x`
+dostał dialog, `sunmi.card` nie). Dlatego plugin co 2 s sprawdza uprawnienie i ponawia żądanie bez odpowiedzi
+po 60 s; po wyraźnej odmowie czeka na ponowne podłączenie. Plugin
+deklaruje filtr urządzenia `1A86:7523` (`SunmiCardUsbAttachActivity`), więc dialog oferuje „zawsze”.
+Na CPad po restarcie system nadał uprawnienie aplikacjom z tym filtrem sam, bez dialogu. Ponowna instalacja
+aplikacji kasuje jej uprawnienie USB. Przy starcie plugin prosi o uprawnienie dopiero po 5 s: wbudowana kopia
+startuje przed wykryciem bundli, a bundle zaraz ją zastępuje, więc bez zwłoki zostawiałaby dialog dla
+hal-service.
+`1A86:7523` to ogólny identyfikator CH340 — urządzenie, które nie odpowie (3 próby), zostaje zwolnione do następnego podłączenia. Dane ścieżek w
+logach: `adb shell setprop log.tag.SunmiCard DEBUG`.
+
+**Metody** (uprawnienie `sunmi.card`, experimental):
+
+| Metoda | Params | Wynik |
+|--------|--------|-------|
+| sunmi.card.getInfo | `{}` | `{name, version, sn, connected, attached, permission, sunmiService}` |
+| sunmi.card.openSunmiSettings | `{}` | `{opened}` — otwiera ekran Sunmi z przełącznikiem funkcji MSR; `unavailable`, gdy aplikacja nie ma zgody na wyświetlanie nad innymi (Android 10+ blokuje wtedy start ekranu z tła) |
+
+`connected` = plugin trzyma czytnik i moduł odpowiedział; `version`/`sn` z modułu (`null` gdy nie trzyma).
+`sunmiService`: `enabled` (Sunmi konkuruje o czytnik), `disabled`, `absent` (brak albo wyłączony `CardService`, np. CPad),
+`unknown` (nie udało się odczytać ustawienia).
+
+**Event:** `sunmi.card.swipe {raw, track1, track2, track3}` — ścieżki z sentinelami, `null` gdy karta ich nie
+ma; `raw` = obecne ścieżki sklejone. Wcześniej `raw` pochodził z `CardManager` i zależał od trybu wyjścia
+ustawionego w chmurze Sunmi oraz `msr_output_suffix`; teraz jest zawsze sklejeniem ścieżek. Obok idzie
+unified `magneticCardReader.onSwipe` (ścieżki bez sentineli, `""` gdy brak).
+
+**Skutki uboczne.** Dopóki HAL trzyma czytnik, a potem aż Sunmi otworzy go ponownie (podłączenie, restart
+`CardRemote`, zmiana `msr_function_enabled`), `CardManager` Sunmi nie zgłasza przeciągnięć także innym
+aplikacjom. Każda kopia pluginu przejmuje czytnik siłą, więc serwisy bundli trzymają jedną instancję i zwalniają
+ją w `onDestroy`.

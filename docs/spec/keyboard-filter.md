@@ -118,3 +118,30 @@ Plugin mający własną usługę dostępności powinien ją usunąć (klasa, wpi
 nadpisać `getKeyboardFilterRules()` regułą `UsbDevice` ze swoim VID/PID, a pole statusu
 (np. `keyboardFilterEnabled`) liczyć przez `KeyboardFilter.isEnabled`. Tak przeszedł SS2222 (PR #9),
 który wcześniej miał własną `Ss2222KeyboardFilterService`.
+
+## Urządzenia
+
+### `sunmi.card` — czytnik kart magnetycznych (FLEX 3): niefiltrowalny, plugin przejmuje go po USB
+
+Plugin nie zgłasza reguł — naciśnięć czytnika nie da się pochłonąć filtrem. Wpisywanie zatrzymuje
+zamiast tego przejęcie czytnika po USB (niżej).
+
+- Czytnik `1A86:7523` to mostek USB-serial WCH CH340, a nie klawiatura HID: Android nie ma dla niego
+  urządzenia wejściowego (`dumpsys input`), a `getevent` nie pokazuje przy przeciągnięciu żadnego `EV_KEY`.
+- Dane czyta serwis Sunmi (`com.sunmi.peripheralmanager:CardRemote`, `CardService.onData`; Sunmi
+  Peripheral Manager v1.0.64). Po zdekodowaniu karty zawsze wywołuje `sendText` — wstrzykuje znaki
+  (z sufiksem `msr_output_suffix`) przez `InputManager.injectInputEvent` na wirtualnej klawiaturze
+  (`KeyCharacterMap` -1, `setSource(0x98123456)`) — a dopiero potem `notifyListener` dla słuchaczy
+  `CardManager`.
+- Wstrzyknięte naciśnięcia omijają usługę dostępności (patrz
+  [Czego filtr nie złapie](#czego-filtr-nie-złapie-zdarzeń-wstrzykiwanych-programowo)); zmierzone na
+  FLEX 3 przy 26 przeciągnięciach.
+- Sunmi nie daje wyłączyć samego wpisywania: `IMsCardControl` ma tylko `get/setMsrOutputSuffix`.
+  Ustawienie systemowe `msr_function_enabled=0` sprawia, że `CardRemote` zamyka czytnik i go nie otwiera.
+- **Przejęcie po USB:** plugin `sunmi.card` sam obsługuje czytnik (CH340, 9600 8E1) i dekoduje karty;
+  `claimInterface(force = true)` udaje się, także gdy trzyma go `CardRemote`, a przeciągnięcia przestają
+  być wstrzykiwane. Szczegóły w [plugins.md](plugins.md#plugin-sunmi-card-lib-sunmicardplugin).
+  - Serwis Sunmi nie dostaje wtedy danych, więc `CardManager` nie zgłasza przeciągnięć innym aplikacjom.
+  - Sunmi nie odbiera czytnika samo z siebie; otwiera go ponownie dopiero po podłączeniu USB, restarcie
+    `CardRemote` albo zmianie `msr_function_enabled`. Plugin zauważa utratę interfejsu i po 5 s przejmuje
+    czytnik z powrotem; do tego czasu Sunmi znów wpisuje karty.

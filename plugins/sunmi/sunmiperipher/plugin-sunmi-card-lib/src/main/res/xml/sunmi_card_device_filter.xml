@@ -1,0 +1,5 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- The Sunmi FLEX 3 / CPad card reader: WCH CH340 USB-UART bridge (1A86:7523). -->
+<resources>
+    <usb-device vendor-id="6790" product-id="29987" />
+</resources>
