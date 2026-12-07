@@ -2,6 +2,9 @@ package dev.duma.android.hal.plugins.sunmi.subscreen
 
 import android.content.Context
 import android.content.Intent
+import android.database.ContentObserver
+import android.os.Handler
+import android.os.Looper
 import android.provider.Settings
 import com.sunmi.peripheralsdk.SubScreenManager
 import com.sunmi.usbscreen.ISetCall
@@ -33,6 +36,27 @@ class SunmiSubScreenPlugin(
 
     private var callback: HalPluginEventCallback? = null
     private val mutex = Mutex()
+
+    /** Last connected-screen list sent as devicesChanged, to skip rewrites with no change. */
+    @Volatile
+    private var lastDevicesJson: String? = null
+
+    /**
+     * The SDK has no attach/detach callback, but the Sunmi service rewrites
+     * `Settings.Global.sub_display_device_info` whenever the connected screens change.
+     */
+    private val devicesObserver = object : ContentObserver(Handler(Looper.getMainLooper())) {
+        override fun onChange(selfChange: Boolean) {
+            val json = try {
+                deviceInfoJson()
+            } catch (_: Exception) {
+                return
+            }
+            if (json == lastDevicesJson) return
+            lastDevicesJson = json
+            callback?.onEvent("sunmi.screen.devicesChanged", json)
+        }
+    }
 
     /**
      * Mirrors `com.sunmi.usbscreen.ISetCall.onCallBack(sn, type, key, value, str)`.
@@ -116,6 +140,13 @@ class SunmiSubScreenPlugin(
         ),
         events = listOf(
             EventDescriptor(
+                "sunmi.screen.devicesChanged",
+                "Fired when a customer screen is plugged in or unplugged, with the same body as " +
+                    "sunmi.screen.getDeviceInfo (connected screens, SN to model).",
+                "sunmi.screen",
+                exampleEvent = """{"info": {"SCR-001": "NP511"}}"""
+            ),
+            EventDescriptor(
                 "sunmi.screen.screensChanged",
                 "Fired when a customer screen reports a parameter value (ack of a set call or a " +
                     "service-initiated change). type: option | dcFlag. key (option): 0=brightness, " +
@@ -135,20 +166,29 @@ class SunmiSubScreenPlugin(
                     try {
                         SubScreenManager.checkServiceAvailable()?.setCallback(setCall)
                     } catch (_: Exception) { }
+                    try {
+                        lastDevicesJson = deviceInfoJson()
+                    } catch (_: Exception) { }
                 }
             }
+            try {
+                ctx.contentResolver.registerContentObserver(
+                    Settings.Global.getUriFor(KEY_DEVICE_INFO), false, devicesObserver
+                )
+            } catch (_: Exception) { }
         }
+    }
+
+    private fun deviceInfoJson(): String {
+        val json = JSONObject()
+        SubScreenManager.getDeviceInfo()?.toSortedMap()?.forEach { (k, v) -> json.put(k, v) }
+        return JSONObject().apply { put("info", json) }.toString()
     }
 
     override suspend fun onExecute(method: String, params: String): CommandResult = mutex.withLock {
         return@withLock try {
             when (method) {
-                "sunmi.screen.getDeviceInfo" -> {
-                    val info = SubScreenManager.getDeviceInfo()
-                    val json = JSONObject()
-                    info?.forEach { (k, v) -> json.put(k, v) }
-                    CommandResult.Success(JSONObject().apply { put("info", json) }.toString())
-                }
+                "sunmi.screen.getDeviceInfo" -> CommandResult.Success(deviceInfoJson())
                 "sunmi.screen.getSettings" -> {
                     val connected = SubScreenManager.getDeviceInfo()?.keys.orEmpty()
                     val sn = JSONObject(params.ifBlank { "{}" }).optString("sn", "")
@@ -185,6 +225,12 @@ class SunmiSubScreenPlugin(
         this.callback = callback
     }
 
+    override fun dispose() {
+        try {
+            context?.contentResolver?.unregisterContentObserver(devicesObserver)
+        } catch (_: Exception) { }
+    }
+
     /**
      * The Sunmi service saves each screen's settings in Settings.Global as
      * `sunmi_subscreen_{power,touch,brightness}/<sn>` and updates them on every setParameter
@@ -203,6 +249,7 @@ class SunmiSubScreenPlugin(
     }
 
     companion object {
+        private const val KEY_DEVICE_INFO = "sub_display_device_info"
         private const val KEY_POWER = "sunmi_subscreen_power"
         private const val KEY_TOUCH = "sunmi_subscreen_touch"
         private const val KEY_BRIGHTNESS = "sunmi_subscreen_brightness"

@@ -58,7 +58,11 @@ export interface ScreensChangedEvent {
   str: string;
 }
 
+/** A customer screen was plugged in or unplugged; same body as getDeviceInfo. */
+export type ScreenDevicesChangedEvent = ScreenDeviceInfo;
+
 export const SCREEN_EVENTS = {
+  DEVICES_CHANGED: 'sunmi.screen.devicesChanged',
   SCREENS_CHANGED: 'sunmi.screen.screensChanged',
 } as const;
 

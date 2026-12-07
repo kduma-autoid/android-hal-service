@@ -181,4 +181,22 @@ describe('SunmiScreenClient', () => {
       expect(result).toBe(unsub);
     });
   });
+
+  describe('onDevicesChanged', () => {
+    it('should subscribe to sunmi.screen.devicesChanged and pass the data', async () => {
+      let capturedHandler: (eventName: string, data: unknown) => void = () => {};
+      (mockClient.on as ReturnType<typeof vi.fn>).mockImplementation(async (_event, handler) => {
+        capturedHandler = handler;
+        return async () => {};
+      });
+
+      const handler = vi.fn();
+      await client.onDevicesChanged(handler);
+
+      expect(mockClient.on).toHaveBeenCalledWith('sunmi.screen.devicesChanged', expect.any(Function));
+      const eventData = { info: { 'SCR-001': 'NP511' } };
+      capturedHandler('sunmi.screen.devicesChanged', eventData);
+      expect(handler).toHaveBeenCalledWith(eventData);
+    });
+  });
 });

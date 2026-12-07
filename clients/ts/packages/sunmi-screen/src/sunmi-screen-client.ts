@@ -1,5 +1,10 @@
 import type { IHalClient } from '@kduma-autoid/hal-client-common';
-import type { ScreenDeviceInfo, ScreenSettingsResponse, ScreensChangedEvent } from './types.js';
+import type {
+  ScreenDeviceInfo,
+  ScreenDevicesChangedEvent,
+  ScreenSettingsResponse,
+  ScreensChangedEvent,
+} from './types.js';
 import { SCREEN_EVENTS } from './types.js';
 
 export const PLUGIN_ID = 'sunmi.screen';
@@ -33,6 +38,13 @@ export class SunmiScreenClient {
 
   async setBrightness(sn: string, brightness: number): Promise<void> {
     await this.client.execute('sunmi.screen.setBrightness', { sn, brightness });
+  }
+
+  /** Fired when a customer screen is plugged in or unplugged, with the connected screens. */
+  async onDevicesChanged(
+    handler: (data: ScreenDevicesChangedEvent) => void,
+  ): Promise<() => Promise<void>> {
+    return this.client.on<ScreenDevicesChangedEvent>(SCREEN_EVENTS.DEVICES_CHANGED, (_, data) => handler(data));
   }
 
   async onScreensChanged(handler: (data: ScreensChangedEvent) => void): Promise<() => Promise<void>> {

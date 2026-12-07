@@ -186,6 +186,7 @@ let eventSeq = 0;
 const page = usePageLifetime();
 const screenEventsSlot = page.slot();
 const nfcModulesSlot = page.slot();
+const screenDevicesSlot = page.slot();
 
 function now() {
   return new Date().toLocaleTimeString();
@@ -194,6 +195,10 @@ function now() {
 function subscribeScreenEvents() {
   const s = screen.value;
   if (!s) return;
+  // Plugged or unplugged screen: reload the list and the new screen's settings.
+  screenDevicesSlot
+    .replace(() => s.onDevicesChanged(() => refreshScreens()))
+    .catch(() => { /* no event transport (HTTP) */ });
   screenEventsSlot
     .replace(() =>
       s.onScreensChanged((e) => {
@@ -311,6 +316,7 @@ function onScreenReady(ready: boolean) {
   } else {
     screens.value = {};
     void screenEventsSlot.clear();
+    void screenDevicesSlot.clear();
   }
 }
 
@@ -363,7 +369,7 @@ watch(nfcReady, onNfcReady);
     <h3>Screens</h3>
 
     <div class="sub-heading">
-      Customer screens <span class="muted">(getDeviceInfo / getSettings<template v-if="screensAt">, {{ screensAt }}</template>)</span>
+      Customer screens <span class="muted">(getDeviceInfo / getSettings / devicesChanged<template v-if="screensAt">, {{ screensAt }}</template>)</span>
       <button class="btn btn-refresh btn-small" :disabled="!screenReady || loading" @click="refreshScreens">
         {{ loading ? 'Loading...' : 'Refresh' }}
       </button>
