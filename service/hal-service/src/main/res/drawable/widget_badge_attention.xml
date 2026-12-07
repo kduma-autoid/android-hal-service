@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Needs attention: triangle with ! -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="22dp" android:height="22dp" android:viewportWidth="22" android:viewportHeight="22">
+    <path android:pathData="M11,2.5 L20,19.5 L2,19.5 Z" android:fillColor="@color/widget_badge_warning" android:strokeColor="@color/widget_badge_ring" android:strokeWidth="2" android:strokeLineJoin="round" />
+    <path android:pathData="M10.1,8.5 H11.9 V13.3 H10.1 Z M10.1,14.6 H11.9 V16.4 H10.1 Z" android:fillColor="@color/widget_badge_on_warning" />
+</vector>

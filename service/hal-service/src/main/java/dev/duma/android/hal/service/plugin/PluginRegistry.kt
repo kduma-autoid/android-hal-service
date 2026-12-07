@@ -82,6 +82,9 @@ class PluginRegistry {
     /** Bound plugin services of other apps, by component; main thread only. */
     private val externalBindings = ConcurrentHashMap<ComponentName, ExternalBinding>()
     private var packageReceiver: Pair<Context, BroadcastReceiver>? = null
+
+    /** What discovery and binding of other apps' plugin services did, for the UI. Record only. */
+    val bundleStates = BundleStateTracker()
     // Dynamic availability: a registered plugin whose value is false is loaded but its
     // capabilities are not routable/advertised (e.g. hardware currently absent).
     private val available = ConcurrentHashMap<String, Boolean>()
@@ -572,12 +575,22 @@ class PluginRegistry {
      */
     fun discoverExternal(context: Context, packageName: String? = null) {
         val intent = Intent(ACTION_HARDWARE_PLUGIN).apply { packageName?.let { setPackage(it) } }
-        val found = context.packageManager.queryIntentServices(intent, PackageManager.GET_META_DATA)
+        val pm = context.packageManager
+        val declared = pm.queryIntentServices(intent, PackageManager.GET_META_DATA)
+        val found = declared
             .mapNotNull { info ->
                 val pluginId = info.serviceInfo.metaData?.getString("plugin.id") ?: return@mapNotNull null
                 ComponentName(info.serviceInfo.packageName, info.serviceInfo.name) to pluginId
             }
             .toMap()
+        // Record what was seen, including services that declare the intent but no plugin.id.
+        val seen = HashSet<ComponentName>()
+        for (info in declared) {
+            val component = ComponentName(info.serviceInfo.packageName, info.serviceInfo.name)
+            seen += component
+            bundleStates.discovered(component, found[component], appLabelOf(pm, info.serviceInfo), versionNameOf(pm, component.packageName))
+        }
+        bundleStates.retainOnly(packageName, seen)
         Log.i(TAG, "External plugin discovery${packageName?.let { " in $it" } ?: ""}: found ${found.size} services")
 
         externalBindings.values
@@ -591,6 +604,8 @@ class PluginRegistry {
             if (externalBindings.containsKey(component)) continue
             val binding = ExternalBinding(context, component, pluginId)
             externalBindings[component] = binding
+            bundleStates.connecting(component)
+            var denied: String? = null
             val bound = try {
                 context.bindService(
                     Intent(ACTION_HARDWARE_PLUGIN).setComponent(component),
@@ -599,11 +614,25 @@ class PluginRegistry {
                 )
             } catch (e: SecurityException) {
                 Log.w(TAG, "Not allowed to bind $pluginId from ${component.packageName}: ${e.message}")
+                denied = e.message
                 false
             }
-            if (!bound) binding.release()
+            if (!bound) {
+                if (denied != null) bundleStates.failed(component, BundleErrorKind.BindDenied, denied)
+                else bundleStates.failed(component, BundleErrorKind.BindRefused)
+                binding.release()
+            }
         }
     }
+
+    private fun appLabelOf(pm: PackageManager, service: android.content.pm.ServiceInfo): String? = try {
+        service.applicationInfo?.let { pm.getApplicationLabel(it).toString() }
+    } catch (_: Exception) { null }
+
+    @Suppress("DEPRECATION")
+    private fun versionNameOf(pm: PackageManager, packageName: String): String? = try {
+        pm.getPackageInfo(packageName, 0).versionName
+    } catch (_: Exception) { null }
 
     /**
      * Re-runs [discoverExternal] for an app whenever it is installed, updated, enabled, disabled or
@@ -652,8 +681,10 @@ class PluginRegistry {
             val plugin = AidlPluginAdapter(IHardwarePlugin.Stub.asInterface(service))
             if (registerExternal(plugin, name.packageName)) {
                 adapter = plugin
+                bundleStates.connected(component)
                 return
             }
+            bundleStates.failed(component, BundleErrorKind.NotKept)
             // Nothing of it is in use: it lost its pluginId to another plugin, or its build left it no
             // API. BIND_AUTO_CREATE would keep the other app's service alive for as long as this one
             // runs, so let it go.
@@ -664,6 +695,7 @@ class PluginRegistry {
         /** The process died; the binding stays and Android reconnects when it restarts it. */
         override fun onServiceDisconnected(name: ComponentName) {
             Log.w(TAG, "Disconnected external plugin service: $pluginId from ${name.packageName}")
+            bundleStates.disconnected(component)
             dropAdapter()
         }
 
@@ -673,12 +705,14 @@ class PluginRegistry {
          */
         override fun onBindingDied(name: ComponentName) {
             Log.w(TAG, "Binding died for external plugin service: $pluginId from ${name.packageName}")
+            bundleStates.failed(component, BundleErrorKind.BindingDied)
             release()
             discoverExternal(context, component.packageName)
         }
 
         override fun onNullBinding(name: ComponentName) {
             Log.w(TAG, "External plugin service returned no binder: $pluginId from ${name.packageName}")
+            bundleStates.failed(component, BundleErrorKind.NullBinding)
             release()
         }
 
@@ -1146,8 +1180,20 @@ class PluginRegistry {
         }
     }
 
+    /**
+     * A plugin whose descriptor cannot be read is left out: for an external plugin that is a binder call, and
+     * the process may die before its disconnect is handled (`DeadObjectException`). One of them must not take
+     * down the caller, which polls this. Its id is not logged for the same reason.
+     */
     fun getAllDescriptors(): List<PluginDescriptor> {
-        return (plugins.values + unsupportedPlugins.values).map { it.getDescriptor() }
+        return (plugins.values + unsupportedPlugins.values).mapNotNull { plugin ->
+            try {
+                plugin.getDescriptor()
+            } catch (e: Exception) {
+                Log.w(TAG, "getDescriptor() failed, plugin left out: ${e.message}")
+                null
+            }
+        }
     }
 
     fun getUnsupportedPluginIds(): Set<String> {
@@ -1176,6 +1222,7 @@ class PluginRegistry {
         packageReceiver = null
         externalBindings.values.forEach { it.unbind() }
         externalBindings.clear()
+        bundleStates.clear()
         // Atomically detach ownership before calling plugin code. A late availability callback
         // therefore cannot observe a still-live owner while dispose is in progress; dispose itself
         // is intentionally outside this lock.

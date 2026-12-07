@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- DRAFT — needs native-speaker review (fable-improvements.md #3). -->
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="grant_pane_title">Demande d\'accès</string>
+    <string name="grant_title">Autoriser %1$s à utiliser le matériel ?</string>
+    <string name="grant_client_id">ID client : %1$s</string>
+    <string name="grant_list_label">L\'application pourra utiliser :</string>
+    <string name="grant_allow_today">Autoriser pour aujourd\'hui</string>
+    <string name="grant_allow_always">Toujours autoriser</string>
+    <string name="grant_deny">Ne pas autoriser</string>
+    <string name="grant_countdown">Refus automatique dans %1$d s</string>
+    <string name="grant_full_title">Accès complet demandé</string>
+    <string name="grant_full_body">Cette application pourrait utiliser tous les appareils connectés à ce terminal.</string>
+    <string name="grant_unknown_title">Application inconnue</string>
+    <string name="grant_unknown_body">HAL Service ne peut pas vérifier quelle application fait la demande.</string>
+    <string name="grant_unencrypted_title">Site web non chiffré</string>
+    <string name="grant_unencrypted_body">Le site a été chargé en HTTP non chiffré ; son identité n\'est donc pas fiable.</string>
+    <string name="grant_everything">Tout</string>
+    <string name="grant_everything_body">Tout le matériel et toutes les méthodes (*)</string>
+    <string name="grant_basic_only">Informations de base sur le service uniquement</string>
+    <string name="grant_all_methods">Toutes les méthodes</string>
+    <string name="grant_more">+%1$d de plus</string>
+    <string name="grant_less">Afficher moins</string>
+    <string name="grant_super">Super</string>
+    <string name="grant_iface_printer">Imprimante</string>
+    <string name="grant_iface_barcodeScanner">Lecteur de codes-barres</string>
+    <string name="grant_iface_magneticCardReader">Lecteur de cartes magnétiques</string>
+    <string name="grant_iface_scale">Balance</string>
+    <string name="grant_iface_light">Lumière</string>
+</resources>

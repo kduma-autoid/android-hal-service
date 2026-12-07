@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Diagnostics report (ui/diagnostics). -->
+    <string name="diagnostics_title">Diagnostics report</string>
+    <string name="diagnostics_no_secrets_title">No secrets included</string>
+    <string name="diagnostics_no_secrets_body">The report leaves out the device key, tokens and certificates.</string>
+    <string name="diagnostics_report_label">Report (JSON)</string>
+    <string name="diagnostics_copy">Copy</string>
+    <string name="diagnostics_share">Share</string>
+    <string name="diagnostics_share_chooser">Share diagnostics report</string>
+    <string name="diagnostics_label_app">App</string>
+    <string name="diagnostics_label_device">Device</string>
+    <string name="diagnostics_label_service">Service</string>
+    <string name="diagnostics_label_hardware">Hardware</string>
+    <plurals name="diagnostics_plugins">
+        <item quantity="one">%d plugin</item>
+        <item quantity="other">%d plugins</item>
+    </plurals>
+    <plurals name="diagnostics_with_issues">
+        <item quantity="one">%d with issues</item>
+        <item quantity="other">%d with issues</item>
+    </plurals>
+    <plurals name="diagnostics_interfaces">
+        <item quantity="one">%d interface</item>
+        <item quantity="other">%d interfaces</item>
+    </plurals>
+</resources>

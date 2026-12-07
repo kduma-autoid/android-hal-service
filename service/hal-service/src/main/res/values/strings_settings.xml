@@ -1,0 +1,89 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Settings screen (ui/settings), shared device-setup rows and the help sheet. -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_notifications_title">Notifications</string>
+    <string name="settings_notifications_body">Shows access requests and service status.</string>
+    <string name="settings_overlay_title">Show over other apps</string>
+    <string name="settings_overlay_body">Shows access requests on top of the app that asks. Without it they arrive as notifications.</string>
+    <string name="settings_keyboard_title">Keyboard filter</string>
+    <string name="settings_keyboard_body">Stops scanners and card readers from typing into other apps.</string>
+    <string name="settings_keyboard_used_by">Used by %1$s.</string>
+    <plurals name="settings_keyboard_used_by_count">
+        <item quantity="one">Used by %d plugin.</item>
+        <item quantity="other">Used by %d plugins.</item>
+    </plurals>
+    <string name="settings_state_allowed">Allowed</string>
+    <string name="settings_state_on">On</string>
+    <string name="settings_action_allow">Allow</string>
+    <string name="settings_action_turn_on">Turn on</string>
+    <string name="settings_restricted">Restricted</string>
+    <string name="settings_restricted_body">This device doesn\'t let apps open this setting. An administrator has to allow it.</string>
+    <string name="settings_restricted_overlay_body">This device doesn\'t let apps open this setting. Access requests arrive as notifications until an administrator allows it.</string>
+    <string name="settings_how_to">How to turn it on</string>
+    <string name="settings_cant_open">Couldn\'t open Android settings</string>
+
+    <string name="settings_about">About</string>
+    <string name="settings_about_version">Version %1$s</string>
+    <string name="settings_about_build">Build</string>
+    <string name="settings_variant_generic">Generic</string>
+    <string name="settings_variant_sunmi">Sunmi</string>
+    <string name="settings_variant_development">Development</string>
+    <string name="settings_variant_stable">Stable</string>
+    <string name="settings_variant_format">%1$s · %2$s</string>
+    <string name="settings_no_browser">No browser available</string>
+    <string name="settings_diagnostics_title">Diagnostics report</string>
+    <string name="settings_diagnostics_body">Copy or share the device state for support.</string>
+
+    <string name="help_try_again">Try opening settings again</string>
+    <string name="help_command">Command</string>
+    <string name="help_package">Package</string>
+    <string name="help_intro">Ask the device administrator to grant this permission, or run this command from a computer:</string>
+    <string name="help_overlay_title">Allow showing over other apps</string>
+    <string name="help_notifications_title">Allow notifications</string>
+    <string name="help_keyboard_title">Turn on the keyboard filter</string>
+    <string name="help_keyboard_note">The command replaces the list of enabled accessibility services. Append the component if other services are already on.</string>
+    <string name="help_close">Close</string>
+
+    <string name="settings_widget_requests_title">Show recent access requests on the widget</string>
+    <string name="settings_widget_requests_body">Client names and decisions are visible on the home screen. Turn off if others can see this screen.</string>
+
+    <string name="settings_sec_requests">Access requests</string>
+    <string name="settings_sec_super_title">Allow super permissions in requests</string>
+    <string name="settings_sec_super_body">Lets a person on this device approve sensitive methods. When off, only a service key can grant them.</string>
+    <string name="settings_sec_super_dialog_title">Allow super permissions in requests?</string>
+    <string name="settings_sec_super_dialog_body">People using this device will be able to approve access to sensitive methods, such as raw printer commands or writing cards.</string>
+    <string name="settings_sec_super_allow">Allow</string>
+    <string name="settings_sec_device_key">Device key</string>
+    <string name="settings_sec_device_key_title">Sign in with device key</string>
+    <string name="settings_sec_device_key_body">Apps can get a token with a JWT signed by this device\'s key (HS256).</string>
+    <string name="settings_sec_key_label">Device key</string>
+    <string name="settings_sec_key_show">Show key</string>
+    <string name="settings_sec_key_hide">Hide key</string>
+    <string name="settings_sec_key_copy">Copy key</string>
+    <string name="settings_sec_key_masked">Hidden key</string>
+    <string name="settings_sec_key_note">Unique to this device. Anyone with this key can grant themselves access — share it only with apps you trust.</string>
+    <string name="settings_sec_key_copied">Device key copied</string>
+
+    <string name="settings_group_device">Device and permissions</string>
+    <string name="settings_group_security">Security</string>
+    <string name="settings_group_widget">Widget and tile</string>
+    <string name="settings_group_developer">For developers</string>
+    <string name="settings_summary_device_ok">Everything granted</string>
+    <plurals name="settings_summary_device_missing">
+        <item quantity="one">%d thing to set up</item>
+        <item quantity="other">%d things to set up</item>
+    </plurals>
+    <string name="settings_summary_security">Super: %1$s · Key: %2$s</string>
+    <string name="settings_summary_widget">Requests on the widget: %1$s</string>
+    <string name="settings_on_short">on</string>
+    <string name="settings_off_short">off</string>
+    <string name="settings_dev_summary_local">Port %1$d · local only</string>
+    <string name="settings_dev_summary_network">Port %1$d · network access</string>
+    <string name="settings_server_title">Server settings</string>
+    <string name="settings_api_docs_title">API documentation</string>
+    <string name="settings_api_docs_body">Protocol reference on GitHub</string>
+    <string name="settings_tile_title">Quick Settings tile</string>
+    <string name="settings_tile_body">Add the HAL Service tile in the Quick Settings panel to start and stop the service. Press and hold it to open Device and permissions.</string>
+    <string name="settings_group_open">Open %1$s</string>
+</resources>

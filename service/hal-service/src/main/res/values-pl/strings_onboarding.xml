@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="onboarding_title">Skonfiguruj to urządzenie</string>
+    <string name="onboarding_intro">HAL Service działa w tle i pozwala aplikacjom korzystać ze sprzętu tego urządzenia. Dwa uprawnienia sprawiają, że prośby o dostęp działają.</string>
+    <string name="onboarding_notifications_body">Aby pokazywać prośby o dostęp i informację, że serwis działa.</string>
+    <string name="onboarding_overlay_body">Aby pokazywać prośby o dostęp nad aplikacją, która o nie prosi. Otwiera ustawienia Androida.</string>
+    <string name="onboarding_keyboard_title">Filtr klawiatury (opcjonalnie)</string>
+    <string name="onboarding_keyboard_body">Nie pozwala skanerom i czytnikom kart pisać w innych aplikacjach. Otwiera ustawienia dostępności.</string>
+    <string name="onboarding_action_set_up">Skonfiguruj</string>
+    <string name="onboarding_skip">Pomiń na razie</string>
+    <string name="onboarding_continue">Dalej</string>
+    <string name="onboarding_done">Gotowe</string>
+</resources>

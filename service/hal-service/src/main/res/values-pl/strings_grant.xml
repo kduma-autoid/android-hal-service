@@ -1,0 +1,29 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <string name="grant_pane_title">Prośba o dostęp</string>
+    <string name="grant_title">Zezwolić aplikacji %1$s na korzystanie ze sprzętu?</string>
+    <string name="grant_client_id">ID klienta: %1$s</string>
+    <string name="grant_list_label">Aplikacja będzie mogła używać:</string>
+    <string name="grant_allow_today">Zezwól tylko na dziś</string>
+    <string name="grant_allow_always">Zawsze zezwalaj</string>
+    <string name="grant_deny">Nie zezwalaj</string>
+    <string name="grant_countdown">Automatyczna odmowa za %1$d s</string>
+    <string name="grant_full_title">Prośba o pełny dostęp</string>
+    <string name="grant_full_body">Ta aplikacja będzie mogła używać każdego urządzenia podłączonego do terminala.</string>
+    <string name="grant_unknown_title">Nieznana aplikacja</string>
+    <string name="grant_unknown_body">HAL Service nie może potwierdzić, która aplikacja prosi o dostęp.</string>
+    <string name="grant_unencrypted_title">Witryna bez szyfrowania</string>
+    <string name="grant_unencrypted_body">Witryna została wczytana przez zwykłe HTTP, więc nie można ufać jej tożsamości.</string>
+    <string name="grant_everything">Wszystko</string>
+    <string name="grant_everything_body">Cały sprzęt i wszystkie metody (*)</string>
+    <string name="grant_basic_only">Tylko podstawowe informacje o serwisie</string>
+    <string name="grant_all_methods">Wszystkie metody</string>
+    <string name="grant_more">+%1$d więcej</string>
+    <string name="grant_less">Pokaż mniej</string>
+    <string name="grant_super">Super</string>
+    <string name="grant_iface_printer">Drukarka</string>
+    <string name="grant_iface_barcodeScanner">Skaner kodów</string>
+    <string name="grant_iface_magneticCardReader">Czytnik kart magnetycznych</string>
+    <string name="grant_iface_scale">Waga</string>
+    <string name="grant_iface_light">Światło</string>
+</resources>
