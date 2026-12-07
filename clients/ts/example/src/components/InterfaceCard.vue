@@ -92,6 +92,7 @@ function breakableName(name: string): string {
         {{ f.key }}
       </span>
     </div>
+    <p v-if="iface.description" class="description">{{ iface.description }}</p>
 
     <div class="section">
       <h4>Providers ({{ iface.providers.length }})</h4>
@@ -210,6 +211,11 @@ function breakableName(name: string): string {
 </template>
 
 <style scoped>
+.description {
+  margin: 6px 0 0;
+  color: #555;
+  font-size: 14px;
+}
 .card {
   border: 1px solid #ddd;
   border-radius: 8px;

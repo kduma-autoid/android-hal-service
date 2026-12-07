@@ -23,7 +23,8 @@ import org.json.JSONObject
 
 /**
  * HAL plugin wrapping the Sunmi StatusLightManager SDK.
- * Controls the RGB status LED on SUNMI FLEX 3.
+ * Controls the external RGB status light: a USB accessory sold separately for Sunmi CPad and
+ * Sunmi FLEX 3. Its counterpart is the built-in light (`sunmi.tms.led`), currently only on CPad.
  *
  * Exposes the unified light control surface (`on` / `off` / `flash` / `multiFlash`) shared with the
  * CPad `sunmi.tms.led` plugin. Availability is dynamic: the plugin advertises its capability only
@@ -62,7 +63,7 @@ class SunmiStatusLightPlugin(
     }
 
     companion object {
-        // The FLEX status light is a USB dongle (WCH CH9101UH serial bridge).
+        // The external status light is a USB dongle (WCH CH9101UH serial bridge).
         private const val LIGHT_VID = 0x1A86 // 6790  – WCH
         private const val LIGHT_PID = 0x55D8 // 21976 – SD04 / CH9101UH
     }
@@ -80,7 +81,8 @@ class SunmiStatusLightPlugin(
 
     override fun getDescriptor(): PluginDescriptor = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
-        name = "Sunmi: Status Light (FLEX 3)",
+        name = "Sunmi: Status Light (External)",
+        description = "External status light: a USB accessory sold separately for the Sunmi CPad or Sunmi FLEX 3.",
         version = version,
         capabilities = getCapabilities(),
         methods = listOf(
@@ -114,10 +116,11 @@ class SunmiStatusLightPlugin(
             )
         ),
         events = emptyList(),
-        // Provides the unified `light` interface. Lower priority than the CPad built-in LED.
-        // Supports multiFlash but not the timeoutMs option.
+        // Provides the unified `light` interface. Preferred over the built-in light (higher priority),
+        // so a connected external light wins on a CPad.
+        // Supports multiFlash but not the timeoutMs option (timeoutMs > 0 is rejected as bad_request).
         interfaces = listOf(
-            InterfaceBinding(interfaceId = "light", priority = 50, features = listOf("multiFlash"))
+            InterfaceBinding(interfaceId = "light", priority = 100, features = listOf("multiFlash"))
         )
     )
 
@@ -150,13 +153,21 @@ class SunmiStatusLightPlugin(
         }
     }
 
+    // The status light has no auto-release, so a timeout must not be silently dropped (the light
+    // would stay on). timeoutMs = 0 means "no timeout" and is accepted.
+    private fun timeoutUnsupported() = CommandResult.badRequest(
+        "timeoutMs is not supported by sunmi.statuslight (the light has no auto-release)"
+    )
+
     override suspend fun onExecute(method: String, params: String): CommandResult = mutex.withLock {
         return@withLock try {
             // Operation is the last dotted segment, so native "sunmi.statuslight.*" and unified
             // "light.*" interface methods share one dispatch.
             when (method.substringAfterLast('.')) {
                 "on" -> {
-                    val color = parseColor(JSONObject(params).getString("color"))
+                    val json = JSONObject(params)
+                    if (json.optLong("timeoutMs", 0) > 0) return@withLock timeoutUnsupported()
+                    val color = parseColor(json.getString("color"))
                         ?: return@withLock CommandResult.badRequest("Unknown color value")
                     StatusLightManager.setColor(color)
                     CommandResult.Success()
@@ -167,6 +178,7 @@ class SunmiStatusLightPlugin(
                 }
                 "flash" -> {
                     val json = JSONObject(params)
+                    if (json.optLong("timeoutMs", 0) > 0) return@withLock timeoutUnsupported()
                     val color = parseColor(json.getString("color"))
                         ?: return@withLock CommandResult.badRequest("Unknown color value")
                     val onMs = json.getInt("onMs")

@@ -1,0 +1,111 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="overview_listening">Nasłuchuje na %1$s</string>
+    <string name="overview_stopped_body">Aplikacje nie mają dostępu do sprzętu, dopóki nie uruchomisz serwisu.</string>
+    <string name="overview_starting_body">Czekam na odpowiedź serwisu.</string>
+    <string name="overview_failed_body">Serwis nie odpowiedział. Spróbuj ponownie.</string>
+
+    <string name="attention_title">Wymaga uwagi</string>
+    <string name="attention_empty">Nic nie wymaga uwagi</string>
+    <string name="attention_open">Otwórz: %1$s</string>
+    <string name="attention_restricted">Zablokowane na tym urządzeniu</string>
+    <string name="attention_notifications_title">Powiadomienia są wyłączone</string>
+    <string name="attention_notifications_body">Nie zobaczysz próśb o dostęp.</string>
+    <string name="attention_overlay_title">Nie można pokazać próśb nad innymi aplikacjami</string>
+    <string name="attention_overlay_body">Prośby o dostęp będą przychodzić jako powiadomienia.</string>
+    <string name="attention_keyboard_title">Filtr klawiatury jest wyłączony</string>
+    <string name="attention_keyboard_one">%1$s może pisać w innych aplikacjach.</string>
+    <plurals name="attention_keyboard_more">
+        <item quantity="one">%1$s i %2$d inny mogą pisać w innych aplikacjach.</item>
+        <item quantity="few">%1$s i %2$d inne mogą pisać w innych aplikacjach.</item>
+        <item quantity="many">%1$s i %2$d innych mogą pisać w innych aplikacjach.</item>
+        <item quantity="other">%1$s i %2$d innych mogą pisać w innych aplikacjach.</item>
+    </plurals>
+    <string name="attention_lan_title">Serwis jest dostępny z sieci</string>
+    <string name="attention_lan_body">Każde urządzenie w tej sieci może się połączyć.</string>
+    <string name="attention_target_hardware">Sprzęt</string>
+    <string name="attention_target_connections">Połączenia</string>
+
+    <string name="connect_title">Połącz</string>
+    <string name="connect_websocket">WebSocket</string>
+    <string name="connect_http">HTTP API</string>
+    <string name="connect_this_device">To urządzenie</string>
+    <string name="connect_on_network">W sieci</string>
+
+    <string name="summary_access">Dostęp</string>
+    <string name="summary_connections">Połączenia</string>
+    <string name="summary_interfaces_none">Brak interfejsów</string>
+    <plurals name="summary_tokens">
+        <item quantity="one">%d token</item>
+        <item quantity="few">%d tokeny</item>
+        <item quantity="many">%d tokenów</item>
+        <item quantity="other">%d tokenów</item>
+    </plurals>
+    <plurals name="summary_tokens_full">
+        <item quantity="one">%d z pełnym dostępem</item>
+        <item quantity="few">%d z pełnym dostępem</item>
+        <item quantity="many">%d z pełnym dostępem</item>
+        <item quantity="other">%d z pełnym dostępem</item>
+    </plurals>
+    <plurals name="summary_transports_on">
+        <item quantity="one">Włączone: %1$d z %2$d</item>
+        <item quantity="few">Włączone: %1$d z %2$d</item>
+        <item quantity="many">Włączone: %1$d z %2$d</item>
+        <item quantity="other">Włączone: %1$d z %2$d</item>
+    </plurals>
+    <string name="summary_broadcast_off">Broadcast wyłączony</string>
+
+    <string name="interfaces_title">Interfejsy</string>
+    <string name="interfaces_see_all">Zobacz wszystkie</string>
+    <plurals name="interfaces_more">
+        <item quantity="one">+%d więcej</item>
+        <item quantity="few">+%d więcej</item>
+        <item quantity="many">+%d więcej</item>
+        <item quantity="other">+%d więcej</item>
+    </plurals>
+
+    <string name="overview_hero_stopped_title">Serwis jest zatrzymany</string>
+    <string name="overview_hero_unexpected_title">Serwis zatrzymał się nieoczekiwanie</string>
+    <string name="overview_hero_diagnostics">Raport diagnostyczny</string>
+    <string name="overview_hero_autostart">Po restarcie urządzenia uruchomi się sam.</string>
+    <string name="overview_stopped_by_you_today">Zatrzymany przez Ciebie dziś o %1$s</string>
+    <string name="overview_stopped_by_you_at">Zatrzymany przez Ciebie: %1$s</string>
+    <string name="overview_stopped_at_today">Zatrzymany dziś o %1$s</string>
+    <string name="overview_stopped_at">Zatrzymany: %1$s</string>
+    <string name="overview_demo_title">Wypróbuj w demo</string>
+    <string name="overview_demo_open">Otwórz demo w przeglądarce</string>
+
+    <string name="attention_interface_off_title">%1$s: dostawca jest wyłączony</string>
+    <string name="attention_interface_off_body">%1$s jest gotowy, ale wyłączony. Aplikacje wywołujące %2$s.* nie zadziałają, dopóki go nie włączysz.</string>
+    <string name="attention_interface_wanted_title">%1$s nie ma dostawcy</string>
+    <string name="attention_interface_wanted_body">%1$s ma do niego dostęp, ale nic go nie obsługuje. Aplikacje wywołujące %2$s.* nie zadziałają.</string>
+    <plurals name="attention_plugins_title">
+        <item quantity="one">%d plugin ma problem</item>
+        <item quantity="few">%d pluginy mają problem</item>
+        <item quantity="many">%d pluginów ma problem</item>
+        <item quantity="other">%d pluginów ma problem</item>
+    </plurals>
+    <string name="attention_plugins_body">Aplikacja z pluginem nie połączyła się albo kontrakt został zignorowany.</string>
+    <string name="attention_target_device_setup">Urządzenie i uprawnienia</string>
+
+    <string name="summary_hardware">Sprzęt</string>
+    <string name="summary_interfaces_available">%1$d z %2$d interfejsów dostępne</string>
+    <plurals name="summary_plugins_working">
+        <item quantity="one">%d plugin działa</item>
+        <item quantity="few">%d pluginy działają</item>
+        <item quantity="many">%d pluginów działa</item>
+        <item quantity="other">%d pluginów działa</item>
+    </plurals>
+    <plurals name="summary_problems">
+        <item quantity="one">%d problem</item>
+        <item quantity="few">%d problemy</item>
+        <item quantity="many">%d problemów</item>
+        <item quantity="other">%d problemów</item>
+    </plurals>
+    <string name="summary_plugins_none">Brak pluginów</string>
+    <string name="interfaces_hint_connect">Podłącz %1$s</string>
+    <string name="interfaces_hint_switched_off">%1$s jest wyłączony</string>
+    <string name="interfaces_hint_nothing">Nic go nie dostarcza na tym urządzeniu</string>
+    <string name="interfaces_provider_off">Dostawca wyłączony</string>
+    <string name="interfaces_ready">%1$s · gotowe: %2$d z %3$d</string>
+</resources>

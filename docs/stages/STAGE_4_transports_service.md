@@ -27,7 +27,7 @@ Zaimplementuj wszystkie kanały komunikacji, główny Service i Dashboard.
 
 6. **HalService:** Foreground Service — sekwencja z spec/ktor-coordination.md
 7. **BootReceiver:** autostart
-8. **DashboardActivity:** status, transport toggles, broadcast config, pluginy, tokeny
+8. **Dashboard (UI):** status, transport toggles, broadcast config, pluginy, tokeny. *Uwaga: pierwotnie View-based `DashboardActivity`; od redesignu jest to Compose `MainActivity` (komponent `.service.DashboardActivity` zostaje jako `activity-alias`), zob. `docs/ui-redesign/`.*
 9. **AndroidManifest:** permissions, service, activities, receiver
 
 ## Testy

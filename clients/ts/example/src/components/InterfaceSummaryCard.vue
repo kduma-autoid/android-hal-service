@@ -19,6 +19,7 @@ const defaultProvider = computed(() => props.iface.providers.find((p) => p.isDef
       <span class="badge badge-version">v{{ iface.version }}</span>
       <span v-for="f in iface.features" :key="f.key" class="badge badge-feature">{{ f.key }}</span>
     </div>
+    <p v-if="iface.description" class="description">{{ iface.description }}</p>
 
     <p class="summary">
       {{ iface.methods.length }} method(s) · {{ iface.providers.length }} provider(s)
@@ -30,6 +31,11 @@ const defaultProvider = computed(() => props.iface.providers.find((p) => p.isDef
 </template>
 
 <style scoped>
+.description {
+  margin: 6px 0 0;
+  color: #555;
+  font-size: 14px;
+}
 .card {
   display: block;
   border: 1px solid #ddd;

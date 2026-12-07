@@ -1,16 +1,14 @@
 package dev.duma.android.hal.service.service
 
-import android.app.Notification
-import android.app.NotificationChannel
 import dev.duma.android.hal.service.R
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Intent
 import android.os.Build
 import android.os.IBinder
+import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.pm.PackageInfoCompat
-import androidx.room.Room
 import com.nimbusds.jose.crypto.MACVerifier
 import com.nimbusds.jose.crypto.RSASSAVerifier
 import com.nimbusds.jose.jwk.RSAKey
@@ -20,12 +18,19 @@ import dev.duma.android.hal.service.auth.ServiceKeyVerifier
 import dev.duma.android.hal.service.auth.DeviceKeyManager
 import dev.duma.android.hal.service.auth.GrantDecision
 import dev.duma.android.hal.service.auth.GrantOverlayDialog
+import dev.duma.android.hal.service.auth.GrantOverlayFallback
+import dev.duma.android.hal.service.auth.GrantOverlayWindow
 import dev.duma.android.hal.service.auth.GrantPermissionActivity
+import dev.duma.android.hal.service.ui.grant.GrantRequestInputFactory
+import dev.duma.android.hal.service.ui.grant.GrantRequestMapper
 import dev.duma.android.hal.service.auth.TokenDatabase
 import dev.duma.android.hal.service.auth.TokenDao
 import dev.duma.android.hal.service.auth.TokenManager
 import dev.duma.android.hal.service.BuildConfig
 import dev.duma.android.hal.service.config.BroadcastConfig
+import dev.duma.android.hal.service.config.SuperPermissionConfig
+import dev.duma.android.hal.service.auth.AccessRequestLog
+import dev.duma.android.hal.service.auth.GrantChannel
 import dev.duma.android.hal.service.config.ExperimentalConfig
 import dev.duma.android.hal.service.config.InterfacePreferenceConfig
 import dev.duma.android.hal.service.config.ServerConfig
@@ -40,6 +45,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import dev.duma.android.hal.service.surface.HalSurfaces
 import kotlinx.coroutines.launch
 import android.provider.Settings
 
@@ -52,13 +59,17 @@ class HalService : Service() {
 
     companion object {
         private const val TAG = "HalService"
-        private const val CHANNEL_ID = "hal_service"
-        private const val NOTIFICATION_ID = 1
-        private const val GRANT_CHANNEL_ID = "hal_grant_requests"
-        private const val GRANT_NOTIFICATION_ID = 2
+        private const val OVERLAY_TAG = "GrantOverlay"
+        private const val GRANT_NOTIFICATION_ID = HalNotifications.GRANT_NOTIFICATION_ID
         /** How long a permission dialog waits for an answer. Clients wait a bit longer for the token. */
-        private const val GRANT_DIALOG_TIMEOUT_MS = 60_000L
+        const val GRANT_DIALOG_TIMEOUT_MS = 60_000L
         const val PORT = 8400
+
+        /** While running, the tile and widgets are re-read this often (cheap catch-all for "needs attention" changes). */
+        private const val SURFACE_REFRESH_MS = 5 * 60_000L
+
+        /** Intent action (sent by the notification's Stop button) that stops the service as the user's choice. */
+        const val ACTION_STOP = "dev.duma.android.hal.service.ACTION_STOP"
 
         var isServiceRunning: Boolean = false
             private set
@@ -89,14 +100,57 @@ class HalService : Service() {
     private lateinit var pluginRegistry: PluginRegistry
     private lateinit var ktorServerManager: KtorServerManager
     private var aidlBinder: IBinder? = null
+    private lateinit var stopLog: ServiceStopLog
+
+    /** Compose overlay window when not known to fail here, otherwise (or on any failure) the platform dialog. */
+    private fun showOverlay(
+        clientId: String, packageName: String?, origin: String?, permissions: List<String>?,
+        deferred: CompletableDeferred<GrantDecision>, deadline: Long,
+    ): () -> Unit {
+        if (GrantOverlayFallback.legacyForced(this)) {
+            Log.i(OVERLAY_TAG, "Legacy overlay dialog (Compose window failed earlier: ${GrantOverlayFallback.failure(this)})")
+        } else {
+            try {
+                val dismiss = GrantOverlayWindow.show(this, clientId, packageName, origin, permissions, deferred, deadline)
+                Log.i(OVERLAY_TAG, "Compose overlay window used")
+                return dismiss
+            } catch (t: Throwable) {
+                Log.e(OVERLAY_TAG, "Compose overlay window failed, falling back to the legacy dialog", t)
+                GrantOverlayFallback.record(this, "${t.javaClass.simpleName}: ${t.message}")
+            }
+        }
+        Log.i(OVERLAY_TAG, "Legacy overlay dialog used")
+        return GrantOverlayDialog.show(this, clientId, packageName, origin, permissions, deferred, deadline)
+    }
+
+    /** onCreate gave up (the server could not bind): the service is stopping itself and must not be restarted. */
+    private var startupFailed = false
 
     override fun onCreate() {
         super.onCreate()
         Log.i(TAG, "HAL Service starting...")
 
+        // Why the service last stopped (improvement #2): classify what a previous process left behind,
+        // then mark this one as running and record a crash of it should it happen.
+        stopLog = ServiceStopLog.of(this)
+        stopLog.resolveDirtyExit()
+        stopLog.markStarted()
+        ServiceStopLog.installCrashRecorder(this)
+
         // 1. Room database
-        val db = Room.databaseBuilder(applicationContext, TokenDatabase::class.java, "hal-tokens")
-            .build()
+        // One instance per process, shared with the UI (Room's change flows only see writes of the same instance).
+        val db = TokenDatabase.get(applicationContext)
+        // The request history is pruned when a request is recorded; apply the retention limits at start too, so
+        // a quiet device does not keep entries past their age (client names) across restarts.
+        scope.launch(Dispatchers.IO) {
+            try {
+                AccessRequestLog(db.accessRequestDao()).prune()
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Could not prune the access request history", e)
+            }
+        }
 
         // 2. Auth
         val tokenManager = TokenManager(db.tokenDao())
@@ -108,7 +162,7 @@ class HalService : Service() {
         )
         deviceKeyManager.getOrCreateSecret()
         val serviceContext = this
-        val superPrefs = getSharedPreferences("hal_super", MODE_PRIVATE)
+        val superPermissions = SuperPermissionConfig(applicationContext)
         val authManager = AuthManager(
             tokenManager, verifier,
             deviceKeyVerifier = {
@@ -119,22 +173,20 @@ class HalService : Service() {
             Log.i(TAG, "Grant dialog requested for clientId=${request.clientId}")
             val deferred = CompletableDeferred<GrantDecision>()
             var dismiss: () -> Unit = {}
+            var usedNotification = false
             val deadline = System.currentTimeMillis() + GRANT_DIALOG_TIMEOUT_MS
 
             if (Settings.canDrawOverlays(serviceContext)) {
                 // Primary: overlay dialog over any app
                 Log.i(TAG, "Showing overlay dialog")
                 dismiss = kotlinx.coroutines.withContext(Dispatchers.Main) {
-                    GrantOverlayDialog.show(
-                        serviceContext, request.clientId,
-                        callerContext.packageName, callerContext.origin,
-                        request.requestedPermissions, deferred, deadline
-                    )
+                    showOverlay(request.clientId, callerContext.packageName, callerContext.origin, request.requestedPermissions, deferred, deadline)
                 }
             } else {
                 // Fallback: notification with PendingIntent to Activity
                 Log.i(TAG, "No overlay permission, using notification fallback")
                 GrantPermissionActivity.pendingResult = deferred
+                GrantPermissionActivity.opened = false
                 val activityIntent = Intent(serviceContext, GrantPermissionActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
                     putExtra(GrantPermissionActivity.EXTRA_CLIENT_ID, request.clientId)
@@ -143,17 +195,29 @@ class HalService : Service() {
                     putExtra(GrantPermissionActivity.EXTRA_REQUESTED_PERMISSIONS, request.requestedPermissions?.toTypedArray())
                     putExtra(GrantPermissionActivity.EXTRA_DEADLINE, deadline)
                 }
-                showGrantNotification(activityIntent, request.clientId)
+                val uiState = GrantRequestMapper.map(
+                    GrantRequestInputFactory.create(
+                        serviceContext, request.clientId, callerContext.packageName, callerContext.origin,
+                        request.requestedPermissions, deadline,
+                    )
+                )
+                getSystemService(NotificationManager::class.java).notify(
+                    GRANT_NOTIFICATION_ID, HalNotifications.grantRequest(serviceContext, activityIntent, uiState, deadline)
+                )
                 dismiss = {
                     GrantPermissionActivity.dismissPending()
                     getSystemService(NotificationManager::class.java).cancel(GRANT_NOTIFICATION_ID)
                 }
+                usedNotification = true
             }
 
             try {
                 kotlinx.coroutines.withTimeoutOrNull(GRANT_DIALOG_TIMEOUT_MS) { deferred.await() }
                     ?: GrantDecision.Timeout.also { Log.i(TAG, "Grant dialog timed out") }
             } finally {
+                // Answered through the dialog, the notification's own button or not at all: the
+                // notification has served its purpose in every case.
+                if (usedNotification) getSystemService(NotificationManager::class.java).cancel(GRANT_NOTIFICATION_ID)
                 // Unanswered — timed out, or the requesting client went away (its request was
                 // cancelled): don't leave a dialog behind that no longer leads anywhere.
                 if (!deferred.isCompleted) {
@@ -162,7 +226,16 @@ class HalService : Service() {
                 }
             }
         },
-            isSuperViaDialogAllowed = { superPrefs.getBoolean("allow_super_via_dialog", false) }
+            isSuperViaDialogAllowed = { superPermissions.isAllowedViaDialog() },
+            requestLog = AccessRequestLog(db.accessRequestDao(), onRecorded = { HalSurfaces.refresh(serviceContext) }),
+            grantChannel = {
+                when {
+                    Settings.canDrawOverlays(serviceContext) -> GrantChannel.Overlay
+                    GrantPermissionActivity.opened -> GrantChannel.Activity
+                    HalNotifications.grantNotificationsBlocked(serviceContext) -> GrantChannel.None
+                    else -> GrantChannel.Notification
+                }
+            }
         )
 
         // 3. EventBus
@@ -174,6 +247,7 @@ class HalService : Service() {
         // 5. Register vendor-specific plugins (available only in sunmi flavor)
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.printer.SunmiPrinterPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.scanner.SunmiScannerPlugin")
+        tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.scanner.ss2222.SunmiSs2222ScannerPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.statuslight.SunmiStatusLightPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.nfc.SunmiNfcPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.card.SunmiCardPlugin")
@@ -196,6 +270,7 @@ class HalService : Service() {
         // USB peripherals usable on any device flavour.
         tryRegisterPlugin("dev.duma.android.hal.plugins.msr605x.Msr605xPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.dymo.m10.DymoM10Plugin")
+        tryRegisterPlugin("dev.duma.android.hal.plugins.newland.cem200.NewlandCem200ScannerPlugin")
 
         // 6. Discover external plugins (standalone bundle APKs), and keep discovering as apps change
         pluginRegistry.discoverExternal(this)
@@ -268,7 +343,24 @@ class HalService : Service() {
 
         // 14. Start Ktor server if any Ktor transports registered
         if (ktorServerManager.hasModules) {
-            ktorServerManager.start(bindPort, bindHost)
+            try {
+                ktorServerManager.start(bindPort, bindHost)
+            } catch (e: Exception) {
+                // Typically a BindException (port taken). Rethrowing would kill the process and START_STICKY
+                // would then restart it into the same failure, over and over. Record why (the Overview shows
+                // it as "Stopped unexpectedly"), satisfy the foreground contract of the startForegroundService
+                // call that created us (else Android throws a different crash), and stop ourselves cleanly.
+                // isServiceRunning stays false; onDestroy tears down what was initialised so far.
+                Log.e(TAG, "Ktor server failed to start on $bindHost:$bindPort", e)
+                stopLog.recordStartupFailure(e)
+                startupFailed = true
+                runCatching { startForegroundNotification(bindHost, bindPort) }
+                    .onFailure { Log.w(TAG, "Could not enter the foreground after the failed start", it) }
+                // The Crashed state of the tile and widgets.
+                runCatching { HalSurfaces.refresh(this) }
+                stopSelf()
+                return
+            }
             Log.i(TAG, "Ktor server started on $bindHost:$bindPort")
         } else {
             Log.i(TAG, "No Ktor transports registered, skipping server start")
@@ -300,7 +392,7 @@ class HalService : Service() {
             tokenManager.cleanExpired()
         }
 
-        // 18. Expose state for DashboardActivity
+        // 18. Expose state for the UI
         Companion.transportRegistry = transportRegistry
         Companion.pluginRegistry = pluginRegistry
         Companion.tokenDao = db.tokenDao()
@@ -313,7 +405,16 @@ class HalService : Service() {
         Companion.isServiceRunning = true
 
         // 19. Foreground notification
-        startForegroundNotification()
+        startForegroundNotification(bindHost, bindPort)
+
+        // 20. Tile and widgets: push "running" now, then every few minutes (permissions change outside the app).
+        runCatching { HalSurfaces.refresh(this) }
+        scope.launch {
+            while (true) {
+                delay(SURFACE_REFRESH_MS)
+                runCatching { HalSurfaces.refresh(this@HalService) }
+            }
+        }
 
         Log.i(TAG, "HAL Service started successfully")
     }
@@ -323,11 +424,28 @@ class HalService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
-        return START_STICKY
+        // Always consume the launcher's pending state, whatever the command is.
+        val stopRequestedWhileStarting = HalServiceLauncher.onStarted()
+        if (intent?.action == ACTION_STOP || stopRequestedWhileStarting) {
+            // "Stop" in the notification, or a Stop that came before the service reached the foreground
+            // (see HalServiceLauncher): same meaning as Stop in the app.
+            stopLog.recordUserStop()
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        // Self-heal: a start request reaching a service that is up while its running marker is gone (the tile or
+        // widget then shows "stopped" and the user taps Start) puts the marker back instead of being a no-op.
+        if (Companion.isServiceRunning && !stopLog.wasRunning()) {
+            Log.w(TAG, "Running marker was missing while the service runs; restoring it")
+            stopLog.markStarted()
+            runCatching { HalSurfaces.refresh(this) }
+        }
+        return if (startupFailed) START_NOT_STICKY else START_STICKY
     }
 
     override fun onDestroy() {
         Log.i(TAG, "HAL Service stopping...")
+        val startedAt = SystemClock.elapsedRealtime()
         Companion.isServiceRunning = false
         Companion.transportRegistry = null
         Companion.pluginRegistry = null
@@ -336,79 +454,28 @@ class HalService : Service() {
         Companion.experimentalConfig = null
         Companion.interfacePreferenceConfig = null
         Companion.serverConfig = null
-        transportRegistry.stopAll()
-        ktorServerManager.stop()
-        pluginRegistry.disconnectAll(this)
+        // onCreate may have given up part way (failed bind), so some of these were never assigned.
+        if (::transportRegistry.isInitialized) transportRegistry.stopAll()
+        val transportsStoppedAt = SystemClock.elapsedRealtime()
+        if (::ktorServerManager.isInitialized) ktorServerManager.stop()
+        val serverStoppedAt = SystemClock.elapsedRealtime()
+        if (::pluginRegistry.isInitialized) pluginRegistry.disconnectAll(this)
         scope.cancel()
+        if (::stopLog.isInitialized) stopLog.markStoppedCleanly()
+        // Tile and widgets show "stopped" (or why) now rather than at the next panel opening.
+        runCatching { HalSurfaces.refresh(this) }
         super.onDestroy()
-    }
-
-    private fun startForegroundNotification() {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val channel = NotificationChannel(
-                CHANNEL_ID,
-                "HAL Service",
-                NotificationManager.IMPORTANCE_LOW
-            ).apply {
-                description = "HAL Service is running"
-            }
-            val notificationManager = getSystemService(NotificationManager::class.java)
-            notificationManager.createNotificationChannel(channel)
-        }
-
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
-            .setContentTitle("HAL Service")
-            .setContentText("Hardware Abstraction Layer is running")
-            .setSmallIcon(android.R.drawable.ic_menu_manage)
-            .setOngoing(true)
-            .build()
-
-        startForeground(NOTIFICATION_ID, notification)
-    }
-
-    // Notification.Builder / setPriority are used directly (pre-O compat); the channel importance
-    // drives priority on O+. Suppress the framework deprecation warnings for this compat path.
-    @Suppress("DEPRECATION")
-    private fun showGrantNotification(activityIntent: Intent, clientId: String) {
-        val notificationManager = getSystemService(NotificationManager::class.java)
-
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            val grantChannel = NotificationChannel(
-                GRANT_CHANNEL_ID,
-                "Permission Requests",
-                NotificationManager.IMPORTANCE_HIGH
-            ).apply {
-                description = "Notifications for hardware access permission requests"
-            }
-            notificationManager.createNotificationChannel(grantChannel)
-        }
-
-        val pendingIntent = android.app.PendingIntent.getActivity(
-            this, System.currentTimeMillis().toInt(),
-            activityIntent,
-            android.app.PendingIntent.FLAG_UPDATE_CURRENT or android.app.PendingIntent.FLAG_IMMUTABLE
+        // All of this runs on the main thread: a slow step here is a frozen UI, or an ANR.
+        Log.i(
+            TAG,
+            "HAL Service stopped: transports ${transportsStoppedAt - startedAt} ms, " +
+                "server ${serverStoppedAt - transportsStoppedAt} ms, " +
+                "plugins ${SystemClock.elapsedRealtime() - serverStoppedAt} ms",
         )
+    }
 
-        val notification = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            Notification.Builder(this, GRANT_CHANNEL_ID)
-        } else {
-            @Suppress("DEPRECATION")
-            Notification.Builder(this)
-        }
-            .setContentTitle("Permission Request")
-            .setContentText("\"$clientId\" is requesting hardware access. Tap to respond.")
-            .setSmallIcon(android.R.drawable.ic_dialog_alert)
-            .setContentIntent(pendingIntent)
-            .setAutoCancel(true)
-            .setPriority(Notification.PRIORITY_HIGH)
-            .build()
-
-        notificationManager.notify(GRANT_NOTIFICATION_ID, notification)
+    private fun startForegroundNotification(host: String, port: Int) {
+        startForeground(HalNotifications.SERVICE_NOTIFICATION_ID, HalNotifications.foreground(this, host, port))
     }
 
     private fun tryRegisterPlugin(className: String) {

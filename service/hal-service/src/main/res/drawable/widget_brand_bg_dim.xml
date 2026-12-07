@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Same tile desaturated and translucent: the widget shows it while the service is not running (spec 13). -->
+<shape xmlns:android="http://schemas.android.com/apk/res/android" android:shape="rectangle">
+    <corners android:radius="10dp" />
+    <gradient android:angle="315" android:startColor="@color/widget_brand_dim_start" android:endColor="@color/widget_brand_dim_end" />
+</shape>

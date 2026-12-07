@@ -1,6 +1,7 @@
 /**
  * Shared types for the `light` HAL interface and the Sunmi light/LED plugins behind it
- * (CPad `sunmi.tms.led` and FLEX `sunmi.statuslight`).
+ * (built-in `sunmi.tms.led`, currently CPad only, and external `sunmi.statuslight`, a USB accessory
+ * for CPad and FLEX 3).
  */
 export const LIGHT_COLORS = ['red', 'green', 'blue', 'yellow', 'cyan', 'magenta', 'white'] as const;
 

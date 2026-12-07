@@ -77,6 +77,7 @@ function breakableName(name: string): string {
       <span v-else-if="plugin.experimental" class="badge badge-experimental">experimental</span>
       <span v-else-if="hasActiveExperimental" class="badge badge-experimental-active">includes experimental</span>
     </div>
+    <p v-if="plugin.description" class="description">{{ plugin.description }}</p>
 
     <div v-if="plugin.capabilities.length" class="capabilities">
       <span v-for="cap in plugin.capabilities" :key="cap" class="badge badge-cap">{{ cap }}</span>
@@ -179,6 +180,11 @@ function breakableName(name: string): string {
 </template>
 
 <style scoped>
+.description {
+  margin: 6px 0 0;
+  color: #555;
+  font-size: 14px;
+}
 .card {
   border: 1px solid #ddd;
   border-radius: 8px;

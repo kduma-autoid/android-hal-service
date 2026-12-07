@@ -43,6 +43,7 @@ class SunmiPrinterXPrinterPlugin(context: Context? = null) : BasePrinterXPlugin(
     private fun fullDescriptor() = PluginDescriptor(
         pluginId = pluginId,
         name = "Sunmi: Printer",
+        description = "Prints on Sunmi printers through the Sunmi printer service: ESC/POS, TSPL, images and paper cutting.",
         version = version,
         capabilities = getCapabilities(),
         groups = buildGroups(),

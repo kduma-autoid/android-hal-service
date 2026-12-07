@@ -1,10 +1,12 @@
 package dev.duma.android.hal.contract
 
+import android.os.RemoteException
 import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Adapter wrapping IHardwarePlugin (Binder, out-of-process) into the HalPlugin interface (in-process).
@@ -18,17 +20,47 @@ class AidlPluginAdapter(
     internal companion object {
         private const val TAG = "AidlPluginAdapter"
 
+        /**
+         * A bundle may be built against a newer contract than this core: fields it adds (e.g. a
+         * descriptor `description`) must not make decoding fail and take the bundle down.
+         */
+        internal val json = Json { ignoreUnknownKeys = true }
+
         /** Decodes the bundle's keyboard filter rules; missing or malformed input means none. */
         fun decodeKeyboardFilterRules(json: String?): List<KeyboardFilterRule> {
             if (json.isNullOrBlank()) return emptyList()
             return try {
-                Json.decodeFromString<List<KeyboardFilterRule>>(json)
+                this.json.decodeFromString<List<KeyboardFilterRule>>(json)
             } catch (e: Exception) {
                 Log.w(TAG, "Malformed keyboard filter rule list: ${e.message}")
                 emptyList()
             }
         }
     }
+
+    /**
+     * The remote callback is retained by the other process. Keep the exact Binder object so it can
+     * be unregistered, and gate delivery as well: unregister is asynchronous from the point of view
+     * of an already-running Binder transaction.
+     */
+    private class EventCallbackRegistration(
+        private val callback: HalPluginEventCallback
+    ) {
+        val active = AtomicBoolean(true)
+        val binderCallback = object : IPluginEventCallback.Stub() {
+            override fun onEvent(eventName: String, jsonData: String) {
+                if (active.get()) callback.onEvent(eventName, jsonData)
+            }
+
+            override fun onError(deviceType: String, code: Int, message: String) {
+                if (active.get()) callback.onError(deviceType, code, message)
+            }
+        }
+    }
+
+    private val callbackLock = Any()
+    private var callbackGeneration = 0L
+    private var eventCallbackRegistration: EventCallbackRegistration? = null
 
     override val pluginId: String
         get() = binder.pluginId
@@ -42,7 +74,7 @@ class AidlPluginAdapter(
 
     override fun getDescriptor(): PluginDescriptor {
         val json = binder.descriptorJson
-        return Json.decodeFromString(json)
+        return AidlPluginAdapter.json.decodeFromString(json)
     }
 
     /**
@@ -92,7 +124,7 @@ class AidlPluginAdapter(
 
     /** Settings of the remote plugin; empty for bundles built before settings existed. */
     override fun getSettings(): List<PluginSetting> = try {
-        binder.settingsJson?.takeIf { it.isNotBlank() }?.let { Json.decodeFromString<List<PluginSetting>>(it) }
+        binder.settingsJson?.takeIf { it.isNotBlank() }?.let { json.decodeFromString<List<PluginSetting>>(it) }
             ?: emptyList()
     } catch (e: Exception) {
         emptyList()
@@ -113,19 +145,75 @@ class AidlPluginAdapter(
     }
 
     override fun setEventCallback(callback: HalPluginEventCallback?) {
-        if (callback != null) {
-            binder.registerEventCallback(object : IPluginEventCallback.Stub() {
-                override fun onEvent(eventName: String, jsonData: String) {
-                    callback.onEvent(eventName, jsonData)
-                }
-
-                override fun onError(deviceType: String, code: Int, message: String) {
-                    callback.onError(deviceType, code, message)
-                }
-            })
-        } else {
-            // Cannot unregister a specific callback without tracking it;
-            // callers should manage the lifecycle externally
+        val next = callback?.let(::EventCallbackRegistration)
+        val generation: Long
+        val old: EventCallbackRegistration?
+        synchronized(callbackLock) {
+            generation = ++callbackGeneration
+            old = eventCallbackRegistration
+            old?.active?.set(false)
+            eventCallbackRegistration = next
         }
+        if (old != null) safeUnregister(old)
+
+        if (next == null) return
+
+        // Binder calls intentionally happen outside the atomic state transition. A Binder endpoint
+        // can re-enter the host, and a slow unregister/register must not serialize or deadlock a
+        // concurrent clear. The active bit and generation check make a late transaction harmless.
+        if (!isCurrentCallback(next, generation)) {
+            next.active.set(false)
+            safeUnregister(next)
+            return
+        }
+        try {
+            binder.registerEventCallback(next.binderCallback)
+        } catch (_: RemoteException) {
+            clearFailedCallback(next, generation)
+            safeUnregister(next)
+        } catch (_: RuntimeException) {
+            clearFailedCallback(next, generation)
+            safeUnregister(next)
+        }
+
+        // A newer setEventCallback may have won while registerEventCallback was in flight. Remove
+        // this losing registration from the remote side; its callback gate was already closed.
+        if (!isCurrentCallback(next, generation)) {
+            next.active.set(false)
+            synchronized(callbackLock) {
+                if (eventCallbackRegistration === next) eventCallbackRegistration = null
+            }
+            safeUnregister(next)
+        }
+    }
+
+    private fun isCurrentCallback(registration: EventCallbackRegistration, generation: Long): Boolean =
+        synchronized(callbackLock) {
+            eventCallbackRegistration === registration && callbackGeneration == generation
+        }
+
+    private fun clearFailedCallback(registration: EventCallbackRegistration, generation: Long) {
+        synchronized(callbackLock) {
+            registration.active.set(false)
+            if (eventCallbackRegistration === registration && callbackGeneration == generation) {
+                eventCallbackRegistration = null
+            }
+        }
+    }
+
+    private fun safeUnregister(registration: EventCallbackRegistration) {
+        try {
+            binder.unregisterEventCallback(registration.binderCallback)
+        } catch (_: RemoteException) {
+            // The remote service is already gone.
+        } catch (_: RuntimeException) {
+            // Keep clear/dispose safe for old Binder implementations as well.
+        }
+    }
+
+    override fun dispose() {
+        // HalPlugin.dispose is also used when a remote process disconnects. Do not leave the
+        // callback object retained by a still-running/late Binder endpoint.
+        setEventCallback(null)
     }
 }

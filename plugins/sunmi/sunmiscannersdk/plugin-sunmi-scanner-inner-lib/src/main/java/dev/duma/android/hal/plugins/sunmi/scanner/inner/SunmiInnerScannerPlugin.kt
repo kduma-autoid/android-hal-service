@@ -21,6 +21,7 @@ import dev.duma.android.hal.contract.InterfaceBinding
 import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
+import dev.duma.android.hal.plugins.common.feedback.Beeper
 import dev.duma.android.hal.plugins.sunmi.scanner.common.ScannerServiceManager
 import dev.duma.android.hal.plugins.sunmi.scanner.common.compat.ScannerService
 import dev.duma.android.hal.plugins.sunmi.scanner.common.compat.SunmiHelper
@@ -86,6 +87,7 @@ class SunmiInnerScannerPlugin(
     override fun initialize(pluginContext: PluginContext) {
         val ctx = appContext ?: return
 
+        beeper?.release()
         beeper = Beeper(ctx)
 
         ScannerServiceManager.acquire(ctx)
@@ -118,7 +120,8 @@ class SunmiInnerScannerPlugin(
 
     override fun getDescriptor() = PluginDescriptor.withFlatLists(
         pluginId = pluginId,
-        name = "Sunmi: Scanner (Built In)",
+        name = "Sunmi: Scanner (Built-in)",
+        description = "Built-in barcode scanner of Sunmi devices, through the Sunmi InnerScanner SDK.",
         version = version,
         capabilities = getCapabilities(),
         methods = buildMethodList(),

@@ -174,14 +174,15 @@ Obok `plugins`, `describe` zwraca `interfaces: [InterfaceDescriptor]` (filtrowan
   "kind": "interface",
   "interfaceId": "light",
   "version": 1,
+  "description": "Status light: …", // tylko gdy kontrakt ma opis (InterfaceContract.description)
   "experimental": true,          // tylko gdy kontrakt jest eksperymentalny
   "experimentalActive": false,   // czy wywołujący faktycznie ma do niego dostęp
   "features": [{ "key": "timeout", "description": "…", "methods": [] }],
   "methods": [ /* MethodDescriptor — z superRequired / experimental gdy ustawione */ ],
   "events":  [ /* EventDescriptor  — z experimental gdy ustawione */ ],
   "providers": [
-    { "pluginId": "sunmi.tms.led", "source": "built_in", "priority": 100,
-      "isDefault": true, "enabled": true, "features": ["timeout"] }
+    { "pluginId": "sunmi.statuslight", "source": "built_in", "priority": 100,
+      "isDefault": true, "enabled": true, "features": ["multiFlash"] }
   ]
 }
 ```
@@ -229,17 +230,20 @@ szyny.
 ## Przykłady
 
 - **`light`** (definer `LightInterface` w `plugin-generic-lib`): `light.on/off/flash/multiFlash`;
-  providerzy `sunmi.tms.led` (CPad, `priority` wyższy, feature `timeout`) i `sunmi.statuslight`
-  (FLEX, feature `multiFlash`). Gołe `light.multiFlash` idzie do FLEX-a mimo niższego priorytetu
-  (fallback po cesze); `light.multiFlash@sunmi.tms.led` → `unavailable`. `timeout` jest param-level,
-  więc działa tylko na CPad — rdzeń go nie przekierowuje.
+  providerzy `sunmi.statuslight` (lampka zewnętrzna — akcesorium USB do CPad / FLEX 3, `priority`
+  wyższy, feature `multiFlash`) i `sunmi.tms.led` (lampka wbudowana, obecnie tylko CPad, feature
+  `timeout`). Podłączona lampka zewnętrzna jest domyślna; bez niej domyślna jest wbudowana.
+  `light.multiFlash@sunmi.tms.led` → `unavailable`. `timeout` jest param-level, więc działa tylko na
+  lampce wbudowanej (`light.on@sunmi.tms.led`) — rdzeń go nie przekierowuje; lampka zewnętrzna
+  odrzuca `timeoutMs > 0` błędem `bad_request` (zamiast go ignorować).
 - **`printer`** (definer `PrinterInterface`): `printer.printEscPos/printTspl/printZpl/printImage/cut`,
   każda metoda bramkowana cechą (`escpos`/`tspl`/`zpl`/`image`/`cut`). Provider `sunmi.printerx.printer`
   ogłasza `escpos, tspl, image, cut` (SDK nie ma ZPL — `printer.printZpl` → `unavailable`); `printer.cut`
   mapuje na sprzętowe `autoOut` (feed+cut). Zastępuje dawny `GenericPrinterPlugin`.
 - **`barcodeScanner`** (definer `BarcodeScannerInterface`): `barcodeScanner.trigger/stop`, event `barcodeScanner.onScan
-  {data, format, rawData?}`. Providerzy `sunmi.scanner.inner` (wbudowany, `priority` najwyższy, default),
-  `sunmi.scanner.external` i `sunmi.scanner.camera` (dev-only). Każdy emituje `barcodeScanner.onScan` obok
+  {data, format, rawData?}`. Providerzy, od najwyższego `priority`: `sunmi.scanner.ss2222` (USB, 110),
+  `newland.scanner.cem200` (USB, 105), `sunmi.scanner.inner` (wbudowany, 100), `sunmi.scanner.external` i
+  `sunmi.scanner.camera` (dev-only). Skanery USB są dostępne dopiero po podłączeniu; bez nich default to `sunmi.scanner.inner`. Każdy emituje `barcodeScanner.onScan` obok
   swojego natywnego eventu — `source` = `pluginId`, więc `barcodeScanner.onScan@sunmi.scanner.inner` filtruje
   konkretny skaner. Zastępuje dawny `GenericScannerPlugin`.
 - **`magneticCardReader`** (definer `MagneticCardReaderInterface`): `magneticCardReader.getInfo/read/cancel/write`,

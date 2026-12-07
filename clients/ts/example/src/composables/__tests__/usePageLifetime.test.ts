@@ -62,4 +62,32 @@ describe('usePageLifetime', () => {
 
     await expect(page.keep(Promise.resolve(off))).resolves.toBeNull();
   });
+
+  it('a slot releases what it holds before subscribing again, and with the page', async () => {
+    const { page, unmount } = mountPage();
+    const slot = page.slot();
+    const first = vi.fn(async () => {});
+    const second = vi.fn(async () => {});
+    await slot.replace(async () => first);
+    await slot.replace(async () => {
+      expect(first).toHaveBeenCalledTimes(1);
+      return second;
+    });
+    expect(second).not.toHaveBeenCalled();
+    unmount();
+    expect(second).toHaveBeenCalledTimes(1);
+  });
+
+  it('a slot is empty after a failed subscribe or a failed release', async () => {
+    const { page, unmount } = mountPage();
+    const slot = page.slot();
+    const off = vi.fn(async () => {
+      throw new Error('connection gone');
+    });
+    await slot.replace(async () => off);
+    await expect(slot.replace(() => Promise.reject(new Error('refused')))).rejects.toThrow('refused');
+    await slot.clear();
+    expect(off).toHaveBeenCalledTimes(1);
+    unmount();
+  });
 });

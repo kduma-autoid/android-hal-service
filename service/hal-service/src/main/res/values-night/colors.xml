@@ -1,0 +1,30 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <color name="hal_primary">#FFBAC3FF</color>
+    <color name="hal_on_primary">#FF08218A</color>
+    <color name="hal_primary_container">#FF293CA0</color>
+    <color name="hal_on_primary_container">#FFDEE0FF</color>
+    <color name="hal_secondary">#FFC3C5DD</color>
+    <color name="hal_on_secondary">#FF2C2F42</color>
+    <color name="hal_secondary_container">#FF434659</color>
+    <color name="hal_on_secondary_container">#FFE0E0F9</color>
+    <color name="hal_surface">#FF121318</color>
+    <color name="hal_on_surface">#FFE4E1E9</color>
+    <color name="hal_on_surface_variant">#FFC6C5D0</color>
+
+    <color name="hal_status_bar">#FF1B2A80</color>
+
+    <color name="widget_brand_start">#FF5A69F2</color>
+    <color name="widget_brand_end">#FF2A36B8</color>
+    <color name="widget_brand_dim_start">#99787983</color>
+    <color name="widget_brand_dim_end">#99585963</color>
+    <color name="widget_badge_success">#FF93D5A2</color>
+    <color name="widget_badge_on_success">#FF003919</color>
+    <color name="widget_badge_warning">#FFF5BE48</color>
+    <color name="widget_badge_on_warning">#FF402D00</color>
+    <color name="widget_badge_neutral">#FF47464F</color>
+    <color name="widget_badge_on_neutral">#FFE4E1E9</color>
+    <color name="widget_badge_error">#FFFFB4AB</color>
+    <color name="widget_badge_on_error">#FF690005</color>
+    <color name="widget_badge_ring">#FF1B1C22</color>
+</resources>
