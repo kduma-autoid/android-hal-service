@@ -25,7 +25,7 @@
                 <action android:name="dev.duma.android.hal.HARDWARE_PLUGIN" />
             </intent-filter>
             <meta-data android:name="plugin.id" android:value="sunmi.tms.led" />
-            <meta-data android:name="plugin.label" android:value="Sunmi TMS LED" />
+            <meta-data android:name="plugin.label" android:value="Sunmi Built-in Status Light" />
         </service>
 
         <service

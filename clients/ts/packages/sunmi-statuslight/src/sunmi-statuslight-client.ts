@@ -9,7 +9,8 @@ import type {
 export const PLUGIN_ID = 'sunmi.statuslight';
 
 /**
- * Client for the Sunmi FLEX 3 status LED (`sunmi.statuslight`).
+ * Client for the Sunmi external status light (`sunmi.statuslight`), a USB accessory sold
+ * separately for Sunmi CPad and Sunmi FLEX 3.
  *
  * Plugin-specific: calls `sunmi.statuslight.*` directly and deliberately does NOT implement the
  * unified light surface — for backend-transparent light control use `SunmiLightClient`

@@ -108,8 +108,8 @@ const caps = computed(() => light.value?.capabilities ?? { multiFlash: false, ti
 // Friendly names for the backends we know about; any other provider of the `light` interface is
 // shown by its raw pluginId rather than being mislabelled as one of these two.
 const BACKEND_LABELS: Record<string, string> = {
-  'sunmi.tms.led': 'sunmi.tms.led (CPad)',
-  'sunmi.statuslight': 'sunmi.statuslight (FLEX 3)',
+  'sunmi.tms.led': 'sunmi.tms.led (Built-in – CPad)',
+  'sunmi.statuslight': 'sunmi.statuslight (External – CPad / FLEX 3)',
 };
 const backendLabel = computed(() => {
   const id = light.value?.backend;

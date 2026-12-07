@@ -180,8 +180,8 @@ Obok `plugins`, `describe` zwraca `interfaces: [InterfaceDescriptor]` (filtrowan
   "methods": [ /* MethodDescriptor — z superRequired / experimental gdy ustawione */ ],
   "events":  [ /* EventDescriptor  — z experimental gdy ustawione */ ],
   "providers": [
-    { "pluginId": "sunmi.tms.led", "source": "built_in", "priority": 100,
-      "isDefault": true, "enabled": true, "features": ["timeout"] }
+    { "pluginId": "sunmi.statuslight", "source": "built_in", "priority": 100,
+      "isDefault": true, "enabled": true, "features": ["multiFlash"] }
   ]
 }
 ```
@@ -229,10 +229,12 @@ szyny.
 ## Przykłady
 
 - **`light`** (definer `LightInterface` w `plugin-generic-lib`): `light.on/off/flash/multiFlash`;
-  providerzy `sunmi.tms.led` (CPad, `priority` wyższy, feature `timeout`) i `sunmi.statuslight`
-  (FLEX, feature `multiFlash`). Gołe `light.multiFlash` idzie do FLEX-a mimo niższego priorytetu
-  (fallback po cesze); `light.multiFlash@sunmi.tms.led` → `unavailable`. `timeout` jest param-level,
-  więc działa tylko na CPad — rdzeń go nie przekierowuje.
+  providerzy `sunmi.statuslight` (lampka zewnętrzna — akcesorium USB do CPad / FLEX 3, `priority`
+  wyższy, feature `multiFlash`) i `sunmi.tms.led` (lampka wbudowana, obecnie tylko CPad, feature
+  `timeout`). Podłączona lampka zewnętrzna jest domyślna; bez niej domyślna jest wbudowana.
+  `light.multiFlash@sunmi.tms.led` → `unavailable`. `timeout` jest param-level, więc działa tylko na
+  lampce wbudowanej (`light.on@sunmi.tms.led`) — rdzeń go nie przekierowuje; lampka zewnętrzna
+  odrzuca `timeoutMs > 0` błędem `bad_request` (zamiast go ignorować).
 - **`printer`** (definer `PrinterInterface`): `printer.printEscPos/printTspl/printZpl/printImage/cut`,
   każda metoda bramkowana cechą (`escpos`/`tspl`/`zpl`/`image`/`cut`). Provider `sunmi.printerx.printer`
   ogłasza `escpos, tspl, image, cut` (SDK nie ma ZPL — `printer.printZpl` → `unavailable`); `printer.cut`
