@@ -63,6 +63,12 @@
     <string name="hw_interface_scale">Scale</string>
     <string name="hw_interface_light">Light</string>
     <string name="hw_interface_demo">Demo</string>
+    <string name="hw_interface_printer_description">Raw ESC/POS, TSPL and ZPL printing, images and paper cutting on whichever printer is available.</string>
+    <string name="hw_interface_barcode_scanner_description">Barcode scanning from whichever scanner is available: built-in, USB or camera.</string>
+    <string name="hw_interface_magnetic_card_reader_description">Magnetic stripe card reading, and writing where the reader supports it.</string>
+    <string name="hw_interface_scale_description">Weight readings from a connected scale.</string>
+    <string name="hw_interface_light_description">Status light: solid colours and flash patterns on whichever light the device has.</string>
+    <string name="hw_interface_demo_description">Demo interface for trying out provider selection; no hardware needed.</string>
 
     <!-- Detail pages: shared -->
     <string name="hw_tab_overview">Overview</string>

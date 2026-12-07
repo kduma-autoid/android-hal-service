@@ -27,6 +27,7 @@ class SunmiTmsSystemPlugin(context: Context? = null) : BaseTmsPlugin(context) {
     private fun fullDescriptor() = PluginDescriptor(
         pluginId = pluginId,
         name = "Sunmi: TMS (System)",
+        description = "System settings, system UI and OTA update events through the Sunmi TMS service.",
         version = version,
         experimental = true,
         capabilities = getCapabilities(),

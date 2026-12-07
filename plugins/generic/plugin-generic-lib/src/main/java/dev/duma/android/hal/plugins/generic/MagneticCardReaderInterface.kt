@@ -57,6 +57,7 @@ class MagneticCardReaderInterface : HalPlugin {
         val MAGNETIC_CARD_READER_CONTRACT = InterfaceContract(
             interfaceId = "magneticCardReader",
             version = 1,
+            description = "Magnetic stripe card reading, and writing where the reader supports it.",
             methods = listOf(
                 MethodDescriptor(
                     "magneticCardReader.getInfo",

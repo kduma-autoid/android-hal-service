@@ -71,7 +71,8 @@ class ServiceCommandHandlerGateTest {
     /** A provider with no native API: it is listed for its interfaces alone. */
     private class FakeProvider(
         override val pluginId: String,
-        private val interfaceIds: List<String>
+        private val interfaceIds: List<String>,
+        private val description: String? = null
     ) : HalPlugin {
         override val version = 1
         override fun isSupported() = true
@@ -79,7 +80,8 @@ class ServiceCommandHandlerGateTest {
         override fun getDescriptor() = PluginDescriptor(
             pluginId = pluginId, name = pluginId, version = version,
             capabilities = getCapabilities(), groups = emptyList(),
-            interfaces = interfaceIds.map { InterfaceBinding(it) }
+            interfaces = interfaceIds.map { InterfaceBinding(it) },
+            description = description
         )
         override fun initialize(pluginContext: PluginContext) {}
         override suspend fun execute(method: String, params: String) = CommandResult.Success("{}")
@@ -312,5 +314,28 @@ class ServiceCommandHandlerGateTest {
             listOf("light"),
             json["interfaces"]!!.jsonArray.map { it.jsonObject["interfaceId"]!!.jsonPrimitive.content }
         )
+    }
+
+    @Test
+    fun `describe passes plugin and interface descriptions through only when set`() = runTest {
+        val printerContract = InterfaceContract(
+            interfaceId = "printer",
+            methods = listOf(MethodDescriptor("printer.cut", "cut", "printer", exampleParameters = "{}", exampleOutput = "{}")),
+            description = "Printing on any printer."
+        )
+        val handler = handlerFor("*") {
+            it.registerBuiltIn(FakeDefiner(printerContract))
+            it.registerBuiltIn(FakeProvider("p.described", listOf("printer"), description = "Prints on test hardware."))
+            it.registerBuiltIn(FakeProvider("p.plain", listOf("light")))
+        }
+        val body = (handler.execute("t", "system.describe", "{}", caller) as CommandResult.Success).body!!
+        val json = Json.parseToJsonElement(body).jsonObject
+        val plugins = json["plugins"]!!.jsonArray.map { it.jsonObject }.associateBy { it["pluginId"]!!.jsonPrimitive.content }
+        val interfaces = json["interfaces"]!!.jsonArray.map { it.jsonObject }.associateBy { it["interfaceId"]!!.jsonPrimitive.content }
+
+        assertEquals("Prints on test hardware.", plugins.getValue("p.described")["description"]!!.jsonPrimitive.content)
+        assertFalse("description" in plugins.getValue("p.plain"))
+        assertEquals("Printing on any printer.", interfaces.getValue("printer")["description"]!!.jsonPrimitive.content)
+        assertFalse("description" in interfaces.getValue("light"))
     }
 }

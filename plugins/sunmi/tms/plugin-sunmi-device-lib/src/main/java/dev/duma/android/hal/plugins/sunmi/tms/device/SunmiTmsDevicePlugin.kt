@@ -28,6 +28,7 @@ class SunmiTmsDevicePlugin(context: Context? = null) : BaseTmsPlugin(context) {
     private fun fullDescriptor() = PluginDescriptor(
         pluginId = pluginId,
         name = "Sunmi: TMS (Device)",
+        description = "Device information and management through the Sunmi TMS service, including location events. Needs a Sunmi device with TMS installed.",
         version = version,
         capabilities = getCapabilities(),
         groups = listOf(

@@ -46,6 +46,7 @@ class DemoInterface : HalPlugin {
         val DEMO_CONTRACT = InterfaceContract(
             interfaceId = "demo",
             version = 1,
+            description = "Demo interface for trying out provider selection; no hardware needed.",
             methods = listOf(
                 MethodDescriptor(
                     "demo.echo",

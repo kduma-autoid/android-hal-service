@@ -34,6 +34,7 @@ class SunmiTmsLedPlugin(context: Context? = null) : BaseTmsPlugin(context) {
     override fun getDescriptor() = PluginDescriptor(
         pluginId = pluginId,
         name = "Sunmi: Status Light (Built-in)",
+        description = "Built-in status light. Currently built only into the Sunmi CPad.",
         version = version,
         capabilities = getCapabilities(),
         groups = listOf(

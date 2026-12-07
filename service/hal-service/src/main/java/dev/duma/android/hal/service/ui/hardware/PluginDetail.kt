@@ -83,6 +83,7 @@ fun PluginDetailContent(
     Column(modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
             if (titleInPane) Text(ui.name, style = MaterialTheme.typography.headlineSmall, modifier = Modifier.padding(top = 8.dp))
+            ui.description?.let { Text(it, style = MaterialTheme.typography.bodyMedium, modifier = if (titleInPane) Modifier else Modifier.padding(top = 8.dp)) }
             val meta = stringResource(R.string.hw_row_meta, ui.version, sourceText(ui.source))
             val mono = HalType.monoBody.toSpanStyle()
             Text(
