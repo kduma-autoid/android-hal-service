@@ -3,8 +3,8 @@
 `sunmi.scanner.camera` czyta kody kamerą urządzeń Sunmi. Na D3 Mini i T2 Mini kamera jest jedynym skanerem: to
 kamera 0, skierowana do klienta („front”), 1280×720, ze stałą ostrością, a jej flesz to światło skanera (albo wskaźnik,
 gdzie trzymać kod). Moduł `plugins/sunmi/sunmiscannersdk/plugin-sunmi-scanner-camera-lib`. Plugin nie jest
-eksperymentalny (nie trzeba go włączać ani mieć dostępu experimental). W HAL jest tylko w buildzie `sunmi`
-`development`; bundle `plugin-sunmi-sunmiscannersdk-bundle` i `plugin-sunmi-bundle` mają go w obu wariantach.
+eksperymentalny (nie trzeba go włączać ani mieć dostępu experimental). Jest w obu buildach HAL `sunmi`
+(`stable` i `development`) oraz w bundlach `plugin-sunmi-sunmiscannersdk-bundle` i `plugin-sunmi-bundle`.
 
 Provider `barcodeScanner` ma priorytet **40**, najniższy: kamera czyta wolniej niż głowica skanera. Na D3 Mini i T2 Mini
 jest jednak domyślny, bo `sunmi.scanner.inner` jest tam niedostępny (ScannerHead zgłasza model głowicy `NONE`).
