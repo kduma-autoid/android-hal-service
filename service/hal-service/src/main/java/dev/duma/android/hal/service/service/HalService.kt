@@ -433,6 +433,13 @@ class HalService : Service() {
             stopSelf()
             return START_NOT_STICKY
         }
+        // Self-heal: a start request reaching a service that is up while its running marker is gone (the tile or
+        // widget then shows "stopped" and the user taps Start) puts the marker back instead of being a no-op.
+        if (Companion.isServiceRunning && !stopLog.wasRunning()) {
+            Log.w(TAG, "Running marker was missing while the service runs; restoring it")
+            stopLog.markStarted()
+            runCatching { HalSurfaces.refresh(this) }
+        }
         return if (startupFailed) START_NOT_STICKY else START_STICKY
     }
 
