@@ -145,8 +145,9 @@ function switchLabel(value: boolean | null) {
   return value === null ? 'unknown' : value ? 'on' : 'off';
 }
 
-function setNfcModule() {
-  exec(() => nfc.value!.switchModule(nfcModule.value || undefined));
+async function setNfcModule() {
+  // On failure re-read the modules, which puts the picker back on the active one.
+  if (!(await exec(() => nfc.value!.switchModule(nfcModule.value || undefined)))) loadNfcModules();
 }
 
 async function setNfcWatermark() {
@@ -201,7 +202,7 @@ function applyNfcModules(snapshot: NfcModules) {
   if (typeof snapshot.watermarkAlpha === 'number') nfcAlpha.value = snapshot.watermarkAlpha;
 }
 
-/** The active module has no watermark: a new value is saved and applied after switching. */
+/** The active module has no watermark (older services don't say, so the slider stays). */
 const activeModuleWithoutWatermark = computed(
   () => nfcModules.value?.find((m) => m.selected)?.hasWatermark === false,
 );
@@ -393,15 +394,14 @@ watch(nfcReady, onNfcReady);
 
     <div class="nfc-row">
       <label class="control-label">NFC module</label>
-      <select v-model="nfcModule" :disabled="!nfcReady">
+      <select v-model="nfcModule" :disabled="!nfcReady" @change="setNfcModule">
         <option v-for="o in nfcModuleOptions" :key="o.value" :value="o.value">
           {{ o.label }}
         </option>
       </select>
-      <button class="btn btn-set" :disabled="!nfcReady" @click="setNfcModule">Set</button>
     </div>
 
-    <div class="nfc-row">
+    <div v-if="!activeModuleWithoutWatermark" class="nfc-row">
       <label class="control-label">Watermark</label>
       <div class="slider-row">
         <input
@@ -415,10 +415,7 @@ watch(nfcReady, onNfcReady);
         <span class="slider-val">{{ nfcAlpha }}</span>
       </div>
     </div>
-    <div v-if="activeModuleWithoutWatermark" class="hint">
-      The active module has no watermark. A new value is saved and shown after switching to a
-      module that has one.
-    </div>
+    <div v-else class="hint">The active module has no watermark.</div>
 
     <div class="sub-heading">
       Modules <span class="muted">(getModules / modulesChanged<template v-if="nfcModulesAt">, {{ nfcModulesAt }}</template>)</span>
@@ -579,8 +576,6 @@ h3 { margin: 0 0 12px; font-size: 14px; color: #444; text-transform: uppercase; 
   cursor: pointer;
   color: #fff;
 }
-.btn-set { background: #1e88e5; }
-.btn-set:hover { background: #1976d2; }
 .btn-refresh { background: #6366f1; }
 .btn-refresh:hover { background: #4f46e5; }
 
