@@ -282,6 +282,7 @@ class SunmiCardPlugin(
     }
 
     private fun emitSwipe(tracks: SunmiMsrProtocol.Tracks) {
+        // Tracks.toString() gives lengths only: never log the track contents.
         if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "swipe: $tracks")
         val native = JSONObject()
             .put("raw", tracks.raw)

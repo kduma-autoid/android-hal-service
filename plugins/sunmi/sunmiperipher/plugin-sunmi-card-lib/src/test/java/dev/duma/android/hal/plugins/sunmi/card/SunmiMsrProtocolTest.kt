@@ -122,4 +122,11 @@ class SunmiMsrProtocolTest {
         assertTrue(assembler.add(ascii("Decode Begin\r\n" + "x".repeat(100))).isEmpty())
         assertEquals(1, assembler.add(ascii(fullFrame)).size)
     }
+
+    @Test
+    fun `tracks print only their lengths`() {
+        val tracks = SunmiMsrProtocol.Tracks("%B4111111111111111^DOE/JOHN^2512?", ";4111111111111111=2512?", null)
+        assertEquals("Tracks(track1=33 chars, track2=23 chars, track3=none)", tracks.toString())
+        assertFalse(tracks.toString().contains("4111"))
+    }
 }

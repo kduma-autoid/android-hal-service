@@ -90,6 +90,12 @@ object SunmiMsrProtocol {
     data class Tracks(val track1: String?, val track2: String?, val track3: String?) {
         /** Present tracks concatenated, as Sunmi's default output mode reports them. */
         val raw: String get() = listOfNotNull(track1, track2, track3).joinToString("")
+
+        /** Track lengths only: tracks hold card numbers and names, which must not reach logs. */
+        override fun toString(): String =
+            "Tracks(track1=${describe(track1)}, track2=${describe(track2)}, track3=${describe(track3)})"
+
+        private fun describe(track: String?): String = track?.let { "${it.length} chars" } ?: "none"
     }
 
     private val TRACK_LINE = Regex("""T([123]) ([%;][^\r\n]*)""")
