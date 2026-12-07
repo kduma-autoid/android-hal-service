@@ -15,6 +15,9 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -54,8 +57,18 @@ object HalSurfaces {
         runCatching { runBlocking(Dispatchers.Default) { withTimeoutOrNull(timeoutMillis) { updateWidgets(app) } } }
     }
 
+    private val widgetRevision = MutableStateFlow(0L)
+
+    /**
+     * Grows with every widget update. A Glance session that is already running recomposes on `updateAll` with the
+     * model it was given, without calling `provideGlance` again, so [HalWidget] watches this to read the model anew
+     * (otherwise turning the request history off would leave client names on the home screen).
+     */
+    val revision: StateFlow<Long> get() = widgetRevision
+
     private suspend fun updateWidgets(app: Context) {
         updateLock.withLock {
+            widgetRevision.update { it + 1 }
             runCatching { HalWidget().updateAll(app) }
                 .onFailure { Log.w(TAG, "Widget update failed", it) }
         }

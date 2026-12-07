@@ -4,6 +4,12 @@ import android.content.Context
 import android.os.Build
 import android.text.format.DateFormat
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.DpSize
 import androidx.compose.ui.unit.dp
@@ -52,6 +58,7 @@ import dev.duma.android.hal.service.service.HalService
 import dev.duma.android.hal.service.ui.theme.halColorScheme
 import dev.duma.android.hal.service.ui.theme.halColors
 import java.util.Date
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -71,11 +78,28 @@ class HalWidget : GlanceAppWidget() {
 
     override suspend fun provideGlance(context: Context, id: GlanceId) {
         val reader = SurfaceStateReader.get(context)
+        val firstRevision = HalSurfaces.revision.value
         // Room (the latest access requests) and the registries are read here, off the main thread.
-        val model = runCatching { withContext(Dispatchers.IO) { reader.readWidget() } }
-            .getOrElse { WidgetModel(reader.readCheap(), WidgetData.Empty) }
-        provideContent { HalWidgetContent(model.state, model.data) }
+        val first = load(reader)
+        provideContent {
+            // A session that is already running is recomposed by updateAll, not restarted: re-read the model then.
+            var model by remember { mutableStateOf(first) }
+            val revision by HalSurfaces.revision.collectAsState()
+            LaunchedEffect(revision) {
+                if (revision != firstRevision) model = load(reader)
+            }
+            HalWidgetContent(model.state, model.data)
+        }
     }
+
+    private suspend fun load(reader: SurfaceStateReader): WidgetModel =
+        try {
+            withContext(Dispatchers.IO) { reader.readWidget() }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (_: Exception) {
+            WidgetModel(reader.readCheap(), WidgetData.Empty)
+        }
 
     companion object {
 
