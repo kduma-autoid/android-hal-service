@@ -266,6 +266,7 @@ class HalService : Service() {
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.rfid.SunmiRfidPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.scanner.inner.SunmiInnerScannerPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.scanner.camera.SunmiCameraScannerPlugin")
+        tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.scanner.legacycamera.SunmiLegacyCameraScannerPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.scanner.external.SunmiExternalScannerPlugin")
         // USB peripherals usable on any device flavour.
         tryRegisterPlugin("dev.duma.android.hal.plugins.msr605x.Msr605xPlugin")

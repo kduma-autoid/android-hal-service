@@ -1,8 +1,10 @@
 # Sunmi: skaner kamerowy
 
-`sunmi.scanner.camera` czyta kody kamerą urządzeń Sunmi. Na D3 Mini i T2 Mini kamera jest jedynym skanerem: to
-kamera 0, skierowana do klienta („front”), 1280×720, ze stałą ostrością, a jej flesz to światło skanera (albo wskaźnik,
-gdzie trzymać kod). Moduł `plugins/sunmi/sunmiscannersdk/plugin-sunmi-scanner-camera-lib`. Plugin nie jest
+`sunmi.scanner.camera` czyta kody kamerą urządzeń Sunmi. Na D3 Mini i T2 Mini kamera jest jedynym skanerem. Na D3 Mini
+to kamera 0, skierowana do klienta („front”), 1280×720, ze stałą ostrością, a jej flesz to światło skanera (albo
+wskaźnik, gdzie trzymać kod). Na T2 Mini to kamera USB (`SunmiUsbCamera`, HAL1, „back”, 640×480) bez lampy: światło
+skanera to dioda, której HAL nie może włączyć (SELinux), więc ten plugin czyta tam bez światła; ze światłem czyta
+[`sunmi.scanner.legacycamera`](sunmi-legacy-camera-scanner.md). Moduł `plugins/sunmi/sunmiscannersdk/plugin-sunmi-scanner-camera-lib`. Plugin nie jest
 eksperymentalny (nie trzeba go włączać ani mieć dostępu experimental). Jest w obu buildach HAL `sunmi`
 (`stable` i `development`) oraz w bundlach `plugin-sunmi-sunmiscannersdk-bundle` i `plugin-sunmi-bundle`.
 Kamera, dostęp w tle, podgląd, sesje i cały plugin są we wspólnej bibliotece `plugins/common/camera-scanner-lib`,
@@ -105,9 +107,10 @@ widoczna. Na D3 Mini (poziomo, kamera przednia) i L3 (pionowo, tylna) obraz stoi
 Ustawienia pluginu:
 
 - **„Turn on the scan light while reading”** (`illumination`) — światło w trakcie odczytu. Domyślnie włączone na
-  modelach, gdzie kamera jest skanerem, a lampa światłem skanera: D2 Mini, D3 Mini, T2 Mini (`Build.MODEL` bez znaków
+  modelach, gdzie kamera jest skanerem: D2 Mini, D3 Mini, T2 Mini (`Build.MODEL` bez znaków
   innych niż litery i cyfry zaczyna się od `D2MINI`, `D3MINI` albo `T2MINI`, np. `D3 MINI`, `T2mini_s`); gdzie indziej
-  (L3, FLEX 3 itd.) to zwykła lampa błyskowa i domyślnie jest wyłączone. Na czas
+  (L3, FLEX 3 itd.) to zwykła lampa błyskowa i domyślnie jest wyłączone. Kamera T2 Mini (i według aplikacji Sunmi
+  także D2 Mini) nie ma lampy, więc tam ustawienie nic nie włącza. Na czas
   działania pluginu zmienia je też `setIllumination`. Działa od następnej sesji.
 - **„Beep for each code read”** (`deviceBeep`, domyślnie włączone) — dźwięk z `plugins/common/scan-feedback-lib`.
 - **„Show a live camera preview while reading”** (`preview`, domyślnie włączone we wszystkich skanerach kamerowych) — okienko z podglądem (niżej). Na czas

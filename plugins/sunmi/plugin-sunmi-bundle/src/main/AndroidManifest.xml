@@ -199,6 +199,16 @@
         </service>
 
         <service
+            android:name=".SunmiLegacyCameraScannerService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.duma.android.hal.HARDWARE_PLUGIN" />
+            </intent-filter>
+            <meta-data android:name="plugin.id" android:value="sunmi.scanner.legacycamera" />
+            <meta-data android:name="plugin.label" android:value="Sunmi Legacy Camera Scanner" />
+        </service>
+
+        <service
             android:name=".SunmiExternalScannerService"
             android:exported="true">
             <intent-filter>

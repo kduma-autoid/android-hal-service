@@ -50,5 +50,6 @@ dependencies {
     implementation(project(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-rfid-lib"))
     implementation(project(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-inner-lib"))
     implementation(project(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-camera-lib"))
+    implementation(project(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-legacycamera-lib"))
     implementation(project(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-external-lib"))
 }

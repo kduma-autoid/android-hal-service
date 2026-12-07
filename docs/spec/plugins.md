@@ -155,6 +155,7 @@ subskrypcja `barcodeScanner.onScan@sunmi.scanner.inner` filtruje konkretny skane
 | [`sunmi.scanner.camera`](sunmi-camera-scanner.md) (`SunmiCameraScannerPlugin`) | 40 | sunmi stable + development, bundle `sunmiscannersdk` |
 | [`mlkit.scanner.camera`](camera-scanner.md) (`MlKitCameraScannerPlugin`) | 35 | każdy build; osobne APK `plugin-mlkit-bundle` |
 | [`zxingcpp.scanner.camera`](camera-scanner.md) (`ZxingCppCameraScannerPlugin`) | 30 | każdy build; osobne APK `plugin-zxingcpp-bundle` |
+| [`sunmi.scanner.legacycamera`](sunmi-legacy-camera-scanner.md) (`SunmiLegacyCameraScannerPlugin`) | 25 | sunmi stable + development, bundle `sunmiscannersdk` |
 
 Flavor `generic` bez skanera USB ma tylko skanery kamerowe; default to `mlkit.scanner.camera` (na urządzeniu z kamerą).
 

@@ -162,6 +162,7 @@ dependencies {
         ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-rfid-lib",
         ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-inner-lib",
         ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-camera-lib",
+        ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-legacycamera-lib",
         ":plugins:sunmi:printerx:plugin-sunmi-manager-lib",
         ":plugins:sunmi:printerx:plugin-sunmi-printer-lib",
         ":plugins:sunmi:printerx:plugin-sunmi-drawer-lib",
