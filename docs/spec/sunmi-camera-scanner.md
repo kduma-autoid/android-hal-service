@@ -59,7 +59,8 @@ sesji; aplikacja pod nim jest w tym czasie wstrzymana (`onPause`). `getStatus.ca
 ### Podgląd
 
 Przy włączonym podglądzie (ustawienie albo `setPreview`) plugin otwiera okno przed kamerą, więc kamera startuje od razu,
-bez odmowy i drugiej próby. Okno to małe okienko w górnym rogu ekranu (dłuższy bok 45% krótszego boku ekranu) z obrazem
+bez odmowy i drugiej próby. Okno to małe okienko w prawym górnym rogu ekranu, pod paskiem statusu (dłuższy bok 45%
+krótszego boku ekranu), wjeżdżające z prawej krawędzi i odjeżdżające za nią (200 ms, bez animacji systemowych), z obrazem
 kamery i ostatnim kodem (zielony pasek na 2 s). Obraz to klatki, które dostaje dekoder: szare, zmniejszone do ok. 640 px
 szerokości, obrócone do ekranu według `SENSOR_ORIENTATION` i obrotu ekranu (kamera przednia jak lustro). Okienko nie
 bierze fokusu, a dotyk poza nim trafia do aplikacji pod spodem; dotknięcie okienka kończy sesję (`stop`). Gdy okna nie da
@@ -81,7 +82,10 @@ się otworzyć, odczyt idzie bez podglądu. Na D3 Mini (poziomo, kamera przednia
 
 Ustawienia pluginu:
 
-- **„Turn on the scan light while reading”** (`illumination`, domyślnie włączone) — światło w trakcie odczytu. Na czas
+- **„Turn on the scan light while reading”** (`illumination`) — światło w trakcie odczytu. Domyślnie włączone na
+  modelach, gdzie kamera jest skanerem, a lampa światłem skanera: D2 Mini, D3 Mini, T2 Mini (`Build.MODEL` bez znaków
+  innych niż litery i cyfry zaczyna się od `D2MINI`, `D3MINI` albo `T2MINI`, np. `D3 MINI`, `T2mini_s`); gdzie indziej
+  (L3, FLEX 3 itd.) to zwykła lampa błyskowa i domyślnie jest wyłączone. Na czas
   działania pluginu zmienia je też `setIllumination`. Działa od następnej sesji.
 - **„Beep for each code read”** (`deviceBeep`, domyślnie włączone) — dźwięk z `plugins/common/scan-feedback-lib`.
 - **„Show a live camera preview while reading”** (`preview`, domyślnie wyłączone) — okienko z podglądem (niżej). Na czas

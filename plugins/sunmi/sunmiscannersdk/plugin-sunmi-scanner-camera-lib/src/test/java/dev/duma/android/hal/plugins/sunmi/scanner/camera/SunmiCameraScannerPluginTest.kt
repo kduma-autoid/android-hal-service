@@ -69,7 +69,7 @@ class SunmiCameraScannerPluginTest {
     private fun initialize(illumination: Boolean = true, beep: Boolean = true, preview: Boolean = false) {
         plugin.initialize(mockk<PluginContext>(relaxed = true).also {
             every { it.applicationContext } returns context
-            every { it.getBooleanSetting("illumination", true) } returns illumination
+            every { it.getBooleanSetting("illumination", any()) } returns illumination
             every { it.getBooleanSetting("deviceBeep", true) } returns beep
             every { it.getBooleanSetting("preview", false) } returns preview
         })
@@ -223,6 +223,15 @@ class SunmiCameraScannerPluginTest {
         for (bad in listOf("""{"mode":"SESSION"}""", """{"mode":"once"}""", """{"timeoutMs":-1}""", """{"timeoutMs":3600001}""", """{"delay":1}""")) {
             assertEquals(bad, "bad_request", (run("sunmi.scanner.camera.setDuplicateFilter", bad) as CommandResult.Failure).code)
         }
+    }
+
+    @Test fun `the scan light is on by default only where the camera is the scanner`() {
+        for (model in listOf("D3 MINI", "T2mini", "T2mini_s", "D2mini", "d2_mini")) assertTrue(model, SunmiCameraScannerPlugin.lightByDefault(model))
+        for (model in listOf("L3", "FLEX 3", "V2s", "D3 PRO", "T2", null)) assertFalse("$model", SunmiCameraScannerPlugin.lightByDefault(model))
+        ShadowBuild.setModel("D3 MINI")
+        assertEquals(true, plugin.getSettings().single { it.key == "illumination" }.default)
+        ShadowBuild.setModel("L3")
+        assertEquals(false, plugin.getSettings().single { it.key == "illumination" }.default)
     }
 
     @Test fun `only a Sunmi device with a camera is supported`() {

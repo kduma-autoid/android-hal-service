@@ -99,9 +99,10 @@ class SunmiCameraScannerPlugin internal constructor(
         PluginSetting(
             key = SETTING_ILLUMINATION,
             title = "Turn on the scan light while reading",
-            description = "The camera's light (on the D3 Mini and T2 Mini the scanner's light or aiming indicator) is on " +
-                "while HAL reads. Turn off for glossy codes or screens that glare. Applies from the next scan.",
-            default = true,
+            description = "The camera's light (on the D2 Mini, D3 Mini and T2 Mini the scanner's light or aiming indicator, " +
+                "on by default there; elsewhere a flashlight, off by default) is on while HAL reads. Turn off for glossy " +
+                "codes or screens that glare. Applies from the next scan.",
+            default = lightByDefault(Build.MODEL),
         ),
         PluginSetting(
             key = SETTING_DEVICE_BEEP,
@@ -134,7 +135,7 @@ class SunmiCameraScannerPlugin internal constructor(
         closeController()
         val ctx = appContext?.applicationContext ?: pluginContext.applicationContext.applicationContext
         context = ctx
-        illumination = pluginContext.getBooleanSetting(SETTING_ILLUMINATION, default = true)
+        illumination = pluginContext.getBooleanSetting(SETTING_ILLUMINATION, default = lightByDefault(Build.MODEL))
         deviceBeepEnabled = pluginContext.getBooleanSetting(SETTING_DEVICE_BEEP, default = true)
         preview = pluginContext.getBooleanSetting(SETTING_PREVIEW, default = false)
         readBeep = true
@@ -482,6 +483,14 @@ class SunmiCameraScannerPlugin internal constructor(
         private const val SETTING_ILLUMINATION = "illumination"
         private const val SETTING_DEVICE_BEEP = "deviceBeep"
         private const val SETTING_PREVIEW = "preview"
+        /** Models whose camera is the scanner, with its light as the scan light (normalized: upper case, letters and digits). */
+        private val SCANNER_CAMERA_MODELS = listOf("D2MINI", "D3MINI", "T2MINI")
+
+        /** Whether the scan light is on by default: on models where the camera is the scanner (D3 MINI, T2mini, T2mini_s, D2mini). */
+        internal fun lightByDefault(model: String?): Boolean {
+            val normalized = model.orEmpty().uppercase().filter { it.isLetterOrDigit() }
+            return SCANNER_CAMERA_MODELS.any { normalized.startsWith(it) }
+        }
         private const val WINDOW_TIMEOUT_MS = 30_000L
         private const val MAX_REREAD_MS = 3_600_000L
         internal const val EXAMPLE_DUPLICATE_FILTER = "{\"mode\":\"reread\",\"timeoutMs\":1000}"

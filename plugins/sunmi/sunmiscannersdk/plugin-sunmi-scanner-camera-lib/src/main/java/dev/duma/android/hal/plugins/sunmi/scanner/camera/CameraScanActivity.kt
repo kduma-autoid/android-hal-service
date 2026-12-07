@@ -1,6 +1,7 @@
 package dev.duma.android.hal.plugins.sunmi.scanner.camera
 
 import android.Manifest
+import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.Context
 import android.content.Intent
@@ -8,12 +9,15 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.drawable.GradientDrawable
+import android.os.Build
 import android.os.Bundle
 import android.text.TextUtils
 import android.view.Gravity
 import android.view.Surface
 import android.view.View
 import android.view.WindowManager
+import android.view.animation.AccelerateInterpolator
+import android.view.animation.DecelerateInterpolator
 import android.widget.FrameLayout
 import android.widget.ImageView
 import android.widget.TextView
@@ -40,9 +44,19 @@ class CameraScanActivity : Activity() {
     private var pixels = IntArray(0)
     private val drawing = AtomicBoolean(false)
     private val hideLabel = Runnable { label?.visibility = View.GONE }
+    /** The preview's frame, slid in from and out to the right edge of the screen. */
+    private var card: View? = null
+    /** [dismiss] was called: the window is on its way out. */
+    @Volatile private var closing = false
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // No system animation: the preview slides in and out by itself (slideIn, dismiss), the invisible window has none.
+        window.setWindowAnimations(0)
+        if (Build.VERSION.SDK_INT >= 34) {
+            overrideActivityTransition(OVERRIDE_TRANSITION_OPEN, 0, 0)
+            overrideActivityTransition(OVERRIDE_TRANSITION_CLOSE, 0, 0)
+        }
         val shown = intent.getParcelablePreview()
         preview = shown
         window.addFlags(WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL)
@@ -85,13 +99,17 @@ class CameraScanActivity : Activity() {
             longest * frameWidth / maxOf(frameHeight, 1) to longest
         }
         val margin = (12 * density).toInt()
+        // The window reaches the right edge of the screen and the frame keeps the margin inside it, so the frame slides
+        // in from and out behind the edge.
         window.setGravity(Gravity.END or Gravity.TOP)
-        window.setLayout(width, height)
+        window.setLayout(width + margin, height)
         window.attributes = window.attributes.apply {
-            x = margin
-            y = margin
+            x = 0
+            // Below the status bar: the window is placed from the top of the screen.
+            y = statusBarHeight() + margin
         }
         window.setBackgroundDrawable(null)
+        val root = FrameLayout(this)
         val content = FrameLayout(this).apply {
             background = GradientDrawable().apply {
                 setColor(Color.BLACK)
@@ -114,10 +132,40 @@ class CameraScanActivity : Activity() {
             visibility = View.GONE
         }
         content.addView(label, FrameLayout.LayoutParams(FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT, Gravity.BOTTOM))
-        setContentView(content)
+        root.addView(content, FrameLayout.LayoutParams(width, height, Gravity.START or Gravity.TOP))
+        setContentView(root)
+        card = content
+        content.translationX = (width + margin).toFloat()
+        content.animate().translationX(0f).setDuration(SLIDE_MS).setInterpolator(DecelerateInterpolator()).start()
         // The window may sit over the status bar: its inset would push the image down and leave a black strip.
         @Suppress("DEPRECATION")
         window.decorView.setOnApplyWindowInsetsListener { _, insets -> insets.consumeSystemWindowInsets() }
+    }
+
+    @SuppressLint("DiscouragedApi", "InternalInsetResource")
+    private fun statusBarHeight(): Int {
+        val id = resources.getIdentifier("status_bar_height", "dimen", "android")
+        return if (id > 0) resources.getDimensionPixelSize(id) else 0
+    }
+
+    /** Closes the window: the preview slides out to the right edge first. */
+    private fun dismiss() = runOnUiThread {
+        if (closing || isFinishing) return@runOnUiThread
+        closing = true
+        val view = card
+        if (view == null) {
+            finish()
+        } else {
+            view.animate().cancel()
+            view.animate().translationX(window.decorView.width.toFloat()).setDuration(SLIDE_MS)
+                .setInterpolator(AccelerateInterpolator()).withEndAction { finish() }.start()
+        }
+    }
+
+    override fun finish() {
+        super.finish()
+        @Suppress("DEPRECATION")
+        if (Build.VERSION.SDK_INT < 34) overridePendingTransition(0, 0)
     }
 
     /** Draws one frame, scaled down, turned for the screen; frames that come while one is drawn are dropped. */
@@ -198,6 +246,7 @@ class CameraScanActivity : Activity() {
         /** Frames are scaled down to about this width for the preview. */
         private const val PREVIEW_WIDTH = 640
         private const val LABEL_MS = 2_000L
+        private const val SLIDE_MS = 200L
         private const val EXTRA_PREVIEW = "preview"
         @Volatile private var current: CameraScanActivity? = null
         @Volatile private var ready: CompletableDeferred<Boolean>? = null
@@ -211,16 +260,16 @@ class CameraScanActivity : Activity() {
          */
         suspend fun show(context: Context, timeoutMs: Long, preview: Preview? = null): Boolean {
             current?.let {
-                if (!it.isFinishing && it.preview == preview && it.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                if (!it.isFinishing && !it.closing && it.preview == preview && it.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
                     return true
                 }
-                // A window of the other kind: close it, a new one is opened.
+                // A window of the other kind, or one on its way out: close it now, a new one is opened.
                 it.runOnUiThread { it.finish() }
             }
             val waiting = CompletableDeferred<Boolean>()
             ready = waiting
             val intent = Intent(context, CameraScanActivity::class.java)
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION)
             if (preview != null) {
                 intent.putExtra(EXTRA_PREVIEW, intArrayOf(preview.width, preview.height, preview.sensorOrientation, if (preview.front) 1 else 0))
             }
@@ -231,14 +280,14 @@ class CameraScanActivity : Activity() {
         /** Closes the window, if open. */
         fun hide() {
             ready = null
-            current?.let { activity -> activity.runOnUiThread { activity.finish() } }
+            current?.dismiss()
         }
 
-        val isShown: Boolean get() = current?.isFinishing == false
+        val isShown: Boolean get() = current?.let { !it.isFinishing && !it.closing } == true
 
         /** Shows a frame in the preview window, if one is open; call from the camera thread. */
         fun frame(luminance: ByteArray, width: Int, height: Int) {
-            current?.takeIf { it.preview != null && !it.isFinishing }?.draw(luminance, width, height)
+            current?.takeIf { it.preview != null && !it.isFinishing && !it.closing }?.draw(luminance, width, height)
         }
 
         /** Shows a code read in the preview window for a moment, if one is open. */

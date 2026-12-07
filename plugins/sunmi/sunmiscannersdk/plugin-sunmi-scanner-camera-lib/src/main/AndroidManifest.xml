@@ -17,8 +17,7 @@
             android:exported="false"
             android:taskAffinity="dev.duma.android.hal.camerascanner"
             android:excludeFromRecents="true"
-            android:noHistory="false"
-            android:launchMode="singleTop" />
+            android:noHistory="false" />
     </application>
 
 </manifest>
