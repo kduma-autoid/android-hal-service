@@ -335,8 +335,11 @@ class SunmiCameraScannerPlugin internal constructor(
             // With camera access already held, there is nothing more to try.
             if (e.code !in ACCESS_CODES || ui.cameraAccess) throw e
             Log.i(TAG, "Camera refused (${e.code}); getting camera access")
-            if (!ui.acquireCameraAccess(requireContext())) {
-                throw ScannerException(e.code, "${e.message}; camera access could not be gained or the permission was refused")
+            val context = requireContext()
+            if (!ui.acquireCameraAccess(context)) {
+                // Android opens a window of an app in the background only with an exemption such as this permission.
+                val hint = if (ui.canShowPreview(context)) "" else "; HAL needs the display-over-other-apps permission to use the camera in the background"
+                throw ScannerException(e.code, "${e.message}; camera access could not be gained or the permission was refused$hint")
             }
             active.start(single, illumination)
         }

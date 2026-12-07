@@ -7,6 +7,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.util.Log
 import android.view.Gravity
 import android.view.WindowManager
 import kotlinx.coroutines.CompletableDeferred
@@ -34,6 +35,7 @@ class CameraScanActivity : Activity() {
         window.setGravity(Gravity.START or Gravity.TOP)
         window.setLayout(1, 1)
         current = this
+        created?.complete(Unit)
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
             // The permission dialog needs focus and touches.
             window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
@@ -71,25 +73,36 @@ class CameraScanActivity : Activity() {
         private const val REQUEST_CAMERA = 1
         @Volatile private var current: CameraScanActivity? = null
         @Volatile private var ready: CompletableDeferred<Boolean>? = null
+        @Volatile private var created: CompletableDeferred<Unit>? = null
+        /** Android blocks a window started from the background without an exemption, silently: give up soon. */
+        private const val CREATE_TIMEOUT_MS = 3_000L
 
         /**
          * Opens the window and waits until it is shown with the CAMERA permission granted; false if it was refused,
-         * Android did not show the window in time, or it closed.
+         * Android did not open the window within [CREATE_TIMEOUT_MS] (blocked in the background) or show it in time, or
+         * it closed.
          */
         suspend fun show(context: Context, timeoutMs: Long): Boolean {
             current?.let { if (!it.isFinishing && it.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) return true }
             val waiting = CompletableDeferred<Boolean>()
+            val opened = CompletableDeferred<Unit>()
             ready = waiting
+            created = opened
             context.startActivity(
                 Intent(context, CameraScanActivity::class.java)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
             )
+            if (withTimeoutOrNull(CREATE_TIMEOUT_MS) { opened.await() } == null) {
+                Log.w("CameraScanner", "Android did not open the camera window (blocked in the background?)")
+                return false
+            }
             return withTimeoutOrNull(timeoutMs) { waiting.await() } ?: false
         }
 
         /** Closes the window, if open. */
         fun hide() {
             ready = null
+            created = null
             current?.let { activity -> activity.runOnUiThread { activity.finish() } }
         }
     }

@@ -172,6 +172,16 @@ class SunmiCameraScannerPluginTest {
         assertEquals(listOf("STARTING", "IDLE"), states())
     }
 
+    @Test fun `without the overlay permission a failed camera access says the permission is needed`() {
+        initialize()
+        ui.accessWorks = false
+        ui.overlayAllowed = false
+        frames.failures += "camera_disabled"
+        val failure = run("barcodeScanner.trigger") as CommandResult.Failure
+        assertEquals("camera_disabled", failure.code)
+        assertTrue(failure.message.contains("display-over-other-apps"))
+    }
+
     @Test fun `other camera failures are not retried`() {
         initialize()
         frames.failures += "camera_in_use"
