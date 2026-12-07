@@ -11,7 +11,8 @@ import dev.duma.android.hal.plugins.sunmi.tms.led.handler.RgbLedHandler
 import dev.duma.android.hal.plugins.sunmi.tms.support.RgbLedSupport
 
 /**
- * HAL plugin for the CPad built-in RGB LED indicator.
+ * HAL plugin for the built-in RGB status light, currently only built into Sunmi CPad.
+ * Its counterpart is the external light (`sunmi.statuslight`), a USB accessory for CPad and FLEX 3.
  *
  * Backed by the Sunmi Customer API (TMS) SDK's [com.sunmi.tmsmaster.aidl.devicemanager.IDeviceManager]
  * RGB LED methods (available from SDK 1.3.48). Currently compatible with CPad running Android 14.
@@ -32,7 +33,7 @@ class SunmiTmsLedPlugin(context: Context? = null) : BaseTmsPlugin(context) {
 
     override fun getDescriptor() = PluginDescriptor(
         pluginId = pluginId,
-        name = "Sunmi: TMS (LED)",
+        name = "Sunmi: Status Light (Built-in)",
         version = version,
         capabilities = getCapabilities(),
         groups = listOf(
@@ -41,10 +42,10 @@ class SunmiTmsLedPlugin(context: Context? = null) : BaseTmsPlugin(context) {
                 methods = buildLedMethods(),
             ),
         ),
-        // Provides the unified `light` interface. Preferred over the FLEX status light (higher
-        // priority). Supports the timeoutMs option (auto-release) but not multiFlash.
+        // Provides the unified `light` interface. The external status light is preferred over it
+        // (lower priority). Supports the timeoutMs option (auto-release) but not multiFlash.
         interfaces = listOf(
-            InterfaceBinding(interfaceId = "light", priority = 100, features = listOf("timeout"))
+            InterfaceBinding(interfaceId = "light", priority = 50, features = listOf("timeout"))
         )
     )
 

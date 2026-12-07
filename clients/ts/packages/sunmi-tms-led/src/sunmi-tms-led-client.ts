@@ -8,7 +8,8 @@ import type {
 export const PLUGIN_ID = 'sunmi.tms.led';
 
 /**
- * Client for the CPad built-in RGB LED indicator (Sunmi TMS `sunmi.tms.led`).
+ * Client for the Sunmi built-in status light (Sunmi TMS `sunmi.tms.led`), currently only built
+ * into Sunmi CPad.
  * Available on CPad running Android 14 with the Sunmi Customer API service.
  *
  * Plugin-specific: calls `sunmi.tms.led.*` directly and deliberately does NOT implement the
