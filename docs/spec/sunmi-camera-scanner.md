@@ -61,7 +61,7 @@ okna: Android ją wystartuje (HAL ma już foreground service), ale bez kamery (�
 can not have … camera access”). Okno nie może zostać na czas sesji: na Androidzie 13+ aktywność innej aplikacji nad
 aplikacją z pierwszego planu zabiera jej cały dotyk (`ActivityRecordInputSink`), nawet przezroczysta i 1×1.
 
-Na D3 Mini pierwszy start w tle (z mignięciem okna) trwa ok. 2,4 s, kolejne ok. 0,5 s.
+Pierwszy start w tle (z mignięciem okna) trwa ok. 2,4 s na D3 Mini i ok. 1,1 s na L3, kolejne ok. 0,5 s.
 
 ### Podgląd
 
@@ -70,7 +70,7 @@ Przy włączonym podglądzie (ustawienie albo `setPreview`) plugin po starcie ka
 boku ekranu), wjeżdżające z prawej krawędzi i odjeżdżające za nią (200 ms), z obrazem kamery i ostatnim kodem (zielony
 pasek na 2 s). Obraz to klatki, które dostaje dekoder: szare, zmniejszone do ok. 640 px szerokości, obrócone do ekranu
 według `SENSOR_ORIENTATION` i obrotu ekranu (kamera przednia jak lustro). Nakładka nie bierze fokusu i nie wstrzymuje
-aplikacji pod spodem; dotyk poza nią trafia do tej aplikacji (sprawdzone na D3 Mini), a dotknięcie nakładki kończy sesję
+aplikacji pod spodem; dotyk poza nią trafia do tej aplikacji (sprawdzone na D3 Mini i L3), a dotknięcie nakładki kończy sesję
 (`stop`). Nakładka wymaga uprawnienia „Wyświetlanie nad innymi aplikacjami” (`SYSTEM_ALERT_WINDOW`; na D3 Mini było już
 przyznane); bez niego odczyt idzie bez podglądu, a `getStatus.previewAllowed` jest `false`. Przyznanie z adb:
 `adb shell appops set dev.duma.android.hal.service SYSTEM_ALERT_WINDOW allow`. `previewShown` mówi, czy nakładka jest
