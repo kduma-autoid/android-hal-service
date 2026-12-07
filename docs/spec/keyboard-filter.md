@@ -138,5 +138,10 @@ Plugin nie zgłasza reguł — naciśnięć czytnika nie da się pochłonąć fi
 - Sunmi nie daje wyłączyć wpisywania: `IMsCardControl` ma tylko `get/setMsrOutputSuffix`, a ustawienie
   systemowe `msr_function_enabled=0` wyłącza cały czytnik (znika z USB).
 - Dane karty nadal przychodzą zdarzeniem `sunmi.card.swipe` z `CardManager`.
-- Jedyna droga, by naciśnięcia nie trafiały do aplikacji, to własna metoda wprowadzania (IME), która
-  widzi zdarzenia klawiszy przed aplikacją, także wstrzyknięte — poza zakresem tego filtra.
+- Wpisywanie da się zatrzymać poza filtrem, przejmując czytnik po USB: `claimInterface(force = true)`
+  na `1A86:7523` udaje się, także gdy trzyma go `CardRemote`, a przeciągnięcia przestają być wstrzykiwane.
+  Sprawdzone aplikacją testową na FLEX 3 i CPad (OrderPAD 3); **plugin `sunmi.card` tego jeszcze nie robi**.
+  - Serwis Sunmi nie dostaje wtedy danych, więc `CardManager` nie zgłosi przeciągnięć — HAL musiałby sam
+    obsługiwać czytnik (CH340, 9600 8E1) i dekodować karty.
+  - Sunmi nie odbiera czytnika samo z siebie; otwiera go ponownie dopiero po podłączeniu USB, restarcie
+    `CardRemote` albo zmianie `msr_function_enabled`.
