@@ -180,12 +180,22 @@ class ServiceStopLogTest {
     }
 
     @Test fun `markUpdated drops the marker so no exit is classified`() {
-        val l = log(1)
-        l.markStarted()
-        l.markUpdated()
+        log(1).markStarted()
         val next = log(2)
+        next.markUpdated()
         next.resolveDirtyExit()
         assertNull(next.lastStop())
+        assertFalse(next.wasRunning())
+    }
+
+    @Test fun `markUpdated keeps the marker of a service already started in the new process`() {
+        log(1).markStarted()
+        val next = log(2)
+        next.markStarted() // service started in the new process before MY_PACKAGE_REPLACED arrived
+        assertTrue(next.isMarkedRunningHere())
+        next.markUpdated()
+        assertTrue(next.wasRunning())
+        assertTrue(next.isMarkedRunningHere())
     }
 
     @Test fun `own pid marker is not a dirty exit`() {
@@ -209,7 +219,7 @@ class ServiceStopLogTest {
         assertFalse(l.wasRunning())
         l.markStarted()
         assertTrue(l.wasRunning())
-        l.markUpdated()
+        log(2).markUpdated()
         assertFalse(l.wasRunning())
         l.markStarted()
         l.recordUserStop()

@@ -20,6 +20,11 @@ class PackageReplacedReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         if (intent.action != Intent.ACTION_MY_PACKAGE_REPLACED) return
         val log = ServiceStopLog.of(context)
+        if (log.isMarkedRunningHere()) {
+            // The service was started in this new process before the broadcast arrived: nothing to restore.
+            Log.i(HAL_RESTART, "update: service already running in this process, nothing to restart")
+            return
+        }
         // Read before markUpdated() clears the running marker: it says whether the service was up.
         val wasRunning = log.wasRunning()
         // The old process died because of the update, not because of a failure.
