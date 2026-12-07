@@ -4,6 +4,7 @@ import android.app.Activity
 import android.os.Bundle
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.transport.core.CallerContext
+import dev.duma.android.hal.transport.core.toErrorJson
 import kotlinx.coroutines.runBlocking
 
 /**
@@ -59,7 +60,7 @@ class IntentGatewayActivity : Activity() {
 
         val jsonResult = when (commandResult) {
             is CommandResult.Success -> commandResult.body ?: "{}"
-            is CommandResult.Failure -> """{"error":"${commandResult.code}","message":"${commandResult.message}"}"""
+            is CommandResult.Failure -> commandResult.toErrorJson()
         }
         // Handling provider (interface methods) goes in a separate extra, not the result body.
         val provider = (commandResult as? CommandResult.Success)?.provider
