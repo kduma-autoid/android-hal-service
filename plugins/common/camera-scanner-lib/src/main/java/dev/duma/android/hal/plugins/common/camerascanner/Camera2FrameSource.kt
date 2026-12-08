@@ -18,8 +18,9 @@ import android.util.Log
 import android.util.Size
 
 /**
- * Camera2 with an [ImageReader] only, no preview: the camera's Y plane is all the decoder needs. On the D3 Mini and
- * T2 Mini the scanner is camera 0 (facing the customer, fixed focus) and its flash is the scan light. Frames come at
+ * Camera2 with an [ImageReader] only, no preview: the camera's Y plane is all the decoder needs. On the D3 Mini the
+ * scanner is camera 0 (facing the customer, fixed focus) and its flash is the scan light. The T2 Mini's camera (USB,
+ * HAL1) has no flash; its scan light is an LED only Sunmi-signed apps may write (see sunmi.scanner.legacycamera). Frames come at
  * 1280×720, the size Sunmi recommends for the decoder, or the largest supported size below it.
  */
 class Camera2FrameSource(context: Context) : FrameSource {
@@ -203,7 +204,7 @@ class Camera2FrameSource(context: Context) : FrameSource {
 
     private fun chooseCamera(): String? {
         val ids = manager.cameraIdList
-        // A handheld's scanner is its back camera; the D3 Mini and T2 Mini have only camera 0, facing front.
+        // A handheld's scanner is its back camera; the D3 Mini and T2 Mini have only camera 0 (front on the D3 Mini).
         return ids.firstOrNull { manager.getCameraCharacteristics(it).get(CameraCharacteristics.LENS_FACING) == CameraCharacteristics.LENS_FACING_BACK }
             ?: ids.firstOrNull()
     }

@@ -93,6 +93,7 @@ include(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-rfid-lib")
 include(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-common-lib")
 include(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-inner-lib")
 include(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-camera-lib")
+include(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-legacycamera-lib")
 include(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-external-lib")
 include(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-sunmiscannersdk-bundle")
 

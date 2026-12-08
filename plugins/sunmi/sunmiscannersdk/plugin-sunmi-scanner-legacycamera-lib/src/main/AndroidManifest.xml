@@ -1,0 +1,24 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Sunmi's camera scanner apps: com.sunmi.scanner 4.4.4+ (ScannerHead) and the older Sunmi Scanner. -->
+    <queries>
+        <intent>
+            <action android:name="com.sunmi.scanner.qrscanner" />
+        </intent>
+        <intent>
+            <action android:name="com.summi.scan" />
+        </intent>
+    </queries>
+
+    <application>
+        <activity
+            android:name="dev.duma.android.hal.plugins.sunmi.scanner.legacycamera.LegacyCameraProxyActivity"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboard|keyboardHidden|navigation|density|uiMode|locale|layoutDirection"
+            android:excludeFromRecents="true"
+            android:exported="false"
+            android:taskAffinity=""
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
+
+</manifest>
