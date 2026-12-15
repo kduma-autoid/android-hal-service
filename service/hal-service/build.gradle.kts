@@ -231,6 +231,10 @@ dependencies {
     // Test
     // Smoke test: a real hosted PluginServiceWrapper from the provider SDK served as an APP_EMBEDDED candidate.
     testImplementation(project(":clients:android:hal-client-provider"))
+    // End-to-end scenario (plan 18.4, src/test/.../e2e): the public client SDK and the demo plugins run in-process against
+    // HAL's own graph. The demo library is `developmentImplementation` only, so the stable test variants need it here.
+    testImplementation(project(":clients:android:hal-client"))
+    testImplementation(project(":plugins:generic:plugin-generic-demo-lib"))
     testImplementation(libs.junit)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotlinx.coroutines.test)
