@@ -8,6 +8,7 @@ import type {
 } from '@kduma-autoid/hal-client-common';
 import { HalError, isHalErrorResponse } from '@kduma-autoid/hal-client-common';
 import type { WsConnection } from './ws-connection.js';
+import { WsSession } from './ws-session.js';
 
 export interface WsCommandTransportOptions {
   /**
@@ -23,35 +24,34 @@ const DEFAULT_TOKEN_REQUEST_TIMEOUT = 75_000;
 export class WsCommandTransport implements ICommandTransport, IAuthTransport {
   private readonly connection: WsConnection;
   private readonly logger?: ILogger;
-  private token: string | null = null;
+  private readonly session: WsSession;
+  private readonly removeRejected: () => void;
+  private readonly removeAccepted: () => void;
+  private acceptedHandlers: Array<(token: string) => void> = [];
   private rejectedHandlers: Array<(token: string) => void> = [];
-  private readonly removeSessionHook: () => void;
   private readonly tokenRequestTimeout: number;
 
-  constructor(connection: WsConnection, logger?: ILogger, options?: WsCommandTransportOptions) {
-    this.connection = connection;
+  /**
+   * @param source A {@link WsSession} to share with a `WsEventTransport`, or a bare
+   *   {@link WsConnection}, in which case the transport creates (and owns) its own session.
+   */
+  constructor(source: WsConnection | WsSession, logger?: ILogger, options?: WsCommandTransportOptions) {
     this.logger = logger;
     this.tokenRequestTimeout = options?.tokenRequestTimeout ?? DEFAULT_TOKEN_REQUEST_TIMEOUT;
-
-    // The server keeps the token per socket: every new socket (and every new token) is authenticated
-    // first, before anything else may use the connection. Order 0 — event re-subscription runs after.
-    this.removeSessionHook = connection.addSessionHook(async (send) => {
-      const token = this.token;
-      if (token === null) return;
-      const response = await send({ type: 'authenticate', token });
-      if (response.type === 'error') {
-        this.logger?.warn('WebSocket authenticate rejected', { code: response.error.code });
-        if (response.error.code === 'unauthorized') this.notifyRejected(token);
-        throw new HalError(response.error.code, response.error.message);
-      }
-    }, 0);
+    this.session = (
+      source instanceof WsSession
+        ? source
+        : new WsSession(source, logger, { tokenRequestTimeout: this.tokenRequestTimeout })
+    ).acquire();
+    this.connection = this.session.connection;
+    this.removeRejected = this.session.onTokenRejected((token) => this.notifyRejected(token));
+    this.removeAccepted = this.session.onTokenAccepted((token) => {
+      for (const h of [...this.acceptedHandlers]) h(token);
+    });
   }
 
   setToken(token: string): void {
-    this.token = token;
-    this.logger?.debug('Token set');
-    // Authenticates (and re-subscribes) on the live socket; requests sent meanwhile wait for it.
-    void this.connection.restoreSession();
+    this.session.setToken(token);
   }
 
   onTokenRejected(handler: (token: string) => void): () => void {
@@ -61,8 +61,15 @@ export class WsCommandTransport implements ICommandTransport, IAuthTransport {
     };
   }
 
+  onTokenAccepted(handler: (token: string) => void): () => void {
+    this.acceptedHandlers.push(handler);
+    return () => {
+      this.acceptedHandlers = this.acceptedHandlers.filter((h) => h !== handler);
+    };
+  }
+
   private notifyRejected(token: string): void {
-    for (const handler of this.rejectedHandlers) {
+    for (const handler of [...this.rejectedHandlers]) {
       try {
         handler(token);
       } catch (e) {
@@ -72,7 +79,7 @@ export class WsCommandTransport implements ICommandTransport, IAuthTransport {
   }
 
   getToken(): string | null {
-    return this.token;
+    return this.session.getToken();
   }
 
   async requestToken(request: TokenRequest): Promise<TokenResult> {
@@ -123,7 +130,7 @@ export class WsCommandTransport implements ICommandTransport, IAuthTransport {
   }
 
   async execute<T = unknown>(method: string, params?: unknown, options?: ExecuteOptions): Promise<T> {
-    if (this.token === null) {
+    if (this.session.getToken() === null) {
       throw new HalError('unauthorized', 'No token set. Call requestToken() or setToken() first.');
     }
 
@@ -156,9 +163,11 @@ export class WsCommandTransport implements ICommandTransport, IAuthTransport {
   }
 
   dispose(): void {
-    this.token = null;
     this.rejectedHandlers = [];
-    this.removeSessionHook();
+    this.removeRejected();
+    this.removeAccepted();
+    this.acceptedHandlers = [];
+    this.session.release();
     this.logger?.debug('WsCommandTransport disposed');
   }
 }

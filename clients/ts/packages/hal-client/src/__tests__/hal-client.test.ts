@@ -351,3 +351,49 @@ describe('HalClient', () => {
     });
   });
 });
+
+describe('HalClient requiresAuth', () => {
+  it('skips the token check for methods the transport declares auth-free', async () => {
+    const transport = createMockCommandTransport();
+    transport.requiresAuth = vi.fn((m: string) => m !== 'local.ping');
+    const client = new HalClient({ clientId: 'c' }).useCommandTransport(transport); // no token, no key
+
+    await expect(client.execute('local.ping')).resolves.toEqual({ result: 'ok' });
+    await expect(client.execute('remote.call')).rejects.toMatchObject({ code: 'unauthorized' });
+    expect(transport.execute).toHaveBeenCalledTimes(1);
+  });
+
+  it('supports an async requiresAuth and defaults to true when absent', async () => {
+    const transport = createMockCommandTransport();
+    transport.requiresAuth = vi.fn().mockResolvedValue(false);
+    const client = new HalClient({ clientId: 'c' }).useCommandTransport(transport);
+    await expect(client.execute('x')).resolves.toEqual({ result: 'ok' });
+
+    const plain = new HalClient({ clientId: 'c' }).useCommandTransport(createMockCommandTransport());
+    await expect(plain.execute('x')).rejects.toMatchObject({ code: 'unauthorized' });
+  });
+
+  it('applies the same check to event subscriptions when the event transport exposes it', async () => {
+    const events = createMockEventTransport();
+    events.requiresAuth = vi.fn((p: string) => p !== 'local.*');
+    const client = new HalClient({ clientId: 'c' }).useEventTransport(events);
+
+    await client.on('local.*', () => undefined);
+    expect(events.subscribe).toHaveBeenCalledWith(['local.*']);
+    await expect(client.on('remote.*', () => undefined)).rejects.toMatchObject({ code: 'unauthorized' });
+  });
+
+  it('handles a rejection reported by the event transport', async () => {
+    let reject: (t: string) => void = () => undefined;
+    const events = createMockEventTransport();
+    events.onTokenRejected = (h) => { reject = h; return () => undefined; };
+    const auth = createMockAuthTransport();
+    const client = new HalClient({ clientId: 'c', serviceKey: 'k' }).useAuthTransport(auth).useEventTransport(events);
+    await client.requestToken();
+    reject('test-token');
+    reject('test-token'); // duplicate report while the first is in flight
+    await vi.waitFor(() => expect(auth.requestToken).toHaveBeenCalledTimes(2));
+    await new Promise((r) => setTimeout(r, 10));
+    expect(auth.requestToken).toHaveBeenCalledTimes(2);
+  });
+});

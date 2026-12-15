@@ -8,9 +8,19 @@ export interface ICommandTransport extends ITokenAware {
    */
   execute<T = unknown>(method: string, params?: unknown, options?: ExecuteOptions): Promise<T>;
   /**
+   * Optional: whether `method` needs a valid token. `HalClient` only calls `ensureValidToken()`
+   * for methods that do — e.g. local routes of the native bridge need none. Absent = `true`.
+   */
+  requiresAuth?(method: string): boolean | Promise<boolean>;
+  /**
    * Optional: reports that the service rejected a token outside of a command — e.g. a WebSocket
    * re-authenticating after a reconnect. `token` is the one that was rejected.
    */
   onTokenRejected?(handler: (token: string) => void): () => void;
+  /**
+   * Optional: reports that the service accepted `token` outside of a command (e.g. a WebSocket
+   * `authenticate` succeeded). Lets the client treat the token as proven good.
+   */
+  onTokenAccepted?(handler: (token: string) => void): () => void;
   dispose(): void;
 }

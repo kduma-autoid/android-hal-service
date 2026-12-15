@@ -13,6 +13,7 @@ export type {
   ExecuteRequest,
   ExecuteResponse,
   CommandMeta,
+  AbortSignalLike,
   ExecuteOptions,
   DescribeOptions,
   DescribeResponse,

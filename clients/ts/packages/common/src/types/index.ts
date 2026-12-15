@@ -11,7 +11,7 @@ export {
   TOKEN_DENIAL_CODES,
 } from './error.js';
 export type { HalEvent, EventMeta, EventHandler, EventSubscription } from './event.js';
-export type { ExecuteRequest, ExecuteResponse, CommandMeta, ExecuteOptions } from './command.js';
+export type { ExecuteRequest, ExecuteResponse, CommandMeta, AbortSignalLike, ExecuteOptions } from './command.js';
 export type {
   DescribeOptions,
   DescribeResponse,

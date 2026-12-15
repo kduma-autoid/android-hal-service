@@ -205,6 +205,15 @@ importers:
         specifier: workspace:*
         version: link:../common
 
+  packages/transport-native:
+    dependencies:
+      '@kduma-autoid/hal-client':
+        specifier: workspace:*
+        version: link:../hal-client
+      '@kduma-autoid/hal-client-common':
+        specifier: workspace:*
+        version: link:../common
+
   packages/transport-ws:
     dependencies:
       '@kduma-autoid/hal-client-common':

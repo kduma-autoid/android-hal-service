@@ -15,6 +15,7 @@ export type HalErrorCode =
   | 'rate_limited'
   | 'experimental_method_disabled'
   | 'no_handler'
+  | 'cancelled'
   | 'internal_error';
 
 export interface HalErrorResponse {
