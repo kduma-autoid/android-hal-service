@@ -23,7 +23,7 @@ kotlin {
 dependencies {
     api(project(":shared:hal-routing-core"))
     api(libs.kotlinx.coroutines.core)
-    implementation(libs.kotlinx.serialization.json)
+    api(libs.kotlinx.serialization.json) // api: LocalCatalog is a public @Serializable type
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotlin.test)
     testImplementation(libs.kotlinx.coroutines.test)
