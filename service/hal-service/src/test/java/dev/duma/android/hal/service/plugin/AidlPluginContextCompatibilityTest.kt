@@ -48,6 +48,8 @@ class AidlPluginContextCompatibilityTest {
         override fun getSettingsJson() = "[]"
         override fun onSettingChanged(key: String, value: Boolean) = Unit
         override fun getKeyboardFilterRulesJson() = "[]"
+        override fun getMetadataJson(): String? = null
+        override fun getContractVersion() = 0
     }
 
     @Test

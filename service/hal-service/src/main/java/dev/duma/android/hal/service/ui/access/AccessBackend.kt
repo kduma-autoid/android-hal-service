@@ -4,6 +4,7 @@ import android.content.Context
 import dev.duma.android.hal.service.auth.AccessRequestEntity
 import dev.duma.android.hal.service.auth.TokenDatabase
 import dev.duma.android.hal.service.auth.TokenEntity
+import dev.duma.android.hal.service.auth.TokenInvalidations
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -30,6 +31,10 @@ class AndroidAccessBackend(context: Context) : AccessBackend {
 
     override suspend fun revoke(id: Long) {
         val dao = db.tokenDao()
-        dao.getAll().firstOrNull { it.id == id }?.let { dao.deleteByToken(it.token) }
+        dao.getAll().firstOrNull { it.id == id }?.let {
+            dao.deleteByToken(it.token)
+            // Sessions hold the token in memory; tell them so events stop now, not at the next command.
+            TokenInvalidations.shared.notify(it.token, TokenInvalidations.REASON_REVOKED)
+        }
     }
 }

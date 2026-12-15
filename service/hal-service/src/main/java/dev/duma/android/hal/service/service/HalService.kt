@@ -39,6 +39,7 @@ import dev.duma.android.hal.service.core.TransportBootstrap
 import dev.duma.android.hal.service.plugin.PluginRegistry
 import dev.duma.android.hal.transport.core.TransportConfig
 import dev.duma.android.hal.transport.core.TransportRegistry
+import dev.duma.android.hal.transport.core.BindableTransport
 import dev.duma.android.hal.transport.ktor.core.KtorServerManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -377,19 +378,11 @@ class HalService : Service() {
             }
         }
 
-        // 16. Store AIDL binder for onBind
-        try {
-            val aidlTransportClass = Class.forName("dev.duma.android.hal.transport.aidl.AidlTransport")
-            val transports = transportRegistry.getCommandTransports()
-            val aidlTransport = transports.find { it.javaClass == aidlTransportClass }
-            if (aidlTransport != null) {
-                val binderField = aidlTransportClass.getDeclaredField("binder")
-                binderField.isAccessible = true
-                aidlBinder = binderField.get(aidlTransport) as? IBinder
-            }
-        } catch (_: Exception) {
-            Log.d(TAG, "AIDL transport not available")
-        }
+        // 16. Store the bindable transport's binder (AIDL) for onBind
+        aidlBinder = transportRegistry.getCommandTransports()
+            .filterIsInstance<BindableTransport>()
+            .firstOrNull()?.binder
+        if (aidlBinder == null) Log.d(TAG, "AIDL transport not available")
 
         // 17. Clean expired tokens
         scope.launch(Dispatchers.IO) {

@@ -8,7 +8,16 @@ import java.security.SecureRandom
  * revocation, and cleanup of expired tokens. Backed by Room via [TokenDao].
  * Thread-safe — Room handles concurrent access internally.
  */
-class TokenManager(private val dao: TokenDao) {
+class TokenManager(
+    private val dao: TokenDao,
+    /** Told about every revocation made through this manager; defaults to the process-wide hub. */
+    private val invalidations: TokenInvalidations = TokenInvalidations.shared
+) {
+
+    /** See [TokenInvalidations]; close the result to unregister. */
+    fun addInvalidationListener(listener: (token: String, reason: String) -> Unit): AutoCloseable =
+        invalidations.add(listener)
+
 
     private val secureRandom = SecureRandom()
 
@@ -79,10 +88,13 @@ class TokenManager(private val dao: TokenDao) {
 
     suspend fun revokeToken(token: String) {
         dao.deleteByToken(token)
+        invalidations.notify(token, TokenInvalidations.REASON_REVOKED)
     }
 
     suspend fun revokeAllForClient(clientId: String) {
-        dao.deleteByClientId(clientId)
+        // The deleted set comes from the same transaction as the delete, so exactly those are notified.
+        val tokens = dao.deleteAllOfClient(clientId)
+        tokens.forEach { invalidations.notify(it, TokenInvalidations.REASON_REVOKED) }
     }
 
     suspend fun findExistingToken(

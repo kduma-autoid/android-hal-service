@@ -17,8 +17,8 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
 
-    buildFeatures {
-        aidl = true
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
     }
 
     buildTypes {
@@ -37,7 +37,24 @@ android {
 }
 
 dependencies {
+    // IHalService/IHalSession/IHalCallback, HalPayload, HalResponse. `api`: the binder type of AidlTransport
+    // is part of this module's surface (tests and BindableTransport consumers see IHalService).
+    api(project(":clients:android:hal-client-contract"))
     implementation(project(":service:transport:transport-core"))
     implementation(project(":service:hal-contract"))
     implementation(libs.kotlinx.coroutines.core)
+
+    testImplementation(libs.junit)
+    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.junit.vintage.engine)
+    testImplementation(libs.kotlin.test)
+    testImplementation(libs.kotlinx.coroutines.test)
+    testImplementation(libs.mockk)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.withType<Test> {
+    useJUnitPlatform()
 }

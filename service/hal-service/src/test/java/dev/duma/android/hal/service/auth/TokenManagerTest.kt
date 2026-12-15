@@ -350,4 +350,92 @@ class TokenManagerTest {
         )
         assertNull(result)
     }
+
+    // --- invalidation listeners (revocation must reach sessions that keep the token in memory) ---
+
+    private suspend fun mint(manager: TokenManager, clientId: String) = manager.createToken(
+        clientId = clientId, permissions = listOf("*"), grantedBy = "user", duration = "permanent",
+        boundPackageName = null, boundCertHash = null, boundOrigin = null
+    )
+
+    @Test
+    fun `revokeToken notifies listeners with token_revoked`() = runTest {
+        val hub = TokenInvalidations()
+        val m = TokenManager(db.tokenDao(), hub)
+        val seen = mutableListOf<Pair<String, String>>()
+        m.addInvalidationListener { t, r -> seen += t to r }
+        val token = mint(m, "app")
+
+        m.revokeToken(token.token)
+
+        assertEquals(listOf(token.token to "token_revoked"), seen)
+        assertNull(m.validateToken(token.token, CallerContext(transport = "aidl")))
+    }
+
+    @Test
+    fun `revokeAllForClient notifies once per deleted token and leaves other clients`() = runTest {
+        val hub = TokenInvalidations()
+        val m = TokenManager(db.tokenDao(), hub)
+        val seen = mutableListOf<String>()
+        m.addInvalidationListener { t, _ -> seen += t }
+        val a1 = mint(m, "a")
+        val a2 = mint(m, "a")
+        val b = mint(m, "b")
+
+        m.revokeAllForClient("a")
+
+        assertEquals(setOf(a1.token, a2.token), seen.toSet())
+        assertEquals(2, seen.size)
+        assertNotNull(m.validateToken(b.token, CallerContext(transport = "aidl")))
+    }
+
+    @Test
+    fun `closed and throwing listeners do not affect the others`() = runTest {
+        val hub = TokenInvalidations()
+        val m = TokenManager(db.tokenDao(), hub)
+        val seen = mutableListOf<String>()
+        m.addInvalidationListener { _, _ -> throw IllegalStateException("boom") }
+        val closed = m.addInvalidationListener { t, _ -> seen += "closed:$t" }
+        m.addInvalidationListener { t, _ -> seen += t }
+        closed.close()
+        val token = mint(m, "app")
+
+        m.revokeToken(token.token)
+
+        assertEquals(listOf(token.token), seen)
+    }
+
+    @Test
+    fun `dashboard revocation reaches the shared hub`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dao = TokenDatabase.get(context).tokenDao()
+        val entity = TokenManager(dao).createToken(
+            clientId = "app", permissions = listOf("*"), grantedBy = "user", duration = "permanent",
+            boundPackageName = null, boundCertHash = null, boundOrigin = null
+        )
+        val seen = mutableListOf<Pair<String, String>>()
+        val sub = TokenInvalidations.shared.add { t, r -> seen += t to r }
+        try {
+            val id = dao.getAll().single { it.token == entity.token }.id
+            dev.duma.android.hal.service.ui.access.AndroidAccessBackend(context).revoke(id)
+        } finally {
+            sub.close()
+        }
+        assertEquals(listOf(entity.token to "token_revoked"), seen)
+        assertNull(dao.getByToken(entity.token))
+    }
+
+    @Test
+    fun `deleteAllOfClient returns exactly the deleted tokens in one transaction`() = runTest {
+        val m = TokenManager(db.tokenDao(), TokenInvalidations())
+        val a1 = mint(m, "a")
+        val a2 = mint(m, "a")
+        val b = mint(m, "b")
+
+        val deleted = db.tokenDao().deleteAllOfClient("a")
+
+        assertEquals(setOf(a1.token, a2.token), deleted.toSet())
+        assertEquals(listOf(b.token), db.tokenDao().getAll().map { it.token })
+        assertTrue(db.tokenDao().deleteAllOfClient("a").isEmpty())
+    }
 }

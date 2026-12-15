@@ -253,6 +253,9 @@ class ServiceCommandHandler(
         return CommandResult.Success("""{"authenticated":true,"expires_at":${entity.expiresAt ?: "null"}}""")
     }
 
+    override fun addTokenInvalidationListener(listener: (token: String, reason: String) -> Unit): AutoCloseable =
+        tokenManager.addInvalidationListener(listener)
+
     override fun getStatus(): String = handleStatus()
 
     /**

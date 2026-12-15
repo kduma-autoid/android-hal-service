@@ -1,69 +1,187 @@
-# Protokół AIDL (kliencki)
+# Protokół AIDL (kliencki), wersja 2
 
 Interfejs AIDL wystawiony przez HAL Service dla natywnych klientów Android.
-Umieszczony w module transport-aidl (nie w hal-contract — kontrakt jest dla pluginów).
+Kontrakt (pliki `.aidl`, `HalPayload`, `HalResponse`, `HalProtocol`) mieszka w module
+`:clients:android:hal-client-contract` — współdzielonym przez usługę i bibliotekę kliencką. Implementacja
+po stronie usługi: `:service:transport:transport-aidl` (`AidlTransport`, `AidlSession`).
+Interfejs pluginów (`IHardwarePlugin`) jest osobny i opisany w kontrakcie pluginów.
 
-## IHalService.aidl
+Wersja 2 zastępuje wersję 1 w całości. Zgodność wsteczna z klientami v1 nie jest zapewniana:
+`getProtocolVersion()` zwraca `2` (`HalProtocol.VERSION`), a klient, który nie zna v2, nie ma jak
+wywołać nowych metod.
+
+## Interfejsy
 
 ```aidl
 interface IHalService {
-    // Autoryzacja
-    String requestToken(String jsonRequest);
-    // jsonRequest: {"serviceKey":"...","clientId":"..."}
-    // → {"token":"...","permissions":[...],...}
-    // → {"error":"...","message":"..."}
+    int getProtocolVersion();                        // = HalProtocol.VERSION (2)
+    IHalSession openSession(IHalCallback callback);  // niezależna sesja
+}
 
-    boolean authenticate(String token);
+interface IHalSession {                              // wszystkie metody oneway
+    void requestToken(long requestId, in HalPayload request);
+    void authenticate(long requestId, String token);
+    void execute(long requestId, String method, in HalPayload params);
+    void subscribe(long requestId, in String[] events);
+    void unsubscribe(long requestId, in String[] events);
+    void cancel(long requestId);
+    void close();
+}
 
-    // Komendy (wymagają wcześniejszego authenticate)
-    String execute(String method, String jsonParams);
-    // → JSON result lub JSON error
-
-    // Status
-    String getStatus();
-
-    // Eventy — klient musi zasubskrybować, żeby otrzymywać
-    void registerCallback(IHalCallback callback);
-    void unregisterCallback(IHalCallback callback);
-
-    // Subskrypcje — identyczna semantyka jak WS subscribe
-    // events: JSON array np. ["scanner.barcode", "rfid.*"]
-    String subscribe(String jsonEvents);
-    String unsubscribe(String jsonEvents);
+oneway interface IHalCallback {
+    void onResult(long requestId, in HalResponse response);
+    void onEvent(String name, in HalPayload data, String source);
+    void onSessionInvalidated(String reason);
 }
 ```
 
-## IHalCallback.aidl
+`source` w `onEvent` to `pluginId` nadawcy zdarzenia — w nagłówku wywołania, nie w `data`.
 
-```aidl
-interface IHalCallback {
-    void onEvent(String eventName, String jsonData, String source);
-    void onError(String deviceType, int code, String message);
-}
-```
+`HalResponse`: `ok`, `result` (`HalPayload?`), `errorCode`, `errorMessage`, `errorType` (nazwa
+`CommandResult.ErrorType`, np. `UNAUTHORIZED`), `provider` (plugin, który obsłużył metodę interfejsu),
+`sourceId` (metadane wykonawcy). `provider` jest w kopercie odpowiedzi, nie w ciele.
 
-`source` to `pluginId` nadawcy eventu — dostarczany w nagłówku wywołania (osobny parametr),
-a nie wewnątrz `jsonData`, aby klient rozpoznał providera bez parsowania payloadu.
+## Sesje
 
-## Flow
+Każde `openSession` tworzy niezależną sesję z własnymi: tożsamością, tokenem (wraz z czasem wygaśnięcia),
+subskrypcjami, żądaniami w toku i cyklem życia. Dwie sesje tej samej aplikacji (nawet tego samego uid)
+nie współdzielą niczego — w wersji 1 stan był trzymany per uid, więc drugi klient w tej samej aplikacji
+nadpisywał token pierwszego.
 
-1. bindService → onServiceConnected → IHalService
-2. requestToken(jsonRequest) → token
-3. authenticate(token) → true/false
-4. registerCallback(callback)
-5. subscribe(["scanner.barcode","rfid.*"])
-6. execute("printer.print", params) → result
-   (dla metod interfejsu `CommandResult.Success.provider` niesie handlera — w kopercie, nie w ciele)
-7. Eventy przychodzą przez callback.onEvent()
+- **Tożsamość** jest ustalana raz, w `openSession`: `Binder.getCallingUid()` →
+  `getPackagesForUid` (pierwszy pakiet) → `packageName` oraz SHA-256 pierwszego certyfikatu podpisu
+  (`certHash`, wielkie litery oddzielone dwukropkami). Trafia do `CallerContext(transport = "aidl")` przy
+  każdym wywołaniu handlera — wiązanie tokenów działa jak dotąd.
+- **Właściciel sesji.** Każda metoda `IHalSession` sprawdza, czy `Binder.getCallingUid()` równa się uid
+  właściciela sesji. Wywołania z innego uid są ignorowane (z wpisem w logu) — referencja do sesji, która
+  wyciekła do innej aplikacji, nic nie daje.
+- **Martwy callback.** Usługa podpina `linkToDeath` do binder-a callbacku. Śmierć klienta (albo
+  `RemoteException`/`DeadObjectException` z dowolnego wywołania callbacku) zamyka sesję: anuluje żądania w
+  toku, czyści subskrypcje i token, zwalnia zasoby.
+- **Limit.** Maksymalnie 64 otwarte sesje na uid; `openSession` ponad limit rzuca `IllegalStateException`.
+  `openSession` rzuca też `IllegalStateException`, gdy usługa jest zatrzymana.
+- `close()` kończy sesję: anuluje wszystkie żądania **bez** odpowiedzi (klient sam zamknął sesję),
+  czyści stan.
 
-## Sesja AIDL
+## Identyfikatory żądań i odpowiedzi
 
-- Per callingUid: mapa uid → token (po authenticate)
-- RemoteCallbackList<IHalCallback> z subskrypcjami per callback
-- CallerContext: Binder.getCallingUid() → packageManager → packageName, certHash
+Każde wywołanie `requestToken`/`authenticate`/`execute`/`subscribe`/`unsubscribe` niesie `requestId`
+wybrany przez klienta (unikalny w ramach sesji). Wynik wraca jako `callback.onResult(requestId, response)`.
 
-## Binding
+Gwarancje odpowiedzi:
 
-Token binding weryfikowane przez callingUid:
-packageManager.getPackagesForUid(uid) → packageName
-packageManager.getPackageInfo(pkg, GET_SIGNING_CERTIFICATES) → certHash
+- Na każde żądanie przychodzi **co najwyżej jedna** odpowiedź. Jeśli wynik i `cancel` ścigają się,
+  wygrywa pierwszy; wynik, który przegrał, nie jest wysyłany.
+- Powtórzone `requestId` żądania w toku: nowe żądanie dostaje `protocol_error`, pierwsze nie jest ruszane.
+- Odpowiedź może przyjść w dowolnej kolejności względem innych żądań (z wyjątkiem żądań uporządkowanych,
+  niżej). Brak odpowiedzi jest możliwy tylko po `close()`, śmierci klienta albo zatrzymaniu usługi
+  (wtedy patrz „Unieważnienie”).
+- Usługa nie ustawia limitu czasu na `execute` — to klient decyduje i wysyła `cancel`. Operacje
+  `authenticate`/`subscribe`/`unsubscribe` mają limit 30 s po stronie usługi (`timeout`).
+
+## Kolejność i współbieżność
+
+- `authenticate`, `subscribe` i `unsubscribe` są przetwarzane **po kolei, w kolejności wywołań**, w
+  kolejce sesji (wywołania oneway do jednego binder-a docierają w kolejności). Komenda wysłana tuż po
+  `authenticate` widzi już token; `subscribe` wysłane po `authenticate` widzi jego token. Kolejka jest
+  ograniczona (64); przepełnienie kończy się odpowiedzią `unavailable` dla nadmiarowego żądania.
+- `execute` i `requestToken` działają **współbieżnie** — każde we własnej korutynie sesji. Długa komenda
+  (np. czytnik czekający na kartę) nie blokuje następnych ani `cancel`; `requestToken` może czekać do
+  minuty na okno zgody.
+- Żadne wywołanie nie blokuje wątku binder-a.
+
+## Autoryzacja
+
+- `authenticate(requestId, token)` waliduje token przez `CommandHandler.validateToken` (istnieje, nie
+  wygasł, wiązanie pasuje). Sukces: `result` = ciało z walidacji,
+  `{"authenticated":true,"expires_at":<ms|null>}`; sesja zapamiętuje token i `expires_at`.
+  Porażka: kod błędu z handlera (np. `unauthorized`), a token sesji jest **czyszczony** razem z
+  subskrypcjami.
+- **Zmiana tokenu** (inny niż dotychczasowy) czyści subskrypcje sesji — nowy token może mieć węższe
+  uprawnienia. Ten sam token ponownie nie zmienia nic.
+- `execute` używa tokenu sesji; bez niego odpowiedź to `unauthorized`.
+- `requestToken` nie ustawia tokenu sesji — klient wywołuje potem `authenticate` z otrzymanym tokenem.
+  Ciało odpowiedzi: `{"token","permissions","expires_at"}`.
+
+## Subskrypcje i zdarzenia
+
+- `subscribe(requestId, events[])` — `events` to zwykła tablica nazw/wzorców (`"scanner.*"`,
+  `"x.*@sunmi.*"`), bez opakowania w JSON. Usługa najpierw pyta handler (kontrola uprawnień), dopiero po
+  sukcesie zapisuje subskrypcje; odmowa nie zmienia stanu. `unsubscribe` usuwa wpisy.
+- Zdarzenie jest dostarczane tylko sesjom, które mają token **nadal ważny i niewygasły** oraz pasującą
+  subskrypcję (`EventBus.matchesSubscription`). Dostarczenie to `onEvent(name, HalPayload, source)` (oneway).
+- Zdarzenia nie są wysyłane z wątku głównego ani w jego wątku: każda sesja ma własną, ograniczoną kolejkę
+  (256) i własnego konsumenta. Wolny klient nie wstrzymuje innych sesji ani innych transportów; gdy klient
+  przestaje konsumować, **najstarsze** zdarzenia są odrzucane (wpis w logu). Kolejność zdarzeń w obrębie
+  sesji jest zachowana.
+
+## Przesyłanie dużych danych (HalPayload)
+
+`HalPayload` to tekst JSON (UTF-8) albo `null`. Do 64 KiB (`INLINE_LIMIT_BYTES`) jedzie w transakcji;
+większy jest strumieniowany przez potok (`ParcelFileDescriptor`), a bajty zapisuje ograniczona pula
+wątków pisarzy z limitem czasu (15 s).
+
+- **Odbiorca** odczytuje tekst z limitem rozmiaru (domyślnie 32 MiB, sprawdzany względem zadeklarowanej
+  długości przed odczytem) i czasu. Usługa dla parametrów przekraczających limit odpowiada
+  `payload_too_large`; błąd odczytu/ucięty strumień to `protocol_error`, przekroczony czas — `timeout`.
+- **Odbiorca zamyka** każdy payload, którego nie przeczytał (np. żądanie anulowane przed odczytem
+  parametrów), inaczej pisarz po drugiej stronie czeka do swojego limitu czasu.
+- **Nadawca zamyka** swój egzemplarz po zakończeniu wywołania (`use {}`) — także przy oneway.
+- Strumieniowany payload ma **jednego czytelnika**: usługa buduje osobny `HalPayload` dla każdej sesji
+  odbierającej zdarzenie, dopiero gdy odbiorca jest ustalony, i zamyka go zaraz po wywołaniu.
+- Gdy pula pisarzy jest zajęta (`IOException`), usługa odpowiada `unavailable` (wynik) albo pomija
+  zdarzenie (wpis w logu); nigdy nie przerywa wątku binder-a.
+- Zdarzenia i odpowiedzi jadą oneway, więc dzielą bufor asynchroniczny procesu (~0,5 MiB): trzymaj
+  payloady inline skromne. Zdarzenie, którego transakcja jest za duża (`TransactionTooLargeException`),
+  jest pomijane.
+
+## Anulowanie
+
+`cancel(requestId)` anuluje korutynę żądania i odpowiada `cancelled` (`HalProtocol.ERROR_CANCELLED`) —
+dokładnie raz. Wynik, który powstanie po `cancel`, jest odrzucany. `cancel` nieznanego lub
+zakończonego żądania jest ignorowany. Anulować można `execute` i `requestToken`; `authenticate`,
+`subscribe` i `unsubscribe` są krótkie i nie podlegają anulowaniu. Parametry anulowanego żądania są
+zamykane przez usługę.
+
+## Błędy
+
+Kody w `HalResponse.errorCode` (`errorType` = nazwa `CommandResult.ErrorType`): dotychczasowe kody
+handlera (`unauthorized`, `forbidden`, `bad_request`, `not_found`, `unsupported_method`, `timeout`,
+`internal_error`, `unavailable`, …) oraz kody sesji:
+
+| Kod | Znaczenie |
+|---|---|
+| `cancelled` | żądanie anulowane przez `cancel` |
+| `session_closed` | sesja zamknięta (m.in. zatrzymanie usługi z odpowiedzią na żądania w toku) |
+| `payload_too_large` | parametry (lub wynik) ponad limit |
+| `protocol_error` | złamanie protokołu: powtórzone `requestId`, brak zdarzeń w `subscribe`, uszkodzony payload |
+
+## Unieważnienie sesji
+
+`onSessionInvalidated(reason)` jest wywoływane, gdy sesja traci to, na czym stała. Powody
+(`HalProtocol.INVALIDATED_*`):
+
+| Powód | Kiedy | Stan sesji po |
+|---|---|---|
+| `token_revoked` | token cofnięty (Dashboard → Dostęp, `TokenManager.revokeToken/revokeAllForClient`) | sesja żyje; token i subskrypcje wyczyszczone — trzeba `authenticate` |
+| `token_expired` | `expires_at` minęło (sprawdzane przy dostarczaniu zdarzeń) | jak wyżej |
+| `service_stopping` | zatrzymanie HAL Service | sesja zamknięta; żądania w toku dostały `session_closed` |
+| `session_closed` | zarezerwowane dla zamknięcia sesji przez usługę | sesja zamknięta |
+
+Unieważnienie tokenu przychodzi z `CommandHandler.addTokenInvalidationListener` i działa od razu — w v1
+cofnięcie było widoczne dopiero przy następnej komendzie. Powiadomienie jest wysyłane raz na token.
+Komendy z cofniętym tokenem i tak odrzuca handler (`unauthorized`).
+
+## Flow klienta
+
+1. `bindService` → `IHalService`; `getProtocolVersion() == 2`, inaczej odrzuć.
+2. `openSession(callback)` → `IHalSession`; `linkToDeath` na binder-ze usługi.
+3. `requestToken(id, request)` → ciało z tokenem; `authenticate(id, token)`.
+4. `subscribe(id, ["scanner.barcode", "rfid.*"])`.
+5. `execute(id, "printer.print", params)` → `onResult(id, response)`; `cancel(id)`, gdy klient się
+   rozmyśli lub minie jego limit czasu.
+6. Zdarzenia przychodzą przez `onEvent`; `onSessionInvalidated` wymusza ponowny `authenticate` lub
+   ponowne połączenie (zależnie od powodu).
+7. `close()` na końcu.
+
+Aplikacja nie musi robić tego ręcznie — robi to `hal-client-aidl`.
