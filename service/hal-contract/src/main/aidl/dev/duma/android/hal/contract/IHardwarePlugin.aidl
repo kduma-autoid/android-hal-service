@@ -22,4 +22,10 @@ interface IHardwarePlugin {
     void onSettingChanged(String key, boolean value);
     // Appended last to keep the transaction codes above stable for older bundles and hosts.
     String getKeyboardFilterRulesJson();
+
+    // Stage 02: build metadata and contract version. Appended last, like the ones above.
+    /** JSON PluginMetadata (pluginId, version, build{versionCode,versionName,artifact}). */
+    String getMetadataJson();
+    /** AIDL contract version of the bundle (PluginContract.CONTRACT_VERSION); older bundles lack it. */
+    int getContractVersion();
 }

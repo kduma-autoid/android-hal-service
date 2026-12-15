@@ -62,6 +62,11 @@ class PluginServiceWrapper(
         return Json.encodeToString(ListSerializer(KeyboardFilterRule.serializer()), plugin.getKeyboardFilterRules())
     }
 
+    override fun getMetadataJson(): String =
+        PluginMetadata(plugin.pluginId, plugin.version, plugin.buildInfo).toJson()
+
+    override fun getContractVersion(): Int = PluginContract.CONTRACT_VERSION
+
     override fun registerEventCallback(callback: IPluginEventCallback) {
         if (!disposed) callbackList.register(callback)
     }

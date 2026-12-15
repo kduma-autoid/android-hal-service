@@ -92,6 +92,33 @@ class AidlPluginAdapter(
         return decodeKeyboardFilterRules(json)
     }
 
+    /**
+     * Build info reported by the bundle, cached (it never changes while connected). A bundle built
+     * before `getMetadataJson` existed returns null (no reply) or throws; both mean "no build info"
+     * and the host falls back to [version].
+     */
+    override val buildInfo: PluginBuildInfo? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        try {
+            PluginMetadata.fromJson(binder.metadataJson)?.build
+        } catch (e: Exception) {
+            Log.w(TAG, "getMetadataJson() unavailable: ${e.message}")
+            null
+        }
+    }
+
+    /**
+     * AIDL contract version of the bundle ([PluginContract.CONTRACT_VERSION] for current ones),
+     * cached. A bundle without the transaction answers 0 (no reply reads as 0, or it throws).
+     */
+    val contractVersion: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        try {
+            binder.contractVersion
+        } catch (e: Exception) {
+            Log.w(TAG, "getContractVersion() unavailable: ${e.message}")
+            0
+        }
+    }
+
     override fun initialize(pluginContext: PluginContext) {
         val pluginContextBinder = object : IPluginContext.Stub() {
             override fun execute(method: String, jsonParams: String): CommandResult {

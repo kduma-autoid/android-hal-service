@@ -172,6 +172,8 @@ interface IHardwarePlugin {
     String getSettingsJson();       // JSON List<PluginSetting>; starszy bundle → null = brak ustawień
     void onSettingChanged(String key, boolean value);
     String getKeyboardFilterRulesJson();  // dopisane na końcu; JSON List<KeyboardFilterRule>
+    String getMetadataJson();       // dopisane (kontrakt v2); JSON PluginMetadata
+    int getContractVersion();       // dopisane (kontrakt v2); PluginContract.CONTRACT_VERSION = 2
 }
 ```
 
@@ -204,11 +206,50 @@ Opakowuje IHardwarePlugin (Binder) → HalPlugin:
 - getSettings() / onSettingChanged() — przez `getSettingsJson` / `onSettingChanged` (starszy bundle → brak ustawień)
 - getKeyboardFilterRules() parsuje getKeyboardFilterRulesJson(); stary bundle bez tej
   transakcji, `null` lub błędny JSON → pusta lista (rejestracja nie jest przerywana)
+- `buildInfo` czyta `getMetadataJson()` (`PluginMetadata.build`); stary bundle (wynik `null`, wyjątek
+  lub błędny JSON) → `null`. Odpowiedź jest cache'owana.
+- `contractVersion` czyta `getContractVersion()`; stary bundle → `0`, nigdy nie rzuca.
 
 ## PluginServiceWrapper
 
 Opakowuje HalPlugin → IHardwarePlugin.Stub:
 Używany przez bundle APK (plugin-sunmi-*-bundle, plugin-msr605x-bundle, plugin-dymo-bundle). Żyje w hal-contract.
+
+## Metadane wydania (build info)
+
+Każda biblioteka Android w `:plugins:` i `:clients:android:` dostaje przy budowaniu AAR wygenerowaną
+klasę Java `<namespace>.HalBuildInfo` (generuje ją skrypt główny `build.gradle.kts`):
+
+```java
+public final class HalBuildInfo {
+    public static final long VERSION_CODE;     // projectVersionCode
+    public static final String VERSION_NAME;   // projectVersion
+    public static final String ARTIFACT;       // nazwa projektu Gradle
+}
+```
+
+Wersja jest „wpieczona" w bibliotekę — aplikacja, która ją osadza, zachowuje oryginalną wersję AAR;
+wersja aplikacji nie wpływa na ranking implementacji.
+
+- `PluginBuildInfo(versionCode, versionName?, artifact?)` (hal-contract). `PluginBuildInfo.lookup(klasa)`
+  szuka `HalBuildInfo` w pakiecie klasy, potem w pakietach nadrzędnych (od najbardziej szczegółowego,
+  do minimum 2 segmentów), czyta pola refleksją, cache'uje wynik (także brak) i nigdy nie rzuca.
+  Dlatego klasy pluginu muszą leżeć w pakiecie (lub podpakiecie) `namespace` swojej biblioteki.
+- `HalPlugin.buildInfo` — domyślnie `PluginBuildInfo.lookup(javaClass)`; `null` dla pluginów bez metadanych.
+- `PluginMetadata(pluginId, version, build?)` z `toJson()` / `fromJson()` (tolerancyjny: nieznane klucze
+  ignorowane, błędny JSON → `null`):
+  `{"pluginId":"…","version":1,"build":{"versionCode":20,"versionName":"0.0.17"}}` (`artifact` opcjonalny).
+- Reguła `-keep class **.HalBuildInfo { *; }` jest w `consumer-rules.pro` hal-contract.
+- Starsze pluginy bez metadanych porównujemy według `HalPlugin.version`; implementacje z metadanymi mają
+  pierwszeństwo przed starszym formatem.
+
+### Nowe transakcje AIDL (kontrakt v2)
+
+Dopisane na końcu `IHardwarePlugin` (kolejność = kody transakcji, nie zmieniać):
+- `getMetadataJson()` — `PluginMetadata` opakowanego pluginu (z `build`, jeśli dostępne).
+- `getContractVersion()` — `PluginContract.CONTRACT_VERSION` (obecnie `2`). Bundle zbudowany wcześniej
+  nie zna tych transakcji: odpowiedź jest pusta (`null` / `0`) albo wyjątek — host traktuje to jako
+  „brak metadanych" i „kontrakt 0".
 
 ## EventBus
 
