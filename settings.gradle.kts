@@ -33,6 +33,17 @@ dependencyResolutionManagement {
 
 rootProject.name = "HAL Service"
 
+include(":shared:hal-routing-core")
+
+include(":clients:android:hal-client-contract")
+include(":clients:android:hal-client-core")
+include(":clients:android:hal-client-aidl")
+include(":clients:android:hal-client-routing")
+include(":clients:android:hal-client-embedded")
+include(":clients:android:hal-client-provider")
+include(":clients:android:hal-client")
+include(":clients:android:hal-client-bridge")
+
 include(":service:hal-contract")
 include(":service:hal-service")
 
