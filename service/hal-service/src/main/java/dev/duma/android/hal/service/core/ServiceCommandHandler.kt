@@ -10,6 +10,7 @@ import dev.duma.android.hal.service.auth.TokenResponse
 import dev.duma.android.hal.service.config.ExperimentalConfig
 import dev.duma.android.hal.service.plugin.PluginRegistry
 import dev.duma.android.hal.transport.core.CallerContext
+import dev.duma.android.hal.transport.core.RequestedPermissions
 import dev.duma.android.hal.transport.core.CommandHandler
 import dev.duma.android.hal.transport.core.TransportRegistry
 import dev.duma.android.hal.contract.DescriptorGroup
@@ -52,8 +53,9 @@ class ServiceCommandHandler(
         val json = Json.parseToJsonElement(request) as? JsonObject
             ?: return CommandResult.badRequest("Invalid JSON")
 
-        val requestedPermissions = (json["requestedPermissions"] ?: json["requested_permissions"])
-            ?.jsonArray?.map { it.jsonPrimitive.content }
+        // The same rule on every transport: malformed is bad_request, never widened to "all".
+        val requestedPermissions = RequestedPermissions.parse(json["requestedPermissions"] ?: json["requested_permissions"])
+            .getOrElse { return CommandResult.badRequest(it.message ?: "Invalid requestedPermissions") }
 
         val tokenRequest = TokenRequest(
             serviceKey = json["serviceKey"]?.jsonPrimitive?.content
@@ -70,7 +72,9 @@ class ServiceCommandHandler(
                 putJsonArray("permissions") { result.permissions.forEach { add(JsonPrimitive(it)) } }
                 result.expiresAt?.let { put("expires_at", it) }
             }.toString())
-            is TokenResponse.Error -> CommandResult.Failure(result.code, result.message, errorTypeForCode(result.code))
+            is TokenResponse.Error ->
+                if (result.code == "unavailable") CommandResult.unavailable(result.message)
+                else CommandResult.Failure(result.code, result.message, errorTypeForCode(result.code))
         }
     }
 

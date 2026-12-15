@@ -83,6 +83,7 @@
         <activity
             android:name="dev.duma.android.hal.transport.intent.IntentGatewayActivity"
             android:exported="true"
+            android:configChanges="orientation|screenSize|screenLayout|smallestScreenSize|keyboardHidden|keyboard|navigation|locale|layoutDirection|uiMode|density|fontScale"
             android:theme="@android:style/Theme.Translucent.NoTitleBar">
             <intent-filter>
                 <action android:name="dev.duma.hal.REQUEST_TOKEN" />

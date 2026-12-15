@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import dev.duma.android.hal.transport.core.CallerContext
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.async
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -437,5 +438,30 @@ class TokenManagerTest {
         assertEquals(setOf(a1.token, a2.token), deleted.toSet())
         assertEquals(listOf(b.token), db.tokenDao().getAll().map { it.token })
         assertTrue(db.tokenDao().deleteAllOfClient("a").isEmpty())
+    }
+
+    @Test
+    fun `concurrent findOrCreateToken for the same grant creates exactly one row`() = kotlinx.coroutines.runBlocking {
+        val m = TokenManager(db.tokenDao(), TokenInvalidations())
+        val tokens = (1..24).map {
+            async(kotlinx.coroutines.Dispatchers.Default) {
+                m.findOrCreateToken("app", listOf("printer"), "user", "day", "com.acme", "cert", null).token
+            }
+        }.map { it.await() }
+
+        assertEquals(1, tokens.toSet().size)
+        assertEquals(1, db.tokenDao().getAll().size)
+    }
+
+    @Test
+    fun `findOrCreateToken returns a sufficient existing grant and creates for another caller`() = runTest {
+        val m = TokenManager(db.tokenDao(), TokenInvalidations())
+        val wide = m.findOrCreateToken("app", listOf("*"), "user", "permanent", "com.acme", null, null)
+        val narrow = m.findOrCreateToken("app", listOf("printer"), "user", "day", "com.acme", null, null)
+        val other = m.findOrCreateToken("app", listOf("printer"), "user", "day", "com.other", null, null)
+
+        assertEquals(wide.token, narrow.token)
+        assertNotEquals(wide.token, other.token)
+        assertEquals(2, db.tokenDao().getAll().size)
     }
 }

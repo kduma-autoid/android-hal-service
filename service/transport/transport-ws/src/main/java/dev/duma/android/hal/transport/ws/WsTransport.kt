@@ -188,13 +188,8 @@ class WsTransport : CommandTransport, EventTransport {
 
         return when (msg) {
             is WsMessage.RequestToken -> {
-                val request = buildString {
-                    append("""{"clientId":"${msg.clientId}"""")
-                    if (msg.serviceKey != null) {
-                        append(""","serviceKey":"${msg.serviceKey}"""")
-                    }
-                    append("}")
-                }
+                msg.requestedPermissionsError?.let { return WsProtocol.serializeError(msg.id, "bad_request", it) }
+                val request = WsProtocol.tokenRequestJson(msg)
                 val result = handler.requestToken(request, callerContext)
                 serializeCommandResult(msg.id, result)
             }

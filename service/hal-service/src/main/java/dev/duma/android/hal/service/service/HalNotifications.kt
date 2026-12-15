@@ -84,19 +84,24 @@ object HalNotifications {
             .build()
     }
 
+    private fun requestCode(requestId: Long, slot: Int): Int = ((requestId and 0x3FFFFFFF).toInt() shl 1) or slot
+
     /**
      * Access request notification, shown when the overlay dialog is unavailable. [activityIntent] opens
      * [dev.duma.android.hal.service.auth.GrantPermissionActivity]. Counts down to [deadlineMs] with a
      * chronometer and disappears by itself then; "Don't allow" denies without opening anything.
+     * Both actions carry [requestId] and use request codes of their own, so the intents of two requests
+     * never share (or overwrite) a PendingIntent.
      */
-    fun grantRequest(context: Context, activityIntent: Intent, state: GrantRequestUiState, deadlineMs: Long): android.app.Notification {
+    fun grantRequest(context: Context, activityIntent: Intent, state: GrantRequestUiState, deadlineMs: Long, requestId: Long): android.app.Notification {
         createChannels(context)
         val flags = PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         // Launch on the operator's screen even when a customer display is attached (spike #6).
-        val review = PendingIntent.getActivity(context, 10, activityIntent, flags, OperatorDisplay.launchOptions())
+        val review = PendingIntent.getActivity(context, requestCode(requestId, 0), activityIntent, flags, OperatorDisplay.launchOptions())
         val deny = PendingIntent.getBroadcast(
-            context, 11,
-            Intent(context, GrantActionReceiver::class.java).setAction(GrantActionReceiver.ACTION_DENY).setPackage(context.packageName),
+            context, requestCode(requestId, 1),
+            Intent(context, GrantActionReceiver::class.java).setAction(GrantActionReceiver.ACTION_DENY).setPackage(context.packageName)
+                .putExtra(GrantActionReceiver.EXTRA_REQUEST_ID, requestId),
             flags,
         )
         val remainingMs = (deadlineMs - System.currentTimeMillis()).coerceAtLeast(1_000)

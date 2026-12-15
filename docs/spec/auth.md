@@ -203,7 +203,47 @@ Opcje:
 - "Zezwól na dzień" → grant_duration="day", expires_at = now + 24h
 - "Odmów" → error user_denied
 
-Wynik przez CompletableDeferred<GrantDecision> w companion object.
+Wynik przez `CompletableDeferred<GrantDecision>` danego żądania. Gdy dialog idzie przez powiadomienie
+(brak uprawnienia do nakładki), żądanie ma własny identyfikator (`PendingGrants`), przekazywany w intencji
+aktywności `GrantPermissionActivity` oraz w obu akcjach powiadomienia („Przejrzyj”, „Nie zezwalaj”).
+Dzięki temu spóźnione stuknięcie w stare powiadomienie nie może rozstrzygnąć, osierocić ani zamknąć
+dialogu innego żądania; aktywność otwarta dla żądania, które już nie czeka, zamyka się od razu. Gdy powiadomienie stuknięto dwukrotnie
+(dwa ekrany jednego żądania), „Wstecz” na jednym z nich nie odmawia, dopóki drugi pyta; decyzja, timeout
+lub zamknięcie kończy wszystkie ekrany żądania.
+
+### Kolejkowanie i deduplikacja próśb o zgodę
+
+Dialogi zgody są szeregowane w całym HAL (`ConsentCoordinator`), niezależnie od transportu (AIDL, WS,
+HTTP, Intent; Intent obsługuje żądanie w korutynie, bez blokowania głównego wątku):
+
+- **Jeden dialog naraz.** Kolejne prośby czekają w kolejce FIFO (kolejność nadejścia).
+- **Deduplikacja.** Równoległe prośby o tym samym powiązaniu wywołującego (package + cert albo origin),
+  tym samym `clientId` i tym samym *efektywnym* zbiorem uprawnień (po odfiltrowaniu `super` /
+  `experimental`; brak `requestedPermissions` = `*`) dzielą jeden dialog i jedną decyzję — każdy z nich
+  dostaje ten sam token. Prośby różniące się czymkolwiek z powyższego są wyświetlane po kolei.
+- **Ponowne sprawdzenie po swojej kolei.** Gdy przyjdzie kolej prośby, serwis jeszcze raz szuka
+  istniejącego, wystarczającego grantu (wcześniejsza zgoda mogła objąć także tę prośbę) — wtedy dialog
+  w ogóle się nie pojawia.
+- **Anulowanie.** Rezygnacja klienta, o ile transport ją wykrywa (AIDL `cancel`/zamknięcie sesji,
+  zerwane gniazdo WS, anulowanie żądania Intent przez zamknięcie aktywności), usuwa prośbę z kolejki, a jej
+  dialog nigdy się nie pokaże. Jeśli dialog już jest na ekranie, a zrezygnował ostatni zainteresowany,
+  dialog jest zamykany, a prośba zapisana jako `Cancelled`. Gdy zrezygnuje tylko jeden z klientów
+  dzielących prośbę, pozostali nadal czekają na tę samą decyzję. Po decyzji użytkownika wydanie tokenu
+  (`findOrCreateToken`) jest nieanulowalne: anulowanie w tym oknie nie gubi udzielonej zgody — token
+  zostaje wydany, a kolejna identyczna prośba go znajdzie.
+- **Terminy zamiast polegania na anulowaniu.** Nie każdy transport zauważa zniknięcie klienta (Ktor nie
+  anuluje obsługi `/api/token` po zerwaniu połączenia HTTP; WS nie ma komunikatu anulowania). Dlatego
+  każda prośba dostaje przy nadejściu bezwzględny termin `clientTokenTimeoutMs` = **75 s**
+  (`AuthManager.CLIENT_TOKEN_TIMEOUT_MS`, równy domyślnemu timeoutowi uzyskania tokenu w SDK):
+  - wpis, którego wszyscy oczekujący przekroczyli termin, jest odrzucany bez pokazywania
+    (`timeout`; w historii `NotShown`, kanał `None`);
+  - dialog pokazuje się tylko, gdy najdłużej czekający ma jeszcze co najmniej **15 s**
+    (`MIN_DIALOG_BUDGET_MS`); w przeciwnym razie jak wyżej;
+  - timeout dialogu to min(60 s, pozostały budżet) — dialog sam się zamyka, nawet jeśli nikt go nie anuluje.
+  Zniknięty klient blokuje więc kolejkę najwyżej na czas własnego terminu, niezależnie od transportu.
+- **Atomowość.** „Znajdź ważny grant, w przeciwnym razie utwórz token” (`TokenManager.findOrCreateToken`)
+  wykonuje się pod jedną blokadą — równoległe identyczne prośby (także z kluczem serwisowym, które nie
+  przechodzą przez kolejkę) nie tworzą zdublowanych wierszy.
 
 ## Kody błędów autoryzacji
 
@@ -213,7 +253,7 @@ Wynik przez CompletableDeferred<GrantDecision> w companion object.
 - `key_expired` — JWT wygasł
 - `restriction_mismatch` — JWT restrictions nie pasują (zły package/origin/cert)
 - `user_denied` — użytkownik odmówił w dialogu
-- `timeout` — timeout oczekiwania na dialog (60s)
+- `timeout` — nikt nie odpowiedział na dialog (do 60 s) albo prośba nie doczekała się swojej kolei w ramach terminu 75 s
 
 ## Wygaśnięcie i odwołanie tokenu (klient TS)
 
@@ -244,3 +284,22 @@ Przez WS `requestToken` nie blokuje sesji: w tym czasie serwer odpowiada na inne
 `authState`: `unauthenticated | authenticated | refreshing | expired | denied`, zmiany przez
 `client.onAuthStateChange()`; stan łącza (WS) przez `client.onConnectionStateChange()`.
 
+
+## Walidacja `requestedPermissions` (wszystkie transporty)
+
+Jedna reguła (`RequestedPermissions` w transport-core) obowiązuje AIDL, HTTP, WS i Intent: serwis odpowiada
+tak samo na każdym transporcie. Brak pola (lub JSON `null`) = wszystkie uprawnienia. Obecne pole musi być **niepustą tablicą niepustych napisów** (duplikaty
+są usuwane). Wartość złego typu (napis, obiekt, liczba), tablica z elementami nie-napisowymi lub pustymi
+oraz pusta tablica dają `bad_request` (kod `bad_request`, bez dialogu i bez tokenu) (dla pustej: „omit it to request all”) — nigdy nie rozszerzają
+się po cichu do `*`.
+
+## Zamknięcie usługi i cykl życia
+
+`AuthManager.close()` (wywoływane z `HalService.onDestroy`) zamyka kolejkę zgód: prośby czekające na swoją
+kolej dostają `unavailable` (CommandResult UNAVAILABLE) bez dialogu, widoczny dialog/powiadomienie jest
+zamykane, a prośba liczy się jako nierozstrzygnięta (`Cancelled` w historii), nowe prośby o zgodę są od razu
+odrzucane. Odpowiedź udzielona *przed* zamknięciem jest zapisywana razem z wydaniem tokenu (jedna sekcja
+nieanulowalna), więc zapisany w historii „zezwolono” zawsze ma swój token.
+
+Brama Intent (`IntentGatewayActivity`) nie jest odtwarzana przy zmianach konfiguracji (manifest deklaruje
+`configChanges`); zamknięcie aktywności (wstecz) anuluje prośbę, samo odtworzenie — nie.

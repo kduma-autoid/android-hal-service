@@ -1,7 +1,11 @@
 package dev.duma.android.hal.transport.ws
 
 import dev.duma.android.hal.contract.EventBus
+import dev.duma.android.hal.transport.core.RequestedPermissions
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonArray
+import kotlinx.serialization.json.JsonElement
+import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -26,11 +30,16 @@ object WsProtocol {
             val id = obj["id"]?.jsonPrimitive?.content ?: ""
 
             when (type) {
-                "requestToken" -> WsMessage.RequestToken(
-                    id = id,
-                    clientId = obj["clientId"]?.jsonPrimitive?.content ?: "",
-                    serviceKey = obj["serviceKey"]?.jsonPrimitive?.content
-                )
+                "requestToken" -> {
+                    val perms = RequestedPermissions.parse(obj["requestedPermissions"])
+                    WsMessage.RequestToken(
+                        id = id,
+                        clientId = obj["clientId"]?.jsonPrimitive?.content ?: "",
+                        serviceKey = obj["serviceKey"]?.jsonPrimitive?.content,
+                        requestedPermissions = perms.getOrNull(),
+                        requestedPermissionsError = perms.exceptionOrNull()?.message
+                    )
+                }
                 "authenticate" -> WsMessage.Authenticate(
                     id = id,
                     token = obj["token"]?.jsonPrimitive?.content ?: ""
@@ -54,6 +63,17 @@ object WsProtocol {
             WsMessage.ParseError(text)
         }
     }
+
+    /**
+     * The body handed to [dev.duma.android.hal.transport.core.CommandHandler.requestToken]. Built with a
+     * JSON builder, so quotes, backslashes and control characters in a client-supplied id or key can
+     * neither break the document nor inject fields.
+     */
+    fun tokenRequestJson(msg: WsMessage.RequestToken): String = buildJsonObject {
+        put("clientId", msg.clientId)
+        msg.serviceKey?.let { put("serviceKey", it) }
+        msg.requestedPermissions?.let { perms -> put("requestedPermissions", JsonArray(perms.map(::JsonPrimitive))) }
+    }.toString()
 
     fun serializeResponse(id: String, result: String, provider: String? = null): String {
         return buildJsonObject {

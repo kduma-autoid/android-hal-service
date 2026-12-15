@@ -14,6 +14,8 @@ import com.nimbusds.jose.crypto.RSASSAVerifier
 import com.nimbusds.jose.jwk.RSAKey
 import dev.duma.android.hal.contract.EventBus
 import dev.duma.android.hal.service.auth.AuthManager
+import dev.duma.android.hal.service.auth.ConsentBudget
+import dev.duma.android.hal.service.auth.awaitDecision
 import dev.duma.android.hal.service.auth.ServiceKeyVerifier
 import dev.duma.android.hal.service.auth.DeviceKeyManager
 import dev.duma.android.hal.service.auth.GrantDecision
@@ -21,6 +23,7 @@ import dev.duma.android.hal.service.auth.GrantOverlayDialog
 import dev.duma.android.hal.service.auth.GrantOverlayFallback
 import dev.duma.android.hal.service.auth.GrantOverlayWindow
 import dev.duma.android.hal.service.auth.GrantPermissionActivity
+import dev.duma.android.hal.service.auth.PendingGrants
 import dev.duma.android.hal.service.ui.grant.GrantRequestInputFactory
 import dev.duma.android.hal.service.ui.grant.GrantRequestMapper
 import dev.duma.android.hal.service.auth.TokenDatabase
@@ -103,6 +106,7 @@ class HalService : Service() {
     private lateinit var ktorServerManager: KtorServerManager
     private var aidlBinder: IBinder? = null
     private lateinit var stopLog: ServiceStopLog
+    private var authManager: AuthManager? = null
 
     /** Compose overlay window when not known to fail here, otherwise (or on any failure) the platform dialog. */
     private fun showOverlay(
@@ -176,7 +180,10 @@ class HalService : Service() {
             val deferred = CompletableDeferred<GrantDecision>()
             var dismiss: () -> Unit = {}
             var usedNotification = false
-            val deadline = System.currentTimeMillis() + GRANT_DIALOG_TIMEOUT_MS
+            var grantId = -1L
+            // The queue may have left the client less than the usual 60 s (AuthManager sets ConsentBudget).
+            val dialogTimeoutMs = kotlin.coroutines.coroutineContext[ConsentBudget]?.timeoutMs ?: GRANT_DIALOG_TIMEOUT_MS
+            val deadline = System.currentTimeMillis() + dialogTimeoutMs
 
             if (Settings.canDrawOverlays(serviceContext)) {
                 // Primary: overlay dialog over any app
@@ -187,10 +194,13 @@ class HalService : Service() {
             } else {
                 // Fallback: notification with PendingIntent to Activity
                 Log.i(TAG, "No overlay permission, using notification fallback")
-                GrantPermissionActivity.pendingResult = deferred
+                // Per-request identity: the id travels in the activity intent and both notification
+                // actions, so no other request can complete or dismiss this one.
+                grantId = PendingGrants.register(deferred)
                 GrantPermissionActivity.opened = false
                 val activityIntent = Intent(serviceContext, GrantPermissionActivity::class.java).apply {
                     addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_MULTIPLE_TASK or Intent.FLAG_ACTIVITY_NEW_DOCUMENT)
+                    putExtra(GrantPermissionActivity.EXTRA_REQUEST_ID, grantId)
                     putExtra(GrantPermissionActivity.EXTRA_CLIENT_ID, request.clientId)
                     putExtra(GrantPermissionActivity.EXTRA_PACKAGE_NAME, callerContext.packageName)
                     putExtra(GrantPermissionActivity.EXTRA_ORIGIN, callerContext.origin)
@@ -204,22 +214,26 @@ class HalService : Service() {
                     )
                 )
                 getSystemService(NotificationManager::class.java).notify(
-                    GRANT_NOTIFICATION_ID, HalNotifications.grantRequest(serviceContext, activityIntent, uiState, deadline)
+                    GRANT_NOTIFICATION_ID, HalNotifications.grantRequest(serviceContext, activityIntent, uiState, deadline, grantId)
                 )
                 dismiss = {
-                    GrantPermissionActivity.dismissPending()
+                    GrantPermissionActivity.dismissPending(grantId)
                     getSystemService(NotificationManager::class.java).cancel(GRANT_NOTIFICATION_ID)
                 }
                 usedNotification = true
             }
 
             try {
-                kotlinx.coroutines.withTimeoutOrNull(GRANT_DIALOG_TIMEOUT_MS) { deferred.await() }
-                    ?: GrantDecision.Timeout.also { Log.i(TAG, "Grant dialog timed out") }
+                // An answer already given survives the client leaving at the same moment (see awaitDecision).
+                awaitDecision(deferred, dialogTimeoutMs)
+                    .also { if (it == GrantDecision.Timeout) Log.i(TAG, "Grant dialog timed out") }
             } finally {
                 // Answered through the dialog, the notification's own button or not at all: the
                 // notification has served its purpose in every case.
-                if (usedNotification) getSystemService(NotificationManager::class.java).cancel(GRANT_NOTIFICATION_ID)
+                if (usedNotification) {
+                    PendingGrants.release(grantId)
+                    getSystemService(NotificationManager::class.java).cancel(GRANT_NOTIFICATION_ID)
+                }
                 // Unanswered — timed out, or the requesting client went away (its request was
                 // cancelled): don't leave a dialog behind that no longer leads anywhere.
                 if (!deferred.isCompleted) {
@@ -239,6 +253,8 @@ class HalService : Service() {
                 }
             }
         )
+
+        this.authManager = authManager
 
         // 3. EventBus
         val eventBus = EventBus()
@@ -455,6 +471,8 @@ class HalService : Service() {
         Companion.experimentalConfig = null
         Companion.interfacePreferenceConfig = null
         Companion.serverConfig = null
+        // No consent dialog may outlive the service: queued requests are refused, the visible one dismissed.
+        authManager?.close()
         // onCreate may have given up part way (failed bind), so some of these were never assigned.
         if (::transportRegistry.isInitialized) transportRegistry.stopAll()
         val transportsStoppedAt = SystemClock.elapsedRealtime()

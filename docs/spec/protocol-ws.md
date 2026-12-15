@@ -14,6 +14,14 @@ Bez klucza (triggeruje dialog):
 ```json
 {"id":"1","type":"requestToken","clientId":"my-pos"}
 ```
+Opcjonalne `requestedPermissions` (niepusta tablica niepustych napisów; duplikaty są usuwane) zawęża żądany
+zakres; brak pola = wszystko, co może przyznać klucz lub użytkownik. Pole złego typu, pusta tablica lub
+nieprawidłowe elementy dają błąd `bad_request` (ta sama reguła na wszystkich transportach). Treść żądania serwer buduje serializatorem JSON, więc dowolne znaki w
+`clientId` / `serviceKey` są bezpieczne. Równoległe prośby o zgodę są kolejkowane i deduplikowane
+(patrz `auth.md`).
+```json
+{"id":"1","type":"requestToken","clientId":"my-pos","requestedPermissions":["printer.print"]}
+```
 
 **Authenticate (po otrzymaniu tokenu):**
 ```json

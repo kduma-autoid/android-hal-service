@@ -36,4 +36,12 @@ dependencies {
     implementation(project(":service:transport:transport-core"))
     implementation(libs.androidx.appcompat)
     implementation(libs.kotlinx.coroutines.core)
+    implementation(libs.kotlinx.serialization.json)
+
+    testImplementation(libs.junit.jupiter)
+    testImplementation(libs.kotlin.test)
+}
+
+tasks.withType<Test> {
+    useJUnitPlatform()
 }

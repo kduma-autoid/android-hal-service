@@ -1,6 +1,8 @@
 package dev.duma.android.hal.service.auth
 
 import dev.duma.android.hal.transport.core.CallerContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.security.SecureRandom
 
 /**
@@ -63,6 +65,28 @@ class TokenManager(
         dao.insert(entity)
         return entity
     }
+
+    /**
+     * "Find a valid grant, otherwise create one" as a single step. Without it two concurrent identical
+     * requests could both find nothing and both insert, leaving duplicate rows. The lock is per manager
+     * (the service has exactly one) and only guards token issuing, which is rare and quick.
+     *
+     * [duration] is used only when a token has to be created; an existing sufficient grant is returned as is.
+     */
+    suspend fun findOrCreateToken(
+        clientId: String,
+        permissions: List<String>,
+        grantedBy: String,
+        duration: String,
+        boundPackageName: String?,
+        boundCertHash: String?,
+        boundOrigin: String?
+    ): TokenEntity = issueLock.withLock {
+        findExistingToken(clientId, grantedBy, permissions, boundPackageName, boundCertHash, boundOrigin)
+            ?: createToken(clientId, permissions, grantedBy, duration, boundPackageName, boundCertHash, boundOrigin)
+    }
+
+    private val issueLock = Mutex()
 
     suspend fun validateToken(token: String, callerContext: CallerContext): TokenEntity? {
         val entity = dao.getByToken(token) ?: return null
