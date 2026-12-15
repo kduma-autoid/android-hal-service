@@ -33,6 +33,7 @@ class HardwareViewModelTest {
         override fun setExperimental(pluginId: String, enabled: Boolean) { calls += "exp $pluginId=$enabled" }
         override fun setProviderEnabled(interfaceId: String, pluginId: String, enabled: Boolean) { calls += "enable $interfaceId/$pluginId=$enabled" }
         override fun moveProvider(interfaceId: String, pluginId: String, delta: Int) { calls += "move $interfaceId/$pluginId $delta" }
+        override fun setImplementation(pluginId: String, choice: ImplementationChoice) { calls += "impl $pluginId=$choice" }
     }
 
     private val dispatcher = StandardTestDispatcher()
@@ -93,12 +94,17 @@ class HardwareViewModelTest {
         vm.moveProvider("printer", "bt", -1)
         vm.setExperimental("kiosk", true)
         vm.setPluginSetting("ss", "dataMode", false)
+        vm.setImplementation("sunmi.printer", ImplementationChoice.Specific("com.pos/.Svc"))
+        vm.setImplementation("sunmi.printer", ImplementationChoice.Automatic)
         advanceTimeBy(10)
         assertEquals(
-            listOf("enable printer/usb=false", "move printer/bt -1", "exp kiosk=true", "setting ss/dataMode=false"),
+            listOf(
+                "enable printer/usb=false", "move printer/bt -1", "exp kiosk=true", "setting ss/dataMode=false",
+                "impl sunmi.printer=Specific(sourceId=com.pos/.Svc)", "impl sunmi.printer=Automatic",
+            ),
             backend.calls,
         )
-        assertEquals(4, changed)
+        assertEquals(6, changed)
     }
 
     @Test fun `quick writes run one after another, in order`() {

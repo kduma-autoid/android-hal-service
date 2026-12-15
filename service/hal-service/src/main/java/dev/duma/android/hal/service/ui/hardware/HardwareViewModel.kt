@@ -77,6 +77,8 @@ class HardwareViewModel(
 
     fun moveProvider(interfaceId: String, pluginId: String, delta: Int) = write { backend.moveProvider(interfaceId, pluginId, delta) }
 
+    fun setImplementation(pluginId: String, choice: ImplementationChoice) = write { backend.setImplementation(pluginId, choice) }
+
     /**
      * Writes are read-modify-write on the registry (a move reads the provider list and writes the new order), so
      * they run one after another, in the order they were made; two quick moves would otherwise read the same list.

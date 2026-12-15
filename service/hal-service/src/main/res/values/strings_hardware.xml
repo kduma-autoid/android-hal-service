@@ -217,4 +217,38 @@
     <string name="hw_collapse">Collapse</string>
     <string name="hw_if_group_available">Available · %1$d</string>
     <string name="hw_if_group_unavailable">Unavailable on this device · %1$d</string>
+
+    <!-- Implementation source (plugin detail, Overview) -->
+    <string name="hw_source_app_embedded">In app</string>
+    <string name="hw_plugin_app_embedded_cd">Plugin built into an app</string>
+    <string name="hw_about_embedded_app">App with a built-in plugin</string>
+    <string name="hw_impl_title">Implementation source</string>
+    <string name="hw_impl_auto">Automatic — newest version</string>
+    <string name="hw_impl_auto_now">Now: %1$s</string>
+    <string name="hw_impl_auto_none">No implementation can serve right now</string>
+    <string name="hw_impl_builtin_name">HAL Service</string>
+    <string name="hw_impl_version">v%1$s</string>
+    <string name="hw_impl_source_builtin">Built into HAL Service</string>
+    <string name="hw_impl_source_external">External plugin</string>
+    <string name="hw_impl_source_app">Built into app</string>
+    <string name="hw_impl_active">Currently used</string>
+    <string name="hw_impl_state_inspecting">Inspecting…</string>
+    <string name="hw_impl_state_standby">Standby</string>
+    <string name="hw_impl_state_missing">Not installed</string>
+    <string name="hw_impl_state_failed">Failed</string>
+    <string name="hw_impl_state_incompatible">Contract incompatible</string>
+    <string name="hw_impl_state_not_connected">Not connected</string>
+    <string name="hw_impl_pref_unavailable_title">Preferred implementation unavailable</string>
+    <string name="hw_impl_pref_unavailable_body">Using %1$s for now. HAL returns to the preferred one automatically when it can serve again.</string>
+    <string name="hw_impl_pref_unavailable_none">No other implementation can serve either. HAL returns to the preferred one automatically when it can serve again.</string>
+    <string name="hw_impl_reason">Why this one: %1$s</string>
+    <string name="hw_impl_reason_none">no implementation can serve</string>
+    <string name="hw_impl_reason_only">the only usable implementation</string>
+    <string name="hw_impl_reason_preferred">chosen by you</string>
+    <string name="hw_impl_reason_newest_build">newest build</string>
+    <string name="hw_impl_reason_build_metadata">it has build information and the others do not</string>
+    <string name="hw_impl_reason_legacy_version">highest plugin version (no build information)</string>
+    <string name="hw_impl_reason_source_priority">same build; HAL Service goes before external plugins, and those before apps</string>
+    <string name="hw_impl_reason_source_id">same build and source; ordered by identifier</string>
+    <string name="hw_impl_hint_ineligible">You can also choose an implementation that cannot serve now. HAL remembers it and switches to it as soon as it can; choosing a failed one tries it again.</string>
 </resources>

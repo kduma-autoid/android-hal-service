@@ -18,6 +18,7 @@ import dev.duma.android.hal.contract.PluginSetting
 import dev.duma.android.hal.service.config.ExperimentalConfig
 import dev.duma.android.hal.service.config.InterfacePreferenceConfig
 import dev.duma.android.hal.service.config.PluginSettingsConfig
+import dev.duma.android.hal.routing.PluginSource
 import dev.duma.android.hal.service.plugin.PluginRegistry
 
 /** A plugin described by data, so a test reads like the device it models. */
@@ -83,6 +84,9 @@ class FakeHardware(context: Context) {
     fun builtIn(p: FakePlugin) = apply { registry.registerBuiltIn(p) }
     fun external(p: FakePlugin, pkg: String = "dev.duma.bundle.${p.pluginId}") = apply { registry.registerExternal(p, pkg) }
 
+    /** A candidate of the same plugin id served by an app that embeds the SDK. */
+    fun appEmbedded(p: FakePlugin, pkg: String) = apply { registry.registerExternal(p, pkg, source = PluginSource.APP_EMBEDDED) }
+
     fun lists() = mapper.readLists()!!
     fun plugin(id: String) = (mapper.readPlugin(id) as DetailState.Ready).value
     fun iface(id: String) = (mapper.readInterface(id) as DetailState.Ready).value
@@ -127,6 +131,21 @@ class FakeHardware(context: Context) {
             builtIn(printerProvider("sunmi.label", "Sunmi Label Printer", 1, 5, supported = false))
             registry.setPluginAvailability("legacy.printer", false)
             registry.setInterfaceEnabled("printer", "usb.printer", false)
+        }
+
+        const val SUNMI_PRINTER = "sunmi.printerx.printer"
+
+        /** The sourceId the registry gives an external or app-embedded [p] registered under [pkg]. */
+        fun sourceIdOf(pkg: String, p: FakePlugin) = "$pkg/${p.javaClass.name}"
+
+        fun implementationOf(version: Int, build: Long?) = FakePlugin(SUNMI_PRINTER, "Sunmi Printer", version, groups = listOf(DescriptorGroup(methods = listOf(method("$SUNMI_PRINTER.print")))), buildCode = build)
+
+        /** Plan 5.3: one plugin id offered by HAL Service (v17), a bundle (v19), an app (v21) and a second app (v18). */
+        fun FakeHardware.printerImplementations() = apply {
+            builtIn(implementationOf(17, 17))
+            external(implementationOf(19, 19), "com.sunmi.bundle")
+            appEmbedded(implementationOf(21, 21), "com.example.pos")
+            appEmbedded(implementationOf(18, 18), "com.example.warehouse")
         }
 
         fun ss2222() = FakePlugin(
