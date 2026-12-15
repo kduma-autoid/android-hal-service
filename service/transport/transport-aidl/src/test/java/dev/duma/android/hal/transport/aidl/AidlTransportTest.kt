@@ -218,10 +218,12 @@ class AidlTransportTest {
     @Test
     fun `interface provider travels in the reply`() {
         val h = Harness()
-        h.handler.execute = { _, _, _ -> CommandResult.Success("""{"ok":1}""", provider = "printer.x") }
+        h.handler.execute = { _, _, _ -> CommandResult.Success("""{"ok":1}""", provider = "printer.x").withSourceId("com.vendor/.Printer") }
         val (s, cb) = h.authenticated("t")
         s.execute(2, "printer.print", null)
-        assertEquals("printer.x", cb.replyFor(2).provider)
+        val reply = cb.replyFor(2)
+        assertEquals("printer.x", reply.provider)
+        assertEquals("com.vendor/.Printer", reply.sourceId)
     }
 
     @Test
@@ -229,7 +231,9 @@ class AidlTransportTest {
         val h = Harness()
         val gate = CompletableDeferred<Unit>()
         val finished = CountDownLatch(1)
+        val started = CountDownLatch(1)
         h.handler.execute = { _, _, _ ->
+            started.countDown()
             // Ignores cancellation on purpose: the result arrives after the cancel.
             withContext(NonCancellable) { gate.await() }
             finished.countDown()
@@ -238,6 +242,9 @@ class AidlTransportTest {
         val (s, cb) = h.authenticated("t")
         s.execute(5, "m", null)
         waitUntil { s.pendingRequestCount == 1 }
+        // "Registered" is not "running": a cancel that beats the handler's start cancels the job before it ever runs
+        // (correct, but then there is no late result to drop). Wait for the handler so the test is about the late result.
+        assertTrue(started.await(5, TimeUnit.SECONDS))
         s.cancel(5)
         val r = cb.replyFor(5)
         assertFalse(r.ok)
@@ -246,13 +253,37 @@ class AidlTransportTest {
         gate.complete(Unit)
         assertTrue(finished.await(5, TimeUnit.SECONDS))
         waitUntil { s.pendingRequestCount == 0 }
-        Thread.sleep(100)
-        assertEquals(1, cb.allReplies.count { it.requestId == 5L })
+        // The late result has been produced; give it ample time to (wrongly) arrive, polling instead of one sleep.
+        val until = System.currentTimeMillis() + 400
+        while (System.currentTimeMillis() < until) {
+            assertEquals(1, cb.allReplies.count { it.requestId == 5L }, "a late result must be dropped")
+            Thread.sleep(20)
+        }
         // cancelling something finished/unknown is a no-op
         s.cancel(5)
         s.cancel(999)
         Thread.sleep(50)
         assertEquals(1, cb.allReplies.size - 1 /* authenticate */)
+    }
+
+    @Test
+    fun `cancel before the handler starts replies cancelled once and never runs the handler`() {
+        val h = Harness()
+        val handlerRan = java.util.concurrent.atomic.AtomicBoolean(false)
+        h.handler.execute = { _, _, _ -> handlerRan.set(true); CommandResult.Success("{}") }
+        val (s, cb) = h.authenticated("t")
+        // Hold the control queue so the request cannot reach the handler: it waits for an earlier control op.
+        h.handler.validateDelayMs = 600
+        s.authenticate(3, "t")
+        s.execute(5, "m", null)
+        s.cancel(5)
+        val r = cb.replyFor(5)
+        assertEquals(HalProtocol.ERROR_CANCELLED, r.code)
+        waitUntil { s.pendingRequestCount == 0 || cb.allReplies.any { it.requestId == 3L } }
+        Thread.sleep(800)
+        assertEquals(1, cb.allReplies.count { it.requestId == 5L })
+        assertEquals(0, s.pendingRequestCount)
+        assertFalse(handlerRan.get(), "the handler body must not have run")
     }
 
     @Test

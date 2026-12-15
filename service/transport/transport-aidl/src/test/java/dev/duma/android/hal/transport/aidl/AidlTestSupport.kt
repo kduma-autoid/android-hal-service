@@ -17,7 +17,7 @@ import java.util.concurrent.LinkedBlockingQueue
 import java.util.concurrent.TimeUnit
 
 /** A reply as the client saw it, with the body already read (the service closes payloads after the call). */
-data class Reply(val requestId: Long, val ok: Boolean, val body: String?, val code: String?, val provider: String?, val message: String? = null)
+data class Reply(val requestId: Long, val ok: Boolean, val body: String?, val code: String?, val provider: String?, val message: String? = null, val sourceId: String? = null)
 
 data class EventRecord(val name: String, val data: String?, val source: String)
 
@@ -55,7 +55,7 @@ open class FakeCallback : IHalCallback.Stub() {
         val received = viaParcel(response, HalResponse.CREATOR)
         response.close() // Robolectric: only one of the original and the copy can work; the service closes it again, harmlessly
         val body = received.result?.readUtf8()
-        val r = Reply(requestId, response.ok, body, response.errorCode, response.provider, response.errorMessage)
+        val r = Reply(requestId, response.ok, body, response.errorCode, response.provider, response.errorMessage, response.sourceId)
         allReplies.add(r)
         replies.add(r)
     }

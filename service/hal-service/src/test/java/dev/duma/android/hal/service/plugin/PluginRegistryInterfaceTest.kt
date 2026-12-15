@@ -871,4 +871,171 @@ class PluginRegistryInterfaceTest {
         assertEquals(setOf("fan"), registry.heldInterfaces("com.vendor.fan"))
         assertEquals(listOf("fan"), registry.advertisedDefinitions("com.vendor.fan"))
     }
+
+    // ---- sourceId of the serving implementation (E2E-DEFECT-1) ----------------------------------
+
+    /** A built-in provider whose call runs [during] before it answers, to switch the slot mid-call. */
+    private class SwitchingProvider(override val pluginId: String, private val during: () -> Unit) : HalPlugin {
+        override val version = 1
+        override fun isSupported() = true
+        override fun getCapabilities(): List<String> = listOf(pluginId)
+        override fun getDescriptor() = PluginDescriptor(
+            pluginId = pluginId, name = pluginId, version = version,
+            capabilities = getCapabilities(), groups = emptyList(),
+            interfaces = listOf(InterfaceBinding("light", priority = 100))
+        )
+        override fun initialize(pluginContext: PluginContext) {}
+        override suspend fun execute(method: String, params: String): CommandResult {
+            during()
+            return CommandResult.Success("""{"who":"builtin"}""")
+        }
+        override fun setEventCallback(callback: HalPluginEventCallback?) {}
+    }
+
+    @Test
+    fun `an interface call names the built-in implementation that served it`() = runTest {
+        val registry = PluginRegistry()
+        registry.registerBuiltIn(FakeDefiner(lightContract))
+        val high = FakeProvider("p.high", InterfaceBinding("light", priority = 100), body = "{}")
+        val low = FakeProvider("p.low", InterfaceBinding("light", priority = 10), body = "{}")
+        registry.registerBuiltIn(high)
+        registry.registerBuiltIn(low)
+
+        val default = registry.executeInterface("light", null, "light.on", "{}") as CommandResult.Success
+        assertEquals(PluginRegistry.builtInSourceId(high), default.sourceId)
+        val pinned = registry.executeInterface("light", "p.low", "light.on", "{}") as CommandResult.Success
+        assertEquals(PluginRegistry.builtInSourceId(low), pinned.sourceId)
+    }
+
+    @Test
+    fun `an interface call served by an external provider names its component`() = runTest {
+        val registry = registryWithProviders()
+        assertTrue(registry.registerExternal(FakeRemote("ext.light"), "com.vendor.light", "com.vendor.light.LightService"))
+
+        val result = registry.executeInterface("light", "ext.light", "light.on", "{}") as CommandResult.Success
+        assertEquals("com.vendor.light/.LightService", result.sourceId)
+        assertEquals("ext.light", result.provider)
+    }
+
+    @Test
+    fun `a descriptor-listed native call is labelled and refused calls are failures`() = runTest {
+        val registry = registryWithProviders()
+        val native = NativeCap(1, "only")
+        registry.registerBuiltIn(native)
+
+        val ok = registry.executeOnPlugin("native.cap.go", "{}") as CommandResult.Success
+        assertEquals(PluginRegistry.builtInSourceId(native), ok.sourceId)
+        // A Failure has no sourceId field at all (CommandResult level; toHalResponse() is internal to transport-aidl,
+        // whose own test checks that a failure maps to a response without one).
+        assertTrue(registry.executeOnPlugin("native.cap.other", "{}") is CommandResult.Failure)
+        assertTrue(registry.executeInterface("light", "nobody", "light.on", "{}") is CommandResult.Failure)
+    }
+
+    @Test
+    fun `a native method call names the implementation that served it`() = runTest {
+        val registry = PluginRegistry()
+        val plugin = object : HalPlugin {
+            override val pluginId = "native.cap"
+            override val version = 1
+            override fun isSupported() = true
+            override fun getCapabilities(): List<String> = listOf("native.cap")
+            override fun getDescriptor() = PluginDescriptor(
+                pluginId = pluginId, name = pluginId, version = version,
+                capabilities = getCapabilities(),
+                groups = listOf(dev.duma.android.hal.contract.DescriptorGroup(
+                    methods = listOf(MethodDescriptor("native.cap.go", "go", "native.cap", exampleParameters = "{}", exampleOutput = "{}"))
+                ))
+            )
+            override fun initialize(pluginContext: PluginContext) {}
+            override suspend fun execute(method: String, params: String) = CommandResult.Success("{}")
+            override fun setEventCallback(callback: HalPluginEventCallback?) {}
+        }
+        registry.registerBuiltIn(plugin)
+
+        val result = registry.executeOnPlugin("native.cap.go", "{}") as CommandResult.Success
+        assertEquals(PluginRegistry.builtInSourceId(plugin), result.sourceId)
+    }
+
+    @Test
+    fun `a switch during the call does not relabel the response`() = runTest {
+        val registry = PluginRegistry()
+        registry.registerBuiltIn(FakeDefiner(lightContract))
+        lateinit var registryRef: PluginRegistry
+        registryRef = registry
+        val switching = SwitchingProvider("p.sw") {
+            registryRef.registerExternal(FakeRemote("p.sw", ver = 2), "com.vendor.sw", "com.vendor.sw.Service")
+        }
+        registry.registerBuiltIn(switching)
+
+        val result = registry.executeInterface("light", null, "light.on", "{}") as CommandResult.Success
+        assertEquals(PluginRegistry.builtInSourceId(switching), result.sourceId)
+        // The slot did switch; the next call is served, and labelled, by the new implementation.
+        assertEquals("com.vendor.sw/.Service", registry.getImplementation("p.sw")?.sourceId)
+        val next = registry.executeInterface("light", null, "light.on", "{}") as CommandResult.Success
+        assertEquals("com.vendor.sw/.Service", next.sourceId)
+    }
+
+    private class NativeCap(
+        override val version: Int,
+        private val tag: String,
+        private val onExecute: suspend () -> Unit = {}
+    ) : HalPlugin {
+        override val pluginId = "native.cap"
+        override fun isSupported() = true
+        override fun getCapabilities(): List<String> = listOf("native.cap")
+        override fun getDescriptor() = PluginDescriptor(
+            pluginId = pluginId, name = pluginId, version = version,
+            capabilities = getCapabilities(),
+            groups = listOf(dev.duma.android.hal.contract.DescriptorGroup(
+                methods = listOf(MethodDescriptor("native.cap.go", "go", "native.cap", exampleParameters = "{}", exampleOutput = "{}"))
+            ))
+        )
+        override fun initialize(pluginContext: PluginContext) {}
+        override suspend fun execute(method: String, params: String): CommandResult {
+            onExecute()
+            return CommandResult.Success("""{"who":"$tag"}""")
+        }
+        override fun setEventCallback(callback: HalPluginEventCallback?) {}
+    }
+
+    @Test
+    fun `a native call swapped out while it runs is labelled with the instance that ran`() {
+        val registry = PluginRegistry()
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val old = NativeCap(1, "old") {
+            started.countDown()
+            check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        }
+        registry.registerBuiltIn(old)
+
+        var result: CommandResult? = null
+        val caller = Thread { result = kotlinx.coroutines.runBlocking { registry.executeOnPlugin("native.cap.go", "{}") } }
+        caller.start()
+        assertTrue(started.await(10, java.util.concurrent.TimeUnit.SECONDS))
+
+        // The slot is taken over while the old instance is still executing the call.
+        assertTrue(registry.registerExternal(NativeCap(2, "new"), "com.vendor.cap", "com.vendor.cap.Service"))
+        assertEquals("com.vendor.cap/.Service", registry.getImplementation("native.cap")?.sourceId)
+        release.countDown()
+        caller.join(10_000)
+
+        val ran = result as CommandResult.Success
+        assertEquals("""{"who":"old"}""", ran.body)
+        assertEquals(PluginRegistry.builtInSourceId(old), ran.sourceId)
+
+        // A call made after the swap goes to the new instance and says so.
+        val next = kotlinx.coroutines.runBlocking { registry.executeOnPlugin("native.cap.go", "{}") } as CommandResult.Success
+        assertEquals("""{"who":"new"}""", next.body)
+        assertEquals("com.vendor.cap/.Service", next.sourceId)
+    }
+
+    @Test
+    fun `a native call to a plugin that was unregistered is not found`() = runTest {
+        val registry = PluginRegistry()
+        val plugin = NativeCap(1, "only")
+        assertTrue(registry.registerExternal(plugin, "com.vendor.cap", "com.vendor.cap.Service"))
+        registry.unregisterExternal(plugin)
+        assertTrue(registry.executeOnPlugin("native.cap.go", "{}") is CommandResult.Failure)
+    }
 }

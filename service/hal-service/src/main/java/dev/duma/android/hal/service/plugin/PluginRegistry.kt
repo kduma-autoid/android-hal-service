@@ -1536,8 +1536,21 @@ class PluginRegistry {
         return null
     }
 
+    /**
+     * The plugin handling [method] together with the sourceId of its active candidate, resolved in ONE critical
+     * section ([availabilityLock], which every slot swap and deactivation holds). The instance a call is dispatched to
+     * and the label it gets therefore always belong together, however the slot changes afterwards. The `?: return null`
+     * for an instance that is not the live one of its slot is defensive: deactivation already unindexes the capability
+     * under this same lock, so it is not expected to be reachable.
+     */
+    private fun resolveNative(method: String): Pair<HalPlugin, String?>? = synchronized(availabilityLock) {
+        val plugin = findForMethod(method) ?: return null
+        val id = plugins.entries.firstOrNull { it.value === plugin }?.key ?: return null
+        plugin to activeSource[id]
+    }
+
     suspend fun executeOnPlugin(method: String, params: String): CommandResult {
-        val plugin = findForMethod(method)
+        val (plugin, sourceId) = resolveNative(method)
             ?: return CommandResult.notFound("No plugin handles method: $method")
         // The descriptor is the single source of truth for what is invocable. Methods absent from a
         // plugin's (possibly stability-filtered) descriptor — e.g. experimental methods stripped in a
@@ -1545,7 +1558,9 @@ class PluginRegistry {
         if (plugin.getDescriptor().allMethods.none { it.name == method }) {
             return CommandResult.unsupportedMethod(method)
         }
-        return plugin.execute(method, params)
+        // Dispatched to exactly the instance resolved above, and labelled with its sourceId.
+        val result = plugin.execute(method, params)
+        return if (result is CommandResult.Success) result.withSourceId(sourceId) else result
     }
 
     fun getMethodDescriptor(method: String): MethodDescriptor? {
@@ -1791,8 +1806,12 @@ class PluginRegistry {
                 else "No provider available for interface: $interfaceId"
             )
         }
-        val plugin = plugins[chosen.pluginId]
-            ?: return CommandResult.unavailable("No provider available for interface: $interfaceId")
+        // Plugin and its sourceId are captured under one lock: they name the implementation that serves
+        // this call even if the slot switches while it runs.
+        val (plugin, servedBy) = synchronized(availabilityLock) {
+            val p = plugins[chosen.pluginId]
+            if (p == null) null else p to activeSource[chosen.pluginId]
+        } ?: return CommandResult.unavailable("No provider available for interface: $interfaceId")
         // Method-level feature gate: if the method is gated by an interface feature (feature.methods),
         // the resolved provider must advertise it. Parameter-level features (features with no `methods`,
         // e.g. a "timeout" option) are NOT enforced here — the core forwards params opaquely, so the
@@ -1810,7 +1829,7 @@ class PluginRegistry {
         // Report which provider actually handled the call (resolved default, or the pinned one),
         // exposed in the response header so clients don't have to rely on the plugin echoing it.
         val result = plugin.execute(method, params)
-        return if (result is CommandResult.Success) result.copy(provider = chosen.pluginId) else result
+        return if (result is CommandResult.Success) result.copy(provider = chosen.pluginId).withSourceId(servedBy) else result
     }
 
     fun allCapabilities(): List<String> {

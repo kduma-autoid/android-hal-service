@@ -10,6 +10,19 @@ sealed class CommandResult : Parcelable {
      *   Delivered in the response header, not merged into [body]. Null for native/system methods.
      */
     data class Success(val body: String? = null, val provider: String? = null) : CommandResult() {
+        /**
+         * The implementation (sourceId of the active candidate: component short name, or `builtin:<class>`) that
+         * actually served the call. Set by HAL when it dispatches ([withSourceId]), never by a plugin, and delivered
+         * in the response header as `HalResponse.sourceId`. Null for `system.*` methods. It lives outside the
+         * constructor, `equals`, `copy` and the parcel on purpose, so the binary signatures of `Success` and the
+         * plugin-to-HAL parcel format stay exactly as published.
+         */
+        var sourceId: String? = null
+            private set
+
+        /** A copy of this result labelled with the implementation that served it. */
+        fun withSourceId(id: String?): Success = copy().also { it.sourceId = id }
+
         override fun writeToParcel(parcel: Parcel, flags: Int) {
             parcel.writeInt(0) // type tag
             parcel.writeString(body)
