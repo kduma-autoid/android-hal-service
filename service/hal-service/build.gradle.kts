@@ -116,6 +116,8 @@ androidComponents {
 dependencies {
     // Project modules - core
     implementation(project(":service:hal-contract"))
+    // Candidate selection and provider ordering shared with the client SDK (plan sections 5 and 6).
+    implementation(project(":shared:hal-routing-core"))
     implementation(project(":service:transport:transport-core"))
     implementation(project(":service:transport:transport-ktor-core"))
 

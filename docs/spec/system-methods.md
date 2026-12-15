@@ -23,8 +23,14 @@ Status usługi. Wymaga tokenu.
 ← {
     "uptime": 3600,
     "plugins": {
-      "sunmi.printer": {"version":1,"capabilities":["sunmi.printer"],"type":"built_in","connected":true},
-      "sunmi.scanner.inner": {"version":1,"capabilities":["sunmi.scanner.inner"],"type":"built_in","connected":true}
+      "sunmi.printer": {
+        "version":1,"capabilities":["sunmi.printer"],"source":"built_in",
+        "implementation": {"source":"built_in","sourceId":"builtin:dev.duma.android.hal.plugins.sunmi.printer.SunmiPrinterPlugin","buildVersionCode":20,"buildVersionName":"0.0.17"}
+      },
+      "vendor.thing": {
+        "version":1,"capabilities":["vendor.thing"],"source":"external","package":"com.vendor.bundle",
+        "implementation": {"source":"external","sourceId":"com.vendor.bundle/.PluginService","packageName":"com.vendor.bundle","buildVersionCode":21,"buildVersionName":"0.0.18"}
+      }
     },
     "transports": {
       "aidl": {"running":true,"toggleable":false},
@@ -36,6 +42,16 @@ Status usługi. Wymaga tokenu.
     "tokens": {"active":5,"expired_cleaned":12}
   }
 ```
+
+Obiekt `implementation` (w `system.status` i w każdym deskryptorze `system.describe`) opisuje **aktywną
+implementację** pluginu — to, która kopia go obsługuje (patrz [`plugin-sources.md`](plugin-sources.md)):
+
+| Pole | Znaczenie |
+|------|-----------|
+| `source` | `built_in`, `external` albo `app_embedded` |
+| `sourceId` | identyfikator implementacji: `builtin:<klasa>` albo `ComponentName.flattenToShortString()` |
+| `packageName` | pakiet aplikacji (brak dla `built_in`) |
+| `buildVersionCode`, `buildVersionName` | wydanie biblioteki pluginu; pola pomijane, gdy implementacja nie niesie metadanych |
 
 HTTP: `GET /api/status` (z Bearer)
 
@@ -52,6 +68,7 @@ Wymaga tokenu. Klient widzi tylko metody/eventy do których ma uprawnienia.
         "pluginId": "sunmi.printer",
         "version": 1,
         "capabilities": ["sunmi.printer"],
+        "implementation": {"source":"built_in","sourceId":"builtin:dev.duma.android.hal.plugins.sunmi.printer.SunmiPrinterPlugin","buildVersionCode":20,"buildVersionName":"0.0.17"},
         "methods": [
           {"name":"sunmi.printer.print","description":"Print receipt","permission":"sunmi.printer"},
           {"name":"sunmi.printer.status","description":"Get status","permission":"sunmi.printer"}
@@ -113,8 +130,14 @@ odczytać ponownie (demo robi to w `useSystemChanges`).
 | `change` | Kiedy | `available` |
 |----------|-------|-------------|
 | `availability` | hot-plug: plugin wywołał `setPluginAvailable` ze zmienioną wartością | nowa wartość |
-| `connected` | podpiął się plugin zewnętrzny (bundle APK), także wypierając wbudowany o tym samym id | `true` (`false`, gdy plugin nie jest wspierany na urządzeniu) |
-| `disconnected` | plugin zewnętrzny zniknął (proces padł, aplikacja wyłączona/aktualizowana) | `true`, jeśli wrócił wbudowany plugin o tym id; inaczej `false` |
+| `connected` | pierwsza implementacja pluginu spoza HAL (bundle APK lub aplikacja) zaczęła go obsługiwać, a wcześniej nikt tego nie robił; także plugin niewspierany na urządzeniu, który właśnie się pojawił na liście | `true` (`false` dla niewspieranego) |
+| `disconnected` | ostatnia implementacja pluginu zniknęła (proces padł i nie ma zastępstwa, aplikacja wyłączona/usunięta) | `false` |
+| `implementation` | aktywna implementacja zmieniła się na inną (nowsze wydanie, preferencja użytkownika, awaria lub powrót poprzedniej); payload ma dodatkowe pole `sourceId` nowej implementacji | `true`, o ile plugin nie jest logicznie niedostępny |
+
+Zmiana semantyki: przełączenie między implementacjami (np. bundle wypiera wbudowany plugin albo po
+jego odejściu wbudowany wraca) to teraz zawsze `implementation`, a nie `connected` / `disconnected` —
+te dwa oznaczają wyłącznie pojawienie się pierwszej i zniknięcie ostatniej implementacji. Kandydat,
+który przegrał wybór albo jest dopiero sprawdzany, nie emituje niczego.
 
 Rejestracja przy starcie serwisu nie emituje eventów — nie ma jeszcze klientów.
 

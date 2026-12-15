@@ -1,7 +1,11 @@
 package dev.duma.android.hal.service.plugin
 
+import dev.duma.android.hal.routing.PluginSource
 import android.app.Application
 import android.content.ComponentName
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.ServiceConnection
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.ApplicationInfo
@@ -40,7 +44,9 @@ class PluginRegistryDiscoveryTest {
     private val pkg = "com.vendor.bundle"
     private val component = ComponentName(pkg, "$pkg.PluginService")
 
-    private class BundlePlugin(override val version: Int = 1) : HalPlugin {
+    private class BundlePlugin(override val version: Int = 1, build: Long? = null) : HalPlugin {
+        override val buildInfo: dev.duma.android.hal.contract.PluginBuildInfo? =
+            build?.let { dev.duma.android.hal.contract.PluginBuildInfo(it, "b$it") }
         override val pluginId = "vendor.thing"
         override fun isSupported() = true
         override fun getCapabilities() = listOf(pluginId)
@@ -98,7 +104,7 @@ class PluginRegistryDiscoveryTest {
         broadcast(Intent.ACTION_PACKAGE_ADDED)
 
         assertEquals(1, versionOfRegistered())
-        assertEquals(PluginRegistry.PluginSource.EXTERNAL, registry.getPluginInfo("vendor.thing")?.source)
+        assertEquals(PluginSource.EXTERNAL, registry.getPluginInfo("vendor.thing")?.source)
     }
 
     @Test
@@ -182,5 +188,151 @@ class PluginRegistryDiscoveryTest {
 
         registry.disconnectAll(app)
         assertEquals(0, registry.bundleStates.snapshot().size)
+    }
+
+    /** Installs a second/third app serving the same plugin id. */
+    private fun installApp(pkg2: String, build: Long, source: String? = null, supported: Boolean = true, meta: Map<String, String> = emptyMap()): ComponentName {
+        val c = ComponentName(pkg2, "$pkg2.PluginService")
+        val pm = shadowOf(app.packageManager)
+        pm.addOrUpdateService(ServiceInfo().apply {
+            packageName = pkg2
+            name = c.className
+            exported = true
+            metaData = Bundle().apply {
+                putString("plugin.id", "vendor.thing")
+                source?.let { putString("plugin.source", it) }
+                meta.forEach { (k, v) -> putString(k, v) }
+            }
+            applicationInfo = ApplicationInfo().apply { packageName = pkg2 }
+        })
+        pm.addIntentFilterForService(c, IntentFilter("dev.duma.android.hal.HARDWARE_PLUGIN"))
+        shadowOf(app).setComponentNameAndServiceForBindServiceForIntent(
+            Intent("dev.duma.android.hal.HARDWARE_PLUGIN").setComponent(c), c, PluginServiceWrapper(BundlePlugin(1, build))
+        )
+        return c
+    }
+
+    private fun activeSource() = registry.getPluginSlot("vendor.thing")?.slot?.activeSourceId
+
+    @Test
+    fun `inspection keeps the winner bound and unbinds the loser`() {
+        val a = installApp("com.a", build = 5)
+        val b = installApp("com.b", build = 9)
+        registry.discoverExternal(app)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(b.flattenToShortString(), activeSource())
+        val loser = registry.getPluginSlot("vendor.thing")!!.slot.candidates.single { it.sourceId == a.flattenToShortString() }
+        assertEquals(dev.duma.android.hal.routing.CandidateState.STANDBY, loser.state)
+        assertEquals(5L, loser.buildVersionCode) // metadata kept
+        assertEquals(BundleBindState.Standby, registry.bundleStates[a]?.state)
+        assertEquals(BundleBindState.Connected, registry.bundleStates[b]?.state)
+        assertEquals(1, shadowOf(app).unboundServiceConnections.size)
+        assertEquals(2, shadowOf(app).boundServiceConnections.size + shadowOf(app).unboundServiceConnections.size)
+    }
+
+    @Test
+    fun `removing the winner rebinds the best standby candidate`() {
+        val a = installApp("com.a", build = 5)
+        val b = installApp("com.b", build = 9)
+        registry.discoverExternal(app)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(b.flattenToShortString(), activeSource())
+
+        shadowOf(app.packageManager).removeService(b)
+        app.sendBroadcast(Intent(Intent.ACTION_PACKAGE_REMOVED, Uri.parse("package:com.b")))
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(a.flattenToShortString(), activeSource())
+        assertEquals(BundleBindState.Connected, registry.bundleStates[a]?.state)
+    }
+
+    @Test
+    fun `plugin source meta-data classifies app-embedded services and records build metadata`() {
+        val c = installApp(
+            "com.app", build = 3, source = "app_embedded",
+            meta = mapOf("plugin.build.versionCode" to "42", "plugin.build.versionName" to "4.2", "plugin.label" to "POS")
+        )
+        registry.discoverExternal(app)
+        // Before the service answers, the manifest values stand in.
+        val before = registry.getPluginSlot("vendor.thing")!!.slot.candidates.single()
+        assertEquals(PluginSource.APP_EMBEDDED, before.source)
+        assertEquals(42L, before.buildVersionCode)
+        assertEquals("POS", before.label)
+        shadowOf(Looper.getMainLooper()).idle()
+        val after = registry.getPluginSlot("vendor.thing")!!.slot.candidates.single()
+        assertEquals(PluginSource.APP_EMBEDDED, after.source)
+        assertEquals(3L, after.buildVersionCode) // the service's own answer wins
+        assertEquals(c.flattenToShortString(), after.sourceId)
+        assertEquals(PluginSource.APP_EMBEDDED, registry.getPluginInfo("vendor.thing")?.source)
+    }
+
+    @Test
+    fun `a service answering to another id than its manifest keeps its binding`() {
+        val c = installApp("com.a", build = 5, meta = mapOf("plugin.id" to "vendor.declared"))
+        registry.discoverExternal(app)
+        shadowOf(Looper.getMainLooper()).idle()
+
+        assertEquals(c.flattenToShortString(), activeSource())
+        assertNull(registry.getPluginSlot("vendor.declared"))
+        assertEquals(1, shadowOf(app).boundServiceConnections.size)
+        assertEquals(0, shadowOf(app).unboundServiceConnections.size)
+
+        // The binding still reports: its death is seen and the slot empties.
+        shadowOf(app).boundServiceConnections.single().onServiceDisconnected(c)
+        assertNull(activeSource())
+    }
+
+    @Test
+    fun `the reserved built-in serves while the winner binds`() {
+        val builtIn = BundlePlugin(1, build = 1)
+        registry.registerBuiltIn(builtIn)
+        val a = installApp("com.a", build = 5)
+        val b = installApp("com.b", build = 9)
+        registry.discoverExternal(app)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(b.flattenToShortString(), activeSource())
+
+        shadowOf(app).boundServiceConnections.single().onServiceDisconnected(b)
+        // com.a wins the ranking but is not bound; the slot is not left empty meanwhile.
+        assertEquals(PluginRegistry.builtInSourceId(builtIn), activeSource())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(a.flattenToShortString(), activeSource())
+    }
+
+    /** A context whose binds are accepted and never answered. */
+    private class SilentContext(base: Context) : ContextWrapper(base) {
+        override fun bindService(service: Intent, conn: ServiceConnection, flags: Int) = true
+        override fun unbindService(conn: ServiceConnection) {}
+    }
+
+    @Test
+    fun `a service that never answers fails after the bind timeout`() {
+        val c = installApp("com.a", build = 5)
+        registry.bindTimeoutMs = 1_000
+        registry.discoverExternal(SilentContext(app))
+        assertEquals(dev.duma.android.hal.routing.CandidateState.INSPECTING, registry.getPluginSlot("vendor.thing")!!.slot.candidates.single().state)
+
+        shadowOf(Looper.getMainLooper()).idleFor(java.time.Duration.ofSeconds(2))
+        val failed = registry.getPluginSlot("vendor.thing")!!.slot.candidates.single()
+        assertEquals(dev.duma.android.hal.routing.CandidateState.FAILED, failed.state)
+        assertEquals("bind timeout", failed.lastError)
+        assertEquals(c.flattenToShortString(), failed.sourceId)
+    }
+
+    @Test
+    fun `selecting a FAILED external candidate binds it again`() {
+        val c = installApp("com.a", build = 5)
+        var refuse = true
+        val flaky = object : ContextWrapper(app) {
+            override fun bindService(service: Intent, conn: ServiceConnection, flags: Int) =
+                if (refuse) false else super.bindService(service, conn, flags)
+        }
+        registry.discoverExternal(flaky)
+        assertEquals(dev.duma.android.hal.routing.CandidateState.FAILED, registry.getPluginSlot("vendor.thing")!!.slot.candidates.single().state)
+
+        refuse = false
+        registry.setPreferredImplementation("vendor.thing", c.flattenToShortString())
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(c.flattenToShortString(), activeSource())
     }
 }

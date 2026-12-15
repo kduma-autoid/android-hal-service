@@ -270,6 +270,22 @@ class ServiceCommandHandlerGateTest {
         }
     }
 
+    @Test
+    fun `status and describe name the active implementation`() = runTest {
+        val handler = handlerFor("*")
+        val status = Json.parseToJsonElement(
+            (handler.execute("t", "system.status", "{}", caller) as CommandResult.Success).body!!
+        ).jsonObject["plugins"]!!.jsonObject["interface.light"]!!.jsonObject["implementation"]!!.jsonObject
+        assertEquals("built_in", status["source"]!!.jsonPrimitive.content)
+        assertTrue(status["sourceId"]!!.jsonPrimitive.content.startsWith("builtin:"))
+        assertFalse(status.containsKey("packageName"))
+
+        val described = Json.parseToJsonElement(
+            (handler.execute("t", "system.describe", "{}", caller) as CommandResult.Success).body!!
+        ).jsonObject["plugins"]!!.jsonArray.map { it.jsonObject }.single { it["pluginId"]!!.jsonPrimitive.content == "interface.light" }
+        assertEquals("built_in", described["implementation"]!!.jsonObject["source"]!!.jsonPrimitive.content)
+    }
+
     // --- a token with no permissions ---
 
     @Test

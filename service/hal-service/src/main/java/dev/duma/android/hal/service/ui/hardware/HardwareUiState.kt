@@ -84,10 +84,11 @@ data class PluginSection(val group: PluginGroup, val items: List<PluginListItem>
 
 /**
  * State of an installed plugin bundle app, by precedence when an app has several services:
- * Failed > Disconnected > Connecting > NoPlugin > Detected > Connected. Problem services only decide
+ * Failed > Disconnected > Connecting > NoPlugin > Detected > Connected > Standby (inspected, another
+ * implementation of its plugin is in use; not a problem). Problem services only decide
  * it when every service has a problem; see [BundleAppUi.problemServices].
  */
-enum class BundleAppState { Failed, Disconnected, Connecting, NoPlugin, Detected, Connected }
+enum class BundleAppState { Failed, Disconnected, Connecting, NoPlugin, Detected, Connected, Standby }
 
 val BundleAppState.isProblem: Boolean
     get() = this == BundleAppState.Failed || this == BundleAppState.Disconnected || this == BundleAppState.NoPlugin

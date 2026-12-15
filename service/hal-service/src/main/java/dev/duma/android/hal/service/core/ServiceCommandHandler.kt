@@ -275,6 +275,21 @@ class ServiceCommandHandler(
         return Json.encodeToString(Json.encodeToJsonElement(descriptors))
     }
 
+    /**
+     * Which implementation serves [pluginId] (plan section 12): `source` (`built_in`, `external` or
+     * `app_embedded`), its `sourceId`, and what is known of its package and build. Unknown fields are omitted.
+     */
+    private fun kotlinx.serialization.json.JsonObjectBuilder.putImplementation(pluginId: String) {
+        val impl = pluginRegistry.getImplementation(pluginId) ?: return
+        putJsonObject("implementation") {
+            put("source", impl.source.wireName)
+            put("sourceId", impl.sourceId)
+            impl.packageName?.let { put("packageName", it) }
+            impl.buildVersionCode?.let { put("buildVersionCode", it) }
+            impl.buildVersionName?.let { put("buildVersionName", it) }
+        }
+    }
+
     private fun handlePing(): String {
         return buildJsonObject {
             put("pong", true)
@@ -301,6 +316,7 @@ class ServiceCommandHandler(
                         val info = pluginRegistry.getPluginInfo(desc.pluginId)
                         put("source", info?.source?.name?.lowercase() ?: "unknown")
                         info?.packageName?.let { put("package", it) }
+                        putImplementation(desc.pluginId)
                     }
                 }
             }
@@ -400,6 +416,7 @@ class ServiceCommandHandler(
                             put("experimentalActive", isExpEnabledViaPrefs || hasExpViaToken)
                         }
                         putJsonArray("capabilities") { desc.capabilities.forEach { add(JsonPrimitive(it)) } }
+                        putImplementation(desc.pluginId)
                         val provided = desc.interfaces.map { it.interfaceId }.filter { it in visibleInterfaceIds }
                         if (provided.isNotEmpty()) {
                             putJsonArray("providesInterfaces") { provided.forEach { add(JsonPrimitive(it)) } }

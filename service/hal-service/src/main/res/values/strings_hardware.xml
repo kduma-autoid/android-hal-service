@@ -180,6 +180,7 @@
     <!-- Plugin apps: installed bundle apps and how binding to them went -->
     <string name="hw_apps_header">Plugin apps · %1$d</string>
     <string name="hw_app_state_detected">Detected</string>
+    <string name="hw_app_state_standby">Standby</string>
     <string name="hw_app_state_connecting">Connecting…</string>
     <string name="hw_app_state_disconnected">Disconnected</string>
     <string name="hw_app_state_failed">Couldn\'t connect</string>
@@ -199,6 +200,7 @@
     <string name="hw_app_error_null_binding">The app\'s plugin service did not answer.</string>
     <string name="hw_app_error_binding_died">The connection to the app was lost (it was updated, disabled or stopped).</string>
     <string name="hw_app_error_not_kept">A service connected, but its plugin was not kept: its id is taken, it has no methods or events, or it is not supported here.</string>
+    <string name="hw_app_error_start_failed">The service connected, but the plugin could not be read or started.</string>
     <string name="hw_app_no_plugin_body">The app declares a plugin service without a plugin id, so nothing was connected.</string>
     <string name="hw_app_disconnected_body">The app\'s process stopped. HAL Service reconnects when Android restarts it.</string>
     <string name="hw_app_detected_body">Found. Not connected yet.</string>

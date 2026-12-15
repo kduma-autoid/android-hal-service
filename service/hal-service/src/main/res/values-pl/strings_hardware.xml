@@ -169,6 +169,7 @@
     <!-- Aplikacje z pluginami -->
     <string name="hw_apps_header">Aplikacje z pluginami · %1$d</string>
     <string name="hw_app_state_detected">Wykryta</string>
+    <string name="hw_app_state_standby">Rezerwowa</string>
     <string name="hw_app_state_connecting">Łączenie…</string>
     <string name="hw_app_state_disconnected">Rozłączona</string>
     <string name="hw_app_state_failed">Nie udało się połączyć</string>
@@ -192,6 +193,7 @@
     <string name="hw_app_error_null_binding">Usługa pluginu aplikacji nie odpowiedziała.</string>
     <string name="hw_app_error_binding_died">Utracono połączenie z aplikacją (została zaktualizowana, wyłączona lub zatrzymana).</string>
     <string name="hw_app_error_not_kept">Usługa się połączyła, ale jej plugin nie został zachowany: jego identyfikator jest zajęty, nie ma metod ani zdarzeń albo nie jest tu obsługiwany.</string>
+    <string name="hw_app_error_start_failed">Usługa się połączyła, ale nie udało się odczytać ani uruchomić pluginu.</string>
     <string name="hw_app_no_plugin_body">Aplikacja deklaruje usługę pluginu bez identyfikatora pluginu, więc nic nie zostało połączone.</string>
     <string name="hw_app_disconnected_body">Proces aplikacji się zatrzymał. HAL Service połączy się ponownie, gdy Android go uruchomi.</string>
     <string name="hw_app_detected_body">Znaleziona. Jeszcze niepołączona.</string>

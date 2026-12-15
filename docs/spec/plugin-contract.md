@@ -241,7 +241,7 @@ wersja aplikacji nie wpływa na ranking implementacji.
   `{"pluginId":"…","version":1,"build":{"versionCode":20,"versionName":"0.0.17"}}` (`artifact` opcjonalny).
 - Reguła `-keep class **.HalBuildInfo { *; }` jest w `consumer-rules.pro` hal-contract.
 - Starsze pluginy bez metadanych porównujemy według `HalPlugin.version`; implementacje z metadanymi mają
-  pierwszeństwo przed starszym formatem.
+  pierwszeństwo przed starszym formatem (zob. [`plugin-sources.md`](plugin-sources.md)).
 
 ### Nowe transakcje AIDL (kontrakt v2)
 
@@ -295,15 +295,15 @@ onEvent → eventBus.addPluginListener(listenerPluginId = ownerPluginId)
 - findForMethod(method) → mapuje prefix na capability → plugin
 - allCapabilities(), getAllDescriptors()
 - Kolejność: vendor-specific → generic → external → initializeAll()
-- Konflikt `pluginId`: external wygrywa z built-in (wyparty built-in czeka w rezerwie i wraca, gdy
-  external się rozłączy); między dwoma tego samego źródła wygrywa wyższa `version`, przy równej —
-  pierwszy zarejestrowany.
-- Rezerwa nie zależy od kolejności: built-in, który przyjdzie **po** externalu o tym samym id, też
-  do niej trafia (nie jest inicjalizowany, dopóki nie wróci), a jego kontrakty od razu działają jak
-  kontrakty built-ina — stan końcowy jest ten sam, co przy built-inie zarejestrowanym pierwszy. Na
-  jeden slot czeka jeden built-in; kolejny o tym samym id jest pomijany.
-- Built-in zastąpiony nowszym built-inem nie trafia do rezerwy — nie czeka na żaden external, więc
-  jest zwalniany i znika razem ze swoimi kontraktami.
+- Konflikt `pluginId`: każdy plugin ma *slot* z wieloma kandydatami (implementacjami); aktywny jest jeden,
+  wybierany deterministycznie (preferencja użytkownika, najnowsze wydanie biblioteki, potem `BUILT_IN` >
+  `EXTERNAL` > `APP_EMBEDDED`, na końcu `sourceId`). Wybór nie zależy od kolejności rejestracji ani
+  zakończenia bindowania. Pełny opis: [`plugin-sources.md`](plugin-sources.md).
+- Wbudowany plugin wyparty przez implementację spoza HAL czeka w rezerwie i **trzyma swoje kontrakty**
+  (interfejsy zdefiniowane przez built-in pozostają nieredefiniowalne z zewnątrz, także dla
+  `APP_EMBEDDED`). Wyparty przez innego built-ina nie czeka — jest zwalniany razem z kontraktami.
+- Pominięty (nieaktywny) kandydat nie jest trzymany jako uruchomiona usługa: bundle jest bindowany do
+  odczytu metadanych, a przegrany — odpinany.
 - Rozłączenie (`onServiceDisconnected`) zdejmuje plugin po **instancji**, nie po `pluginId`: plugin,
   który przegrał konflikt, nie zdejmuje zwycięzcy. Nic przy tym nie woła pluginu — binder już nie
   żyje i każde wywołanie `AidlPluginAdapter` rzuciłoby `DeadObjectException`.

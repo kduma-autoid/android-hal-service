@@ -11,6 +11,7 @@ import dev.duma.android.hal.service.config.ExperimentalConfig
 import dev.duma.android.hal.service.config.PluginSettingsConfig
 import dev.duma.android.hal.service.plugin.BundleBindState
 import dev.duma.android.hal.service.plugin.BundleRecord
+import dev.duma.android.hal.routing.PluginSource
 import dev.duma.android.hal.service.plugin.PluginRegistry
 import dev.duma.android.hal.service.ui.components.EventDocUi
 import dev.duma.android.hal.service.ui.components.MethodDocUi
@@ -266,8 +267,8 @@ class HardwareMapper(
         namer.name(interfaceId, facts.definerName(interfaceId) ?: fallbackDefiner)
 
     private fun sourceOf(reg: PluginRegistry, pluginId: String) = when (reg.getPluginInfo(pluginId)?.source) {
-        PluginRegistry.PluginSource.BUILT_IN -> SourceKind.BuiltIn
-        PluginRegistry.PluginSource.EXTERNAL -> SourceKind.External
+        PluginSource.BUILT_IN -> SourceKind.BuiltIn
+        PluginSource.EXTERNAL, PluginSource.APP_EMBEDDED -> SourceKind.External
         null -> SourceKind.Unknown
     }
 
@@ -328,6 +329,7 @@ class HardwareMapper(
             BundleBindState.NoPlugin -> BundleAppState.NoPlugin
             BundleBindState.Detected -> BundleAppState.Detected
             BundleBindState.Connected -> BundleAppState.Connected
+            BundleBindState.Standby -> BundleAppState.Standby
         }
 
         /** `sunmi.printer.print` under `sunmi.printer` -> `print`. A name outside the prefix stays whole. */

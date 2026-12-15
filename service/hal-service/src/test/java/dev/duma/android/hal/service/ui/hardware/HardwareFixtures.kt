@@ -1,5 +1,6 @@
 package dev.duma.android.hal.service.ui.hardware
 
+import dev.duma.android.hal.contract.PluginBuildInfo
 import android.content.Context
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.DescriptorGroup
@@ -33,7 +34,9 @@ class FakePlugin(
     private val settings: List<PluginSetting> = emptyList(),
     private val rules: List<KeyboardFilterRule> = emptyList(),
     private val description: String? = null,
+    private val buildCode: Long? = null,
 ) : HalPlugin {
+    override val buildInfo: PluginBuildInfo? get() = buildCode?.let { PluginBuildInfo(it) }
     val changes = mutableListOf<Pair<String, Boolean>>()
     override fun isSupported() = supported
     override fun getCapabilities() = capabilities
