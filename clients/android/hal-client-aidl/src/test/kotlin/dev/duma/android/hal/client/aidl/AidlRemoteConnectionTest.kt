@@ -114,6 +114,50 @@ class AidlRemoteConnectionTest {
     }
 
     @Test
+    fun `binder of another interface (v1 HAL) is a terminal protocol mismatch`() = runTest {
+        install()
+        val v1 = object : android.os.Binder() {
+            override fun getInterfaceDescriptor() = "dev.duma.android.hal.transport.aidl.IHalService"
+            override fun onTransact(code: Int, data: android.os.Parcel, reply: android.os.Parcel?, flags: Int): Boolean {
+                data.enforceInterface("dev.duma.android.hal.transport.aidl.IHalService"); return true
+            }
+        }
+        shadowOf(app).setComponentNameAndServiceForBindService(component, v1)
+        val conn = connection()
+        val d = async { runCatching { conn.connect() } }
+        settle()
+        val e = d.await().exceptionOrNull()
+        assertTrue(e is ProtocolMismatchException, "was $e")
+        assertTrue(e.message!!.contains("too old"))
+        assertEquals(ConnectionState.UNAVAILABLE, conn.state.value)
+        advanceTimeBy(120_000); settle()
+        assertEquals(ConnectionState.UNAVAILABLE, conn.state.value)
+        assertTrue(shadowOf(app).boundServiceConnections.isEmpty(), "no rebind attempts")
+        assertEquals(0, service.handshakes.get())
+    }
+
+    @Test
+    fun `SecurityException from getProtocolVersion is a terminal protocol mismatch`() = runTest {
+        install()
+        // Same descriptor as IHalService, but the transaction is rejected the way a v1 stub's enforceInterface does.
+        val odd = object : android.os.Binder() {
+            override fun getInterfaceDescriptor() = dev.duma.android.hal.client.contract.IHalService.DESCRIPTOR
+            override fun queryLocalInterface(descriptor: String): android.os.IInterface? = null
+            override fun onTransact(code: Int, data: android.os.Parcel, reply: android.os.Parcel?, flags: Int): Boolean =
+                throw SecurityException("Binder invocation to an incorrect interface")
+        }
+        shadowOf(app).setComponentNameAndServiceForBindService(component, odd)
+        val conn = connection()
+        val d = async { runCatching { conn.connect() } }
+        settle()
+        assertTrue(d.await().exceptionOrNull() is ProtocolMismatchException)
+        assertEquals(ConnectionState.UNAVAILABLE, conn.state.value)
+        advanceTimeBy(120_000); settle()
+        assertEquals(ConnectionState.UNAVAILABLE, conn.state.value)
+        assertTrue(shadowOf(app).boundServiceConnections.isEmpty(), "no rebind attempts")
+    }
+
+    @Test
     fun `connect binds opens a session and is idempotent`() = runTest {
         install()
         val conn = connection()

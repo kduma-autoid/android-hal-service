@@ -156,6 +156,21 @@ class EventsCatalogTest {
     }
 
     @Test
+    fun `own provider plugin id stored as an Integer by aapt2 still resolves`() {
+        val pm = shadowOf(app().packageManager)
+        val component = ComponentName(app().packageName, "${app().packageName}.NumericSlot")
+        val info = ServiceInfo().apply {
+            packageName = component.packageName
+            name = component.className
+            applicationInfo = app().applicationInfo
+            metaData = Bundle().apply { putInt("plugin.id", 12345) }
+        }
+        pm.addOrUpdateService(info)
+        pm.addIntentFilterForService(component, IntentFilter("dev.duma.android.hal.HARDWARE_PLUGIN"))
+        assertEquals(component.flattenToShortString(), OwnProviderComponents.resolve(app())["12345"])
+    }
+
+    @Test
     fun `sourceId comes from the app's own HARDWARE_PLUGIN service with matching plugin id`() {
         val pm = shadowOf(app().packageManager)
         val component = ComponentName(app().packageName, "${app().packageName}.Slot0")

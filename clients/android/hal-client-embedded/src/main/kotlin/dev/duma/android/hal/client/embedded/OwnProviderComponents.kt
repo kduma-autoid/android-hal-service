@@ -28,7 +28,8 @@ internal object OwnProviderComponents {
         val result = LinkedHashMap<String, String>()
         for (info in infos) {
             val service = info.serviceInfo ?: continue
-            val id = service.metaData?.getString(META_PLUGIN_ID)?.takeIf { it.isNotBlank() } ?: continue
+            // aapt2 stores a digits-only android:value as an Integer, so getString would return null.
+            val id = service.metaData?.get(META_PLUGIN_ID)?.toString()?.takeIf { it.isNotBlank() } ?: continue
             val component = android.content.ComponentName(service.packageName, service.name).flattenToShortString()
             if (result.putIfAbsent(id, component) != null) Log.w(TAG, "Plugin $id is declared by several services; keeping the first")
         }

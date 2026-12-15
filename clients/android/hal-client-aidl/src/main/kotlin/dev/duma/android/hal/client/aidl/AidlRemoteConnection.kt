@@ -75,7 +75,7 @@ import kotlinx.coroutines.launch
  * | Situation | Exception | Terminal (-> UNAVAILABLE) |
  * |---|---|---|
  * | `queryIntentServices` finds no service | [HalNotInstalledException] | yes |
- * | `getProtocolVersion() != HalProtocol.VERSION` | [ProtocolMismatchException] | yes, no reconnect loop |
+ * | `getProtocolVersion() != HalProtocol.VERSION`, or the binder is not an `IHalService` (v1 HAL Service) | [ProtocolMismatchException] | yes, no reconnect loop |
  * | `IllegalStateException` from `bindService` (background start not allowed) | [BackgroundStartRestrictedException] | yes |
  * | `SecurityException` from `bindService` (no permission / not exported) | [ServiceUnavailableException] | yes |
  * | `bindService` false, null binding, handshake `RemoteException`, `openSession` null, no connection within the timeout | [ServiceUnavailableException] | no while reconnecting |
@@ -241,9 +241,18 @@ class AidlRemoteConnection @JvmOverloads constructor(
     private fun handshake(gen: Long, binder: IBinder) {
         var session: AidlRemoteSession? = null
         try {
+            // A pre-v2 HAL Service answers the same action with another AIDL interface (no getProtocolVersion):
+            // calling into it would throw SecurityException from enforceInterface, so compare descriptors first.
+            val descriptor = binder.interfaceDescriptor
+            if (descriptor != null && descriptor != IHalService.DESCRIPTOR) throw outdatedService()
             val service = IHalService.Stub.asInterface(binder)
                 ?: throw ServiceUnavailableException("Bound object is not an IHalService")
-            val version = service.protocolVersion
+            val version = try {
+                service.protocolVersion
+            } catch (e: SecurityException) {
+                // enforceInterface failed: the service is a different (older) interface after all.
+                throw outdatedService(e)
+            }
             if (version != HalProtocol.VERSION) {
                 throw ProtocolMismatchException("HAL Service speaks protocol $version, this client needs ${HalProtocol.VERSION}")
             }
@@ -265,6 +274,11 @@ class AidlRemoteConnection @JvmOverloads constructor(
             failAttempt(gen, ServiceUnavailableException("HAL Service failed during the handshake: ${e.message}", e), terminal = false)
         }
     }
+
+    private fun outdatedService(cause: Throwable? = null) = ProtocolMismatchException(
+        "The installed HAL Service is too old (protocol v1) for this client (protocol ${HalProtocol.VERSION}); update the HAL Service",
+        cause,
+    )
 
     private fun publish(gen: Long, binder: IBinder, session: AidlRemoteSession) {
         synchronized(lock) {
