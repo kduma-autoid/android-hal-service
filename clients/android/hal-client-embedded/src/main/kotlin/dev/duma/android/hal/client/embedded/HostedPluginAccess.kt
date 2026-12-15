@@ -57,4 +57,11 @@ interface HostedPluginAccess {
      * unavailable the observer is told immediately. Close the result to unregister.
      */
     fun addRemoteObserver(pluginId: String, observer: RemoteObserver): AutoCloseable
+
+    /**
+     * HAL changed a user setting of [pluginId]: persists it in the host's store (the one
+     * `PluginContext.getBooleanSetting` reads, so it does not revert) and, if the plugin is running,
+     * notifies it on the main thread. With no running instance (e.g. during inspection) it only persists.
+     */
+    fun setBooleanSetting(pluginId: String, key: String, value: Boolean)
 }

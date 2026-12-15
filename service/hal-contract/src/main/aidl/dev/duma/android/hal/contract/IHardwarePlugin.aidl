@@ -3,6 +3,8 @@ package dev.duma.android.hal.contract;
 import dev.duma.android.hal.contract.IPluginEventCallback;
 import dev.duma.android.hal.contract.IPluginContext;
 import dev.duma.android.hal.contract.CommandResult;
+import dev.duma.android.hal.client.contract.HalPayload;
+import dev.duma.android.hal.client.contract.HalResponse;
 
 interface IHardwarePlugin {
     String getPluginId();
@@ -28,4 +30,9 @@ interface IHardwarePlugin {
     String getMetadataJson();
     /** AIDL contract version of the bundle (PluginContract.CONTRACT_VERSION); older bundles lack it. */
     int getContractVersion();
+
+    // Contract version 3 (plan 9.4): large data. Params above the inline limit travel through a pipe
+    // inside HalPayload and the result comes back as HalResponse (streamed above 64 KiB), so neither
+    // direction hits the ~1 MiB transaction buffer. Appended last: older bundles do not have it.
+    HalResponse executePayload(String method, in HalPayload params);
 }

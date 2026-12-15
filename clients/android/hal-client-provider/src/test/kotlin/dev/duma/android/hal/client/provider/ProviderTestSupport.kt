@@ -1,0 +1,107 @@
+package dev.duma.android.hal.client.provider
+
+import android.content.ComponentName
+import android.content.pm.ServiceInfo
+import android.os.Bundle
+import dev.duma.android.hal.client.embedded.HalEmbeddedPlugins
+import dev.duma.android.hal.client.embedded.HostedPluginAccess
+import dev.duma.android.hal.client.embedded.PluginExposure
+import dev.duma.android.hal.contract.CommandResult
+import dev.duma.android.hal.contract.EventDescriptor
+import dev.duma.android.hal.contract.HalPlugin
+import dev.duma.android.hal.contract.MethodDescriptor
+import dev.duma.android.hal.contract.HalPluginEventCallback
+import dev.duma.android.hal.contract.IPluginContext
+import dev.duma.android.hal.contract.PluginContext
+import dev.duma.android.hal.contract.PluginDescriptor
+import org.robolectric.RuntimeEnvironment
+import org.robolectric.Shadows.shadowOf
+
+/** A plugin that records its lifecycle. */
+class TPlugin(override val pluginId: String, private val supported: Boolean = true) : HalPlugin {
+    override val version = 4
+    @Volatile var initCount = 0
+    @Volatile var disposeCount = 0
+    @Volatile var callback: HalPluginEventCallback? = null
+    val contexts = java.util.concurrent.CopyOnWriteArrayList<PluginContext>()
+    val settingChanges = java.util.concurrent.CopyOnWriteArrayList<Pair<String, Boolean>>()
+    val ctx: PluginContext get() = contexts.last()
+
+    override fun isSupported() = supported
+    override fun getCapabilities() = emptyList<String>()
+    override fun getDescriptor() = PluginDescriptor.withFlatLists(
+        pluginId = pluginId, name = pluginId, version = version, capabilities = emptyList(),
+        methods = listOf(MethodDescriptor("$pluginId.go", "d", pluginId, exampleParameters = "{}", exampleOutput = "{}")),
+        events = listOf(EventDescriptor("$pluginId.ping", "d", pluginId, exampleEvent = "{}")),
+    )
+    override fun initialize(pluginContext: PluginContext) { initCount++; contexts += pluginContext }
+    override fun dispose() { disposeCount++ }
+    override fun setEventCallback(callback: HalPluginEventCallback?) { this.callback = callback }
+    override fun onSettingChanged(key: String, value: Boolean) { settingChanges += key to value }
+    override suspend fun execute(method: String, params: String): CommandResult =
+        if (method == "big") CommandResult.Success("z".repeat(params.toInt())) else CommandResult.Success("""{"ran":"$method","id":"$pluginId"}""")
+}
+
+/**
+ * One host per test JVM (HalEmbeddedPlugins.install is process-global and idempotent), registered once with a
+ * fixed set of plugins; each test uses its own plugin id so tests do not influence each other.
+ */
+object Fixture {
+    val shared = (1..16).associate { "t.shared$it" to TPlugin("t.shared$it") }
+    val private = TPlugin("t.private")
+    val unsupported = TPlugin("t.unsupported", supported = false)
+
+    fun access(): HostedPluginAccess {
+        HalEmbeddedPlugins.host?.let { return it }
+        HalEmbeddedPlugins.install(RuntimeEnvironment.getApplication()) {
+            shared.values.forEach { p -> register(factory = { p }, exposure = PluginExposure.SHARED) }
+            register(factory = { private })
+            register(factory = { unsupported }, exposure = PluginExposure.SHARED)
+        }
+        return HalEmbeddedPlugins.hostedAccess!!
+    }
+
+    /** Declares [serviceClass] in the package manager with the given meta-data, like the manifest would. */
+    fun declare(serviceClass: Class<*>, meta: Map<String, Any>) {
+        val app = RuntimeEnvironment.getApplication()
+        val info = ServiceInfo().apply {
+            packageName = app.packageName
+            name = serviceClass.name
+            exported = true
+            metaData = Bundle().apply {
+                meta.forEach { (k, v) -> if (v is Int) putInt(k, v) else putString(k, v.toString()) }
+            }
+        }
+        shadowOf(app.packageManager).addOrUpdateService(info)
+    }
+
+    fun component(serviceClass: Class<*>) = ComponentName(RuntimeEnvironment.getApplication(), serviceClass)
+}
+
+/** A slot-like service whose host access tests control. */
+class TestSlotService : HalSharedPluginService() {
+    override fun hostedAccess(): HostedPluginAccess? = access
+
+    companion object {
+        @Volatile var access: HostedPluginAccess? = null
+    }
+}
+
+/** HAL's side of IPluginContext. */
+class FakeHalContext : IPluginContext.Stub() {
+    val availability = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+    override fun execute(method: String, jsonParams: String) = CommandResult.Success(null)
+    override fun getAvailableCapabilities() = emptyList<String>()
+    override fun hasCapability(capability: String) = false
+    override fun setPluginAvailable(available: Boolean) { availability += available }
+    override fun getSetting(key: String): String? = null
+}
+
+fun <T> await(timeoutMs: Long = 5_000, probe: () -> T?): T {
+    val end = System.currentTimeMillis() + timeoutMs
+    while (System.currentTimeMillis() < end) {
+        probe()?.let { return it }
+        Thread.sleep(10)
+    }
+    throw AssertionError("timed out waiting for condition")
+}

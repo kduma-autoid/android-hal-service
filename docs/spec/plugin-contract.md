@@ -173,7 +173,8 @@ interface IHardwarePlugin {
     void onSettingChanged(String key, boolean value);
     String getKeyboardFilterRulesJson();  // dopisane na końcu; JSON List<KeyboardFilterRule>
     String getMetadataJson();       // dopisane (kontrakt v2); JSON PluginMetadata
-    int getContractVersion();       // dopisane (kontrakt v2); PluginContract.CONTRACT_VERSION = 2
+    int getContractVersion();       // dopisane (kontrakt v2); PluginContract.CONTRACT_VERSION = 3
+    HalResponse executePayload(String method, in HalPayload params);  // dopisane (kontrakt v3)
 }
 ```
 
@@ -209,11 +210,70 @@ Opakowuje IHardwarePlugin (Binder) → HalPlugin:
 - `buildInfo` czyta `getMetadataJson()` (`PluginMetadata.build`); stary bundle (wynik `null`, wyjątek
   lub błędny JSON) → `null`. Odpowiedź jest cache'owana.
 - `contractVersion` czyta `getContractVersion()`; stary bundle → `0`, nigdy nie rzuca.
+- `execute()` dla bundle z `contractVersion >= 3` zawsze idzie przez `executePayload` (nie tylko dla dużych
+  parametrów: rozmiaru *wyniku* nie znamy z góry, a wynik > ~1 MiB przekroczyłby bufor transakcji). Bundle
+  z kontraktem 0/2 dostaje dotychczasowe `execute(String, String)`.
 
 ## PluginServiceWrapper
 
 Opakowuje HalPlugin → IHardwarePlugin.Stub:
 Używany przez bundle APK (plugin-sunmi-*-bundle, plugin-msr605x-bundle, plugin-dymo-bundle). Żyje w hal-contract.
+
+Zarządzanie instancją pluginu jest delegowane do `PluginInstanceProvider` (hal-contract):
+
+| Tryb | Konstruktor | Kto zarządza pluginem |
+|---|---|---|
+| własny (standalone) | `PluginServiceWrapper(plugin, appContext)` — bez zmian dla bundle'i | wrapper: `initialize` na żądanie HAL (wątek główny), `dispose()` przy zniszczeniu Service |
+| hostowany (provider SDK) | `PluginServiceWrapper(HostedPluginInstance(access, pluginId), appContext)` | `EmbeddedPluginHost` aplikacji; HAL jest dzierżawcą `REMOTE` |
+
+`PluginInstanceProvider`: `plugin` (tylko metadane), `open(events)` (przy tworzeniu wrappera),
+`initialize(remoteContext)` (hak wołany po `initialize(IPluginContext)` od HAL), `execute`,
+`onSettingChanged`, `release()` (HAL odpiął się, wrapper może zostać zbindowany ponownie) i `close()`
+(koniec wrappera).
+
+Tryb hostowany — cykl życia:
+1. `onBind` i **wszystkie** gettery metadanych (`getPluginId`, `getVersion`, `isSupported`,
+   `getDescriptorJson`, `getMetadataJson`, `getContractVersion`, …) nie biorą dzierżawy i nie
+   inicjalizują pluginu — rejestr kandydatów HAL tak właśnie inspekcjonuje kandydata i odpina przegranego.
+2. `initialize(IPluginContext)` (HAL wybrał tę implementację) od razu, na wątku Binder, tworzy dołączenie
+   (dzięki temu następne `execute` czeka na dzierżawę do 10 s zamiast dostać `unavailable`), a na wątku
+   głównym bierze dzierżawę `REMOTE`.
+   Jeśli plugin już działa (np. używa go UI aplikacji), nie jest inicjalizowany ponownie. Zdarzenia pluginu
+   trafiają do callbacków HAL, a zmiany dostępności (`setPluginAvailable`) do `IPluginContext` HAL.
+3. `onUnbind` (także gdy HAL umrze) → `release()`: zwalnia **tylko** dzierżawę `REMOTE` i obserwatora.
+   Dzierżawa `LOCAL` aplikacji utrzymuje instancję przy życiu; ostatnia zwolniona dzierżawa wywołuje `dispose`.
+4. Kolejny `initialize` po `release()` bierze świeżą dzierżawę. Dzierżawy są związane z generacją instancji:
+   po `releaseOwnership` stara dzierżawa `REMOTE` jest martwa; jeśli HAL mimo to woła `execute`, provider
+   bierze nową dzierżawę `REMOTE` (HAL wybrał tę kopię) zamiast zwracać `unavailable`.
+5. `onSettingChanged` od HAL trafia do `HostedPluginAccess.setBooleanSetting`: wartość jest zapisywana w
+   magazynie hosta (nie cofa się), a działający plugin jest powiadamiany na wątku głównym.
+6. Plugin SHARED nieobsługiwany na urządzeniu też się binduje (HAL czyta `isSupported() == false` i
+   listuje go jako nieobsługiwany); `initialize` kończy się wtedy `setPluginAvailable(false)`.
+
+### Kontrola wołającego (`callerPolicy`)
+
+`PluginServiceWrapper.callerPolicy: CallerPolicy?` (domyślnie `null` = bez kontroli, jak dotychczas w
+bundle'ach). Gdy ustawiona, **każda** transakcja `IHardwarePlugin` jest sprawdzana przez
+`CallerPolicy.isAllowed(Binder.getCallingUid())`; odmowa → `SecurityException` bez dotykania pluginu.
+Provider SDK włącza ją zawsze (własny uid + HAL, zob. [`embedded-plugins.md`](embedded-plugins.md)).
+Autor bundla może się zdecydować od razu po utworzeniu wrappera:
+
+```kotlin
+val wrapper = PluginServiceWrapper(plugin, applicationContext)
+wrapper.callerPolicy = PackageCallerPolicy(this, listOf(PackageCallerPolicy.HAL_SERVICE_PACKAGE))
+```
+(na API 30+ potrzebne `<queries><package android:name="dev.duma.android.hal.service"/></queries>`).
+`PackageCallerPolicy` akceptuje własny uid i uid podanych pakietów; uid rozwiązuje leniwie i odświeża
+przy nieznanym wołającym (maks. co 2 s).
+
+### Duże dane (kontrakt v3, `executePayload`)
+
+`HalResponse executePayload(String method, in HalPayload params)` — `HalPayload`/`HalResponse` z
+`:clients:android:hal-client-contract` (inline do 64 KiB, powyżej strumień przez pipe; zasady FD jak w
+[`protocol-aidl.md`](protocol-aidl.md)). Wrapper czyta parametry z limitem `DEFAULT_MAX_PAYLOAD_BYTES`
+(32 MiB) i zawsze zamyka przychodzący `HalPayload`; błąd odczytu → `protocol_error`, za duży →
+`payload_too_large` (odpowiedź, nie wyjątek). Wynik > 64 KiB wraca jako strumień. `null` w `params` = `{}`.
+Wynik `CommandResult.Failure` mapuje się na `HalResponse.failure(code, message, type.name)`.
 
 ## Metadane wydania (build info)
 
@@ -247,9 +307,14 @@ wersja aplikacji nie wpływa na ranking implementacji.
 
 Dopisane na końcu `IHardwarePlugin` (kolejność = kody transakcji, nie zmieniać):
 - `getMetadataJson()` — `PluginMetadata` opakowanego pluginu (z `build`, jeśli dostępne).
-- `getContractVersion()` — `PluginContract.CONTRACT_VERSION` (obecnie `2`). Bundle zbudowany wcześniej
+- `getContractVersion()` — `PluginContract.CONTRACT_VERSION` (obecnie `3`). Bundle zbudowany wcześniej
   nie zna tych transakcji: odpowiedź jest pusta (`null` / `0`) albo wyjątek — host traktuje to jako
   „brak metadanych" i „kontrakt 0".
+
+Wersje kontraktu: `1` — transakcje do `getKeyboardFilterRulesJson`; `2` — `getMetadataJson`,
+`getContractVersion`; `3` — `executePayload`. Nowy bundle działa ze starym HAL (stary HAL woła
+`execute(String, String)`, które wrapper nadal implementuje), a stary bundle z nowym HAL (kontrakt < 3 →
+`execute(String, String)`).
 
 ## EventBus
 

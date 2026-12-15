@@ -229,6 +229,8 @@ dependencies {
     implementation(libs.nimbus.jose.jwt)
 
     // Test
+    // Smoke test: a real hosted PluginServiceWrapper from the provider SDK served as an APP_EMBEDDED candidate.
+    testImplementation(project(":clients:android:hal-client-provider"))
     testImplementation(libs.junit)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotlinx.coroutines.test)

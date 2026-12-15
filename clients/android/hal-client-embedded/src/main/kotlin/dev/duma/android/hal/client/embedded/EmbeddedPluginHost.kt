@@ -890,7 +890,7 @@ class EmbeddedPluginHost internal constructor(
         appContext.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE).getBoolean("$pluginId/$key", default)
 
     /** Persists a user setting of [pluginId] and notifies the plugin if it is running. */
-    fun setBooleanSetting(pluginId: String, key: String, value: Boolean) {
+    override fun setBooleanSetting(pluginId: String, key: String, value: Boolean) {
         val entry = requireEntry(pluginId)
         appContext.getSharedPreferences(SETTINGS_PREFS, Context.MODE_PRIVATE).edit().putBoolean("$pluginId/$key", value).apply()
         if (entry.activeGeneration != 0L) {

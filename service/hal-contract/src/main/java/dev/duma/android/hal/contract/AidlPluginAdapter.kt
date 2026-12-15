@@ -2,10 +2,15 @@ package dev.duma.android.hal.contract
 
 import android.os.RemoteException
 import android.util.Log
+import dev.duma.android.hal.client.contract.HalPayload
+import dev.duma.android.hal.client.contract.HalProtocol
+import dev.duma.android.hal.client.contract.HalResponse
+import dev.duma.android.hal.client.contract.PayloadTooLargeException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -106,18 +111,25 @@ class AidlPluginAdapter(
         }
     }
 
+    @Volatile private var cachedContractVersion: Int? = null
+
     /**
-     * AIDL contract version of the bundle ([PluginContract.CONTRACT_VERSION] for current ones),
-     * cached. A bundle without the transaction answers 0 (no reply reads as 0, or it throws).
+     * AIDL contract version of the bundle ([PluginContract.CONTRACT_VERSION] for current ones). Only an
+     * answer is cached: a bundle without the transaction answers 0 (no reply reads as 0) and stays 0. A
+     * failure (transient `RemoteException`, or an old Binder implementation that throws) returns 0 for
+     * that call only and is retried next time, so a hiccup cannot pin a v3 bundle to the legacy
+     * `execute` (and its 1 MiB transaction limit) for the adapter's lifetime.
      */
-    val contractVersion: Int by lazy(LazyThreadSafetyMode.PUBLICATION) {
-        try {
-            binder.contractVersion
-        } catch (e: Exception) {
-            Log.w(TAG, "getContractVersion() unavailable: ${e.message}")
-            0
+    val contractVersion: Int
+        get() {
+            cachedContractVersion?.let { return it }
+            return try {
+                binder.contractVersion.also { cachedContractVersion = it }
+            } catch (e: Exception) {
+                Log.w(TAG, "getContractVersion() unavailable: ${e.message}")
+                0
+            }
         }
-    }
 
     override fun initialize(pluginContext: PluginContext) {
         val pluginContextBinder = object : IPluginContext.Stub() {
@@ -165,10 +177,44 @@ class AidlPluginAdapter(
         }
     }
 
+    /**
+     * Contract 3+ bundles are called through `executePayload` always, not only for large params: the
+     * size of the RESULT is not known in advance, and a result above ~1 MiB would otherwise fail the
+     * whole transaction. The cost for small calls is one inline [HalPayload] and one [HalResponse]
+     * (a few extra ints in the parcel). Older bundles keep `execute(String, String)`.
+     */
     override suspend fun execute(method: String, params: String): CommandResult {
         return withContext(Dispatchers.IO) {
-            binder.execute(method, params)
+            if (contractVersion >= 3) executePayload(method, params) else binder.execute(method, params)
         }
+    }
+
+    private fun executePayload(method: String, params: String): CommandResult {
+        val payload = try {
+            HalPayload.of(params)
+        } catch (e: IOException) {
+            return CommandResult.internalError("Cannot send params to '$method': ${e.message}")
+        }
+        // The sender closes its copy of a streamed payload after the call: deterministic FD lifetime.
+        val response = payload.use { binder.executePayload(method, it) }
+            ?: return CommandResult.internalError("Plugin returned no response for '$method'")
+        return response.use { toCommandResult(it) }
+    }
+
+    private fun toCommandResult(response: HalResponse): CommandResult {
+        if (!response.ok) {
+            val type = response.errorType?.let { name -> CommandResult.ErrorType.entries.firstOrNull { it.name == name } }
+                ?: CommandResult.ErrorType.INTERNAL
+            return CommandResult.Failure(response.errorCode ?: "internal_error", response.errorMessage ?: "", type)
+        }
+        val body = try {
+            response.result?.readUtf8()
+        } catch (e: PayloadTooLargeException) {
+            return CommandResult.Failure(HalProtocol.ERROR_PAYLOAD_TOO_LARGE, e.message ?: "Result too large", CommandResult.ErrorType.INTERNAL)
+        } catch (e: IOException) {
+            return CommandResult.internalError("Cannot read result: ${e.message}")
+        }
+        return CommandResult.Success(body, response.provider)
     }
 
     override fun setEventCallback(callback: HalPluginEventCallback?) {

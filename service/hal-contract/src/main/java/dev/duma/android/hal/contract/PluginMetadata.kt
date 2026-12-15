@@ -38,6 +38,8 @@ object PluginContract {
      * 1 = original transactions (up to getKeyboardFilterRulesJson), no version query (reported as 0
      * by [AidlPluginAdapter] for bundles that lack `getContractVersion`).
      * 2 = adds `getMetadataJson` and `getContractVersion`.
+     * 3 = adds `executePayload` (HalPayload/HalResponse: params and results of any size, streamed
+     *     above 64 KiB).
      */
-    const val CONTRACT_VERSION = 2
+    const val CONTRACT_VERSION = 3
 }

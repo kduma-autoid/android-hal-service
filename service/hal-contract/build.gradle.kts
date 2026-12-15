@@ -42,6 +42,8 @@ tasks.withType<Test> {
 }
 
 dependencies {
+    // HalPayload/HalResponse appear in IHardwarePlugin.executePayload (also on the public surface).
+    api(project(":clients:android:hal-client-contract"))
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
 

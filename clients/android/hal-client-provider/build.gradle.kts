@@ -56,4 +56,6 @@ dependencies {
 
 tasks.withType<Test> {
     useJUnitPlatform()
+    // The shared TS/Kotlin fixture lives outside this module.
+    systemProperty("hal.repoRoot", rootProject.projectDir.absolutePath)
 }
