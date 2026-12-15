@@ -100,6 +100,7 @@ class PluginRegistry {
 
         /** Upper bound of select/activate rounds for one plugin (each failing round marks a candidate FAILED). */
         private const val MAX_RESELECT_ROUNDS = 16
+        private const val LISTED = "\u0000listed"
 
         /** sourceId of an in-process plugin: the class is unique per build, the pluginId may be shared. */
         fun builtInSourceId(plugin: HalPlugin): String = "builtin:" + plugin.javaClass.name
@@ -197,6 +198,18 @@ class PluginRegistry {
     private val plugins = ConcurrentHashMap<String, HalPlugin>()
     /** pluginId to the sourceId of the candidate in [plugins]. Written together with it. */
     private val activeSource = ConcurrentHashMap<String, String>()
+
+    /** The active sourceId clients were last told about, per plugin (absent: nothing; [LISTED]: only an unsupported copy). */
+    private val announcedState = ConcurrentHashMap<String, String>()
+
+    /** The release ([buildKey]) of the implementation in [announcedState], so an update of the same source is announced. */
+    private val announcedBuild = ConcurrentHashMap<String, String>()
+
+    /** Nesting of [reselect] calls (guarded by the registry monitor); only depth 0 announces. */
+    private var reselectDepth = 0
+
+    /** Plugin ids reselected while a call was open; announced when the outermost one finishes. */
+    private val touchedIds = LinkedHashSet<String>()
     /** pluginId to all its candidates by sourceId, including ones that lost. Mutated under the monitor. */
     private val slots = ConcurrentHashMap<String, ConcurrentHashMap<String, CandidateRecord>>()
     /** External and app-embedded candidates by their service. */
@@ -456,25 +469,92 @@ class PluginRegistry {
      * Brings the slot in line with what the selector ranks first. [mutate] runs first, under the same
      * monitor, for a caller that changes a candidate and wants the announcement computed around it.
      *
-     * Announces to clients (`system.plugins.changed`) when the active source changed: the first
-     * non-built-in implementation of a plugin is `connected`, the last one gone is `disconnected`,
-     * any other switch is `implementation` with the new `sourceId`.
+     * Only the outermost call for a plugin announces (a bind may complete inside the round and
+     * reselect re-entrantly); see [announce].
      */
-    private fun reselect(pluginId: String, mutate: (() -> Unit)? = null) {
-        val before = activeRecord(pluginId)?.let { it.sourceId to it.source }
+    private fun reselect(pluginId: String, mutate: (() -> Unit)? = null) = announcementScope {
+        touchedIds += pluginId
         mutate?.invoke()
         var rounds = 0
         while (rounds++ < MAX_RESELECT_ROUNDS && reselectStep(pluginId)) { /* a candidate failed; select again */ }
         slots[pluginId]?.values?.forEach { refreshBundleState(it) }
-        val after = activeRecord(pluginId)
-        if (before?.first == after?.sourceId) return
-        when {
-            before == null && after != null ->
-                if (after.source != PluginSource.BUILT_IN) emitPluginsChanged(pluginId, available = true, CHANGE_CONNECTED)
-            after == null -> emitPluginsChanged(pluginId, available = false, CHANGE_DISCONNECTED)
-            else -> emitPluginsChanged(pluginId, isAvailable(pluginId), CHANGE_IMPLEMENTATION, after.sourceId)
+    }
+
+    /**
+     * Runs [block] as one announcement scope: whatever it reselects (also for other plugin ids, and
+     * from nested scopes) is announced once, when the outermost scope ends, relative to what clients
+     * were last told. The drain also runs when [block] throws; the exception is then rethrown as is.
+     */
+    private fun <T> announcementScope(block: () -> T): T = synchronized(this) {
+        reselectDepth++
+        try {
+            block()
+        } finally {
+            reselectDepth--
+            if (reselectDepth == 0) drainAnnouncements()
         }
     }
+
+    /** Announces every touched id; one failing announcement is logged and does not strand the others. */
+    private fun drainAnnouncements() {
+        while (touchedIds.isNotEmpty()) {
+            val id = touchedIds.first()
+            touchedIds.remove(id)
+            try {
+                announce(id)
+            } catch (e: Exception) {
+                Log.w(TAG, "Announcing $id failed: ${e.message}")
+            }
+        }
+    }
+
+    /**
+     * Announces (`system.plugins.changed`) what clients have not been told yet. The announced state
+     * of a slot is [announcedState]: an active sourceId, [LISTED] (only an unsupported copy is
+     * listed) or absent (nothing). Only transitions emit:
+     * NONE->ACTIVE(external) `connected`, NONE->LISTED `connected`(false), LISTED->ACTIVE `connected`,
+     * ACTIVE->ACTIVE' `implementation`(sourceId), ACTIVE->NONE/LISTED and LISTED->NONE `disconnected`
+     * (false). A built-in becoming active from NONE is silent. Leaving ACTIVE is deferred while a
+     * replacement is still binding or being inspected: its connect (or failure) selects again.
+     */
+    private fun announce(pluginId: String) {
+        val after = activeRecord(pluginId)
+        val announced = announcedState[pluginId]
+        if (after != null) {
+            val build = buildKey(after)
+            val sameImplementation = announced == after.sourceId
+            if (sameImplementation && announcedBuild[pluginId] == build) return
+            announcedState[pluginId] = after.sourceId
+            announcedBuild[pluginId] = build
+            when {
+                // Another source, or the same one updated to another build: the active implementation changed.
+                announced != null && announced != LISTED ->
+                    emitPluginsChanged(pluginId, isAvailable(pluginId), CHANGE_IMPLEMENTATION, after.sourceId)
+                announced == LISTED || after.source != PluginSource.BUILT_IN ->
+                    emitPluginsChanged(pluginId, available = true, CHANGE_CONNECTED)
+            }
+            return
+        }
+        val now: String? = if (listedUnsupportedRecord(pluginId) != null) LISTED else null
+        if (now == announced) return
+        if (announced != null) {
+            // Leaving what clients were told about: not yet while a candidate is still binding or being
+            // inspected (a package update, a standby taking over); its outcome selects again.
+            val replacementComing = slots[pluginId]?.values?.any {
+                (it.meta.state == CandidateState.ACTIVATING || it.meta.state == CandidateState.INSPECTING) &&
+                    it.binding != null && it.meta.connectable
+            } == true
+            if (replacementComing) return
+        }
+        announcedBuild.remove(pluginId)
+        if (now == null) announcedState.remove(pluginId) else announcedState[pluginId] = now
+        if (announced == null) emitPluginsChanged(pluginId, available = false, CHANGE_CONNECTED) // NONE -> LISTED
+        else emitPluginsChanged(pluginId, available = false, CHANGE_DISCONNECTED)
+    }
+
+    /** What identifies a release of the active implementation: its build code, else its plugin version. */
+    private fun buildKey(record: CandidateRecord): String =
+        record.meta.buildVersionCode?.let { "b$it" } ?: "v${record.meta.pluginVersion}"
 
     /** One select/swap round. Returns true when a candidate failed during it and another round is needed. */
     private fun reselectStep(pluginId: String): Boolean {
@@ -1215,11 +1295,15 @@ class PluginRegistry {
                     // An update arrives as REMOVED(replacing) + ADDED(replacing) + REPLACED; act once.
                     Intent.ACTION_PACKAGE_REMOVED, Intent.ACTION_PACKAGE_ADDED ->
                         if (intent.getBooleanExtra(Intent.EXTRA_REPLACING, false)) return
-                    // The old process is gone; its bindings may not have reported it yet, and what it
-                    // offers may have changed. Inspect every candidate of the app again.
-                    Intent.ACTION_PACKAGE_REPLACED -> reinspectPackage(pkg)
                 }
-                discoverExternal(context, pkg)
+                // One broadcast is one announcement scope: the candidates are read again and bound
+                // again before anything is announced, so an update that changes nothing says nothing.
+                announcementScope {
+                    // REPLACED: the old process is gone, its bindings may not have reported it yet, and what it
+                    // offers may have changed. Inspect every candidate of the app again.
+                    if (intent.action == Intent.ACTION_PACKAGE_REPLACED) reinspectPackage(pkg)
+                    discoverExternal(context, pkg)
+                }
             }
         }
         val filter = IntentFilter().apply {
@@ -1300,7 +1384,6 @@ class PluginRegistry {
         val id = record.pluginId
         record.lastInstance = plugin
         val usable = inspection.supported && !inspection.empty
-        val listedBefore = listedUnsupportedRecord(id) === record
         reselect(id) {
             // A reconnect while the old instance still serves (the disconnect was never reported).
             if (activeSource[id] == record.sourceId) deactivate(record)
@@ -1325,9 +1408,6 @@ class PluginRegistry {
                 releaseBinding(record)
                 record.plugin = null
             }
-        }
-        if (!usable && !inspection.empty && !listedBefore && listedUnsupportedRecord(id) === record) {
-            emitPluginsChanged(id, available = false, CHANGE_CONNECTED)
         }
         val kept = record.meta.state == CandidateState.ACTIVE || (!usable && !inspection.empty && listedUnsupportedRecord(id) === record)
         if (kept) Log.i(TAG, "Connected external plugin: $id v${inspection.version} from ${record.meta.packageName}")
@@ -1359,14 +1439,12 @@ class PluginRegistry {
         val component = record.component
         if (component != null) externalRecords.remove(component, record)
         val id = record.pluginId
-        val listed = listedUnsupportedRecord(id) === record
         reselect(id) {
             releaseBinding(record)
             record.plugin = null
             record.update { it.copy(state = CandidateState.REMOVED) }
         }
         dropRecord(record)
-        if (listed) emitPluginsChanged(id, available = activeSource.containsKey(id), CHANGE_DISCONNECTED)
         slots[id]?.let { updateReserve(id) }
     }
 
@@ -1926,6 +2004,8 @@ class PluginRegistry {
         }
         toDispose.forEach { (id, plugin) -> safeDispose(plugin, id) }
         slots.clear()
+        announcedState.clear()
+        announcedBuild.clear()
         pluginInfo.clear()
         registeredInterfaces.clear()
         interfaceProviders.clear()

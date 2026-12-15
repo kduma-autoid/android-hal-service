@@ -285,8 +285,6 @@ class E2EScenarioTest : E2EBase() {
 
         private fun implementations(changes: List<JsonObject>) =
             changes.filter { it.str("pluginId") == "demo.alpha" && it.str("change") == "implementation" }.mapNotNull { it.str("sourceId") }
-                // HAL announces some switches twice in a row (same sourceId); the sequence is of distinct switches.
-                .fold(emptyList<String>()) { acc, id -> if (acc.lastOrNull() == id) acc else acc + id }
 
         /**
          * After the LAST transition: waits until BOTH channels have delivered the final implementation change, flushes
@@ -295,11 +293,13 @@ class E2EScenarioTest : E2EBase() {
          */
         fun verify(expectedSwitches: List<String>) {
             Pump.until("final implementation change on both channels") {
-                implementations(aidlChanges()).lastOrNull() == expectedSwitches.last() &&
-                    implementations(webChanges().drop(webFirst)).lastOrNull() == expectedSwitches.last()
+                // At least as many switches as expected, so an early event with the same sourceId does not end the wait.
+                implementations(aidlChanges()).let { it.size >= expectedSwitches.size && it.last() == expectedSwitches.last() } &&
+                    implementations(webChanges().drop(webFirst)).let { it.size >= expectedSwitches.size && it.last() == expectedSwitches.last() }
             }
             Pump.idle()
             // One more round trip per channel: whatever HAL queued before these answers has been delivered by now.
+            lastSample = 0L // a real AIDL round trip, not skipped by the throttle
             sample("end")
             web.call(ws, "subscribe") { JsonObject(this + ("events" to JsonArray(listOf(JsonPrimitive("system.plugins.changed"))))) }
             Pump.idle()
@@ -307,6 +307,11 @@ class E2EScenarioTest : E2EBase() {
             val webSeen = webChanges().drop(webFirst)
             assertEquals("implementation switches seen over AIDL", expectedSwitches, implementations(aidl))
             assertEquals("implementation switches seen over WebSocket", expectedSwitches, implementations(webSeen))
+            // Every change of demo.alpha here is a switch between copies, one announcement each: never connected/disconnected.
+            for ((channel, seen) in listOf("AIDL" to aidl, "WebSocket" to webSeen)) {
+                val lifecycle = seen.filter { it.str("pluginId") == "demo.alpha" && it.str("change") in setOf("connected", "disconnected") }
+                assertTrue("demo.alpha was announced as connected/disconnected over $channel: $lifecycle", lifecycle.isEmpty())
+            }
             val unavailable = (aidl + webSeen).filter { it.str("pluginId") == "demo.alpha" && it.str("available") == "false" }
             assertTrue("demo.alpha was reported unavailable: $unavailable", unavailable.isEmpty())
             assertTrue("demo.alpha vanished from system.describe while waiting for: $missing", missing.isEmpty())
@@ -430,6 +435,8 @@ class E2EScenarioTest : E2EBase() {
         assertEquals(1020L, world.registry.getImplementation("demo.alpha")?.buildVersionCode)
         assertEquals(world.posNextSourceId, second.execute("demo.echo", """{"text":"abc"}""").sourceId)
 
+        second.subscribe("system.plugins.changed")
+        val watch = AlphaWatch(second).autoClose()
         world.updatePosNext(Builds.NEXT_ALPHA_UPDATED)
 
         Pump.until("HAL re-inspected the updated copy") {
@@ -440,6 +447,8 @@ class E2EScenarioTest : E2EBase() {
         val after = eventually("the updated copy answers", { second.execute("demo.echo", """{"text":"abc"}""") }) { it.ok }
         assertEquals("ABC", json(after.body).str("result"))
         assertEquals(world.posNextSourceId, after.sourceId)
+        // The update is ONE switch to the same sourceId (a newer release), never disconnected/connected.
+        watch.verify(listOf(world.posNextSourceId))
     }
 
     // ------------------------------------------------------------------------------------ T5

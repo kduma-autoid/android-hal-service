@@ -139,6 +139,13 @@ jego odejściu wbudowany wraca) to teraz zawsze `implementation`, a nie `connect
 te dwa oznaczają wyłącznie pojawienie się pierwszej i zniknięcie ostatniej implementacji. Kandydat,
 który przegrał wybór albo jest dopiero sprawdzany, nie emituje niczego.
 
+Każda zmiana jest ogłaszana raz, względem tego, co klienci usłyszeli ostatnio. Aktualizacja aplikacji z
+aktywną implementacją (ten sam `sourceId`, inny build) to jedno `implementation` z tym samym
+`sourceId`. Aktualizacja, która niczego nie zmienia, nie emituje nic. Gdy aktywna implementacja
+znika, a inny kandydat jest właśnie wiązany lub sprawdzany, HAL czeka na jego wynik. Potem wysyła
+`implementation`, jeśli zastępca przejął plugin, albo `disconnected`, jeśli zastępstwa nie ma. W tym
+czasie wywołania pluginu mogą chwilowo kończyć się błędem `unavailable`.
+
 Rejestracja przy starcie serwisu nie emituje eventów — nie ma jeszcze klientów.
 
 `system.interfaces.changed` — `{"interfaceId": "..."}` po `system.interface.setOrder` / `setEnabled`.
