@@ -17,6 +17,7 @@ class HalResponseTest {
     private fun roundTrip(r: HalResponse, trailer: Int? = null): Pair<HalResponse, Parcel> {
         val parcel = Parcel.obtain()
         r.writeToParcel(parcel, 0)
+        awaitStreamWriters()
         if (trailer != null) parcel.writeInt(trailer)
         parcel.setDataPosition(0)
         return HalResponse.CREATOR.createFromParcel(parcel) to parcel

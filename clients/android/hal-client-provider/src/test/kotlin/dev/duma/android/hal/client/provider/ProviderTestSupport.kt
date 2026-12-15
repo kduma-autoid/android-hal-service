@@ -105,3 +105,27 @@ fun <T> await(timeoutMs: Long = 5_000, probe: () -> T?): T {
     }
     throw AssertionError("timed out waiting for condition")
 }
+
+/**
+ * Robolectric's createPipe()/createReliablePipe() are backed by temp files, not real pipes: a reader that gets
+ * ahead of the async `hal-payload-writer` thread sees EOF instead of blocking (a device pipe blocks). To keep
+ * tests deterministic, wait until the payload writer threads have finished. Product code stays unchanged.
+ */
+fun awaitStreamWriters() {
+    Thread.sleep(30) // let a just-started writer thread become visible
+    val deadline = System.nanoTime() + 5_000_000_000L
+    while (System.nanoTime() < deadline) {
+        val busy = Thread.getAllStackTraces().keys.any {
+            it.name.startsWith("hal-payload-writer") && it.state == Thread.State.RUNNABLE
+        }
+        if (!busy) return
+        Thread.sleep(10)
+    }
+}
+
+/** Delegating binder that returns a streamed response only after its writer thread finished. */
+class WriterAwaitingPlugin(private val target: dev.duma.android.hal.contract.IHardwarePlugin) :
+    dev.duma.android.hal.contract.IHardwarePlugin by target {
+    override fun executePayload(method: String, params: dev.duma.android.hal.client.contract.HalPayload?) =
+        target.executePayload(method, params).also { awaitStreamWriters() }
+}

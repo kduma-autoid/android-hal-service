@@ -21,6 +21,7 @@ class HalPayloadTest {
         val parcel = Parcel.obtain()
         try {
             value.writeToParcel(parcel, flags)
+            awaitStreamWriters()
             parcel.setDataPosition(0)
             return creator.createFromParcel(parcel)
         } finally {
