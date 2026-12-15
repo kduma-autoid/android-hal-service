@@ -1,0 +1,43 @@
+{
+  "expo": {
+    "name": "HAL Expo Example",
+    "slug": "hal-expo-example",
+    "version": "0.0.17",
+    "orientation": "portrait",
+    "icon": "./assets/icon.png",
+    "userInterfaceStyle": "automatic",
+    "platforms": ["android", "web"],
+    "android": {
+      "package": "dev.duma.android.hal.example.expo",
+      "adaptiveIcon": {
+        "backgroundColor": "#E6F4FE",
+        "foregroundImage": "./assets/android-icon-foreground.png",
+        "backgroundImage": "./assets/android-icon-background.png",
+        "monochromeImage": "./assets/android-icon-monochrome.png"
+      },
+      "predictiveBackGestureEnabled": false
+    },
+    "web": {
+      "bundler": "metro",
+      "output": "single",
+      "favicon": "./assets/favicon.png"
+    },
+    "plugins": [
+      [
+        "@kduma-autoid/hal-client-expo",
+        {
+          "embeddedPlugins": [
+            {
+              "artifact": "plugin-generic-demo-lib",
+              "pluginClass": "dev.duma.android.hal.plugins.generic.demo.DemoAlphaPlugin",
+              "exposure": "shared",
+              "pluginId": "demo.alpha",
+              "label": "Demo Alpha"
+            }
+          ],
+          "mavenLocal": true
+        }
+      ]
+    ]
+  }
+}

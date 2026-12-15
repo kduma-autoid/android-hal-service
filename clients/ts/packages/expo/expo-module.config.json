@@ -1,0 +1,6 @@
+{
+  "platforms": ["android"],
+  "android": {
+    "modules": ["dev.duma.android.hal.client.expo.HalClientModule"]
+  }
+}

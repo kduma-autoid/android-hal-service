@@ -1,0 +1,73 @@
+{
+  "name": "@kduma-autoid/hal-client-capacitor",
+  "version": "0.0.17",
+  "description": "HAL client for Capacitor apps: native Android plugin over the HAL SDK bridge, web fallback and a `cap sync` hook.",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    },
+    "./sync": {
+      "import": {
+        "types": "./dist/sync.d.ts",
+        "default": "./dist/sync.js"
+      },
+      "require": {
+        "types": "./dist/sync.d.cts",
+        "default": "./dist/sync.cjs"
+      }
+    },
+    "./package.json": "./package.json"
+  },
+  "bin": {
+    "hal-capacitor-sync": "./dist/cli.js"
+  },
+  "capacitor": {
+    "android": {
+      "src": "android"
+    }
+  },
+  "files": [
+    "dist",
+    "android/build.gradle",
+    "android/src/main",
+    "android/proguard-rules.pro"
+  ],
+  "keywords": [
+    "capacitor",
+    "plugin",
+    "native",
+    "hal"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "clean": "rm -rf dist",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kduma-autoid/hal-client": "workspace:*",
+    "@kduma-autoid/hal-client-common": "workspace:*",
+    "@kduma-autoid/hal-client-native-config": "workspace:*",
+    "@kduma-autoid/hal-client-transport-http": "workspace:*",
+    "@kduma-autoid/hal-client-transport-native": "workspace:*",
+    "@kduma-autoid/hal-client-transport-ws": "workspace:*"
+  },
+  "peerDependencies": {
+    "@capacitor/core": "^9.0.0"
+  },
+  "devDependencies": {
+    "@capacitor/core": "^9.2.0",
+    "@types/node": "^26.6.6"
+  }
+}

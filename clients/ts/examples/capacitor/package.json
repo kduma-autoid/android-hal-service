@@ -1,0 +1,27 @@
+{
+  "name": "hal-client-capacitor-example",
+  "private": true,
+  "version": "0.0.17",
+  "type": "module",
+  "description": "Capacitor 9 demo of the HAL SDK (Android + Web). Separate pnpm root, see README.md.",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "vite",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview",
+    "sync": "cap sync android",
+    "capacitor:sync:after": "hal-capacitor-sync"
+  },
+  "dependencies": {
+    "@capacitor/android": "^9.2.0",
+    "@capacitor/core": "^9.2.0",
+    "@kduma-autoid/hal-client-capacitor": "link:../../packages/capacitor"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "^9.2.0",
+    "typescript": "~5.7.0",
+    "vite": "^6.0.0"
+  }
+}
