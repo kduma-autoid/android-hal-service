@@ -50,6 +50,7 @@ internal class FakeService(
 internal class FakePackages(private val app: Application) {
     private val pm get() = shadowOf(app.packageManager)
     private val installed = LinkedHashMap<String, List<FakeService>>()
+    private val uids = HashMap<String, Int>()
 
     /** The services of [pkg] as installed now. */
     fun servicesOf(pkg: String): List<FakeService> = installed[pkg].orEmpty()
@@ -84,11 +85,15 @@ internal class FakePackages(private val app: Application) {
                 applicationInfo = info.applicationInfo
             })
             pm.addIntentFilterForService(s.component, IntentFilter(s.action))
+            allowBinding(s.component)
             shadowOf(app).setComponentNameAndServiceForBindServiceForIntent(
                 Intent(s.action).setComponent(s.component), s.component, s.binder
             )
         }
-        if (linuxUid != null) pm.setPackagesForUid(linuxUid, pkg)
+        if (linuxUid != null) {
+            pm.setPackagesForUid(linuxUid, pkg)
+            uids[pkg] = linuxUid
+        }
         installed[pkg] = services
         if (broadcast) broadcast(Intent.ACTION_PACKAGE_ADDED, pkg, replacing)
     }
@@ -96,9 +101,24 @@ internal class FakePackages(private val app: Application) {
     /** Removes [pkg]: its services stop resolving, then `ACTION_PACKAGE_REMOVED`. */
     fun uninstall(pkg: String, broadcast: Boolean = true) {
         val services = installed.remove(pkg) ?: return
-        for (s in services) pm.removeService(s.component)
+        for (s in services) {
+            pm.clearIntentFilterForService(s.component)
+            pm.removeService(s.component)
+            // Android refuses to bind a component that is no longer installed; Robolectric needs to be told.
+            shadowOf(app).declareComponentUnbindable(s.component)
+        }
+        uids.remove(pkg)?.let { pm.setPackagesForUid(it) }
         runCatching { pm.removePackage(pkg) }
         if (broadcast) broadcast(Intent.ACTION_PACKAGE_REMOVED, pkg)
+    }
+
+    /** Undoes [ShadowApplication.declareComponentUnbindable] (a reinstall); Robolectric has no public API for it. */
+    private fun allowBinding(component: ComponentName) {
+        val instrumentation = androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+        val shadow = org.robolectric.shadow.api.Shadow.extract<Any>(instrumentation)
+        val list = shadow.javaClass.getDeclaredMethod("getUnbindableComponents").apply { isAccessible = true }
+            .invoke(shadow) as MutableList<*>
+        list.remove(component)
     }
 
     fun broadcast(action: String, pkg: String, replacing: Boolean = false) {
@@ -120,6 +140,9 @@ internal class FakePackages(private val app: Application) {
  */
 internal class HalContext(base: Context, private val packages: FakePackages) : ContextWrapper(base) {
     private val bound = HashMap<ServiceConnection, ComponentName>()
+
+    /** As in production (`watchPackages(this)` in HalService): the registry's own-package broadcast filter sees HAL's name. */
+    override fun getPackageName(): String = Pkg.HAL
 
     override fun bindService(service: Intent, conn: ServiceConnection, flags: Int): Boolean {
         val ok = super.bindService(service, conn, flags)

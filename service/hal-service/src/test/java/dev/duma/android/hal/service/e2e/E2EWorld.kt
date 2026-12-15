@@ -47,6 +47,7 @@ import java.util.concurrent.atomic.AtomicInteger
 internal object Builds {
     val POS_ALPHA = PluginBuildInfo(20, "0.0.17", "plugin-generic-demo-lib")
     val NEXT_ALPHA = PluginBuildInfo(1020, "0.0.17-build1020", "plugin-generic-demo-lib")
+    val NEXT_ALPHA_UPDATED = PluginBuildInfo(2020, "0.0.18-build2020", "plugin-generic-demo-lib")
     val DEFINER = PluginBuildInfo(20, "0.0.17", "plugin-generic-demo-lib")
     val BETA = PluginBuildInfo(20, "0.0.17", "plugin-generic-demo-lib")
 }
@@ -101,6 +102,10 @@ internal class PosApplication(real: Application) : Application() {
  * differs: an in-memory token database, a grant that is always `AllowPermanent`, a mocked service-key verifier, no
  * foreground notification, and NO built-in plugins (a stable HAL gets the demo contract from the apps; registering
  * the demo providers as built-ins would defeat the "external beats app-embedded" ranking of plan section 6).
+ *
+ * Auth wiring: the [ServiceKeyVerifier] is a relaxed mock (every service-key check passes) and consent is always
+ * allow. So this suite proves token issue/sharing/identity across transports, NOT denial, grant timeout or the grant
+ * queue; those paths are covered by the auth unit tests.
  */
 internal class E2EWorld(val app: Application) {
     val packages = FakePackages(app)
@@ -165,15 +170,26 @@ internal class E2EWorld(val app: Application) {
     }
 
     /** The newer copy of Alpha (build 1020) in another app (plan step 6), a plain provider service. */
-    fun installPosNext() {
+    fun installPosNext(build: PluginBuildInfo = Builds.NEXT_ALPHA, replacing: Boolean = false, broadcast: Boolean = true) {
         packages.installApp(
             Pkg.POS_NEXT,
             listOf(
-                standalone(posNextAlphaComponent, slotMeta("demo.alpha", Builds.NEXT_ALPHA, "Demo Alpha (uppercase)", appEmbedded = true), DemoAlphaPlugin(), Builds.NEXT_ALPHA, Pkg.POS_NEXT),
+                standalone(posNextAlphaComponent, slotMeta("demo.alpha", build, "Demo Alpha (uppercase)", appEmbedded = true), DemoAlphaPlugin(), build, Pkg.POS_NEXT),
                 standalone(ComponentName(Pkg.POS_NEXT, slot1), slotMeta("interface.demo", Builds.DEFINER, "Demo interface (definer)", appEmbedded = true), DemoInterface(), Builds.DEFINER, Pkg.POS_NEXT),
             ),
-            linuxUid = POS_NEXT_UID,
+            linuxUid = POS_NEXT_UID, replacing = replacing, broadcast = broadcast,
         )
+    }
+
+    /**
+     * The newer copy updated in place, with the broadcasts Android sends for an update: `PACKAGE_REMOVED` (replacing),
+     * the new APK's services, `PACKAGE_ADDED` (replacing), `PACKAGE_REPLACED`.
+     */
+    fun updatePosNext(build: PluginBuildInfo) {
+        packages.broadcast(android.content.Intent.ACTION_PACKAGE_REMOVED, Pkg.POS_NEXT, replacing = true)
+        installPosNext(build, replacing = true, broadcast = false)
+        packages.broadcast(android.content.Intent.ACTION_PACKAGE_ADDED, Pkg.POS_NEXT, replacing = true)
+        packages.broadcast(android.content.Intent.ACTION_PACKAGE_REPLACED, Pkg.POS_NEXT, replacing = true)
     }
 
     /** The independent bundle (plan step 9): `demo.beta` and the definer as EXTERNAL services of one APK. */
@@ -221,9 +237,6 @@ internal class E2EWorld(val app: Application) {
     private lateinit var ktor: KtorServerManager
     private lateinit var halScope: CoroutineScope
     private lateinit var halContext: HalContext
-
-    /** The uid the next session opened through [halBinder] belongs to (set around an SDK client's connect). */
-    @Volatile var connectingUid: Int = POS_UID
 
     private lateinit var halBinder: android.os.IBinder
 
@@ -293,7 +306,7 @@ internal class E2EWorld(val app: Application) {
         )
         // 13-14. Start the transports, then the server.
         transportRegistry.startAll(handler, config)
-        if (ktor.hasModules) ktor.start(port, "127.0.0.1")
+        if (ktor.hasModules) startServer()
         // 15. Bridge: EventBus.events -> TransportRegistry.pushEvent (on Main, like the service).
         halScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         halScope.launch {
@@ -304,7 +317,8 @@ internal class E2EWorld(val app: Application) {
 
         halUp = true
         // The package: the service resolves by the SDK's action, binds route to the AIDL binder.
-        halBinder = UidAwareService(dev.duma.android.hal.client.contract.IHalService.Stub.asInterface(aidl.binder)) { connectingUid }
+        // (each app's context gives it its own uid-bound facade, see AppContext)
+        halBinder = aidl.binder
         val halService = FakeService(halComponent, ACTION_HAL_SERVICE, emptyMap(), halBinder)
         packages.installApp(Pkg.HAL, listOf(halService), broadcast = false)
         shadowOf(Looper.getMainLooper()).idle()
@@ -321,6 +335,24 @@ internal class E2EWorld(val app: Application) {
         packages.uninstall(Pkg.HAL, broadcast = false)
         stopHalGraph()
         packages.broadcast(android.content.Intent.ACTION_PACKAGE_REMOVED, Pkg.HAL)
+    }
+
+    /**
+     * Another process may take the port between "find a free port" and the bind. [KtorServerManager.start] already
+     * retries the same port for a socket that is still closing; a port someone else holds needs a fresh one (the port
+     * is only read back through [port], by the clients).
+     */
+    private fun startServer() {
+        var attempt = 1
+        while (true) {
+            try {
+                ktor.start(port, "127.0.0.1")
+                return
+            } catch (e: java.net.BindException) {
+                if (attempt++ == 3) throw e
+                port = ServerSocket(0).use { it.localPort }
+            }
+        }
     }
 
     private fun stopHalGraph() {

@@ -6,6 +6,7 @@ import dev.duma.android.hal.client.core.ConnectionState
 import dev.duma.android.hal.client.core.HalNotInstalledException
 import dev.duma.android.hal.client.core.ServiceUnavailableException
 import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonArray
 import dev.duma.android.hal.routing.PluginSource
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -14,6 +15,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Ignore
 import org.junit.Test
@@ -88,6 +90,7 @@ class E2EScenarioTest : E2EBase() {
         assertTrue(echo.errorCode, echo.ok)
         assertEquals("""{"result":"ABC"}""", echo.body)
         assertEquals("demo.alpha", echo.provider)
+        assertEquals("the response names the POS slot", world.posSourceId, echo.sourceId)
         assertEquals("served by the POS app's slot", world.posSourceId, activeSource())
 
         // Step 5b: the Web client: token over HTTP, execute over HTTP, events over WS with the SAME token.
@@ -184,6 +187,7 @@ class E2EScenarioTest : E2EBase() {
         Pump.until("the POS app released its own Alpha") { hostOwnershipReleased("demo.alpha") }
         val viaHal = eventually("POS routes to HAL", { pos.run("demo.echo", """{"text":"x"}""") }) { !it.executedLocally }
         assertEquals("X", viaHal.result())
+        assertEquals("the newer copy serves it through HAL", world.posNextSourceId, viaHal.sourceId)
         assertEquals(world.posNextSourceId, activeSource())
         assertEquals("the local instance let go of the hardware", 0, world.posAlpha.live)
 
@@ -196,13 +200,16 @@ class E2EScenarioTest : E2EBase() {
         assertTrue(beta.errorCode, beta.ok)
         assertEquals("""{"result":"cba"}""", beta.body)
         assertEquals("demo.beta", beta.provider)
+        assertEquals(world.betaSourceId, beta.sourceId)
         assertEquals(world.betaSourceId, world.registry.getImplementation("demo.beta")?.sourceId)
         val pinned = second.execute("demo.echo@demo.alpha", """{"text":"abc"}""")
         assertTrue(pinned.errorCode, pinned.ok)
         assertEquals("""{"result":"ABC"}""", pinned.body)
         assertEquals("demo.alpha", pinned.provider)
+        assertEquals("the newer copy serves the pinned call", world.posNextSourceId, pinned.sourceId)
         val posBeta = eventually("POS follows the new default", { pos.run("demo.echo", """{"text":"abc"}""") }) { it.provider == "demo.beta" }
         assertEquals("cba", posBeta.result())
+        assertEquals(world.betaSourceId, posBeta.sourceId)
         assertFalse(posBeta.executedLocally)
     }
 
@@ -218,20 +225,92 @@ class E2EScenarioTest : E2EBase() {
      * Steps 11-14 with the POS app's own client attached, which is the scenario as written (step 13: "POS uses its
      * instance locally, the second app uses it through HAL").
      *
-     * Actual: right after HAL switches to the POS copy and leases it, the POS client re-releases ownership of it and
-     * HAL's `demo.alpha` goes unavailable (see the log of `HalEmbedded`: initialize generation, then dispose, then
-     * `Plugin demo.alpha availability -> false`); `system.describe` then no longer lists `demo.alpha` and Beta is the
-     * default provider. Cause (suspected): `OwnershipCoordinator` (hal-client-routing) combines the *local* catalog flow
-     * with the remote catalog it still holds from before the switch (`activeSourceId` = posNext). HAL's REMOTE lease
-     * flips the local catalog's `ownershipReleased` to false first, the coordinator evaluates that against the stale
-     * remote catalog, finds "HAL's active copy is not ours", and calls `releaseOwnership` again, which kills HAL's lease
-     * (`EmbeddedPluginHost.markReleased` drops REMOTE leases too). The refreshed catalog arrives afterwards, with
-     * nobody left to reclaim. The same switch without a POS client attached (T4) works.
+     * Was E2E-DEFECT-2: HAL's REMOTE lease on the POS copy cleared the host's release flag and published a local
+     * catalog before HAL could announce the pin, and `OwnershipCoordinator` paired it with the stale remote catalog
+     * (still naming posNext), released ownership again and killed HAL's lease (`demo.alpha` went unavailable). Fixed:
+     * the local catalog now carries `remoteLeased` atomically with the cleared release, and the coordinator never
+     * releases a plugin HAL holds a REMOTE lease on. Step 13 now shows one instance behind both callers, no
+     * availability change, and Alpha still listed and default.
      */
-    @Ignore("E2E-DEFECT-2: with a POS client attached, pinning the POS copy in HAL leaves demo.alpha unavailable (stale-catalog re-release)")
     @Test
     fun `DEFECT-2 the POS app's own copy keeps serving after HAL pins it`() {
         preferencesScenario(withPosClient = true)
+    }
+
+    /**
+     * What HAL says about `demo.alpha` across a transition, from the outside: the `system.plugins.changed` events that
+     * reach the second app (AIDL) and a Web client (WebSocket), and `system.describe` sampled while the test waits.
+     * `demo.alpha` must never be reported unavailable and must stay listed. (Replaces grepping the registry's own log,
+     * which says nothing about a flip made by a stale instance.) Only events after construction count.
+     */
+    private inner class AlphaWatch(private val second: RawAidlClient) : AutoCloseable {
+        private val web = WebClient(world.port)
+        private val ws: java.net.http.WebSocket
+        private val first: Int
+        private val webFirst: Int
+        private val missing = ArrayList<String>()
+        private var lastSample = 0L
+
+        init {
+            val token = web.requestToken("demo")
+            ws = web.openSocket()
+            web.call(ws, "authenticate") { JsonObject(this + ("token" to JsonPrimitive(token))) }
+            web.call(ws, "subscribe") { JsonObject(this + ("events" to JsonArray(listOf(JsonPrimitive("system.plugins.changed"))))) }
+            first = second.changes().size
+            webFirst = webChanges().size
+        }
+
+        /** Closed by the test base even when an assertion threw. */
+        override fun close() = web.close()
+
+        private fun webChanges(): List<JsonObject> = web.events().filter { it.str("event") == "system.plugins.changed" }
+            .map { f -> f["data"].let { d -> if (d is JsonObject) d else json(d?.jsonPrimitive?.content) } }
+
+        private fun aidlChanges(): List<JsonObject> = second.changes().drop(first)
+
+        /** Lists `system.describe` (at most every 50 ms) and records a moment where `demo.alpha` was absent. */
+        fun sample(label: String) {
+            val now = System.nanoTime()
+            if (now - lastSample < 50_000_000L) return
+            lastSample = now
+            val described = second.execute("system.describe")
+            // A failing describe is a failure of its own, not "demo.alpha vanished".
+            assertTrue("system.describe failed while waiting for '$label': ${described.errorCode}", described.ok)
+            val listed = json(described.body)["plugins"]!!.jsonArray.any { it.jsonObject.str("pluginId") == "demo.alpha" }
+            if (!listed) missing += label
+        }
+
+        /** [Pump.until] that samples on every poll. */
+        fun until(what: String, cond: () -> Boolean) = Pump.until(what) { sample(what); cond() }
+
+        private fun implementations(changes: List<JsonObject>) =
+            changes.filter { it.str("pluginId") == "demo.alpha" && it.str("change") == "implementation" }.mapNotNull { it.str("sourceId") }
+                // HAL announces some switches twice in a row (same sourceId); the sequence is of distinct switches.
+                .fold(emptyList<String>()) { acc, id -> if (acc.lastOrNull() == id) acc else acc + id }
+
+        /**
+         * After the LAST transition: waits until BOTH channels have delivered the final implementation change, flushes
+         * each channel with a round trip, then asserts the exact sequence of implementation switches (identical on both
+         * channels), that nothing reported `demo.alpha` unavailable, and that it never left `system.describe`.
+         */
+        fun verify(expectedSwitches: List<String>) {
+            Pump.until("final implementation change on both channels") {
+                implementations(aidlChanges()).lastOrNull() == expectedSwitches.last() &&
+                    implementations(webChanges().drop(webFirst)).lastOrNull() == expectedSwitches.last()
+            }
+            Pump.idle()
+            // One more round trip per channel: whatever HAL queued before these answers has been delivered by now.
+            sample("end")
+            web.call(ws, "subscribe") { JsonObject(this + ("events" to JsonArray(listOf(JsonPrimitive("system.plugins.changed"))))) }
+            Pump.idle()
+            val aidl = aidlChanges()
+            val webSeen = webChanges().drop(webFirst)
+            assertEquals("implementation switches seen over AIDL", expectedSwitches, implementations(aidl))
+            assertEquals("implementation switches seen over WebSocket", expectedSwitches, implementations(webSeen))
+            val unavailable = (aidl + webSeen).filter { it.str("pluginId") == "demo.alpha" && it.str("available") == "false" }
+            assertTrue("demo.alpha was reported unavailable: $unavailable", unavailable.isEmpty())
+            assertTrue("demo.alpha vanished from system.describe while waiting for: $missing", missing.isEmpty())
+        }
     }
 
     private fun preferencesScenario(withPosClient: Boolean) {
@@ -249,39 +328,118 @@ class E2EScenarioTest : E2EBase() {
         val alpha = second.execute("demo.echo", """{"text":"abc"}""")
         assertEquals("""{"result":"ABC"}""", alpha.body)
         assertEquals("demo.alpha", alpha.provider)
+        assertEquals(world.posNextSourceId, alpha.sourceId)
         assertEquals(world.posNextSourceId, activeSource())
 
         // Step 12: pin the older copy supplied by the POS app.
+        val watch = AlphaWatch(second).autoClose()
         world.registry.setPreferredImplementation("demo.alpha", world.posSourceId)
-        Pump.until("the pinned older copy is active") { activeSource() == world.posSourceId }
+        watch.until("the pinned older copy is active") { activeSource() == world.posSourceId }
         assertEquals(20L, world.registry.getImplementation("demo.alpha")?.buildVersionCode)
-        Pump.until("pin announced") { second.changes().any { it.str("change") == "implementation" && it.str("sourceId") == world.posSourceId } }
+        watch.until("pin announced") { second.changes().any { it.str("change") == "implementation" && it.str("sourceId") == world.posSourceId } }
 
         // Step 13: POS runs its own instance locally; the second app is served by that same instance through HAL.
         if (pos != null) {
+            watch.sample("before the POS client follows")
             eventually("the POS client's catalog shows HAL's new choice", {
+                watch.sample("the POS client follows")
                 describedPlugin(Pump.await("describe") { pos.getDescribe() }.body, "demo.alpha")["implementation"]?.str("sourceId")
             }) { it == world.posSourceId }
             val local = pos.run("demo.echo", """{"text":"abc"}""")
             assertTrue("HAL chose the POS app's own copy: it runs locally", local.executedLocally)
             assertEquals("ABC", local.result())
+            assertEquals("the POS app's own slot ran it", world.posSourceId, local.sourceId)
         }
         val viaHal = second.execute("demo.echo", """{"text":"zz"}""")
         assertTrue("${viaHal.errorCode}: ${viaHal.body}", viaHal.ok)
         assertEquals("""{"result":"ZZ"}""", viaHal.body)
+        assertEquals("the pinned POS copy served it", world.posSourceId, viaHal.sourceId)
         assertEquals(world.posSourceId, activeSource())
         assertEquals("one instance behind both callers", 1, world.posAlpha.created.get())
         assertEquals(1, world.posAlpha.live)
+        if (pos != null) {
+            // DEFECT-2: HAL's lease survived the pin, so nothing flipped the plugin unavailable and it is still listed.
+            watch.sample("after the pin")
+            assertEquals(world.posSourceId, describedPlugin(second.execute("system.describe").body, "demo.alpha")["implementation"]!!.jsonObject.str("sourceId"))
+            assertEquals("demo.alpha", world.registry.getInterfaceProviders("demo").firstOrNull { it.isDefault }?.pluginId)
+            assertFalse("the POS client kept its own copy", hostOwnershipReleased("demo.alpha"))
+        }
 
         // Step 14: the pinned copy goes away (HAL's view only): HAL falls back, the pin is kept.
         world.packages.uninstall(Pkg.POS)
         Pump.until("fallback to the remaining copy") { activeSource() == world.posNextSourceId }
         assertEquals("the preference outlives the package", world.posSourceId, world.registry.getPluginSlot("demo.alpha")?.slot?.preferredSourceId)
-        assertEquals("demo.alpha", second.execute("demo.echo", """{"text":"abc"}""").provider)
+        val fallback = second.execute("demo.echo", """{"text":"abc"}""")
+        assertEquals("demo.alpha", fallback.provider)
+        assertEquals("the remaining copy, not the removed one, served the fallback", world.posNextSourceId, fallback.sourceId)
         assertEquals(world.posNextSourceId, activeSource())
         world.reinstallPos()
         Pump.until("the pinned copy is back") { activeSource() == world.posSourceId }
-        assertEquals("ABC", json(second.execute("demo.echo", """{"text":"abc"}""").body).str("result"))
+        val back = second.execute("demo.echo", """{"text":"abc"}""")
+        assertEquals("ABC", json(back.body).str("result"))
+        assertEquals(world.posSourceId, back.sourceId)
+        // pin -> POS copy; its removal -> newer copy; its reinstall -> pinned copy again
+        watch.verify(listOf(world.posSourceId, world.posNextSourceId, world.posSourceId))
+    }
+
+    /**
+     * After DEFECT-2: with the POS client attached HAL's pin of the POS copy is honoured, and unpinning (HAL switches
+     * back to the newer posNext copy) drops HAL's REMOTE lease on the POS instance, so the POS client hands the
+     * instance over, calls go through HAL to posNext, and `demo.alpha` stays available throughout.
+     */
+    @Test
+    fun `DEFECT-2b unpinning the POS copy with the POS client attached hands over to the newer copy`() {
+        val (pos, second) = stepsOneToFive().let { it.pos!! to it.second }
+        second.subscribe("system.plugins.changed")
+        world.installPosNext()
+        Pump.until("newer copy active") { activeSource() == world.posNextSourceId }
+        Pump.until("the POS app released its own Alpha") { hostOwnershipReleased("demo.alpha") }
+
+        val watch = AlphaWatch(second).autoClose()
+        world.registry.setPreferredImplementation("demo.alpha", world.posSourceId)
+        watch.until("the pinned older copy is active") { activeSource() == world.posSourceId }
+        eventually("the POS client follows the pin", { watch.sample("the POS client follows the pin"); pos.run("demo.echo", """{"text":"abc"}""") }) { it.executedLocally }
+        assertFalse(hostOwnershipReleased("demo.alpha"))
+        assertEquals(1, world.posAlpha.live)
+
+        // Unpin: HAL re-selects the newer copy and lets go of the POS instance.
+        world.registry.setPreferredImplementation("demo.alpha", null)
+        watch.until("HAL serves the newer copy again") { activeSource() == world.posNextSourceId }
+        watch.until("the POS client released its own Alpha again") { hostOwnershipReleased("demo.alpha") }
+        val viaHal = eventually("POS routes to HAL", { watch.sample("POS routes to HAL"); pos.run("demo.echo", """{"text":"x"}""") }) { !it.executedLocally }
+        assertEquals("X", viaHal.result())
+        assertEquals(world.posNextSourceId, viaHal.sourceId)
+        assertEquals("the local instance let go of the hardware", 0, world.posAlpha.live)
+        val other = second.execute("demo.echo", """{"text":"zz"}""")
+        assertEquals("""{"result":"ZZ"}""", other.body)
+        assertEquals(world.posNextSourceId, other.sourceId)
+        assertEquals("demo.alpha", describedPlugin(second.execute("system.describe").body, "demo.alpha")["pluginId"]?.jsonPrimitive?.content)
+        // HAL deactivated the POS copy on its own; nothing was flipped unavailable by the client or a stale instance.
+        // pin -> POS copy; unpin -> newer copy
+        watch.verify(listOf(world.posSourceId, world.posNextSourceId))
+    }
+
+    // ------------------------------------------------------------------------------------ T4b
+
+    /** An app that supplies the active copy is updated in place: HAL re-inspects it and the active build follows. */
+    @Test
+    fun `T4b updating the active copy in place makes HAL follow its new build`() {
+        val second = stepsOneToFive(withPosClient = false).second
+        world.installPosNext()
+        Pump.until("newer copy active") { activeSource() == world.posNextSourceId }
+        assertEquals(1020L, world.registry.getImplementation("demo.alpha")?.buildVersionCode)
+        assertEquals(world.posNextSourceId, second.execute("demo.echo", """{"text":"abc"}""").sourceId)
+
+        world.updatePosNext(Builds.NEXT_ALPHA_UPDATED)
+
+        Pump.until("HAL re-inspected the updated copy") {
+            world.registry.getImplementation("demo.alpha")?.buildVersionCode == 2020L
+        }
+        assertEquals("0.0.18-build2020", world.registry.getImplementation("demo.alpha")?.buildVersionName)
+        assertEquals("same component, still the active copy", world.posNextSourceId, activeSource())
+        val after = eventually("the updated copy answers", { second.execute("demo.echo", """{"text":"abc"}""") }) { it.ok }
+        assertEquals("ABC", json(after.body).str("result"))
+        assertEquals(world.posNextSourceId, after.sourceId)
     }
 
     // ------------------------------------------------------------------------------------ T5
@@ -290,7 +448,7 @@ class E2EScenarioTest : E2EBase() {
     @Test
     fun `T5 uninstalling HAL leaves the POS app standalone`() {
         val (pos, second) = stepsOneToFive().let { it.pos!! to it.second }
-        val clientApp = HalClient.builder(world.pos).clientId("second-sdk-app").requestedPermissions("demo")
+        val clientApp = HalClient.builder(AppContext(world.pos, E2EWorld.CLIENT_UID)).clientId("second-sdk-app").requestedPermissions("demo")
             .mode(HalMode.REMOTE_ONLY).build().autoClose()
         clientApp.connectAs(E2EWorld.CLIENT_UID, "demo")
         assertEquals("ABC", clientApp.run("demo.echo", """{"text":"abc"}""").result())
@@ -313,8 +471,7 @@ class E2EScenarioTest : E2EBase() {
         assertTrue(second.invalidations.toString(), "service_stopping" in second.invalidations)
         assertFalse(second.execute("demo.echo").ok)
         val failure = runCatching { clientApp.run("demo.echo", """{"text":"abc"}""") }.exceptionOrNull()
-        assertTrue("second app must fail with an unavailable/not installed error, was $failure",
-            failure is ServiceUnavailableException || failure is HalNotInstalledException)
+        assertTrue("second app must fail with HalNotInstalledException, was $failure", failure is HalNotInstalledException)
 
         // HAL's (REMOTE) lease is gone: the POS client's own lease is the last thing keeping Alpha alive.
         assertEquals(1, world.posAlpha.live)
@@ -362,10 +519,14 @@ class E2EScenarioTest : E2EBase() {
      * Actual: `CommandResult.Success` carries no source id, `toHalResponse()` never sets one, so every remote
      * `HalResult.sourceId` is null. (HAL knows it: `PluginRegistry.getImplementation(pluginId).sourceId`.)
      */
-    @Ignore("E2E-DEFECT-1: HAL never fills HalResponse.sourceId, so remote HalResult.sourceId is always null")
     @Test
     fun `DEFECT-1 a remote result names the implementation that served it`() {
         val second = stepsOneToFive().second
         assertEquals(world.posSourceId, second.execute("demo.echo", """{"text":"abc"}""").sourceId)
+        assertNull("system.* methods are served by HAL itself", second.execute("system.describe").sourceId)
+
+        world.installPosNext()
+        Pump.until("HAL switched to the newer copy") { activeSource() == world.posNextSourceId }
+        assertEquals(world.posNextSourceId, second.execute("demo.echo", """{"text":"abc"}""").sourceId)
     }
 }

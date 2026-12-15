@@ -1,6 +1,12 @@
 package dev.duma.android.hal.service.e2e
 
+import android.content.ComponentName
+import android.content.Context
+import android.content.ContextWrapper
+import android.content.Intent
+import android.content.ServiceConnection
 import android.os.Binder
+import android.os.IBinder
 import dev.duma.android.hal.client.contract.HalPayload
 import dev.duma.android.hal.client.contract.IHalCallback
 import dev.duma.android.hal.client.contract.IHalService
@@ -47,5 +53,38 @@ internal class UidAwareService(private val real: IHalService, private val uidFor
                 ShadowBinder.setCallingUid(previous)
             }
         }
+    }
+}
+
+/**
+ * The context of one simulated app: HAL's binder reaches it through a [UidAwareService] bound to the app's own uid, so
+ * every connection the app's SDK makes (including its automatic reconnects) keeps that identity, whichever other app
+ * connects at the same moment. [getApplicationContext] is the wrapper itself, which is what the SDK keeps.
+ */
+internal class AppContext(base: Context, private val uid: Int) : ContextWrapper(base) {
+    private val wrapped = HashMap<ServiceConnection, ServiceConnection>()
+
+    override fun getApplicationContext(): Context = this
+
+    override fun bindService(service: Intent, conn: ServiceConnection, flags: Int): Boolean {
+        if (service.action != ACTION_HAL_SERVICE) return super.bindService(service, conn, flags)
+        val facade = object : ServiceConnection {
+            override fun onServiceConnected(name: ComponentName?, binder: IBinder?) {
+                val real = binder?.let { dev.duma.android.hal.client.contract.IHalService.Stub.asInterface(it) }
+                conn.onServiceConnected(name, real?.let { UidAwareService(it) { uid } })
+            }
+            override fun onServiceDisconnected(name: ComponentName?) = conn.onServiceDisconnected(name)
+            override fun onBindingDied(name: ComponentName?) = conn.onBindingDied(name)
+            override fun onNullBinding(name: ComponentName?) = conn.onNullBinding(name)
+        }
+        synchronized(wrapped) { wrapped[conn] = facade }
+        val ok = super.bindService(service, facade, flags)
+        if (!ok) synchronized(wrapped) { wrapped.remove(conn) }
+        return ok
+    }
+
+    override fun unbindService(conn: ServiceConnection) {
+        val facade = synchronized(wrapped) { wrapped.remove(conn) } ?: conn
+        super.unbindService(facade)
     }
 }

@@ -57,7 +57,7 @@ abstract class E2EBase {
 
     /** The POS app's own client: the SDK in AUTO mode over the embedded host installed by [E2EWorld.installPos]. */
     internal fun posClient(clientId: String = "pos-app"): HalClient =
-        HalClient.builder(world.pos).clientId(clientId).requestedPermissions("demo").mode(HalMode.AUTO)
+        HalClient.builder(AppContext(world.pos, E2EWorld.POS_UID)).clientId(clientId).requestedPermissions("demo").mode(HalMode.AUTO)
             .commandTimeout(15_000).tokenRequestTimeout(15_000).build().autoClose()
 
     /** Events a client sees on [pattern], collected in the background. Waits until the subscription is attached. */
@@ -69,16 +69,13 @@ abstract class E2EBase {
         return seen
     }
 
-    /** Opens the client's session as [uid] (the identity HAL records) and waits until it is connected and authorized. */
-    protected fun HalClient.connectAs(uid: Int, vararg permissions: String) {
-        // One connect at a time: the session opened now belongs to [uid] (see UidAwareService).
-        world.connectingUid = uid
-        try {
-            Pump.await("connect") { connect() }
-            Pump.until("connected") { connectionState.value == ConnectionState.CONNECTED }
-        } finally {
-            world.connectingUid = E2EWorld.POS_UID
-        }
+    /**
+     * Connects the client and waits until it is connected and authorized. Its identity is the uid of the [AppContext]
+     * it was built on (see there), so [uid] only documents which app this is.
+     */
+    protected fun HalClient.connectAs(@Suppress("UNUSED_PARAMETER") uid: Int, vararg permissions: String) {
+        Pump.await("connect") { connect() }
+        Pump.until("connected") { connectionState.value == ConnectionState.CONNECTED }
         Pump.await("token") { requestToken(permissions.toList().ifEmpty { listOf("demo") }) }
     }
 
