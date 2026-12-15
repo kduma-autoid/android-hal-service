@@ -1,0 +1,43 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application
+        android:allowBackup="true"
+        android:icon="@mipmap/ic_launcher"
+        android:label="@string/app_name"
+        android:roundIcon="@mipmap/ic_launcher"
+        android:supportsRtl="true">
+
+        <service
+            android:name=".DemoBetaService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.duma.android.hal.HARDWARE_PLUGIN" />
+            </intent-filter>
+            <meta-data android:name="plugin.id" android:value="demo.beta" />
+            <meta-data android:name="plugin.label" android:value="Demo Beta (reverse)" />
+            <meta-data android:name="plugin.version" android:value="1" />
+            <meta-data android:name="plugin.build.versionCode" android:value="${betaBuildVersionCode}" />
+            <meta-data android:name="plugin.build.versionName" android:value="${betaBuildVersionName}" />
+        </service>
+
+        <!--
+            Definer of the `demo` interface contract (see DemoInterfaceService). A second HARDWARE_PLUGIN service in the
+            same package: HAL's discovery keys candidates by component, so several services per package are fine.
+        -->
+        <service
+            android:name=".DemoInterfaceService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.duma.android.hal.HARDWARE_PLUGIN" />
+            </intent-filter>
+            <meta-data android:name="plugin.id" android:value="interface.demo" />
+            <meta-data android:name="plugin.label" android:value="Demo interface (definer)" />
+            <meta-data android:name="plugin.version" android:value="1" />
+            <meta-data android:name="plugin.build.versionCode" android:value="${betaBuildVersionCode}" />
+            <meta-data android:name="plugin.build.versionName" android:value="${betaBuildVersionName}" />
+        </service>
+
+    </application>
+
+</manifest>

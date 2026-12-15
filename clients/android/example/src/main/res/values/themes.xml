@@ -1,0 +1,4 @@
+<resources>
+    <!-- Platform theme only: Compose Material 3 paints everything itself, so no View-based Material dependency. -->
+    <style name="Theme.HalExample" parent="android:Theme.Material.Light.NoActionBar" />
+</resources>

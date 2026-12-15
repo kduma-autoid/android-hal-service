@@ -78,6 +78,7 @@ include(":clients:android:hal-client-embedded")
 include(":clients:android:hal-client-provider")
 include(":clients:android:hal-client")
 include(":clients:android:hal-client-bridge")
+include(":clients:android:example")
 
 include(":service:hal-contract")
 include(":service:hal-service")
@@ -96,6 +97,7 @@ include(":plugins:common:camera-scanner-lib")
 
 include(":plugins:generic:plugin-generic-lib")
 include(":plugins:generic:plugin-generic-demo-lib")
+include(":plugins:generic:plugin-generic-demo-beta-bundle")
 
 include(":plugins:msr605x:plugin-msr605x-lib")
 include(":plugins:msr605x:plugin-msr605x-bundle")
