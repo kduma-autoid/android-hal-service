@@ -109,4 +109,47 @@ class OwnershipCoordinatorTest {
         rt.flow.value = lcat(lplugin("b", shared = true, sourceId = "com.app/.B", released = false)) // local call reclaimed it
         assertEquals(listOf("b"), rt.released.toList())
     }
+
+    @Test
+    fun `pure rule never releases a plugin HAL holds a REMOTE lease on`() {
+        val leased = lcat(lplugin("a", shared = true, sourceId = "com.app/.A", remoteLeased = true))
+        val plain = lcat(lplugin("a", shared = true, sourceId = "com.app/.A"))
+        // stale remote catalog: active copy is somebody else's
+        assertEquals(emptyList(), OwnershipCoordinator.pluginsToRelease(remote("com.other/.A"), leased))
+        // a stale local reclaim (no REMOTE lease) is still released
+        assertEquals(listOf("a"), OwnershipCoordinator.pluginsToRelease(remote("com.other/.A"), plain))
+    }
+
+    @Test
+    fun `stale catalog with a fresh REMOTE lease is not released, the unpin hand-over is`() = runTest(UnconfinedTestDispatcher()) {
+        // Before the pin: HAL runs another copy, our copy is already released.
+        val rt = Runtime(lcat(lplugin("a", shared = true, sourceId = "com.app/.A", released = true)))
+        val json = MutableStateFlow<String?>(remote("com.other/.A"))
+        OwnershipCoordinator(json, MutableStateFlow(ConnectionState.CONNECTED), MutableStateFlow(AuthState.AUTHENTICATED), rt).start(backgroundScope)
+        assertEquals(emptyList(), rt.released)
+
+        // HAL leases our copy before announcing the pin: the remote catalog is still the old one.
+        rt.flow.value = lcat(lplugin("a", shared = true, sourceId = "com.app/.A", released = false, remoteLeased = true))
+        assertEquals(emptyList(), rt.released, "a live REMOTE lease beats the stale catalog")
+
+        // The refreshed catalog names us: still nothing.
+        json.value = remote("com.app/.A")
+        assertEquals(emptyList(), rt.released)
+
+        // Unpin: HAL drops its lease first (stale catalog still names us), then announces the other copy.
+        rt.flow.value = lcat(lplugin("a", shared = true, sourceId = "com.app/.A", released = false, remoteLeased = false))
+        assertEquals(emptyList(), rt.released, "catalog still names us")
+        json.value = remote("com.other/.A")
+        assertEquals(listOf("a"), rt.released.toList())
+    }
+
+    @Test
+    fun `stale catalog sequence releases when the lease is dropped while the catalog still names another copy`() = runTest(UnconfinedTestDispatcher()) {
+        val rt = Runtime(lcat(lplugin("a", shared = true, sourceId = "com.app/.A", remoteLeased = true)))
+        val json = MutableStateFlow<String?>(remote("com.other/.A"))
+        OwnershipCoordinator(json, MutableStateFlow(ConnectionState.CONNECTED), MutableStateFlow(AuthState.AUTHENTICATED), rt).start(backgroundScope)
+        assertEquals(emptyList(), rt.released)
+        rt.flow.value = lcat(lplugin("a", shared = true, sourceId = "com.app/.A", remoteLeased = false))
+        assertEquals(listOf("a"), rt.released.toList())
+    }
 }

@@ -83,11 +83,12 @@ fun lplugin(
     build: Long? = null,
     released: Boolean = false,
     version: Int = 1,
+    remoteLeased: Boolean = false,
 ) = LocalPluginEntry(
     pluginId = id, version = version, available = available, shared = shared, sourceId = sourceId,
     buildVersionCode = build, buildVersionName = build?.let { "v$it" },
     descriptorJson = """{"pluginId":"$id","name":"$id","version":$version,"capabilities":["$capability"]}""",
-    methods = methods, events = events, interfaces = interfaces, definedInterfaces = defined, ownershipReleased = released,
+    methods = methods, events = events, interfaces = interfaces, definedInterfaces = defined, ownershipReleased = released, remoteLeased = remoteLeased,
 )
 
 fun bind(interfaceId: String, priority: Int = 0, vararg features: String) =

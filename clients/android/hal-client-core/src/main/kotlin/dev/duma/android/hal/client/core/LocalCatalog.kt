@@ -31,6 +31,13 @@ data class LocalPluginEntry(
      * via `releaseOwnership`. Local execution is still allowed and reclaims ownership.
      */
     val ownershipReleased: Boolean = false,
+    /**
+     * HAL currently holds a live REMOTE lease on this instance, so HAL has chosen this copy and that choice is
+     * authoritative: it is fresher than any remote catalog snapshot. Published atomically with
+     * [ownershipReleased] (the REMOTE acquire clears the release and sets this in the same snapshot), so the
+     * ownership coordinator never hands over a copy HAL is activating.
+     */
+    val remoteLeased: Boolean = false,
 )
 
 @Serializable

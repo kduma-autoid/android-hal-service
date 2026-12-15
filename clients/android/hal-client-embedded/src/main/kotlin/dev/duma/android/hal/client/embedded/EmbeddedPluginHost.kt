@@ -308,19 +308,22 @@ class EmbeddedPluginHost internal constructor(
             }
             entry.initFailed = false
         }
-        if (cleared) publishCatalog()
+        if (cleared || kind == LeaseKind.REMOTE) publishCatalog()
         reconcileAll()
         var failure: String? = null
+        var republishRemote = false
         synchronized(lock) {
             if (entry.activeGeneration == 0L) {
                 failure = entry.lastError ?: "initialize failed"
                 dropLeaseLocked(lease)
+                if (kind == LeaseKind.REMOTE) republishRemote = true
             } else {
                 lease.generation = entry.activeGeneration
                 if (beginExec) entry.inFlight.merge(lease.generation, 1, Int::plus)
             }
         }
         if (failure != null) {
+            if (republishRemote) publishCatalog()
             reconcileAll()
             throw CommandFailedException("init_failed", "Plugin '${entry.pluginId}' failed to initialize: $failure", "INTERNAL")
         }
@@ -340,6 +343,7 @@ class EmbeddedPluginHost internal constructor(
 
     internal fun onLeaseReleased(lease: PluginLease) {
         synchronized(lock) { dropLeaseLocked(lease) }
+        if (lease.kind == LeaseKind.REMOTE) publishCatalog()
         reconcileAsync()
     }
 
@@ -910,6 +914,13 @@ class EmbeddedPluginHost internal constructor(
     private fun publishCatalogLocked() {
         val defined = contracts.entries.groupBy({ it.value.second }, { it.key })
         val plugins = entries.values.map { e ->
+            // One synchronized read so both flags describe the same instant.
+            val released: Boolean
+            val remoteLeased: Boolean
+            synchronized(lock) {
+                released = e.released
+                remoteLeased = e.leases.any { it.kind == LeaseKind.REMOTE && !it.killed }
+            }
             LocalPluginEntry(
                 pluginId = e.pluginId,
                 version = e.version,
@@ -923,7 +934,8 @@ class EmbeddedPluginHost internal constructor(
                 events = e.descriptor.allEvents.map { it.name },
                 interfaces = e.descriptor.interfaces.map { LocalInterfaceBinding(it.interfaceId, it.priority, it.features) },
                 definedInterfaces = defined[e.pluginId].orEmpty(),
-                ownershipReleased = synchronized(lock) { e.released },
+                ownershipReleased = released,
+                remoteLeased = remoteLeased,
             )
         }
         val contractJson = contracts.mapValues { Json.encodeToString(it.value.first) }

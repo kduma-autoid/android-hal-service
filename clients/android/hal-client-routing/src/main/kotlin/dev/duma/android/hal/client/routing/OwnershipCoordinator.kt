@@ -20,7 +20,10 @@ import kotlinx.coroutines.launch
  * the hardware before/while the chosen remote copy works.
  *
  * Triggers: every remote catalog update, connection or authorization change, and every local catalog change
- * (a plugin that reclaimed ownership by a local call is released again). The runtime's `ownershipReleased`
+ * (a plugin that reclaimed ownership by a local call is released again; a plugin on which HAL holds a REMOTE
+ * lease is never released, because HAL's activation of this copy is the authority and is fresher than the
+ * remote catalog this class sees, which still names the previous implementation until
+ * `system.plugins.changed` arrives). The runtime's `ownershipReleased`
  * flag makes this converge: plugins already released are not asked again. A plugin HAL does not list at all
  * is left alone (no other copy runs, nothing to hand over).
  *
@@ -66,7 +69,7 @@ class OwnershipCoordinator(
             val remote = RemoteCatalog.parse(remoteCatalogJson) ?: return emptyList()
             val ctx = RoutingContext(remote, LocalIndex(local))
             return ctx.local.plugins
-                .filter { it.shared && !it.entry.ownershipReleased && remote.plugin(it.pluginId) != null && ctx.ours(it.pluginId) == null }
+                .filter { it.shared && !it.entry.ownershipReleased && !it.entry.remoteLeased && remote.plugin(it.pluginId) != null && ctx.ours(it.pluginId) == null }
                 .map { it.pluginId }
         }
     }
