@@ -32,15 +32,15 @@ import dev.duma.android.hal.service.config.SuperPermissionConfig
 import dev.duma.android.hal.service.auth.AccessRequestLog
 import dev.duma.android.hal.service.auth.GrantChannel
 import dev.duma.android.hal.service.config.ExperimentalConfig
-import dev.duma.android.hal.service.config.InterfacePreferenceConfig
 import dev.duma.android.hal.service.config.ImplementationPreferenceConfig
+import dev.duma.android.hal.service.config.InterfacePreferenceConfig
 import dev.duma.android.hal.service.config.ServerConfig
 import dev.duma.android.hal.service.core.ServiceCommandHandler
 import dev.duma.android.hal.service.core.TransportBootstrap
 import dev.duma.android.hal.service.plugin.PluginRegistry
 import dev.duma.android.hal.transport.core.TransportConfig
-import dev.duma.android.hal.transport.core.TransportRegistry
 import dev.duma.android.hal.transport.core.BindableTransport
+import dev.duma.android.hal.transport.core.TransportRegistry
 import dev.duma.android.hal.transport.ktor.core.KtorServerManager
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
@@ -245,6 +245,9 @@ class HalService : Service() {
 
         // 4. PluginRegistry
         pluginRegistry = PluginRegistry()
+        // Before anything registers: the very first selection of every plugin already honours the
+        // implementation the user pinned.
+        pluginRegistry.implementationPreferenceConfig = ImplementationPreferenceConfig(applicationContext)
 
         // 5. Register vendor-specific plugins (available only in sunmi flavor)
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.printer.SunmiPrinterPlugin")
@@ -253,9 +256,6 @@ class HalService : Service() {
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.statuslight.SunmiStatusLightPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.nfc.SunmiNfcPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.card.SunmiCardPlugin")
-        // Before anything registers: the very first selection of every plugin already honours the
-        // implementation the user pinned.
-        pluginRegistry.implementationPreferenceConfig = ImplementationPreferenceConfig(applicationContext)
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.subscreen.SunmiSubScreenPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.docker.SunmiDockerPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.sunmi.tms.device.SunmiTmsDevicePlugin")
