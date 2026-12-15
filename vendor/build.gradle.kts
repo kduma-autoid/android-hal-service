@@ -40,15 +40,11 @@ publishing {
         }
     }
     repositories {
+        // The Serverless Registry is written to only through `sreg` (scripts/registry/publish-maven.sh),
+        // so Gradle stages the vendor AARs into the same local repository as the HAL libraries.
         maven {
-            name = "GitHubPackages"
-            url = uri("https://maven.pkg.github.com/kduma-autoid/android-hal-service")
-            credentials {
-                username = System.getenv("GITHUB_ACTOR")
-                    ?: providers.gradleProperty("gpr.user").orNull ?: ""
-                password = System.getenv("GITHUB_TOKEN")
-                    ?: providers.gradleProperty("gpr.key").orNull ?: ""
-            }
+            name = "RegistryStaging"
+            url = uri(rootProject.layout.buildDirectory.dir("registry-staging"))
         }
     }
 }

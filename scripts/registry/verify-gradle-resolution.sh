@@ -1,0 +1,94 @@
+#!/usr/bin/env bash
+# Throwaway Gradle resolution: a clean project whose ONLY repositories are Google, Maven Central and the
+# Serverless Registry resolves every required `dev.duma.android.hal*` artifact (with its transitive
+# dependencies, through the published POM/Gradle module metadata). Proves a consumer needs nothing else
+# (in particular not GitHub Packages).
+#
+# Usage: scripts/registry/verify-gradle-resolution.sh [--repo-url URL] [--version V] [--staging DIR]
+#   --repo-url URL   Maven repository to resolve from (default: $REGISTRY_URL/maven with credentials from
+#                    $REGISTRY_TOKEN = project:secret; a file:// URL needs no credentials - used to test the
+#                    script against build/registry-staging)
+#   --version V      version of the HAL libraries (default: projectVersion from gradle.properties)
+#   --staging DIR    take the artifact list from a staging repository instead of the repo layout
+# Uses the repository's Gradle wrapper (-p <tmp dir>), so no other Gradle installation is required;
+# set GRADLE_CMD to use another launcher.
+set -euo pipefail
+
+root="$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)"
+repo_url="${REGISTRY_URL:-https://registry.caston.pl}/maven"
+version_args=()
+staging_args=()
+while [[ $# -gt 0 ]]; do
+  case "$1" in
+    --repo-url) repo_url="${2:?--repo-url needs a URL}"; shift 2 ;;
+    --version) version_args=(--version "${2:?--version needs a value}"); shift 2 ;;
+    --staging) staging_args=(--staging "${2:?--staging needs a directory}"); shift 2 ;;
+    -h|--help) sed -n "2,15p" "$0"; exit 0 ;;
+    *) echo "verify-gradle-resolution: unknown argument: $1" >&2; exit 64 ;;
+  esac
+done
+
+mapfile -t coords < <(python3 -I "${root}/scripts/registry/verify_registry.py" list "${version_args[@]}" "${staging_args[@]}")
+if [[ ${#coords[@]} -eq 0 ]]; then
+  echo "verify-gradle-resolution: no artifacts to resolve" >&2
+  exit 1
+fi
+
+tmp="$(mktemp -d)"
+trap 'rm -rf "${tmp}"' EXIT
+
+creds=""
+if [[ "${repo_url}" != file:* ]]; then
+  if [[ -z "${REGISTRY_TOKEN:-}" || "${REGISTRY_TOKEN}" != *:* ]]; then
+    echo "verify-gradle-resolution: REGISTRY_TOKEN (project:secret) is required for ${repo_url}" >&2
+    exit 1
+  fi
+  creds='credentials { username = providers.environmentVariable("REGISTRY_TOKEN").get().substringBefore(":"); password = providers.environmentVariable("REGISTRY_TOKEN").get().substringAfter(":") }'
+fi
+
+{
+  echo 'rootProject.name = "verify-registry-resolution"'
+} > "${tmp}/settings.gradle.kts"
+
+{
+  cat <<GRADLE
+repositories {
+    google()
+    mavenCentral()
+    maven {
+        url = uri("${repo_url}")
+        ${creds}
+        content { includeGroupByRegex("dev\\\\.duma\\\\.android\\\\.hal(\\\\.vendor)?") }
+    }
+}
+
+// Runtime classpath of the libraries; the AAR/JAR files themselves are fetched (no artifactType filter).
+val probe = configurations.create("probe") {
+    isCanBeConsumed = false
+    attributes {
+        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+    }
+}
+
+dependencies {
+GRADLE
+  for c in "${coords[@]}"; do echo "    \"probe\"(\"${c}\")"; done
+  cat <<'GRADLE'
+}
+
+tasks.register("resolveAll") {
+    val artifacts = probe.incoming.artifacts
+    doLast {
+        val files = artifacts.artifacts.map { it.id.componentIdentifier.displayName + " -> " + it.file.name }
+        files.sorted().forEach { println(it) }
+        println("resolved ${files.size} artifacts")
+    }
+}
+GRADLE
+} > "${tmp}/build.gradle.kts"
+
+echo "Resolving ${#coords[@]} artifact(s) from ${repo_url}"
+# GRADLE_CMD overrides the launcher (this workspace serializes builds through `.context/gw`).
+read -ra gradle_cmd <<<"${GRADLE_CMD:-${root}/gradlew --no-daemon --console=plain}"
+"${gradle_cmd[@]}" -p "${tmp}" --no-configuration-cache resolveAll

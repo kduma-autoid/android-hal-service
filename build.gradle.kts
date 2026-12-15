@@ -145,6 +145,16 @@ subprojects {
  * One Maven publication `release` for a library module: group `dev.duma.android.hal`, artifactId = the
  * Gradle project name, version = `projectVersion`. Android libraries attach AGP's `release` component,
  * JVM libraries the `java` one.
+ *
+ * Publishing target: the Serverless Registry accepts uploads only through its `sreg` CLI (init, presigned
+ * PUT, commit), never through a Maven HTTP PUT. So Gradle publishes into the local staging repository
+ * `<rootDir>/build/registry-staging` (`RegistryStaging`) and CI then runs
+ * `scripts/registry/publish-maven.sh`, which calls `sreg maven publish` once per artifact version.
+ * Notes on that tree:
+ *  - Gradle writes `.md5/.sha1/.sha256/.sha512` next to every file and a `maven-metadata.xml` per artifact;
+ *    `sreg` skips both (the registry computes checksums and generates the metadata itself).
+ *  - The generated POMs are effective POMs (no `<parent>`, no `${...}`), which the registry requires.
+ *  - Gradle module metadata (`.module`) is published too and uploaded as the `.module` file role.
  */
 fun Project.configureHalPublishing(componentName: String) {
     // Published libraries depend on each other through project(...) dependencies; their POM/module
@@ -171,12 +181,8 @@ fun Project.configureHalPublishing(componentName: String) {
             }
             repositories {
                 maven {
-                    name = "GitHubPackages"
-                    url = uri("https://maven.pkg.github.com/kduma-autoid/android-hal-service")
-                    credentials {
-                        username = System.getenv("GITHUB_ACTOR") ?: ""
-                        password = System.getenv("GITHUB_TOKEN") ?: ""
-                    }
+                    name = "RegistryStaging"
+                    url = uri(rootProject.layout.buildDirectory.dir("registry-staging"))
                 }
             }
         }

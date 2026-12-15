@@ -1,0 +1,69 @@
+name: Verify Registry
+
+# Pre-switch gate (plan 16.2 / 18.5): do all required packages and their transitive dependencies resolve
+# from the Serverless Registry, and are the public ones reachable without credentials?
+# Run it after the migration (scripts/registry-migration) and before relying on the registry for releases.
+on:
+  workflow_dispatch:
+    inputs:
+      public:
+        description: 'Also verify the public host (hal-registry.duma.dev) without credentials'
+        type: boolean
+        default: false
+      version:
+        description: 'Maven version to verify (default: projectVersion from gradle.properties)'
+        required: false
+        type: string
+  workflow_call:
+    secrets:
+      REGISTRY_READ_TOKEN:
+        required: true
+
+env:
+  REGISTRY_URL: ${{ vars.REGISTRY_URL || 'https://registry.caston.pl' }}
+
+permissions:
+  contents: read
+
+jobs:
+  verify-registry:
+    name: Verify packages resolve from the registry
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Verify private registry (authenticated)
+        run: |
+          args=()
+          if [[ -n "${VERSION}" ]]; then args+=(--version "${VERSION}"); fi
+          python3 scripts/registry/verify_registry.py all "${args[@]}"
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_READ_TOKEN }}
+          VERSION: ${{ inputs.version }}
+
+      # Throwaway Gradle resolution with ONLY google + mavenCentral + the registry (no GitHub Packages):
+      # proves a consumer needs nothing else.
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Resolve the SDK in a clean Gradle project
+        run: scripts/registry/verify-gradle-resolution.sh
+        env:
+          REGISTRY_TOKEN: ${{ secrets.REGISTRY_READ_TOKEN }}
+
+      - name: Verify public host (no credentials)
+        if: inputs.public
+        run: |
+          args=()
+          if [[ -n "${VERSION}" ]]; then args+=(--version "${VERSION}"); fi
+          python3 scripts/registry/verify_registry.py all --public "${args[@]}"
+        env:
+          VERSION: ${{ inputs.version }}
