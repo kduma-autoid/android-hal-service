@@ -1,0 +1,60 @@
+package dev.duma.android.hal.client.embedded
+
+import dev.duma.android.hal.contract.HalPlugin
+
+/** Receives what a SHARED plugin does, so the provider component can forward it to HAL Service. */
+interface RemoteObserver {
+    /** An event the plugin emitted (via `PluginContext.emitEvent` or its event callback). */
+    fun onEvent(eventName: String, jsonData: String)
+
+    /** The plugin reported a device error through its event callback. */
+    fun onError(deviceType: String, code: Int, message: String) {}
+
+    /** `PluginContext.setPluginAvailable` was called (or the plugin was re-initialized, which resets it to true). */
+    fun onAvailabilityChanged(available: Boolean) {}
+}
+
+/**
+ * What the provider component (`hal-client-provider`) needs to serve a SHARED plugin to HAL from the very
+ * instance the app uses locally. Typical use in a bound service:
+ *
+ * ```
+ * val access = HalEmbeddedPlugins.hostedAccess ?: return null
+ * val plugin = access.plugin(pluginId) ?: return null          // metadata getters, no init needed
+ * // HAL calls initialize(...) on the binder:
+ * val lease = access.acquireOnMainThread(pluginId, LeaseOwner.REMOTE)
+ * val reg = access.addRemoteObserver(pluginId, observer)       // events + availability -> HAL callbacks
+ * // HAL executes:  lease.execute(method, params)
+ * // service onDestroy / HAL disconnects:  reg.close(); lease.release()
+ * ```
+ */
+interface HostedPluginAccess {
+    /** Ids of the plugins registered as [PluginExposure.SHARED] (and usable on this device). */
+    val sharedPluginIds: Set<String>
+
+    /**
+     * The shared instance of a SHARED plugin, for read-only metadata (descriptor, settings, build info,
+     * keyboard rules). Do not call `initialize`/`dispose`/`setEventCallback` on it: the host owns those.
+     */
+    fun plugin(pluginId: String): HalPlugin?
+
+    /** Current `setPluginAvailable` state of the plugin (true by default). */
+    fun isAvailable(pluginId: String): Boolean
+
+    /**
+     * Takes a lease, initializing the plugin on the main thread if it is the first one. Taking a
+     * [LeaseOwner.REMOTE] lease means HAL chose this copy, so it also clears a previous `releaseOwnership`.
+     * Throws [dev.duma.android.hal.client.core.CommandFailedException] when the plugin is unknown,
+     * unsupported or its initialize failed.
+     */
+    suspend fun acquire(pluginId: String, owner: LeaseOwner): PluginLease
+
+    /** Same as [acquire] for a caller already on the main thread (e.g. `Service.onBind`); throws otherwise. */
+    fun acquireOnMainThread(pluginId: String, owner: LeaseOwner): PluginLease
+
+    /**
+     * Registers [observer] for events/errors/availability of [pluginId]. If the plugin is currently
+     * unavailable the observer is told immediately. Close the result to unregister.
+     */
+    fun addRemoteObserver(pluginId: String, observer: RemoteObserver): AutoCloseable
+}

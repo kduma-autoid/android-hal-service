@@ -44,6 +44,7 @@ dependencies {
     implementation(project(":shared:hal-routing-core"))
     implementation(libs.kotlinx.coroutines.android)
     implementation(libs.kotlinx.serialization.json)
+    testImplementation(project(":plugins:generic:plugin-generic-demo-lib"))
     testImplementation(libs.junit)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.junit.vintage.engine)
