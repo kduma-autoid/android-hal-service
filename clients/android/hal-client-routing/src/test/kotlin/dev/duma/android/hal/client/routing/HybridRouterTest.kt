@@ -1,0 +1,384 @@
+package dev.duma.android.hal.client.routing
+
+import dev.duma.android.hal.client.core.AuthState
+import dev.duma.android.hal.client.core.ConnectionState
+import dev.duma.android.hal.client.core.EventLegs
+import dev.duma.android.hal.client.core.HalEvent
+import dev.duma.android.hal.client.core.Route
+import dev.duma.android.hal.client.core.RoutingState
+import dev.duma.android.hal.routing.LocalRouteTable
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNotSame
+import kotlin.test.assertSame
+import kotlin.test.assertTrue
+
+class HybridRouterTest {
+    private val router = HybridRouter()
+
+    private val printerContract = lcontract("printer", PRINTER_METHODS, events = listOf("printer.done"), features = mapOf("cut" to listOf("printer.cut")))
+
+    // ------------------------------------------------------------------ offline (plan table rows 1-4)
+
+    @Test
+    fun `HAL not installed runs local plugins without trying to connect`() {
+        val local = lcat(lplugin("acme.scan"))
+        val st = offline(local, ConnectionState.UNAVAILABLE)
+        assertEquals(Route.Local("acme.scan", connectRemote = false), router.route("acme.scan.run", st))
+    }
+
+    @Test
+    fun `HAL installed but not authorized runs local plugins and connects in the background`() {
+        val local = lcat(lplugin("acme.scan"))
+        for (conn in listOf(ConnectionState.DISCONNECTED, ConnectionState.CONNECTING, ConnectionState.CONNECTED)) {
+            val st = RoutingState(conn, AuthState.UNAUTHENTICATED, null, local)
+            assertEquals(Route.Local("acme.scan", true), router.route("acme.scan.run", st), "$conn")
+        }
+        // Authorization still pending/denied/expired: HAL's catalog is not authoritative.
+        for (auth in listOf(AuthState.AUTHENTICATING, AuthState.DENIED, AuthState.EXPIRED)) {
+            val st = RoutingState(ConnectionState.CONNECTED, auth, describe(), local)
+            assertEquals(Route.Local("acme.scan", true), router.route("acme.scan.run", st), "$auth")
+        }
+    }
+
+    @Test
+    fun `HAL temporarily unavailable falls back to local providers and HAL's return restores the shared ranking`() {
+        val local = lcat(lplugin("app.printer", interfaces = listOf(bind("printer", 5))), contracts = mapOf("printer" to printerContract))
+        val remote = describe(
+            listOf(hplugin("usb.printer", provides = listOf("printer"))),
+            listOf(hiface("printer", PRINTER_METHODS, listOf(HP("usb.printer", isDefault = true)))),
+        )
+        val reconnecting = RoutingState(ConnectionState.RECONNECTING, AuthState.AUTHENTICATED, remote, local)
+        assertEquals(Route.Local("app.printer", true), router.route("printer.print", reconnecting))
+        assertEquals(Route.Remote, router.route("printer.print", online(remote, local)))
+    }
+
+    @Test
+    fun `offline method nobody local serves goes remote so the engine connects`() {
+        val st = offline(lcat(lplugin("acme.scan")))
+        assertEquals(Route.Remote, router.route("system.describe", st))
+        assertEquals(Route.Remote, router.route("other.thing.run", st))
+        // HAL not installed: still Remote, the engine reports hal_not_installed.
+        assertEquals(Route.Remote, router.route("other.thing.run", offline(lcat(lplugin("acme.scan")), ConnectionState.UNAVAILABLE)))
+        assertEquals(Route.Remote, router.route("x.y", offline(null)))
+    }
+
+    @Test
+    fun `native method resolves by capability prefix and by declared name`() {
+        val local = lcat(
+            lplugin("a.b", capability = "a.b", methods = listOf("a.b.c")),
+            lplugin("dec", capability = "dec", methods = listOf("legacy.name")),
+        )
+        val st = offline(local)
+        assertEquals(Route.Local("a.b", true), router.route("a.b.c", st))
+        assertEquals(Route.Local("a.b", true), router.route("a.b.other.deep", st))
+        assertEquals(Route.Local("dec", true), router.route("legacy.name", st))
+        assertEquals(Route.Remote, router.route("a.bc.run", st)) // whole dot segments only
+    }
+
+    @Test
+    fun `offline interface resolution uses ProviderResolver with explicit selector and feature gating`() {
+        val local = lcat(
+            lplugin("low", interfaces = listOf(bind("printer", 10, "cut"))),
+            lplugin("high", interfaces = listOf(bind("printer", 20))),
+            lplugin("off", available = false, interfaces = listOf(bind("printer", 99))),
+            contracts = mapOf("printer" to printerContract),
+        )
+        val st = offline(local)
+        assertEquals(Route.Local("high", true), router.route("printer.print", st))
+        assertEquals(Route.Local("low", true), router.route("printer.print@low", st))
+        assertEquals(Route.Local("low", true), router.route("printer.cut", st)) // feature "cut" only on `low`
+        // Explicit provider that is unavailable: not silently replaced; HAL may know better.
+        assertEquals(Route.Remote, router.route("printer.print@off", st))
+        assertEquals(Route.Remote, router.route("printer.print@nobody", st))
+    }
+
+    @Test
+    fun `interface with only unavailable local providers goes remote, or local when HAL is not installed`() {
+        val local = lcat(lplugin("off", available = false, interfaces = listOf(bind("printer"))), contracts = mapOf("printer" to printerContract))
+        assertEquals(Route.Remote, router.route("printer.print", offline(local)))
+        assertEquals(Route.Local(null, false), router.route("printer.print", offline(local, ConnectionState.UNAVAILABLE)))
+        val nativeOff = lcat(lplugin("n", available = false))
+        assertEquals(Route.Remote, router.route("n.run", offline(nativeOff)))
+        assertEquals(Route.Local("n", false), router.route("n.run", offline(nativeOff, ConnectionState.UNAVAILABLE)))
+    }
+
+    @Test
+    fun `released shared plugin still runs locally offline`() {
+        val local = lcat(lplugin("own", shared = true, released = true))
+        assertEquals(Route.Local("own", true), router.route("own.run", offline(local)))
+    }
+
+    // ------------------------------------------------------------------ private routes
+
+    @Test
+    fun `private routes win exact then longest prefix, even online, default is remote`() {
+        val r = HybridRouter(LocalRouteTable(mapOf("printer.print" to "exact"), mapOf("printer" to "p1", "printer.cash" to "p2", "scan." to "p3")))
+        val remote = describe(listOf(hplugin("usb", capability = "printer")))
+        val on = online(remote, lcat())
+        assertEquals(Route.Local("exact"), r.route("printer.print", on))
+        assertEquals(Route.Local("p1"), r.route("printer.cut", on))
+        assertEquals(Route.Local("p2"), r.route("printer.cash.open", on))
+        assertEquals(Route.Local("p3"), r.route("scan.read", on))
+        assertEquals(Route.Remote, r.route("light.on", on))
+        // no connectRemote for private routes, offline too (the engine connects only if asked)
+        assertEquals(Route.Local("p1"), r.route("printer.cut", offline(null)))
+        assertEquals(Route.Local("exact"), r.route("printer.print@x", on)) // selector does not defeat the route
+    }
+
+    // ------------------------------------------------------------------ online, native methods
+
+    @Test
+    fun `online native method of a HAL plugin goes remote`() {
+        val remote = describe(listOf(hplugin("sunmi.printer")))
+        assertEquals(Route.Remote, router.route("sunmi.printer.run", online(remote, lcat())))
+    }
+
+    @Test
+    fun `own shared component chosen by HAL runs locally, another copy goes remote`() {
+        val own = lplugin("sunmi.printer", shared = true, sourceId = "com.app/.Slot0")
+        val local = lcat(own)
+        val ours = describe(listOf(hplugin("sunmi.printer", sourceId = "com.app/.Slot0", source = "app_embedded")))
+        val other = describe(listOf(hplugin("sunmi.printer", sourceId = "com.other/.Slot3", source = "app_embedded")))
+        val builtin = describe(listOf(hplugin("sunmi.printer")))
+        assertEquals(Route.Local("sunmi.printer"), router.route("sunmi.printer.run", online(ours, local)))
+        assertEquals(Route.Remote, router.route("sunmi.printer.run", online(other, local)))
+        assertEquals(Route.Remote, router.route("sunmi.printer.run", online(builtin, local)))
+    }
+
+    @Test
+    fun `legacy HAL without implementation metadata is never ours`() {
+        val local = lcat(lplugin("p", shared = true, sourceId = "com.app/.S"))
+        val legacy = describe(listOf(hplugin("p", sourceId = null)))
+        assertEquals(Route.Remote, router.route("p.run", online(legacy, local)))
+    }
+
+    @Test
+    fun `different implementation generation of our component is not ours`() {
+        val local = lcat(lplugin("p", shared = true, sourceId = "com.app/.S", build = 21))
+        val sameGen = describe(listOf(hplugin("p", sourceId = "com.app/.S", build = 21)))
+        val oldGen = describe(listOf(hplugin("p", sourceId = "com.app/.S", build = 19)))
+        val unknownGen = describe(listOf(hplugin("p", sourceId = "com.app/.S")))
+        assertEquals(Route.Local("p"), router.route("p.run", online(sameGen, local)))
+        assertEquals(Route.Remote, router.route("p.run", online(oldGen, local)))
+        assertEquals(Route.Local("p"), router.route("p.run", online(unknownGen, local)))
+        // legacy: our entry without build metadata falls back to sourceId only
+        val noBuildLocal = lcat(lplugin("p", shared = true, sourceId = "com.app/.S"))
+        assertEquals(Route.Local("p"), router.route("p.run", online(oldGen, noBuildLocal)))
+    }
+
+    @Test
+    fun `own shared plugin HAL does not list is not run locally while authorized online`() {
+        val local = lcat(lplugin("own.dev", shared = true, sourceId = "com.app/.S"))
+        // HAL has no entry (disabled / unavailable / filtered): HAL answers "unavailable", no silent local run.
+        assertEquals(Route.Remote, router.route("own.dev.run", online(describe(), local)))
+        // ... and it is not reachable offline-style either: the same method offline does run locally.
+        assertEquals(Route.Local("own.dev", true), router.route("own.dev.run", offline(local)))
+    }
+
+    @Test
+    fun `local private native plugin unknown to HAL runs locally, HAL wins for ids it knows`() {
+        val local = lcat(lplugin("priv.dev"), lplugin("both"))
+        val remote = describe(listOf(hplugin("both")))
+        val st = online(remote, local)
+        assertEquals(Route.Local("priv.dev"), router.route("priv.dev.run", st))
+        assertEquals(Route.Remote, router.route("both.run", st))
+        assertEquals(Route.Remote, router.route("system.describe", st))
+        assertEquals(Route.Remote, router.route("unknown.method", st))
+    }
+
+    // ------------------------------------------------------------------ online, interface methods
+
+    private fun printerRemote(vararg providers: HP, plugins: List<String> = emptyList()) =
+        describe(plugins, listOf(hiface("printer", PRINTER_METHODS, providers.toList(), features = mapOf("cut" to listOf("printer.cut")))))
+
+    @Test
+    fun `HAL order decides, app-only providers come after the standard ones`() {
+        val local = lcat(lplugin("app.printer", interfaces = listOf(bind("printer", 1000))), contracts = mapOf("printer" to printerContract))
+        val remote = printerRemote(HP("usb", isDefault = true, priority = 1), plugins = listOf(hplugin("usb", provides = listOf("printer"))))
+        val st = online(remote, local)
+        // Even with a far higher priority the app-only provider is behind HAL's usable one.
+        assertEquals(Route.Remote, router.route("printer.print", st))
+        // Usable HAL provider disappears (disabled): the app-only provider takes over locally.
+        val disabled = printerRemote(HP("usb", enabled = false, priority = 1), plugins = listOf(hplugin("usb")))
+        assertEquals(Route.Local("app.printer"), router.route("printer.print", online(disabled, local)))
+    }
+
+    @Test
+    fun `explicit provider selector is honoured online`() {
+        val local = lcat(lplugin("app.printer", interfaces = listOf(bind("printer"))), contracts = mapOf("printer" to printerContract))
+        val remote = printerRemote(HP("usb", isDefault = true), plugins = listOf(hplugin("usb")))
+        val st = online(remote, local)
+        assertEquals(Route.Local("app.printer"), router.route("printer.print@app.printer", st))
+        assertEquals(Route.Remote, router.route("printer.print@usb", st))
+        assertEquals(Route.Remote, router.route("printer.print@ghost", st)) // HAL answers
+    }
+
+    @Test
+    fun `HAL choosing our own shared provider component runs locally, another copy remotely`() {
+        val own = lplugin("sunmi.printerx", shared = true, sourceId = "com.app/.Slot1", interfaces = listOf(bind("printer", 100)))
+        val local = lcat(own, contracts = mapOf("printer" to printerContract))
+        fun remote(sourceId: String) = printerRemote(
+            HP("sunmi.printerx", isDefault = true, priority = 100, source = "app_embedded"), HP("usb", priority = 50),
+            plugins = listOf(hplugin("sunmi.printerx", sourceId = sourceId, source = "app_embedded", provides = listOf("printer")), hplugin("usb")),
+        )
+        assertEquals(Route.Local("sunmi.printerx"), router.route("printer.print", online(remote("com.app/.Slot1"), local)))
+        assertEquals(Route.Remote, router.route("printer.print", online(remote("com.other/.Slot0"), local)))
+        // Pinned to the other provider: HAL.
+        assertEquals(Route.Remote, router.route("printer.print@usb", online(remote("com.app/.Slot1"), local)))
+    }
+
+    @Test
+    fun `own shared provider disabled in HAL is not used locally while online`() {
+        val own = lplugin("sunmi.printerx", shared = true, sourceId = "com.app/.Slot1", interfaces = listOf(bind("printer", 100)))
+        val local = lcat(own, contracts = mapOf("printer" to printerContract))
+        val remote = printerRemote(
+            HP("sunmi.printerx", enabled = false, source = "app_embedded"),
+            plugins = listOf(hplugin("sunmi.printerx", sourceId = "com.app/.Slot1", source = "app_embedded")),
+        )
+        val st = online(remote, local)
+        assertEquals(Route.Remote, router.route("printer.print", st))
+        assertEquals(Route.Remote, router.route("printer.print@sunmi.printerx", st))
+        // Not listed at all (unavailable in HAL): same.
+        assertEquals(Route.Remote, router.route("printer.print", online(printerRemote(), local)))
+        // Offline the same plugin runs.
+        assertEquals(Route.Local("sunmi.printerx", true), router.route("printer.print", offline(local)))
+    }
+
+    @Test
+    fun `required feature picks the first provider that advertises it`() {
+        val local = lcat(lplugin("app.printer", interfaces = listOf(bind("printer", 0, "cut"))), contracts = mapOf("printer" to printerContract))
+        val remote = printerRemote(HP("usb", isDefault = true), plugins = listOf(hplugin("usb")))
+        val st = online(remote, local)
+        assertEquals(Route.Remote, router.route("printer.print", st))
+        assertEquals(Route.Local("app.printer"), router.route("printer.cut", st))
+        val withFeature = printerRemote(HP("usb", isDefault = true, features = listOf("cut")), plugins = listOf(hplugin("usb")))
+        assertEquals(Route.Remote, router.route("printer.cut", online(withFeature, local)))
+    }
+
+    @Test
+    fun `interface only a private plugin knows is served locally`() {
+        val local = lcat(
+            lplugin("app.led", interfaces = listOf(bind("led"))),
+            lplugin("app.led.off", available = false, interfaces = listOf(bind("led", 1))),
+            contracts = mapOf("led" to lcontract("led", listOf("led.on"))),
+        )
+        val st = online(describe(), local)
+        assertEquals(Route.Local("app.led"), router.route("led.on", st))
+        val allOff = lcat(lplugin("app.led", available = false, interfaces = listOf(bind("led"))), contracts = mapOf("led" to lcontract("led", listOf("led.on"))))
+        assertEquals(Route.Local(null), router.route("led.on", online(describe(), allOff)))
+    }
+
+    @Test
+    fun `incompatible contract is routed to HAL only`() {
+        val local = lcat(lplugin("app.printer", interfaces = listOf(bind("printer"))), contracts = mapOf("printer" to lcontract("printer", PRINTER_METHODS, version = 2)))
+        val remote = printerRemote(HP("usb", enabled = false), plugins = listOf(hplugin("usb")))
+        assertEquals(Route.Remote, router.route("printer.print", online(remote, local)))
+    }
+
+    @Test
+    fun `an unparsable remote catalog behaves like offline`() {
+        val local = lcat(lplugin("acme.scan"))
+        assertEquals(Route.Local("acme.scan", true), router.route("acme.scan.run", online("not json", local)))
+    }
+
+    @Test
+    fun `parsed context is cached per catalog identity`() {
+        val local = lcat(lplugin("x"))
+        val remote = describe(listOf(hplugin("y")))
+        val a = router.context(online(remote, local))
+        assertSame(a, router.context(online(remote, local)))
+        assertSame(a, router.context(online(String(remote.toCharArray()), lcat(lplugin("x"))))) // equal content
+        assertNotSame(a, router.context(online(describe(), local)))
+        assertTrue(a.online)
+        assertTrue(!router.context(offline(local)).online)
+    }
+
+    // ------------------------------------------------------------------ event legs and dedup
+
+    private val eventsLocal = lcat(
+        lplugin("acme.scan", events = listOf("acme.scan.read")),
+        lplugin("own.dev", shared = true, sourceId = "com.app/.S", events = listOf("own.dev.tick")),
+        lplugin("sh.printer", shared = true, sourceId = "com.app/.P", interfaces = listOf(bind("printer"))),
+        contracts = mapOf("printer" to printerContract),
+    )
+
+    @Test
+    fun `offline every local plugin feeds the local leg and the remote leg stays attached`() {
+        val st = offline(eventsLocal)
+        assertEquals(EventLegs(true, true), router.eventLegs("acme.scan.read", st))
+        assertEquals(EventLegs(true, true), router.eventLegs("acme.scan.*", st))
+        assertEquals(EventLegs(true, true), router.eventLegs("*", st))
+        assertEquals(EventLegs(true, true), router.eventLegs("own.dev.tick", st))
+        assertEquals(EventLegs(true, true), router.eventLegs("printer.done", st)) // interface event of a local provider
+        assertEquals(EventLegs(false, true), router.eventLegs("other.*", st))
+        assertEquals(EventLegs(false, true), router.eventLegs("system.plugins.changed", st))
+        assertEquals(EventLegs(false, true), router.eventLegs("acme.scan.read@someone.else", st))
+        assertEquals(EventLegs(true, true), router.eventLegs("acme.scan.read@acme.*", st))
+    }
+
+    @Test
+    fun `subscription pinned to a private local plugin has no remote leg`() {
+        val st = online(describe(listOf(hplugin("usb"))), eventsLocal)
+        assertEquals(EventLegs(true, false), router.eventLegs("acme.scan.read@acme.scan", st))
+        assertEquals(EventLegs(true, false), router.eventLegs("*@acme.scan", st))
+        // Pinned to a HAL plugin or to a SHARED local plugin: HAL leg stays.
+        assertEquals(EventLegs(false, true), router.eventLegs("x.y@usb", st))
+        assertEquals(EventLegs(false, true), router.eventLegs("own.dev.tick@own.dev", st))
+    }
+
+    @Test
+    fun `online only private plugins and shared plugins HAL runs from our component feed the local leg`() {
+        fun remote(sid: String?) = describe(listOf(hplugin("own.dev", sourceId = sid, source = "app_embedded")))
+        // HAL runs our component: local leg.
+        assertEquals(EventLegs(true, true), router.eventLegs("own.dev.tick", online(remote("com.app/.S"), eventsLocal)))
+        // HAL runs another copy: remote only.
+        assertEquals(EventLegs(false, true), router.eventLegs("own.dev.tick", online(remote("com.other/.S"), eventsLocal)))
+        // HAL does not list it: remote only.
+        assertEquals(EventLegs(false, true), router.eventLegs("own.dev.tick", online(describe(), eventsLocal)))
+        // Private plugin always local.
+        assertEquals(EventLegs(true, true), router.eventLegs("acme.scan.read", online(remote("com.other/.S"), eventsLocal)))
+    }
+
+    @Test
+    fun `remote event of our own active implementation is dropped, others pass`() {
+        val remote = describe(listOf(
+            hplugin("own.dev", sourceId = "com.app/.S", source = "app_embedded"),
+            hplugin("usb", events = listOf("usb.ev")),
+            hplugin("sh.printer", sourceId = "com.other/.P", source = "app_embedded"),
+        ))
+        val on = online(remote, eventsLocal)
+        val tick = HalEvent("own.dev.tick", "{}", "own.dev")
+        assertEquals(false, router.acceptRemoteEvent(tick, on))
+        assertEquals(false, router.acceptRemoteEvent(tick, on)) // identity based: repeated identical events are all handled the same
+        // undeclared event name of our plugin: no local leg could have delivered it
+        assertEquals(true, router.acceptRemoteEvent(HalEvent("own.dev.surprise", "{}", "own.dev"), on))
+        // another copy runs sh.printer (printer.done is ours only on paper)
+        assertEquals(true, router.acceptRemoteEvent(HalEvent("printer.done", "{}", "sh.printer"), on))
+        assertEquals(true, router.acceptRemoteEvent(HalEvent("usb.ev", "{}", "usb"), on))
+        assertEquals(true, router.acceptRemoteEvent(HalEvent("usb.ev", "{}", null), on))
+        assertEquals(true, router.acceptRemoteEvent(tick, offline(eventsLocal)))
+    }
+
+    @Test
+    fun `two identical hardware events from another source are both accepted`() {
+        val remote = describe(listOf(hplugin("usb", events = listOf("usb.ev"))))
+        val on = online(remote, eventsLocal)
+        val e = HalEvent("usb.ev", """{"code":"1"}""", "usb")
+        assertTrue(router.acceptRemoteEvent(e, on))
+        assertTrue(router.acceptRemoteEvent(e.copy(), on))
+    }
+
+    @Test
+    fun `dedup follows the implementation generation`() {
+        val local = lcat(lplugin("own.dev", shared = true, sourceId = "com.app/.S", build = 5, events = listOf("own.dev.tick")))
+        val tick = HalEvent("own.dev.tick", "{}", "own.dev")
+        val same = describe(listOf(hplugin("own.dev", sourceId = "com.app/.S", build = 5)))
+        val older = describe(listOf(hplugin("own.dev", sourceId = "com.app/.S", build = 4)))
+        assertEquals(false, router.acceptRemoteEvent(tick, online(same, local)))
+        assertEquals(true, router.acceptRemoteEvent(tick, online(older, local)))
+        // and the local leg follows the same predicate, so nothing is lost or doubled
+        assertEquals(EventLegs(true, true), router.eventLegs("own.dev.tick", online(same, local)))
+        assertEquals(EventLegs(false, true), router.eventLegs("own.dev.tick", online(older, local)))
+    }
+}

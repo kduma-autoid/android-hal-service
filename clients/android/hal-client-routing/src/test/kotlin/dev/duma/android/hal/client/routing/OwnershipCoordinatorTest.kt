@@ -1,0 +1,112 @@
+@file:OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
+
+package dev.duma.android.hal.client.routing
+
+import dev.duma.android.hal.client.core.AuthState
+import dev.duma.android.hal.client.core.ConnectionState
+import dev.duma.android.hal.client.core.LocalCatalog
+import dev.duma.android.hal.client.core.LocalPluginRuntime
+import dev.duma.android.hal.client.core.HalResult
+import dev.duma.android.hal.client.core.HalEvent
+import kotlinx.coroutines.flow.Flow
+import kotlinx.coroutines.flow.MutableSharedFlow
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.test.UnconfinedTestDispatcher
+import kotlinx.coroutines.test.runTest
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+class OwnershipCoordinatorTest {
+    private class Runtime(cat: LocalCatalog) : LocalPluginRuntime {
+        val flow = MutableStateFlow(cat)
+        override val catalog: StateFlow<LocalCatalog> get() = flow
+        override val events: Flow<HalEvent> = MutableSharedFlow()
+        val released = CopyOnWriteArrayList<String>()
+        var failOn: String? = null
+        override suspend fun execute(method: String, paramsJson: String?, providerId: String?) = HalResult(null, null, null, true)
+        override fun releaseOwnership(pluginId: String) {
+            released += pluginId
+            if (pluginId == failOn) error("boom")
+        }
+    }
+
+    private fun remote(own: String?, other: String? = "com.other/.S") = describe(
+        listOfNotNull(
+            hplugin("a", sourceId = own, source = "app_embedded"),
+            hplugin("b", sourceId = other, source = "app_embedded"),
+        ),
+    )
+
+    private val local = lcat(
+        lplugin("a", shared = true, sourceId = "com.app/.A"),
+        lplugin("b", shared = true, sourceId = "com.app/.B"),
+        lplugin("c", shared = true, sourceId = "com.app/.C"), // HAL does not list it
+        lplugin("priv"),
+    )
+
+    @Test
+    fun `pure rule releases shared plugins whose HAL implementation is another copy`() {
+        assertEquals(listOf("b"), OwnershipCoordinator.pluginsToRelease(remote("com.app/.A"), local))
+        assertEquals(listOf("a", "b"), OwnershipCoordinator.pluginsToRelease(remote("com.other/.A"), local))
+        // legacy HAL: no implementation info -> not ours
+        assertEquals(listOf("a", "b"), OwnershipCoordinator.pluginsToRelease(describe(listOf(hplugin("a", sourceId = null), hplugin("b", sourceId = null))), local))
+        assertEquals(emptyList(), OwnershipCoordinator.pluginsToRelease(null, local))
+        assertEquals(emptyList(), OwnershipCoordinator.pluginsToRelease("garbage", local))
+        // already released: not asked again
+        val done = lcat(lplugin("b", shared = true, sourceId = "com.app/.B", released = true))
+        assertEquals(emptyList(), OwnershipCoordinator.pluginsToRelease(remote("com.app/.A"), done))
+    }
+
+    @Test
+    fun `releases on catalog update and on becoming online-authorized, not before`() = runTest(UnconfinedTestDispatcher()) {
+        val rt = Runtime(local)
+        val json = MutableStateFlow<String?>(null)
+        val conn = MutableStateFlow(ConnectionState.DISCONNECTED)
+        val auth = MutableStateFlow(AuthState.UNAUTHENTICATED)
+        val job = OwnershipCoordinator(json, conn, auth, rt).start(backgroundScope)
+
+        json.value = remote("com.app/.A") // catalog without being connected/authorized: nothing
+        assertEquals(emptyList(), rt.released)
+        conn.value = ConnectionState.CONNECTED
+        assertEquals(emptyList(), rt.released)
+        auth.value = AuthState.AUTHENTICATED
+        assertEquals(listOf("b"), rt.released.toList())
+
+        // HAL now runs another copy of "a" as well.
+        json.value = remote("com.other/.A")
+        assertEquals(listOf("b", "a", "b"), rt.released.toList()) // flag not set by this fake -> idempotent re-call
+        job.cancel()
+    }
+
+    @Test
+    fun `converges once the runtime reports ownershipReleased and tolerates failures`() = runTest(UnconfinedTestDispatcher()) {
+        val rt = Runtime(local)
+        rt.failOn = "a"
+        val json = MutableStateFlow<String?>(remote("com.other/.A"))
+        val conn = MutableStateFlow(ConnectionState.CONNECTED)
+        val auth = MutableStateFlow(AuthState.AUTHENTICATED)
+        OwnershipCoordinator(json, conn, auth, rt).start(backgroundScope)
+        assertEquals(listOf("a", "b"), rt.released.toList()) // "a" threw, "b" still released
+        // runtime marks both released -> no further calls
+        rt.flow.value = lcat(
+            lplugin("a", shared = true, sourceId = "com.app/.A", released = true),
+            lplugin("b", shared = true, sourceId = "com.app/.B", released = true),
+        )
+        assertEquals(listOf("a", "b"), rt.released.toList())
+        // Going offline releases nothing and nothing is reclaimed by the coordinator.
+        conn.value = ConnectionState.RECONNECTING
+        assertEquals(2, rt.released.size)
+    }
+
+    @Test
+    fun `reclaimed plugin is released again while HAL still runs another copy`() = runTest(UnconfinedTestDispatcher()) {
+        val rt = Runtime(lcat(lplugin("b", shared = true, sourceId = "com.app/.B", released = true)))
+        val json = MutableStateFlow<String?>(remote("com.app/.A"))
+        OwnershipCoordinator(json, MutableStateFlow(ConnectionState.CONNECTED), MutableStateFlow(AuthState.AUTHENTICATED), rt).start(backgroundScope)
+        assertEquals(emptyList(), rt.released)
+        rt.flow.value = lcat(lplugin("b", shared = true, sourceId = "com.app/.B", released = false)) // local call reclaimed it
+        assertEquals(listOf("b"), rt.released.toList())
+    }
+}

@@ -1,0 +1,142 @@
+package dev.duma.android.hal.client.routing
+
+import dev.duma.android.hal.client.core.CommandRouter
+import dev.duma.android.hal.client.core.ConnectionState
+import dev.duma.android.hal.client.core.EventLegs
+import dev.duma.android.hal.client.core.HalEvent
+import dev.duma.android.hal.client.core.LocalCatalog
+import dev.duma.android.hal.client.core.Route
+import dev.duma.android.hal.client.core.RoutingState
+import dev.duma.android.hal.routing.EventPatterns
+import dev.duma.android.hal.routing.LocalRouteTable
+import dev.duma.android.hal.routing.MethodSelector
+import dev.duma.android.hal.routing.ProviderResolution
+
+/**
+ * Hybrid local/remote router (plan section 8). It first decides the *logical provider* and only then where
+ * the command runs.
+ *
+ * Decision table, top to bottom, first match wins:
+ *
+ * | # | Situation | Decision |
+ * |---|-----------|----------|
+ * | 1 | [privateRoutes] matches the bare method name (exact, then longest prefix) | `Local(pluginId)`, even online |
+ * | 2 | Not (CONNECTED and AUTHENTICATED and a parsable remote catalog): the local catalog serves the method (native owner, or interface provider by [ProviderResolver][dev.duma.android.hal.routing.ProviderResolver] honouring `method@provider` and feature gating) | `Local(provider, connectRemote = true)`; `connectRemote = false` while the connection is UNAVAILABLE (HAL not installed) |
+ * | 3 | Same, but nothing local can serve it | `Remote` (the engine connects and HAL answers); while UNAVAILABLE and the method is known locally: `Local` so the caller gets the precise local error |
+ * | 4 | Online, native method owned by a plugin of HAL's catalog | owner's `implementation.sourceId` is one of this app's own SHARED components: `Local(owner)`; otherwise `Remote` |
+ * | 5 | Online, native method no HAL plugin owns, but a local PRIVATE plugin does | `Local(plugin)` |
+ * | 6 | Online, interface method | HAL's provider order plus this app's PRIVATE providers as app-only candidates (after HAL's), resolved by `ProviderResolver`: private provider -> `Local`; HAL provider whose active implementation is our own component -> `Local`; any other HAL provider, or nothing usable -> `Remote` |
+ * | 7 | Anything else (`system.*`, unknown methods) | `Remote` |
+ *
+ * Rows 4 and 6 never run an own SHARED plugin locally when HAL did not select exactly that component: a
+ * plugin that HAL lists as disabled, or does not list at all, yields `Remote` so HAL answers "unavailable"
+ * (plan table "Własny współdzielony plugin wyłączony w HAL"). A private plugin whose id HAL also knows loses
+ * to HAL (use [privateRoutes] to force it). An interface whose contract is incompatible with HAL's is routed
+ * to HAL only (see [CatalogMerger]).
+ *
+ * Pure and thread-safe: the parsed context is cached per (remote catalog string, local catalog) pair, so a
+ * decision costs a few hash lookups.
+ */
+class HybridRouter @JvmOverloads constructor(
+    private val privateRoutes: LocalRouteTable = LocalRouteTable(emptyMap(), emptyMap()),
+) : CommandRouter {
+
+    private class Cached(val online: Boolean, val remoteJson: String?, val local: LocalCatalog?, val ctx: RoutingContext)
+
+    @Volatile
+    private var cached: Cached? = null
+
+    override fun route(method: String, state: RoutingState): Route {
+        val sel = MethodSelector.parse(method)
+        privateRoutes.lookup(sel.name)?.let { return Route.Local(it) }
+        val ctx = context(state)
+        return if (ctx.online) routeOnline(sel, ctx) else routeOffline(sel, ctx, state)
+    }
+
+    private fun routeOffline(sel: MethodSelector, ctx: RoutingContext, state: RoutingState): Route {
+        // HAL not installed: nothing to connect to, and a local failure is the more precise answer.
+        val unavailable = state.connection == ConnectionState.UNAVAILABLE
+        val connect = !unavailable && state.connection != ConnectionState.DISPOSED
+        val ifaceId = ctx.interfaceOf(sel.name)
+        if (ifaceId != null) {
+            val view = ctx.ifaces.getValue(ifaceId)
+            return when (val r = view.resolve(sel.providerId, sel.name)) {
+                is ProviderResolution.Resolved -> Route.Local(r.provider.pluginId, connect)
+                is ProviderResolution.Unavailable ->
+                    if (unavailable && view.candidates.isNotEmpty()) Route.Local(sel.providerId, false) else Route.Remote
+            }
+        }
+        val owner = ctx.local.nativeOwner(sel.name) ?: return Route.Remote
+        return if (owner.entry.available) Route.Local(owner.pluginId, connect)
+        else if (unavailable) Route.Local(owner.pluginId, false)
+        else Route.Remote
+    }
+
+    private fun routeOnline(sel: MethodSelector, ctx: RoutingContext): Route {
+        val remote = ctx.remote!!
+        val ifaceId = ctx.interfaceOf(sel.name)
+        if (ifaceId != null) {
+            val view = ctx.ifaces.getValue(ifaceId)
+            return when (val r = view.resolve(sel.providerId, sel.name)) {
+                is ProviderResolution.Resolved -> {
+                    val id = r.provider.pluginId
+                    if (id in view.localOnlyIds || ctx.ours(id) != null) Route.Local(id) else Route.Remote
+                }
+                // HAL does not know the interface at all and a private plugin serves it: the local error is the real one.
+                is ProviderResolution.Unavailable ->
+                    if (view.remote == null && view.candidates.isNotEmpty()) Route.Local(sel.providerId) else Route.Remote
+            }
+        }
+        val owner = remote.nativeOwner(sel.name)
+        if (owner != null) return if (ctx.ours(owner.pluginId) != null) Route.Local(owner.pluginId) else Route.Remote
+        val privateOwner = ctx.local.nativeOwner(sel.name)
+        if (privateOwner != null && !privateOwner.shared) return Route.Local(privateOwner.pluginId)
+        return Route.Remote
+    }
+
+    override fun eventLegs(pattern: String, state: RoutingState): EventLegs {
+        val ctx = context(state)
+        val at = pattern.indexOf('@')
+        val source = if (at >= 0) pattern.substring(at + 1) else null
+        // `name@somePrivatePlugin`: that plugin only exists here, HAL cannot deliver it.
+        if (source != null && source != "*" && !source.endsWith(".*") &&
+            ctx.local.plugin(source)?.let { !it.shared } == true
+        ) return EventLegs(local = true, remote = false)
+        val local = ctx.localEmitters.any { p -> p.events.any { EventPatterns.matchesSubscription(pattern, it, p.pluginId) } }
+        return EventLegs(local = local, remote = true)
+    }
+
+    /**
+     * Drops a remote event the host has already delivered: its `source` plugin runs from this app's own
+     * component in HAL and that plugin declares the event (so the local leg of every matching pattern exists).
+     * The decision uses identity only (source plugin + implementation generation), never event content, so two
+     * identical hardware events stay two events. The engine passes no pattern, hence the per-event check.
+     */
+    override fun acceptRemoteEvent(event: HalEvent, state: RoutingState): Boolean {
+        val source = event.source ?: return true
+        val ctx = context(state)
+        if (!ctx.online) return true
+        val own = ctx.ours(source) ?: return true
+        return !own.canEmit(event.name)
+    }
+
+    internal fun context(state: RoutingState): RoutingContext {
+        val online = state.isOnlineAuthorized() && state.remoteCatalogJson != null
+        val json = if (online) state.remoteCatalogJson else null
+        val c = cached
+        if (c != null && c.online == online && same(c.remoteJson, json) && same(c.local, state.localCatalog)) return c.ctx
+        // An unparsable remote catalog yields an offline context: the local catalog decides.
+        val ctx = RoutingContext.build(json, state.localCatalog, online)
+        cached = Cached(online, json, state.localCatalog, ctx)
+        return ctx
+    }
+
+    private fun same(a: Any?, b: Any?) = a === b || a == b
+
+    companion object {
+        /** True when HAL's catalog decides (connected, authenticated, catalog present). */
+        @JvmStatic
+        fun isOnline(state: RoutingState): Boolean =
+            state.isOnlineAuthorized() && RemoteCatalog.parse(state.remoteCatalogJson) != null
+    }
+}
