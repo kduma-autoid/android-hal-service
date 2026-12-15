@@ -1,4 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <!--
+      Package visibility (Android 11+): without this the client cannot see HAL Service, so
+      queryIntentServices() would report "not installed" even when it is. Merged into the app manifest.
+    -->
+    <queries>
+        <package android:name="dev.duma.android.hal.service" />
+        <intent>
+            <action android:name="dev.duma.hal.HAL_SERVICE" />
+        </intent>
+    </queries>
+
 </manifest>
