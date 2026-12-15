@@ -98,6 +98,11 @@ class HalEngine(
     /** Emits whenever routing inputs change (catalogs, connection, auth); pinned handles should be re-created. */
     val providerChanges: Flow<ProviderChange> = _providerChanges.asSharedFlow()
 
+    private val _invalidations = MutableSharedFlow<String>(extraBufferCapacity = 16, onBufferOverflow = BufferOverflow.DROP_OLDEST)
+
+    /** The reason (`token_revoked`, `token_expired`) of every invalidation of the current session; hot, no replay. */
+    val sessionInvalidations: Flow<String> = _invalidations.asSharedFlow()
+
     private val current = MutableStateFlow<SessionCtx?>(null)
     @Volatile private var everReady = false
     @Volatile private var userDisconnected = false
@@ -154,10 +159,16 @@ class HalEngine(
         remote?.disconnect()
     }
 
-    /** Explicit token request; shows the consent dialog unless a service key is configured. */
-    suspend fun requestToken(): TokenInfo = guarded {
+    /**
+     * Explicit token request; shows the consent dialog unless a service key is configured.
+     *
+     * [requestedPermissions] replaces `config.requestedPermissions` for this request (null = the configured
+     * list). Automatic renewals later reuse the list of the last *successful* explicit request; adopting or
+     * clearing a token resets that to the configured list.
+     */
+    suspend fun requestToken(requestedPermissions: List<String>? = null): TokenInfo = guarded {
         checkRemote()
-        val t = auth.requestToken()
+        val t = auth.requestToken(requestedPermissions)
         // Hand the new token to the session right away so errors surface here and not at the next command.
         runCatchingHal { authedSession(ensureReadyCtx(), renew = false) }
         t
@@ -523,6 +534,7 @@ class HalEngine(
 
     private fun onInvalidated(ctx: SessionCtx, reason: String) {
         if (current.value !== ctx) return
+        _invalidations.tryEmit(reason)
         val rejected = ctx.authedToken ?: auth.token?.token
         ctx.authedToken = null
         ctx.dropSubscriptions()

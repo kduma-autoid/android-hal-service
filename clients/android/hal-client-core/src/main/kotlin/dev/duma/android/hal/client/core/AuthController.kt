@@ -45,6 +45,9 @@ internal class AuthController(
 ) {
     private val lock = Any()
     private var refresh: Deferred<TokenInfo>? = null
+
+    /** Resolved permission set the in-flight [refresh] asks for; flights are shared only between equal sets. */
+    private var refreshPerms: Set<String>? = null
     private val _state = MutableStateFlow(AuthState.UNAUTHENTICATED)
     val state: StateFlow<AuthState> get() = _state
 
@@ -75,6 +78,10 @@ internal class AuthController(
     /** Bumped by [adopt] and [clear]; a renewal that finishes under an older generation is discarded. */
     @Volatile
     private var generation = 0
+
+    /** Permissions of the last successful explicit request; null = `config.requestedPermissions`. */
+    @Volatile
+    private var renewalPermissions: List<String>? = null
     @Volatile
     private var lastDenialAt = Long.MIN_VALUE
     private var expiryJob: Job? = null
@@ -110,8 +117,28 @@ internal class AuthController(
 
     // --- explicit entry points ---
 
-    /** Explicit token request (may show the consent dialog unless a service key is configured). */
-    suspend fun requestToken(): TokenInfo = flight(renewal = false)
+    /**
+     * Explicit token request (may show the consent dialog unless a service key is configured).
+     *
+     * [permissions] overrides `config.requestedPermissions` for this request; null uses the configured list.
+     * Rule for automatic renewals: they ask for the permissions of the *last successful explicit request*
+     * (a failed or cancelled one changes nothing; a successful one with null resets to the configured
+     * list). [adopt] and [clear] reset it to the configured list. A per-call list therefore never leaks into
+     * renewals unless that request actually produced the token being renewed.
+     */
+    suspend fun requestToken(permissions: List<String>? = null): TokenInfo {
+        // An empty list would be sent as "no restriction" (the key is omitted), silently widening the request.
+        require(permissions == null || (permissions.isNotEmpty() && permissions.none { it.isBlank() })) {
+            "requestedPermissions must be null or a non-empty list without blank entries"
+        }
+        val perms = permissions?.distinct()
+        val got = flight(renewal = false, explicit = perms)
+        // A request that joined an equal flight (e.g. a renewal) still applies its own remember/reset rule, but
+        // only while the token it received is the live one: a later flight may have replaced it (and the
+        // remembered list with it) before this continuation resumed.
+        synchronized(lock) { if (token === got) renewalPermissions = perms }
+        return got
+    }
 
     /** Adopt a token obtained elsewhere. The engine validates it on the session and then calls [confirm] or [markExpired]. */
     fun adopt(newToken: String) {
@@ -124,7 +151,9 @@ internal class AuthController(
         synchronized(lock) {
             generation++
             refresh = null // an in-flight renewal must not be joined, nor overwrite this token
+            refreshPerms = null
         }
+        renewalPermissions = null
         token = info
         _state.value = AuthState.AUTHENTICATING
         onTokenChanged(info)
@@ -152,7 +181,9 @@ internal class AuthController(
         synchronized(lock) {
             generation++
             refresh = null
+            refreshPerms = null
         }
+        renewalPermissions = null
         token = null
         _state.value = AuthState.UNAUTHENTICATED
         onTokenChanged(null)
@@ -175,7 +206,7 @@ internal class AuthController(
             if (state == AuthState.DENIED && clock() - lastDenialAt < MIN_AUTO_REFRESH_INTERVAL_MS) {
                 throw HalUnauthorizedException("Token request was denied moments ago; call requestToken() to try again")
             }
-            return flight(renewal = true)
+            return flight(renewal = true, recheck = { renewalSettled(null) })
         }
         if (state == AuthState.DENIED) throw HalUnauthorizedException("Token request was denied; call requestToken() to try again")
         if (cur != null) markExpired()
@@ -212,7 +243,7 @@ internal class AuthController(
         }
         lastAutoRefresh = clock() to rejected
         return try {
-            flight(renewal = true, afterRejection = true)
+            flight(renewal = true, afterRejection = true, recheck = { renewalSettled(rejected) })
             true
         } catch (e: CancellationException) {
             throw e
@@ -249,19 +280,65 @@ internal class AuthController(
         false
     }
 
-    private suspend fun flight(renewal: Boolean, afterRejection: Boolean = false): TokenInfo {
-        val d = synchronized(lock) {
-            refresh ?: scope.async { doRequest(renewal, afterRejection) }.also { created ->
-                refresh = created
-                created.invokeOnCompletion {
-                    synchronized(lock) { if (refresh === created) refresh = null }
-                }
+    /**
+     * Single flight *per permission set*. The set is resolved under the lock (explicit list; the remembered list
+     * for renewals; the configured list otherwise). A caller joins the running flight only when the sets are
+     * equal, otherwise it waits for it (ignoring its outcome) and tries again, so it never receives a token
+     * minted for other permissions.
+     */
+    private suspend fun flight(
+        renewal: Boolean,
+        afterRejection: Boolean = false,
+        explicit: List<String>? = null,
+        recheck: (() -> TokenInfo?)? = null,
+    ): TokenInfo {
+        while (true) {
+            var wait: Deferred<TokenInfo>? = null
+            var join: Deferred<TokenInfo>? = null
+            synchronized(lock) {
+                val resolved = explicit ?: (if (renewal) renewalPermissions else null) ?: config.requestedPermissions
+                val cur = refresh
+                if (cur == null) {
+                    join = scope.async { doRequest(renewal, afterRejection, explicit, resolved) }.also { created ->
+                        refresh = created
+                        refreshPerms = resolved.toSet()
+                        created.invokeOnCompletion {
+                            synchronized(lock) {
+                                if (refresh === created) {
+                                    refresh = null
+                                    refreshPerms = null
+                                }
+                            }
+                        }
+                    }
+                } else if (refreshPerms == resolved.toSet()) join = cur else wait = cur
             }
+            join?.let { return it.await() }
+            awaitQuietly(wait!!)
+            // A renewal that waited behind a flight for other permissions must not blindly start its own: that
+            // flight may have produced a usable token, or been denied by the user.
+            recheck?.invoke()?.let { return it }
         }
-        return d.await()
     }
 
-    private suspend fun doRequest(renewal: Boolean, afterRejection: Boolean): TokenInfo {
+    /**
+     * Re-evaluated by a renewal caller after it waited for another flight: the token when nothing is left to do
+     * (usable and, for a rejection of [rejected], a different token), null to go on renewing; throws
+     * [HalUnauthorizedException] when the user denied the request or renewal is halted.
+     */
+    private fun renewalSettled(rejected: String?): TokenInfo? {
+        val cur = token
+        val st = _state.value
+        val ok = if (rejected == null) cur != null && isUsable(cur) && st != AuthState.EXPIRED
+        else cur != null && cur.token != rejected && st == AuthState.AUTHENTICATED
+        if (ok) return cur
+        if (st == AuthState.DENIED || renewalHalted) {
+            throw HalUnauthorizedException("Token request was denied or renewal is halted; call requestToken() to try again")
+        }
+        return null
+    }
+
+    private suspend fun doRequest(renewal: Boolean, afterRejection: Boolean, override: List<String>?, resolved: List<String>): TokenInfo {
         val gen = generation
         val before = _state.value
         _state.value = if (token != null) AuthState.REFRESHING else AuthState.AUTHENTICATING
@@ -269,7 +346,7 @@ internal class AuthController(
         val body = try {
             // Called per renewal (not cached) so a dynamic provider can sign a fresh short-lived key.
             val key = config.serviceKey?.serviceKey()
-            requester(requestJson(key))
+            requester(requestJson(key, resolved))
         } catch (e: CancellationException) {
             if (gen == generation) _state.value = before
             throw e
@@ -299,7 +376,10 @@ internal class AuthController(
         if (gen != generation) throw HalCancelledException("Token renewal superseded")
         // Marked before the token is published: the session sync it triggers may be rejected right away.
         renewedAfterRejection = if (afterRejection) info.token else null
-        if (!renewal) renewalHalted = false
+        if (!renewal) {
+            renewalHalted = false
+            synchronized(lock) { renewalPermissions = override }
+        }
         confirmedUntil = if (info.token == previous && info.expiresAt != null) info.expiresAt else 0
         runCatching { config.tokenStore.save(info) }
         token = info
@@ -309,12 +389,13 @@ internal class AuthController(
         return info
     }
 
-    private fun requestJson(serviceKey: String?): String = buildJsonObject {
+    private fun requestJson(serviceKey: String?, permissions: List<String>?): String = buildJsonObject {
+        val perms = permissions ?: config.requestedPermissions
         put("clientId", config.clientId)
         if (serviceKey != null) put("serviceKey", serviceKey)
         // An empty list would mean "no permissions"; absent means "everything the grant allows".
-        if (config.requestedPermissions.isNotEmpty()) {
-            putJsonArray("requestedPermissions") { config.requestedPermissions.forEach { add(JsonPrimitive(it)) } }
+        if (perms.isNotEmpty()) {
+            putJsonArray("requestedPermissions") { perms.forEach { add(JsonPrimitive(it)) } }
         }
     }.toString()
 
@@ -344,7 +425,7 @@ internal class AuthController(
             delay(delayMs)
             if (!timerMayRenew()) return@launch
             try {
-                flight(renewal = true)
+                flight(renewal = true, recheck = { renewalSettled(null) })
             } catch (e: CancellationException) {
                 throw e
             } catch (_: Exception) {
