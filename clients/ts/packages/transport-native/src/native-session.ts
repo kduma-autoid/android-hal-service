@@ -69,6 +69,8 @@ export class NativeSession {
   private _connectionState: ConnectionState = 'disconnected';
   private token: string | null = null;
   private pushedToken: string | null = null;
+  /** A token the service invalidated; never pushed again (JS renews it). */
+  private invalidatedToken: string | null = null;
   private tokenPush: Promise<void> = Promise.resolve();
   private users = 0;
   private disposed = false;
@@ -119,9 +121,16 @@ export class NativeSession {
     });
     this.listen(NATIVE_EVENT.sessionInvalidated, (p) => {
       this.logger?.warn('Native session invalidated', { reason: p.reason });
-      // The bridge lost the session state, including the token: push it again once reconnected.
+      // The service revoked/expired the token while the link itself may be fine, so the connection state
+      // is left to `halConnectionState`. The bridge dropped the token: do not push the dead one again, and
+      // treat it like a rejected token (same as a token the WebSocket session reports as rejected), so the
+      // TokenManager renews it or turns `expired`. Subscriptions are owned natively and come back by
+      // themselves once a valid token has been pushed.
       this.pushedToken = null;
-      this.applyState('disconnected', 'server_close');
+      const dead = this.token;
+      if (dead === null) return;
+      this.invalidatedToken = dead;
+      for (const h of [...this.rejectedHandlers]) this.safely(() => h(dead), 'Token-rejected handler threw');
     });
 
     this.listen(NATIVE_EVENT.subscriptionState, (p) => {
@@ -152,6 +161,11 @@ export class NativeSession {
       this.logger?.warn('Could not read the initial native connection state', e);
     }
     return id;
+  }
+
+  /** True once the last user released the session and it was closed; it cannot be revived. */
+  get isDisposed(): boolean {
+    return this.disposed;
   }
 
   /** The bridge client id, once known (events for other clients are ignored until then). */
@@ -217,7 +231,7 @@ export class NativeSession {
     if (reason !== undefined && (REASONS as readonly string[]).includes(reason)) event.reason = reason as DisconnectReason;
     if (error !== undefined) event.error = new Error(error);
     for (const h of [...this.stateHandlers]) this.safely(() => h(event), 'Connection-state handler threw');
-    if (state === 'connected' && this.token !== null && this.pushedToken === null) this.pushToken();
+    if (state === 'connected' && this.token !== null && this.pushedToken === null && this.token !== this.invalidatedToken) this.pushToken();
   }
 
   // --- token ---
@@ -239,14 +253,14 @@ export class NativeSession {
    * transient failure heals on the next command/subscription.
    */
   flushToken(): Promise<void> {
-    if (!this.disposed && this.token !== null && this.token !== this.pushedToken) this.pushToken();
+    if (!this.disposed && this.token !== null && this.token !== this.pushedToken && this.token !== this.invalidatedToken) this.pushToken();
     return this.tokenPush;
   }
 
   private pushToken(): void {
     this.tokenPush = this.tokenPush.then(async () => {
       const token = this.token;
-      if (token === null || token === this.pushedToken || this.disposed) return;
+      if (token === null || token === this.pushedToken || token === this.invalidatedToken || this.disposed) return;
       try {
         const id = await this.ready;
         await this.bridge.setToken(id, token);

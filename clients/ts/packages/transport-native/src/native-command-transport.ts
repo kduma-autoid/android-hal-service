@@ -96,6 +96,8 @@ export class NativeCommandTransport implements ICommandTransport {
     let timer: ReturnType<typeof setTimeout> | undefined;
     const guard = new Promise<never>((_, reject) => {
       timer = setTimeout(() => {
+        // The caller is told it timed out: whatever is still stalled (ready, token push) must not reach the device later.
+        aborted = true;
         cancelNative();
         reject(new HalTimeoutError(`Native command '${method}' timed out after ${this.session.commandGuardMs}ms`));
       }, this.session.commandGuardMs);

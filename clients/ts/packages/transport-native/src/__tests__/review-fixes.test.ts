@@ -3,6 +3,8 @@ import { createNativeHalClient } from '../create-native-hal-client.js';
 import { NativeSession, GUARD_GRACE_MS } from '../native-session.js';
 import { NativeEventTransport } from '../native-event-transport.js';
 import { NativeCommandTransport } from '../native-command-transport.js';
+import { NativeConnection } from '../native-connection.js';
+import { HalConnectionError } from '@kduma-autoid/hal-client-common';
 import { FakeNativeBridge } from '../testing/fake-native-bridge.js';
 
 const flush = () => new Promise((r) => setTimeout(r, 0));
@@ -83,16 +85,17 @@ describe('token push is retried (item 7)', () => {
     client.dispose();
   });
 
-  it('after a session invalidation the next command re-pushes even without a connected event', async () => {
+  it('after a session invalidation the renewed token is pushed before the next command', async () => {
     const bridge = new FakeNativeBridge();
-    const client = createNativeHalClient(bridge, { clientId: 'app' });
+    const issued = ['A', 'B'];
+    bridge.requestToken = async () => ({ token: issued.shift() ?? 'C', permissions: [], expiresAt: Date.now() + 3_600_000 });
+    const client = createNativeHalClient(bridge, { clientId: 'app', serviceKey: 'svc' });
     await client.requestToken();
     await flush();
     bridge.emitSessionInvalidated('bridge-1');
-    expect(bridge.tokens.get('bridge-1')).toBeNull();
 
     await client.execute('system.ping');
-    expect(bridge.tokens.get('bridge-1')).toBe('native-token-1');
+    expect(bridge.tokens.get('bridge-1')).toBe('B');
     client.dispose();
   });
 
@@ -269,5 +272,71 @@ describe('native token acceptance', () => {
     await vi.waitFor(() => expect(client.authState).toBe('expired'));
     expect(n).toBe(3);
     client.dispose();
+  });
+});
+
+describe('guard timeout never lets a stalled call reach the device (review)', () => {
+  it('a setToken that stalls past the guard: the caller times out and execute is never called', async () => {
+    vi.useFakeTimers();
+    const bridge = new FakeNativeBridge();
+    bridge.localRoutes.add('printer.print');
+    const client = createNativeHalClient(bridge, { clientId: 'app', timeout: 1000 });
+    await client.requestToken();
+    await vi.advanceTimersByTimeAsync(0);
+    let release!: () => void;
+    const gate = new Promise<void>((r) => { release = r; });
+    const original = bridge.setToken.bind(bridge);
+    bridge.setToken = async (id, t) => { await gate; return original(id, t); };
+    await client.authenticate('another-token');
+
+    const call = client.execute('printer.print', {});
+    const outcome = expect(call).rejects.toMatchObject({ name: 'HalTimeoutError' });
+    await vi.advanceTimersByTimeAsync(1000 + GUARD_GRACE_MS + 10);
+    await outcome;
+    release();
+    await vi.advanceTimersByTimeAsync(10);
+    expect(bridge.callsTo('execute')).toHaveLength(0);
+    client.dispose();
+  });
+});
+
+describe('permanent disconnect then connect (review)', () => {
+  it('connect() works again and a second disconnect(true) is honoured', async () => {
+    const bridge = new FakeNativeBridge();
+    const client = createNativeHalClient(bridge, { clientId: 'app' });
+    await client.connect();
+    client.disconnect(true);
+    await flush();
+    expect(bridge.callsTo('disconnect')).toHaveLength(1);
+    expect(bridge.openClients.has('bridge-1')).toBe(true); // transports keep the session alive
+
+    await client.connect();
+    expect(client.connectionState).toBe('connected');
+    client.disconnect(true);
+    await flush();
+    expect(bridge.callsTo('disconnect')).toHaveLength(2);
+    expect(bridge.callsTo('disconnect')[1].args).toEqual(['bridge-1', true]);
+    client.dispose();
+  });
+
+  it('a connect() right behind disconnect(true) is not undone by the late release', async () => {
+    const bridge = new FakeNativeBridge();
+    const client = createNativeHalClient(bridge, { clientId: 'app' });
+    client.disconnect(true);
+    await client.connect();
+    await flush();
+    client.dispose();
+    await flush();
+    expect(bridge.openClients.size).toBe(0); // released exactly once, at dispose
+  });
+
+  it('connect() on a standalone connection whose session was closed by disconnect(true) rejects clearly', async () => {
+    const bridge = new FakeNativeBridge();
+    const session = new NativeSession(bridge, { clientId: 'app' });
+    const connection = new NativeConnection(session);
+    await connection.connect();
+    connection.disconnect(true);
+    await flush();
+    await expect(connection.connect()).rejects.toBeInstanceOf(HalConnectionError);
   });
 });

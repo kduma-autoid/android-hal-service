@@ -221,20 +221,18 @@ describe('connection state', () => {
     client.dispose();
   });
 
-  it('session invalidation disconnects and re-pushes the token after reconnecting', async () => {
+  it('session invalidation does not fake a disconnect', async () => {
     const bridge = new FakeNativeBridge();
     const client = createNativeHalClient(bridge, { clientId: 'app' });
+    const states: string[] = [];
+    client.onConnectionStateChange((e) => states.push(e.state));
     await client.requestToken();
     await client.connect();
     await flush();
-    expect(bridge.callsTo('setToken')).toHaveLength(1);
-
-    bridge.emitSessionInvalidated('bridge-1', 'service died');
-    expect(client.connectionState).toBe('disconnected');
-    bridge.emitConnectionState('bridge-1', 'connected');
+    bridge.emitSessionInvalidated('bridge-1', 'token_revoked');
     await flush();
-    expect(bridge.callsTo('setToken')).toHaveLength(2);
-    expect(bridge.tokens.get('bridge-1')).toBe('native-token-1');
+    expect(client.connectionState).toBe('connected');
+    expect(states).toEqual(['connected']);
     client.dispose();
   });
 });
@@ -275,6 +273,48 @@ describe('auth recovery', () => {
     await expect(client.execute('x')).resolves.toBe('ok');
     expect(requests).toBe(2);
     expect(client.token).toBe('B');
+    client.dispose();
+  });
+});
+
+describe('token invalidation of an event-only client', () => {
+  it('renews the token and the native subscriptions resume without JS resubscribing', async () => {
+    const bridge = new FakeNativeBridge();
+    const issued = ['A', 'B'];
+    bridge.requestToken = async () => ({ token: issued.shift() ?? 'C', permissions: [], expiresAt: Date.now() + 3_600_000 });
+    const client = createNativeHalClient(bridge, { clientId: 'app', serviceKey: 'svc' });
+    const received: unknown[] = [];
+    await client.on('scanner.*', (_n, data) => received.push(data));
+    bridge.emitConnectionState('bridge-1', 'connected');
+    await flush();
+    expect(client.token).toBe('A');
+    expect(bridge.tokens.get('bridge-1')).toBe('A');
+    const subscribes = bridge.callsTo('subscribe').length;
+
+    // the service revokes the token; the bridge dropped it and says so
+    bridge.emitSessionInvalidated('bridge-1', 'token_revoked');
+    await vi.waitFor(() => expect(client.token).toBe('B'));
+    await vi.waitFor(() => expect(bridge.tokens.get('bridge-1')).toBe('B'));
+    expect(client.connectionState).toBe('connected');
+    expect(bridge.callsTo('subscribe')).toHaveLength(subscribes); // owned natively, not resubscribed by JS
+    expect(bridge.subscriptions.get('bridge-1')?.has('scanner.*')).toBe(true);
+
+    bridge.emitEvent('bridge-1', 'scanner.scan', { code: '1' });
+    expect(received).toEqual([{ code: '1' }]);
+    client.dispose();
+  });
+
+  it('without a way to renew the auth state turns expired and the dead token is not pushed again', async () => {
+    const bridge = new FakeNativeBridge();
+    const client = createNativeHalClient(bridge, { clientId: 'app' });
+    await client.requestToken();
+    await flush();
+    const pushes = bridge.callsTo('setToken').length;
+    bridge.emitSessionInvalidated('bridge-1', 'token_expired');
+    await vi.waitFor(() => expect(client.authState).toBe('expired'));
+    bridge.emitConnectionState('bridge-1', 'connected');
+    await flush();
+    expect(bridge.callsTo('setToken')).toHaveLength(pushes);
     client.dispose();
   });
 });

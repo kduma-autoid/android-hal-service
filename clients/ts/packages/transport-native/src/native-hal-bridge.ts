@@ -33,7 +33,8 @@ export const NATIVE_EVENT = {
   authState: 'halAuthState',
   /**
    * The native session was lost (service died, bridge reloaded): {@link NativeSessionInvalidatedPayload}.
-   * The bridge no longer holds the pushed token. Desired subscriptions are NOT lost: the native engine
+   * The bridge no longer holds the pushed token; JS treats the held token as rejected (renewal / `expired`), the
+   * link state is NOT changed by it. Desired subscriptions are NOT lost: the native engine
    * owns them and re-establishes them once a valid token has been pushed again (JS does not resubscribe).
    */
   sessionInvalidated: 'halSessionInvalidated',
