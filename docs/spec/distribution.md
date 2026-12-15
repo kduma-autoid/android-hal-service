@@ -214,14 +214,24 @@ Workflow **Verify Registry** (`verify-registry.yml`, zadanie `verify-registry`; 
    dodatkowo porównuje sha256 lokalnych plików z rejestrem.
 2. `scripts/registry/verify-gradle-resolution.sh`: czysty projekt Gradle z repozytoriami wyłącznie Google, Maven Central
    i rejestr rozwiązuje `runtimeClasspath` wszystkich bibliotek HAL (wraz z zależnościami tranzytywnymi).
-3. Z `public=true`: `verify_registry.py all --public` — te same sprawdzenia przeciwko `https://hal-registry.duma.dev`
+3. Z `public=true`: `scripts/registry/verify-npm-install.sh --registry https://hal-registry.duma.dev/npm/` — czyste
+   konsumenty Expo i Capacitor (tymczasowy katalog, tylko `.npmrc` z `@kduma-autoid:registry=`, instalacja przez `npm`,
+   nie pnpm, wraz z peer-zależnościami `expo`, `react-native`, `@capacitor/core`; bez poświadczeń). Sprawdza: ładowanie
+   `app.plugin.js` i eksport funkcji config pluginu, obecność `android/build.gradle` oraz `HalClientModule.kt`
+   (Expo), działanie binarki `hal-capacitor-sync` (`--help` oraz czyste zakończenie błędem bez projektu), obecność
+   `android/build.gradle` i `HalClientPlugin.java` oraz import ESM wejścia pakietu w Node 22 (Capacitor), a także
+   że wszystkie zależności `@kduma-autoid/*` rozwiązały się w tej samej wersji. Lokalnie, bez rejestru:
+   `scripts/registry/verify-npm-install.sh --tarballs <katalog z .tgz z pnpm pack>` (`--skip-peers` pomija
+   ciężki peer `react-native`).
+4. Z `public=true`: `verify_registry.py all --public` — te same sprawdzenia przeciwko `https://hal-registry.duma.dev`
    **bez żadnych poświadczeń** (dowód, że paczki publiczne są dostępne bez GitHub/rejestru).
 
 Ręcznie (lokalnie): `REGISTRY_TOKEN=projekt:sekret python3 -I scripts/registry/verify_registry.py all`
 oraz `python3 -I scripts/registry/verify_registry.py all --public`.
 
 Kryteria akceptacji (plan 18.5), które nie są pokryte tymi skryptami i zostają do ręcznego sprawdzenia:
-instalacja SDK w czystych projektach Android, Expo i Capacitor.
+pełny build aplikacji na urządzeniu; sama instalacja SDK w czystych projektach Android (punkt 2), Expo i Capacitor
+(punkt 3) jest automatycznie sprawdzana.
 
 ## 8. Testy skryptów
 

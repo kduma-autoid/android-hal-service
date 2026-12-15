@@ -59,6 +59,22 @@ jobs:
         env:
           REGISTRY_TOKEN: ${{ secrets.REGISTRY_READ_TOKEN }}
 
+      # Clean Expo and Capacitor consumers (npm, not pnpm) installing from the PUBLIC npm registry: no credentials.
+      - name: Set up Node.js
+        if: inputs.public
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: Install the SDK in clean Expo and Capacitor projects (public npm, no credentials)
+        if: inputs.public
+        run: |
+          args=()
+          if [[ -n "${VERSION}" ]]; then args+=(--version "${VERSION}"); fi
+          scripts/registry/verify-npm-install.sh --registry https://hal-registry.duma.dev/npm/ "${args[@]}"
+        env:
+          VERSION: ${{ inputs.version }}
+
       - name: Verify public host (no credentials)
         if: inputs.public
         run: |
