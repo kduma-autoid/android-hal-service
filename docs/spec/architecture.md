@@ -21,6 +21,29 @@ Architektura pluginowa z modularnymi kanałami komunikacji.
 - `service/transport/transport-intent` — kanał Android Intent (komendy, Activity gateway)
 - `service/transport/transport-broadcast` — kanał Android Broadcast (eventy push, publiczny)
 
+### shared/ — logika współdzielona przez usługę i SDK
+- `shared/hal-routing-core` — biblioteka JVM: ranking kandydatów (`ImplementationSelector`), `ProviderResolver`,
+  selektory metod i wzorców zdarzeń, `PluginSource`. Używana przez `hal-service` i klienta (zob. [`plugin-sources.md`](plugin-sources.md))
+
+### clients/android/ — SDK klienta Android ([`android-client-sdk.md`](android-client-sdk.md))
+- `clients/android/hal-client` — AAR, publiczna fasada `HalClient`
+- `clients/android/hal-client-core` — JVM, silnik, modele, błędy, SPI
+- `clients/android/hal-client-aidl` — AAR, połączenie z HAL Service przez AIDL v2
+- `clients/android/hal-client-contract` — AAR, kontrakt AIDL v2 + `HalPayload` (współdzielony z `transport-aidl` i `hal-contract`)
+- `clients/android/hal-client-routing` — JVM, routing hybrydowy, scalanie katalogów
+- `clients/android/hal-client-embedded` — AAR, host pluginów osadzonych ([`embedded-plugins.md`](embedded-plugins.md))
+- `clients/android/hal-client-provider` — AAR, usługi providera dla pluginów `SHARED`
+- `clients/android/hal-client-bridge` — AAR, most dla Expo i Capacitora
+- `clients/android/example` — APK, aplikacja przykładowa (role `pos`, `posNext`, `client`)
+
+### clients/ts/ — klienty TypeScript (pakiety npm `@kduma-autoid/*`)
+- `clients/ts/packages/transport-native` — transport natywny (`NativeHalBridge`, `createNativeHalClient`) + fixture `bridge-contract.json`
+- `clients/ts/packages/native-config` — narzędzia build-time (Node) wspólne dla Expo i Capacitora: konfiguracja pluginów osadzonych, Gradle, manifest, `HalGeneratedPlugins.kt`
+- `clients/ts/packages/expo` — moduł Expo (Android) + config plugin + fallback web
+- `clients/ts/packages/capacitor` — plugin Capacitora (Android) + hook `hal-capacitor-sync` + fallback web
+
+Integracje: [`mobile-integrations.md`](mobile-integrations.md).
+
 ### plugins/generic/ — pluginy abstrakcji
 - `plugins/generic/plugin-generic-lib` — AAR, pluginy abstrakcji (printer, scanner)
 
@@ -44,11 +67,30 @@ plugin-generic-lib           ← hal-contract
 plugin-sunmi-printer-lib     ← hal-contract + core-ktx
 plugin-sunmi-scanner-lib     ← hal-contract + core-ktx
 plugin-sunmi-bundle          ← hal-contract + plugin-sunmi-printer-lib + plugin-sunmi-scanner-lib
+hal-client-contract          ← brak (AIDL v2, HalPayload)
+hal-routing-core             ← kotlinx-serialization-json
+hal-client-core              ← hal-routing-core + coroutines + serialization
+hal-client-aidl              ← hal-client-core + hal-client-contract
+hal-client-routing           ← hal-client-core + hal-routing-core
+hal-client-embedded          ← hal-client-core + hal-contract + hal-routing-core
+hal-client-provider          ← hal-client-embedded + hal-contract
+hal-client                   ← hal-client-core + hal-client-aidl + hal-client-routing
+                               (embedded/provider opcjonalne, wykrywane w runtime przez HalRuntimeRegistry)
+hal-client-bridge            ← hal-client
+transport-aidl (dodatkowo)   ← hal-client-contract (api)
+hal-contract (dodatkowo)     ← hal-client-contract (api; duże payloady do pluginów)
 hal-service                  ← hal-contract + transport-core + transport-ktor-core
+                               + hal-routing-core
                                + all transport-* (opcjonalne)
                                + plugin-generic-lib (zawsze)
                                + vendor plugins per flavor
                                + Room + serialization + coroutines + nimbus-jose-jwt
+
+TypeScript (clients/ts/packages):
+transport-native             ← hal-client + hal-client-common
+native-config                ← brak (Node, bez Expo/Capacitora)
+expo                         ← hal-client + transport-{native,http,ws} + native-config (peer: expo)
+capacitor                    ← hal-client + transport-{native,http,ws} + native-config (peer: @capacitor/core)
 ```
 
 ## Build flavors hal-service
@@ -182,14 +224,30 @@ service/hal-service/src/main/java/.../
 
 ## Kolejność inicjalizacji w HalService.onCreate
 
-1. Auth (TokenManager, ServiceKeyVerifier, AuthManager)
-2. EventBus
-3. PluginRegistry
-4. Rejestruj vendor-specific pluginy (refleksja per flavor)
-5. Odkryj external pluginy (PackageManager)
-6. Rejestruj definery interfejsów + pluginy współdzielone (zawsze)
-7. initializeAll na pluginach (PluginContext per plugin)
-8. Transporty (refleksja) → TransportRegistry
-9. Start transportów
-10. Bridge: EventBus.events → TransportRegistry.pushEvent()
-11. Foreground notification
+Aktualna kolejność w `service/hal-service/.../service/HalService.kt`:
+
+0. `ServiceStopLog`: rozpoznanie niedokończonego poprzedniego procesu, oznaczenie startu, rejestrator crashy
+1. Room (`TokenDatabase`, jedna instancja na proces, współdzielona z UI); przycinanie historii próśb o dostęp w tle
+2. Auth (`TokenManager`, `ServiceKeyVerifier`, `DeviceKeyManager`, `AuthManager` z dialogiem zgody)
+3. `EventBus`
+4. `PluginRegistry` + `ImplementationPreferenceConfig` — **zanim cokolwiek się zarejestruje**, żeby już pierwszy
+   wybór implementacji każdego pluginu uwzględnił wskazanie użytkownika ([`plugin-sources.md`](plugin-sources.md))
+5. Rejestracja pluginów wbudowanych (refleksja per flavor: Sunmi, USB, skanery kamerowe)
+6. Odkrycie pluginów zewnętrznych (`discoverExternal`, w tym kandydaci `APP_EMBEDDED`) i `watchPackages`
+   (śledzenie instalacji/usunięć pakietów)
+7. Definery interfejsów i pluginy współdzielone (zawsze; demo tylko w buildach development)
+8. `initializeAll` (`PluginContext` per plugin)
+9. `KtorServerManager`
+10. `ExperimentalConfig`, `BroadcastConfig`, `InterfacePreferenceConfig` (podpinane do rejestru; wybór providera
+    interfejsu i bramka experimental działają dopiero od tego miejsca), `ServerConfig`, `TransportConfig`
+11. `TransportBootstrap` → `TransportRegistry`
+12. `ServiceCommandHandler`
+13. Start transportów (każdy rejestruje moduły w `KtorServerManager`)
+14. Start serwera Ktor (gdy są moduły); błąd startu (np. zajęty port) zapisuje przyczynę, wchodzi w foreground
+    i zatrzymuje usługę (`stopSelf`) zamiast wpadać w pętlę restartów
+15. Bridge: `EventBus.events` → `TransportRegistry.pushEvent()`
+16. Binder transportu AIDL dla `onBind`
+17. Czyszczenie wygasłych tokenów
+18. Wystawienie stanu dla UI (`Companion`)
+19. Foreground notification
+20. Kafel Quick Settings i widżety (`HalSurfaces.refresh`, potem okresowo)

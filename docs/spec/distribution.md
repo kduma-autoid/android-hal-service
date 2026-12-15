@@ -31,6 +31,10 @@ a `npm publish` nie jest używany.
 
 - Maven: `dev.duma.android.hal:<artifactId>:<projectVersion>`, `artifactId` = nazwa projektu Gradle.
   Biblioteki producentów urządzeń: `dev.duma.android.hal.vendor:<artifactId>:<wersja AAR>`.
+- Publikowane moduły Androida klienta: `hal-client`, `hal-client-core`, `hal-client-aidl`, `hal-client-contract`,
+  `hal-client-routing`, `hal-client-embedded`, `hal-client-provider`, `hal-client-bridge`, a ponadto
+  `hal-routing-core` (`shared/`), `hal-contract` oraz plugin demonstracyjny `plugin-generic-demo-lib`
+  (wymagany przez przykłady Expo i Capacitora). Pełna lista: moduły z `publishLibrary=true`.
 - Moduł jest publikowany, gdy ma `publishLibrary=true` w swoim `gradle.properties`
   (biblioteki Android -> komponent `release`, biblioteki JVM -> komponent `java`).
 - npm: `@kduma-autoid/<nazwa>`; publikowane są wszystkie pakiety z `clients/ts/packages/*` bez `"private": true`.
