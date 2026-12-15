@@ -45,7 +45,7 @@ client.dispose();
 |---|---|
 | `android` | `createNativeHalClient` over the `HalClient` plugin: one native session per client, local (embedded) routes need no token |
 | `web` | `createWebHalClient`: HTTP + WebSocket, one token for both |
-| anything else | throws `HalError` with code `unsupported_platform` |
+| anything else | throws `HalNotSupportedError` (`code: 'not_supported'`, same as the Expo package) |
 
 The package also re-exports the shared types (`@kduma-autoid/hal-client-common`) and the low-level transports (`NativeSession`, `NativeCommandTransport`, ...,
 `HttpCommandTransport`, `WsConnection`, ...), `HalClient`, `TokenManager` and `createWebHalClient`, for

@@ -1,5 +1,6 @@
 export { createCapacitorHalClient } from './factory.js';
 export type { CapacitorHalClientOverrides } from './factory.js';
+export { HalNotSupportedError } from './errors.js';
 export { HalClientNative } from './plugin.js';
 export { HAL_PLUGIN_NAME } from './definitions.js';
 export type { HalClientPlugin } from './definitions.js';

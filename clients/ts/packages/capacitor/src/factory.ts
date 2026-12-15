@@ -3,9 +3,9 @@ import { HalClient } from '@kduma-autoid/hal-client';
 import type { HalClientOptions } from '@kduma-autoid/hal-client';
 import { createWebHalClient } from '@kduma-autoid/hal-client/web';
 import type { WebHalClientOverrides } from '@kduma-autoid/hal-client/web';
-import { HalError } from '@kduma-autoid/hal-client-common';
 import { createNativeHalClient } from '@kduma-autoid/hal-client-transport-native';
 import { createCapacitorBridge } from './bridge.js';
+import { HalNotSupportedError } from './errors.js';
 import type { HalClientPlugin } from './definitions.js';
 import { HalClientNative } from './plugin.js';
 
@@ -27,8 +27,8 @@ export interface CapacitorHalClientOverrides {
  *   only make sense on the network (`baseUrl`, `host`, WebSocket tuning, ...) are ignored.
  * - `web`: `createWebHalClient`, HTTP for token and commands, WebSocket for events; it needs
  *   `baseUrl`/`host` to reach a HAL Service.
- * - anything else (`ios`): rejected with a `HalError('unsupported_platform')` at creation. The HAL
- *   Service is an Android app.
+ * - anything else (`ios`): throws {@link HalNotSupportedError} (`code: 'not_supported'`) at creation. The
+ *   HAL Service is an Android app.
  */
 export function createCapacitorHalClient(
   options: HalClientOptions,
@@ -41,9 +41,6 @@ export function createCapacitorHalClient(
     case 'web':
       return createWebHalClient(options, overrides.web);
     default:
-      throw new HalError(
-        'unsupported_platform',
-        `HAL is not available on '${platform}': the Capacitor client supports Android (native bridge) and web (HTTP/WebSocket) only`,
-      );
+      throw new HalNotSupportedError(platform);
   }
 }

@@ -2,6 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import { HalClient } from '@kduma-autoid/hal-client';
 import { HalConnectionError, HalError } from '@kduma-autoid/hal-client-common';
 import { createCapacitorHalClient } from '../factory.js';
+import { HalNotSupportedError } from '../errors.js';
 import { capacitorRejection, FakeCapacitorPlugin } from './helpers/fake-plugin.js';
 
 describe('createCapacitorHalClient: platform selection', () => {
@@ -75,8 +76,9 @@ describe('createCapacitorHalClient: platform selection', () => {
     } catch (e) {
       caught = e;
     }
+    expect(caught).toBeInstanceOf(HalNotSupportedError);
     expect(caught).toBeInstanceOf(HalError);
-    expect(caught).toMatchObject({ code: 'unsupported_platform' });
+    expect(caught).toMatchObject({ code: 'not_supported', platform, name: 'HalNotSupportedError' });
     expect((caught as Error).message).toContain(`'${platform}'`);
     expect((caught as Error).message).toContain('Android');
     expect(plugin.calls).toEqual([]);
