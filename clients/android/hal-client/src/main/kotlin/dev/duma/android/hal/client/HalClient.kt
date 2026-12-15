@@ -38,6 +38,7 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
+import kotlinx.coroutines.cancelChildren
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
@@ -45,7 +46,6 @@ import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.flowOf
-import kotlinx.coroutines.flow.channelFlow
 import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.transform
 import kotlinx.coroutines.flow.onStart
@@ -168,14 +168,34 @@ class HalClient internal constructor(
         localCatalogFlow(),
     ) { _, _, _, _ -> catalogConflicts }.distinctUntilChanged().untilClosed()
 
-    /** Completes normally when the client is closed (the underlying hot flows never would). */
-    private fun <T> Flow<T>.untilClosed(): Flow<T> = takeWhile { !closed.get() }.let { f ->
-        channelFlow {
-            val collector = launch { f.collect { send(it) } }
-            closedSignal.await()
-            collector.cancel()
+    /**
+     * Completes normally when the client is closed (the underlying hot flows never would), at once if it already
+     * is. Collecting subscribes upstream synchronously in the collector's own coroutine (no channel, no extra
+     * dispatch), so an `UNDISPATCHED` collector is subscribed when its `launch` returns.
+     */
+    private fun <T> Flow<T>.untilClosed(): Flow<T> {
+        val upstream = takeWhile { !closed.get() }
+        return flow {
+            if (closed.get()) return@flow
+            val marker = ClientClosedSignal(this@HalClient)
+            try {
+                coroutineScope {
+                    // Not a CancellationException: it must fail (and so end) the scope, not just the watcher.
+                    launch {
+                        closedSignal.await()
+                        throw marker
+                    }
+                    upstream.collect { emit(it) }
+                    coroutineContext.cancelChildren()
+                }
+            } catch (e: ClientClosedSignal) {
+                if (e !== marker) throw e
+            }
         }
     }
+
+    /** Ends the scope of one [untilClosed] collection; matched by identity (the constructor shape prevents stack-trace-recovery copies). */
+    private class ClientClosedSignal(@Suppress("unused") val owner: Any) : RuntimeException("HAL client closed")
 
     // ---------------------------------------------------------------- Kotlin API
 

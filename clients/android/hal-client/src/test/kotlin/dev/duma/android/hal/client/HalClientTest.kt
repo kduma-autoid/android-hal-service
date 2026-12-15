@@ -11,7 +11,9 @@ import dev.duma.android.hal.client.core.HalUnauthorizedException
 import dev.duma.android.hal.client.core.LocalCatalog
 import dev.duma.android.hal.client.core.ProviderChange
 import dev.duma.android.hal.client.core.ServiceUnavailableException
+import kotlinx.coroutines.CoroutineStart
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runTest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -439,6 +441,47 @@ class HalClientTest {
             job.join()
             assertTrue(job.isCompleted && !job.isCancelled)
         }
+    }
+
+    @Test
+    fun sessionInvalidationsIsSubscribedUpstreamWhenAnUndispatchedLaunchReturns() = runTest {
+        val conn = FakeConnection()
+        val c = client(conn)
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { c.connect() } // real time: connect() has a timeout
+        val got = java.util.concurrent.CopyOnWriteArrayList<String>()
+        @OptIn(InternalHalApi::class)
+        val job = launch(start = CoroutineStart.UNDISPATCHED) { c.sessionInvalidations.collect { got += it } }
+        // No runCurrent/yield: the subscription must already exist, or this replay-free emission is lost.
+        conn.session.inv.emit("token_revoked")
+        // Delivery may hop threads inside the engine; wait in real time (runTest would skip delays).
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) {
+            withTimeout(10_000) { while (got.isEmpty()) kotlinx.coroutines.delay(10) }
+        }
+        assertEquals(listOf("token_revoked"), got.toList())
+        c.close()
+        job.join()
+        assertTrue(job.isCompleted && !job.isCancelled)
+    }
+
+    @Test
+    fun sessionInvalidationsCompletesNormallyOnCloseEvenWhenUpstreamIsSilent() = runTest {
+        val c = client()
+        kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { c.connect() } // real time: connect() has a timeout
+        @OptIn(InternalHalApi::class)
+        val job = launch(start = CoroutineStart.UNDISPATCHED) { c.sessionInvalidations.collect { } }
+        kotlinx.coroutines.yield()
+        assertTrue(job.isActive)
+        c.close()
+        job.join()
+        assertTrue(job.isCompleted && !job.isCancelled)
+    }
+
+    @Test
+    fun untilClosedFlowCompletesImmediatelyWhenTheClientIsAlreadyClosed() = runTest {
+        val c = client()
+        c.close()
+        // catalogConflictUpdates() is the public flow built on untilClosed() that does not reject a closed client.
+        assertEquals(emptyList(), c.catalogConflictUpdates().toList())
     }
 
     @Test
