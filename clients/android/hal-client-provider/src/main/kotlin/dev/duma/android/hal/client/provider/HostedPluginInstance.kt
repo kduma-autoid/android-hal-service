@@ -260,7 +260,9 @@ class HostedPluginInstance(
      * HAL is switching to another copy. Detaches HAL's attachment and waits until the host disposed the
      * plugin, which drops the app's own LOCAL lease too: two copies must never hold the device. Runs on a
      * Binder thread. Best effort for the app's own use: its next router-driven local execute may reclaim
-     * the plugin while its catalog is still stale. A hand-over that times out reports false; the host
+     * the plugin while its catalog is still stale; such a reclaim ends the wait early (the host completes the
+     * waiters of a release it no longer carries out), so the hand-over returns instead of timing out. A hand-over
+     * that times out reports false; the host
      * keeps releasing in the background.
      */
     override fun handOver(timeoutMs: Long): Boolean {

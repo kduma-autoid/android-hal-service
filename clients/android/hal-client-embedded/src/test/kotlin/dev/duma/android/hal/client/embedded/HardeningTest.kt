@@ -448,4 +448,46 @@ class HardeningTest {
             main.shutdown()
         }
     }
+
+    /** A release that waits for a draining dispose, then [reclaim] ends it: the waiter must return, not wait out its timeout. */
+    private fun reclaimEndsAWaitingRelease(reclaim: (EmbeddedPluginHost) -> Unit) {
+        val main = ExecutorMainThread()
+        try {
+            val p = simple("f.a")
+            val started = CompletableDeferred<Unit>()
+            val gate = CompletableDeferred<Unit>()
+            p.handler = { _, _, _ -> started.complete(Unit); gate.await(); CommandResult.Success("{}") }
+            val h = host(reg(p, PluginExposure.SHARED), mainThread = main)
+            runBlocking {
+                val job = launch(Dispatchers.Default) { runCatching { h.execute("f.a.go", null, null) } }
+                started.await()
+                val result = java.util.concurrent.atomic.AtomicReference<Boolean?>(null)
+                val waiter = launch(Dispatchers.Default) { result.set(h.releaseOwnershipUnlessRemoteLeased("f.a")) }
+                val until = System.currentTimeMillis() + 5_000
+                while (h.pendingDisposeWaiters("f.a") == 0 && System.currentTimeMillis() < until) { main.drain(); kotlinx.coroutines.delay(5) }
+                assertEquals(1, h.pendingDisposeWaiters("f.a"))
+                assertTrue(h.isOwnershipReleased("f.a"))
+
+                reclaim(h)
+                val end = System.currentTimeMillis() + 5_000
+                while (result.get() == null && System.currentTimeMillis() < end) { main.drain(); kotlinx.coroutines.delay(5) }
+                assertEquals(true, result.get(), "the waiter must return once the reclaim ended the release")
+                assertEquals(0, p.disposeCount)
+                assertFalse(h.isOwnershipReleased("f.a"))
+                assertEquals(0, h.pendingDisposeWaiters("f.a"))
+                gate.complete(Unit)
+                waiter.join()
+                job.join()
+            }
+        } finally {
+            main.shutdown()
+        }
+    }
+
+    @Test
+    fun `reclaiming ownership ends a release that waits for the dispose`() = reclaimEndsAWaitingRelease { it.reclaimOwnership("f.a") }
+
+    @Test
+    fun `a router-driven local execute that reclaims ownership ends a release that waits for the dispose`() =
+        reclaimEndsAWaitingRelease { h -> Thread { runCatching { runBlocking { h.execute("f.a.go", null, null) } } }.start() }
 }

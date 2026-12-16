@@ -294,6 +294,7 @@ class EmbeddedPluginHost internal constructor(
         }
         val lease = PluginLease(this, entry, kind)
         var cleared = false
+        var endedRelease = emptyList<CompletableDeferred<Unit>>()
         synchronized(lock) {
             if (entry.released) {
                 if (!clearRelease) {
@@ -301,6 +302,7 @@ class EmbeddedPluginHost internal constructor(
                 }
                 entry.released = false
                 cleared = true
+                endedRelease = takeDisposeWaitersLocked(entry)
             }
             if (depOwner != null) {
                 if (depOwner.entry.activeGeneration != depOwner.generation) {
@@ -312,6 +314,7 @@ class EmbeddedPluginHost internal constructor(
             }
             entry.initFailed = false
         }
+        endedRelease.forEach { it.complete(Unit) }
         if (cleared || kind == LeaseKind.REMOTE) publishCatalog()
         reconcileAll()
         var failure: String? = null
@@ -500,9 +503,13 @@ class EmbeddedPluginHost internal constructor(
     }
 
     private fun completeDisposeWaiters(entry: HostedEntry) {
-        val waiters = synchronized(lock) { entry.disposeWaiters.toList().also { entry.disposeWaiters.clear() } }
+        val waiters = synchronized(lock) { takeDisposeWaitersLocked(entry) }
         waiters.forEach { it.complete(Unit) }
     }
+
+    /** (lock) Detaches the callers waiting for [entry]'s dispose; the caller completes them outside the lock. */
+    private fun takeDisposeWaitersLocked(entry: HostedEntry): List<CompletableDeferred<Unit>> =
+        entry.disposeWaiters.toList().also { entry.disposeWaiters.clear() }
 
     private fun dispose(entry: HostedEntry) {
         safeTeardown(entry)
@@ -525,7 +532,10 @@ class EmbeddedPluginHost internal constructor(
     /**
      * [releaseOwnership], returning once the instance is disposed (hand-over before the other copy starts):
      * also when executions still running on it have to drain first (up to [disposeTimeoutMs]). Cancelling the
-     * caller stops the waiting, not the release.
+     * caller stops the waiting, not the release. A reclaim that ends the release before the dispose happened
+     * (a REMOTE lease from HAL, a router-driven local execute, [reclaimOwnership]) also ends the waiting: that
+     * dispose will never come, and the caller must not wait out its own timeout for it. It returns normally; the
+     * plugin simply is not released any more, which the caller sees in the catalog.
      */
     override suspend fun releaseOwnershipAndAwait(pluginId: String) {
         val entry = entries[pluginId] ?: return
@@ -536,7 +546,8 @@ class EmbeddedPluginHost internal constructor(
      * [releaseOwnershipAndAwait] that leaves a plugin alone while HAL holds a live REMOTE lease on it. The
      * lease check and the release are one step under the host lock, so a lease HAL takes right after a catalog
      * was read (or while an earlier plugin's release is still being awaited) cannot be killed. Returns whether
-     * the release ran.
+     * the release ran: true also when a reclaim ended it before the dispose (the waiting stops, see
+     * [releaseOwnershipAndAwait]), false only when the plugin was left alone.
      */
     override suspend fun releaseOwnershipUnlessRemoteLeased(pluginId: String): Boolean {
         val entry = entries[pluginId] ?: return false
@@ -564,7 +575,7 @@ class EmbeddedPluginHost internal constructor(
             try {
                 disposed.await()
             } finally {
-                // A cancelled caller (or a reclaim that ended the release) must not leave its waiter behind.
+                // A cancelled caller must not leave its waiter behind (a reclaim or the dispose already took it).
                 synchronized(lock) { entry.disposeWaiters.remove(disposed) }
             }
         }
@@ -611,7 +622,11 @@ class EmbeddedPluginHost internal constructor(
     /** Ownership returned (HAL no longer uses another copy): the plugin may be initialized again by new leases. */
     fun reclaimOwnership(pluginId: String) {
         val entry = entries[pluginId] ?: return
-        synchronized(lock) { entry.released = false }
+        val endedRelease = synchronized(lock) {
+            entry.released = false
+            takeDisposeWaitersLocked(entry)
+        }
+        endedRelease.forEach { it.complete(Unit) }
         publishCatalog()
         applyInterestAsync()
     }
