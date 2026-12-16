@@ -79,9 +79,11 @@ class IntentGatewayRecreationTest {
         assertFalse("a recreation must not cancel the request", cancelled.isCompleted)
 
         val second = requestingActivity().setup()
-        // The recreated instance restarted the command (2); the one started by `second` is the third. Only once it
-        // is running can finishing cancel it: cancelling before its body was dispatched would skip the handler.
-        pump { started.get() >= 3 }
+        // Robolectric's recreated instance has no calling activity (a real recreation keeps it), so the gateway
+        // refuses it as an unidentified caller and does not restart the command: `second` is the second start.
+        // Only once it is running can finishing cancel it: cancelling before its body was dispatched would skip
+        // the handler.
+        pump { started.get() >= 2 }
         second.get().finish()
         second.destroy()
         pump { cancelled.isCompleted }
