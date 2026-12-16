@@ -8,6 +8,8 @@ import dev.duma.android.hal.client.core.HalEvent
 import dev.duma.android.hal.client.core.HalUnauthorizedException
 import dev.duma.android.hal.client.core.RemoteConnection
 import dev.duma.android.hal.client.core.RemoteSession
+import dev.duma.android.hal.client.core.ServiceUnavailableException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.Dispatchers
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.CopyOnWriteArraySet
@@ -103,8 +105,15 @@ class RealClientTest {
         private val ss = MutableStateFlow<RemoteSession?>(null)
         override val sessions: StateFlow<RemoteSession?> get() = ss
         val session = FakeSession()
+        @Volatile var connectDelayMs = 0L
+        @Volatile var connectFailure: Throwable? = null
         override suspend fun connect(): RemoteSession {
             ss.value?.let { return it }
+            if (connectDelayMs > 0 || connectFailure != null) {
+                st.value = ConnectionState.CONNECTING
+                kotlinx.coroutines.delay(connectDelayMs)
+                connectFailure?.let { st.value = ConnectionState.UNAVAILABLE; throw it }
+            }
             ss.value = session
             st.value = ConnectionState.CONNECTED
             return session
@@ -179,6 +188,32 @@ class RealClientTest {
         val out = Json.parseToJsonElement(runBlocking { b.execute(id, "r2", "printer.print", null) }).jsonObject
         assertEquals("{\"remote\":true}", out["result"].toString())
         assertTrue(states().none { it == "rejected" })
+        b.closeAll()
+    }
+
+    @Test
+    fun subscriptionWaitingOnAFailedConnectEndsAsUnavailableAndAttachesWhenTheLinkComesUp() {
+        val conn = FakeConnection()
+        conn.connectDelayMs = 300
+        conn.connectFailure = ServiceUnavailableException("HAL is down")
+        val b = remoteBridge(conn)
+        val id = runBlocking { b.createClient("{\"clientId\":\"app\"}") }
+        // The app's own connect() owns the attempt; the subscription only waits for it.
+        val attempt = kotlinx.coroutines.GlobalScope.launch { runCatching { b.connect(id) } }
+        await(what = "attempt in flight") { conn.state.value == ConnectionState.CONNECTING }
+        runBlocking { b.subscribe(id, listOf("printer.status")) }
+        // The engine ends the flow with the connect's failure, so the pattern shows as unavailable, not as pending forever.
+        await(what = "unavailable subscription state") {
+            emitter.named("halSubscriptionState").any { it.json["remote"]!!.jsonPrimitive.content == "unavailable" }
+        }
+        assertEquals("printer.status", emitter.named("halSubscriptionState").last { it.json["remote"]!!.jsonPrimitive.content == "unavailable" }.json["pattern"]!!.jsonPrimitive.content)
+        runBlocking { attempt.join() }
+
+        // The link comes up: the same subscription is attached without JS subscribing again.
+        conn.connectFailure = null
+        conn.connectDelayMs = 0
+        runBlocking { b.setToken(id, "tok-A") }
+        await(what = "re-attached subscription") { "printer.status" in conn.session.subscribed }
         b.closeAll()
     }
 

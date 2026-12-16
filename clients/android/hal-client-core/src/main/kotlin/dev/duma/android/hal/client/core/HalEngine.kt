@@ -422,7 +422,16 @@ class HalEngine(
         val d = synchronized(lock) {
             connecting ?: engineScope.async {
                 userDisconnected = false
-                conn.connect()
+                try {
+                    conn.connect()
+                } catch (e: HalException) {
+                    // The attempt is shared: whoever started it (connect(), a command, a background start) is not the
+                    // only one waiting. Subscriptions parked on it get its real failure now, because nothing else
+                    // will complete them (a state change alone cannot say why the attempt ended). Outside `lock`.
+                    failPending(e)
+                    publishStates()
+                    throw e
+                }
             }.also { created ->
                 connecting = created
                 created.invokeOnCompletion { synchronized(lock) { if (connecting === created) connecting = null } }
@@ -643,8 +652,9 @@ class HalEngine(
             }
             if (legs.remote) {
                 synchronized(lock) {
-                    // A previous attempt that failed transiently (not a denial) is retried by this caller.
-                    if (entry.outcome.isCompleted && !entry.denied && !remoteActive(entry)) entry.outcome = CompletableDeferred()
+                    // A previous attempt that failed transiently (not a denial) is retried by this caller. A failed
+                    // outcome is never kept, even when the pattern is attached by now: awaiting it would rethrow a stale error.
+                    if (entry.outcome.isCompleted && !entry.denied && (entry.outcome.isCancelled || !remoteActive(entry))) entry.outcome = CompletableDeferred()
                     // Already attached (stop->start before the reconcile ran, or an internally subscribed pattern).
                     if (remoteActive(entry)) entry.outcome.complete(Unit)
                 }
@@ -757,6 +767,13 @@ class HalEngine(
                 val s = remote.state.value
                 val inProgress = s == ConnectionState.CONNECTING || s == ConnectionState.RECONNECTING || s == ConnectionState.CONNECTED
                 if (inProgress || !connectWanted) {
+                    // Backstop for an attempt the engine does not own (the connection gave up on its own, RECONNECTING ->
+                    // UNAVAILABLE): nobody will connect again and nobody else will complete the waiting subscriptions.
+                    // Never while an engine attempt is in flight (it fails them with its real cause) and never after a
+                    // user disconnect(): DISCONNECTED keeps them parked until the next connect() restores the session.
+                    if (!inProgress && !connectWanted && s == ConnectionState.UNAVAILABLE && synchronized(lock) { connecting == null }) {
+                        failPending(ServiceUnavailableException("HAL Service is unavailable"))
+                    }
                     publishStates() // the restore of the coming session replays the subscriptions
                     return
                 }

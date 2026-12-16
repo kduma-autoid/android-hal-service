@@ -98,6 +98,10 @@ silnik natywny, ani przez `withAuthRetry` po stronie JS. Bezpieczeństwo ponawia
 przez pluginy wymaga HAL z tą zmianą; starszy HAL przepuszcza taki kod bez zmian, a fasada JS nie ma jak go odróżnić
 od odrzucenia tokenu (dotyczy to też klienta webowego/HTTP, gdzie nie ma wywołania `authenticate`).
 
+Subskrypcja wyłącznie zdalna, której połączenie z HAL się nie udało, kończy kolektor błędem połączenia, a most
+raportuje `halSubscriptionState` z `remote` = `unavailable`; wzorzec nadal jest *chciany* i kolektor startuje ponownie,
+gdy łącze wróci lub JS ponownie przekaże token.
+
 `halSessionInvalidated` oznacza utratę sesji Binder (most nie trzyma już przekazanego tokenu).
 Subskrypcje **nie** giną: silnik natywny jest właścicielem subskrypcji i odtwarza je po ponownym
 przekazaniu ważnego tokenu — JS nie subskrybuje od nowa. Wzorzec hybrydowy ma część lokalną (startuje od razu)

@@ -11,6 +11,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertSame
 import kotlin.test.assertTrue
 
 class EventsEngineTest {
@@ -320,5 +321,234 @@ class EventsEngineTest {
         e.close()
         assertEquals(emptySet(), local.interest.last())
         listOf(j2, j4).forEach { it.cancel() }
+    }
+
+    // ------------------------------------------------------------------ a connect attempt owned by someone else fails
+
+    private val remoteOnly = EventLegs(local = false, remote = true)
+
+    /** An engine whose first connect attempt takes 500 ms and then fails with [failure]. */
+    private fun TestScope.failingEngine(
+        failure: Throwable = ServiceUnavailableException("fail"),
+        router: CommandRouter = RemoteOnlyRouter,
+        local: LocalPluginRuntime? = null,
+    ): Pair<HalEngine, FakeRemoteConnection> {
+        val conn = FakeRemoteConnection()
+        conn.connectDelay = { delay(500) }
+        conn.connectFailure = failure
+        return newEngine(conn, authed, local, router) to conn
+    }
+
+    @Test
+    fun `remote subscription started during someone else's failing connect ends with the failure`() = runTest {
+        // The reviewer's scenario: connect() owns the attempt, the subscription only waits for it.
+        val conn = FakeRemoteConnection()
+        conn.connectDelay = { delay(500) }
+        conn.connectFailure = ServiceUnavailableException("fail")
+        val engine = newEngine(conn, HalClientConfig("app", initialToken = "t"))
+        val attempt = async { runCatching { engine.connect() } }
+        runCurrent()
+        val subscription = backgroundScope.async { runCatching { engine.events("scanner.*").collect {} } }
+        runCurrent()
+        testScheduler.advanceTimeBy(90000)
+        runCurrent()
+        assertTrue(attempt.await().isFailure)
+        assertTrue(subscription.isCompleted, "No subscription result after 90s of virtual time, connection state " + conn.state.value)
+        assertTrue(subscription.await().exceptionOrNull() is ServiceUnavailableException)
+    }
+
+    @Test
+    fun `two remote-only patterns fail with the connect's exact exception at the failure instant`() = runTest {
+        val boom = ServiceUnavailableException("fail")
+        val (engine, conn) = failingEngine(boom)
+        val attempt = async { runCatching { engine.connect() } }
+        runCurrent()
+        val a = backgroundScope.async { runCatching { engine.events("a.*").collect {} } }
+        val b = backgroundScope.async { runCatching { engine.events("b.*").collect {} } }
+        runCurrent()
+        testScheduler.advanceTimeBy(499)
+        runCurrent()
+        assertTrue(!a.isCompleted && !b.isCompleted, "still waiting for the attempt")
+        testScheduler.advanceTimeBy(1)
+        runCurrent()
+        assertEquals(500, testScheduler.currentTime)
+        assertTrue(a.isCompleted && b.isCompleted, "state=${conn.state.value}")
+        assertSame(boom, a.await().exceptionOrNull())
+        assertSame(boom, b.await().exceptionOrNull())
+        assertSame(boom, attempt.await().exceptionOrNull())
+        assertEquals(1, conn.connectCalls.get(), "the subscriptions did not start a second attempt")
+        assertTrue(engine.subscriptionStates.value.isEmpty(), "failed flows released their entries")
+    }
+
+    @Test
+    fun `the real cause reaches subscribers whatever it is`() = runTest {
+        for (cause in listOf(HalNotInstalledException(), ProtocolMismatchException(), BackgroundStartRestrictedException(), ServiceUnavailableException("x"))) {
+            val (engine, _) = failingEngine(cause)
+            val attempt = async { runCatching { engine.connect() } }
+            runCurrent()
+            val sub = backgroundScope.async { runCatching { engine.events("a.*").collect {} } }
+            runCurrent()
+            testScheduler.advanceTimeBy(500)
+            runCurrent()
+            assertSame(cause, sub.await().exceptionOrNull(), cause.toString())
+            attempt.await()
+            engine.close()
+        }
+    }
+
+    @Test
+    fun `an attempt owned by a remote command fails the waiting subscription too`() = runTest {
+        val boom = ServiceUnavailableException("fail")
+        val (engine, _) = failingEngine(boom)
+        val command = async { runCatching { engine.execute("a.b", null) } }
+        runCurrent()
+        val sub = backgroundScope.async { runCatching { engine.events("a.*").collect {} } }
+        runCurrent()
+        testScheduler.advanceTimeBy(500)
+        runCurrent()
+        assertSame(boom, sub.await().exceptionOrNull())
+        assertSame(boom, command.await().exceptionOrNull())
+    }
+
+    @Test
+    fun `an attempt started in the background for a local command fails the waiting subscription too`() = runTest {
+        val boom = ServiceUnavailableException("fail")
+        val local = FakeLocalRuntime()
+        val router = TestRouter(
+            routeFn = { _, _ -> Route.Local("p", connectRemote = true) },
+            legsFn = { p, _ -> if (p.startsWith("a.")) remoteOnly else EventLegs(local = true, remote = false) },
+        )
+        val (engine, conn) = failingEngine(boom, router, local)
+        engine.execute("x.y", null) // runs locally and starts HAL in the background
+        runCurrent()
+        assertEquals(ConnectionState.CONNECTING, conn.state.value)
+        val sub = backgroundScope.async { runCatching { engine.events("a.*").collect {} } }
+        runCurrent()
+        testScheduler.advanceTimeBy(500)
+        runCurrent()
+        assertSame(boom, sub.await().exceptionOrNull())
+    }
+
+    @Test
+    fun `concurrent subscribers of one pattern share the failure`() = runTest {
+        val boom = ServiceUnavailableException("fail")
+        val (engine, _) = failingEngine(boom)
+        val attempt = async { runCatching { engine.connect() } }
+        runCurrent()
+        val first = backgroundScope.async { runCatching { engine.events("a.*").collect {} } }
+        val second = backgroundScope.async { runCatching { engine.events("a.*").collect {} } }
+        runCurrent()
+        testScheduler.advanceTimeBy(500)
+        runCurrent()
+        assertSame(boom, first.await().exceptionOrNull())
+        assertSame(boom, second.await().exceptionOrNull())
+        attempt.await()
+    }
+
+    @Test
+    fun `a mixed subscription keeps its local leg through the failure and attaches once HAL is healthy`() = runTest {
+        val boom = ServiceUnavailableException("fail")
+        val local = FakeLocalRuntime()
+        val (engine, conn) = failingEngine(boom, hybrid(), local)
+        val attempt = async { runCatching { engine.connect() } }
+        runCurrent()
+        val got = ArrayList<HalEvent>()
+        val errors = ArrayList<Throwable>()
+        val j = collect(engine, "scanner.*", got, errors)
+        runCurrent()
+        testScheduler.advanceTimeBy(500)
+        runCurrent()
+        assertTrue(attempt.await().isFailure)
+        assertTrue(errors.isEmpty(), "a mixed flow is not ended by the remote leg's failure")
+        assertEquals(SubscriptionState.Status.PENDING_REMOTE, engine.subscriptionStates.value["scanner.*"]?.status)
+        assertEquals(SubscriptionState.RemoteLeg.UNAVAILABLE, engine.subscriptionStates.value["scanner.*"]?.remoteLeg)
+        local.eventFlow.emit(HalEvent("scanner.scan", "local", "mine"))
+        runCurrent()
+        assertEquals(listOf("local"), got.map { it.data })
+
+        // HAL comes back: a later connect() attaches the remote leg of the same entry.
+        conn.connectFailure = null
+        engine.connect()
+        runCurrent()
+        assertEquals(SubscriptionState.Status.ACTIVE, engine.subscriptionStates.value["scanner.*"]?.status)
+        assertEquals(listOf("scanner.*"), conn.last.userSubscribes())
+        conn.eventFlow.emit(HalEvent("scanner.scan", "remote", "hal"))
+        runCurrent()
+        assertEquals(listOf("local", "remote"), got.map { it.data })
+        j.cancel()
+    }
+
+    @Test
+    fun `disconnect parks a pending remote-only subscription until the next connect`() = runTest {
+        val conn = FakeRemoteConnection()
+        val engine = newEngine(conn, authed)
+        engine.connect()
+        conn.drop() // RECONNECTING: HAL is on its way back
+        runCurrent()
+        val errors = ArrayList<Throwable>()
+        val got = ArrayList<HalEvent>()
+        val j = collect(engine, "a.*", got, errors)
+        runCurrent()
+        engine.disconnect() // by design: the caller said "stay disconnected", the subscription stays registered
+        runCurrent()
+        testScheduler.advanceTimeBy(90_000)
+        runCurrent()
+        assertEquals(ConnectionState.DISCONNECTED, conn.state.value)
+        assertTrue(errors.isEmpty() && j.isActive, "a user disconnect does not fail pending subscriptions")
+        assertEquals(1, conn.connectCalls.get())
+
+        engine.connect()
+        runCurrent()
+        assertEquals(listOf("a.*"), conn.last.userSubscribes())
+        conn.eventFlow.emit(HalEvent("a.x", "after", "hal"))
+        runCurrent()
+        assertEquals(listOf("after"), got.map { it.data })
+        j.cancel()
+    }
+
+    @Test
+    fun `a connection that ends unavailable on its own fails the waiting subscription`() = runTest {
+        // RECONNECTING -> UNAVAILABLE is driven by the connection itself: no engine-owned attempt to hook into.
+        val conn = FakeRemoteConnection()
+        val engine = newEngine(conn, authed)
+        engine.connect()
+        conn.drop()
+        runCurrent()
+        val sub = backgroundScope.async { runCatching { engine.events("a.*").collect {} } }
+        runCurrent()
+        assertTrue(!sub.isCompleted, "still waiting while HAL is reconnecting")
+        conn.giveUp()
+        runCurrent()
+        assertTrue(sub.isCompleted)
+        assertTrue(sub.await().exceptionOrNull() is ServiceUnavailableException)
+        assertEquals(1, conn.connectCalls.get(), "the backstop never starts a reconnect itself")
+    }
+
+    @Test
+    fun `an outcome that failed earlier is not rethrown to a later subscriber of an attached pattern`() = runTest {
+        var legs = EventLegs(local = true, remote = true)
+        val conn = FakeRemoteConnection()
+        val local = FakeLocalRuntime()
+        // No token and no way to get one: the remote leg of the mixed entry fails (its outcome completes exceptionally).
+        val engine = newEngine(conn, HalClientConfig("app"), local, TestRouter(legsFn = { _, _ -> legs }))
+        val mixed = collect(engine, "a.*", ArrayList())
+        runCurrent()
+        assertEquals(SubscriptionState.RemoteLeg.PENDING, engine.subscriptionStates.value["a.*"]?.remoteLeg)
+        // The app obtains a token afterwards and the pattern attaches on the session.
+        engine.requestToken()
+        runCurrent()
+        assertEquals(SubscriptionState.Status.ACTIVE, engine.subscriptionStates.value["a.*"]?.status)
+
+        // The router now serves the pattern from HAL alone; a new subscriber must not see the old failure.
+        legs = remoteOnly
+        val got = ArrayList<HalEvent>()
+        val errors = ArrayList<Throwable>()
+        val late = collect(engine, "a.*", got, errors)
+        runCurrent()
+        assertTrue(errors.isEmpty(), errors.toString())
+        conn.eventFlow.emit(HalEvent("a.x", "remote", "hal"))
+        runCurrent()
+        assertEquals(listOf("remote"), got.map { it.data })
+        listOf(mixed, late).forEach { it.cancel() }
     }
 }

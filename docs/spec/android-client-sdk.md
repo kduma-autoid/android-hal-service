@@ -244,6 +244,23 @@ lokalnej) i normalnie po `close()`. Stan każdej subskrypcji widać w `subscript
 W hybrydzie wzorzec może mieć nogę lokalną (bez tokenu) i zdalną (z tokenem); zdarzenia nogi
 lokalnej płyną, nawet gdy zdalna czeka na połączenie lub autoryzację.
 
+**Wzorzec wyłącznie zdalny kończy się błędem połączenia.** Gdy `events()` czeka na HAL (bez nogi lokalnej), a
+próba połączenia nie powiedzie się, flow kończy się **tym samym wyjątkiem**, który dostał właściciel próby
+(`ServiceUnavailableException`, `HalNotInstalledException`, `ProtocolMismatchException`,
+`BackgroundStartRestrictedException`) — także gdy próbę rozpoczęło `connect()`, polecenie zdalne albo start HAL w
+tle po poleceniu lokalnym, a subskrypcja tylko na nią czeka. Dotyczy to wszystkich takich wzorców naraz (także
+kilku kolektorów jednego wzorca). Gdy połączenie samo zrezygnuje (`RECONNECTING` → `UNAVAILABLE`, bez próby silnika),
+oczekujące flow kończą się `ServiceUnavailableException`; silnik nie rozpoczyna wtedy własnej próby. Mieszany wzorzec
+(noga lokalna + zdalna) nie kończy się: lokalne zdarzenia płyną dalej, a `subscriptionStates` pokazuje
+`PENDING_REMOTE` z `remoteLeg = UNAVAILABLE`; następne udane `connect()` (albo instalacja HAL) dołącza nogę zdalną
+tego samego wpisu. Ponowne `events()` po błędzie zaczyna od nowa.
+
+`disconnect()` jest wyjątkiem **z założenia**: stan `DISCONNECTED` po jawnym `disconnect()` nie kończy oczekujących
+flow wyłącznie zdalnych — pozostają zarejestrowane i czekają, aż następna operacja lub `connect()` odtworzy sesję
+(subskrypcje są wtedy odtwarzane). Błąd dostają dopiero wtedy, gdy połączenie przejdzie w `UNAVAILABLE`.
+Most mobilny widzi to jako stan subskrypcji `unavailable`, a kolektor startuje ponownie, gdy łącze wróci
+([`mobile-integrations.md`](mobile-integrations.md)).
+
 ### Zmiany providerów i katalog
 
 ```kotlin

@@ -123,6 +123,12 @@ class FakeRemoteConnection : RemoteConnection {
         _state.value = ConnectionState.RECONNECTING
     }
 
+    /** The connection itself gives up (RECONNECTING -> UNAVAILABLE) without any attempt of the engine. */
+    fun giveUp() {
+        _sessions.value = null
+        _state.value = ConnectionState.UNAVAILABLE
+    }
+
     override fun disconnect() {
         disconnectCalls++
         _sessions.value = null
