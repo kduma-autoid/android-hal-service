@@ -529,27 +529,51 @@ class EmbeddedPluginHost internal constructor(
      */
     override suspend fun releaseOwnershipAndAwait(pluginId: String) {
         val entry = entries[pluginId] ?: return
+        releaseAndAwait(entry, unlessRemoteLeased = false)
+    }
+
+    /**
+     * [releaseOwnershipAndAwait] that leaves a plugin alone while HAL holds a live REMOTE lease on it. The
+     * lease check and the release are one step under the host lock, so a lease HAL takes right after a catalog
+     * was read (or while an earlier plugin's release is still being awaited) cannot be killed. Returns whether
+     * the release ran.
+     */
+    override suspend fun releaseOwnershipUnlessRemoteLeased(pluginId: String): Boolean {
+        val entry = entries[pluginId] ?: return false
+        return releaseAndAwait(entry, unlessRemoteLeased = true)
+    }
+
+    private suspend fun releaseAndAwait(entry: HostedEntry, unlessRemoteLeased: Boolean): Boolean {
         val disposed = CompletableDeferred<Unit>()
-        val waiting = withContext(NonCancellable) {
-            if (!markReleased(entry)) return@withContext false
+        var waiting = false
+        val released = withContext(NonCancellable) {
+            if (!markReleased(entry, unlessRemoteLeased)) return@withContext false
             // Registered before the reconcile that disposes, so the completion cannot be missed.
-            val live = synchronized(lock) {
+            waiting = synchronized(lock) {
                 (entry.activeGeneration != 0L).also { if (it) entry.disposeWaiters += disposed }
             }
             onMain { reconcileAll() }
-            live
+            true
         }
         if (waiting) disposed.await()
+        return released
     }
 
-    /** Kills every lease on [entry] and flags it released; false (nothing done) for PRIVATE plugins. */
-    private fun markReleased(entry: HostedEntry): Boolean {
+    /**
+     * Kills every lease on [entry] and flags it released; false (nothing done) for PRIVATE plugins, and, with
+     * [unlessRemoteLeased], for a plugin HAL holds a live REMOTE lease on (checked under the same lock).
+     */
+    private fun markReleased(entry: HostedEntry, unlessRemoteLeased: Boolean = false): Boolean {
         if (entry.exposure != PluginExposure.SHARED) {
             Log.i(TAG, "releaseOwnership(${entry.pluginId}) ignored: PRIVATE plugins have no other copy to yield to")
             return false
         }
         val wasActive: Boolean
         synchronized(lock) {
+            if (unlessRemoteLeased && entry.leases.any { it.kind == LeaseKind.REMOTE && !it.killed }) {
+                Log.i(TAG, "releaseOwnership(${entry.pluginId}) skipped: HAL holds a REMOTE lease on this copy")
+                return false
+            }
             entry.released = true
             wasActive = entry.activeGeneration != 0L
             for (l in entry.leases.toList()) dropLeaseLocked(l)

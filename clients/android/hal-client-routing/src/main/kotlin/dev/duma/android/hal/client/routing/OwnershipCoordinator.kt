@@ -50,9 +50,12 @@ class OwnershipCoordinator(
         combine(remoteCatalogJson, connectionState, authState, localRuntime.catalog) { json, conn, auth, local ->
             if (conn == ConnectionState.CONNECTED && auth == AuthState.AUTHENTICATED) pluginsToRelease(json, local) else emptyList()
         }.collect { ids ->
+            // Sequential and awaited: the next plugin is released only after this one let go of the device. The
+            // REMOTE-lease rule is applied again by the runtime at the moment of the release (atomically), because
+            // HAL may take a lease on a later plugin while an earlier release is still being awaited.
             for (id in ids) {
                 try {
-                    localRuntime.releaseOwnership(id)
+                    localRuntime.releaseOwnershipUnlessRemoteLeased(id)
                 } catch (e: CancellationException) {
                     throw e
                 } catch (_: Exception) {
@@ -68,9 +71,12 @@ class OwnershipCoordinator(
         fun pluginsToRelease(remoteCatalogJson: String?, local: LocalCatalog?): List<String> {
             val remote = RemoteCatalog.parse(remoteCatalogJson) ?: return emptyList()
             val ctx = RoutingContext(remote, LocalIndex(local))
-            return ctx.local.plugins
-                .filter { it.shared && !it.entry.ownershipReleased && !it.entry.remoteLeased && remote.plugin(it.pluginId) != null && ctx.ours(it.pluginId) == null }
-                .map { it.pluginId }
+            return ctx.local.plugins.filter { shouldRelease(ctx, it) }.map { it.pluginId }
         }
+
+        /** The one release predicate: a SHARED local plugin, not released yet, no REMOTE lease, HAL lists it and runs another copy. */
+        internal fun shouldRelease(ctx: RoutingContext, plugin: LocalPlugin): Boolean =
+            plugin.shared && !plugin.entry.ownershipReleased && !plugin.entry.remoteLeased &&
+                ctx.remote?.plugin(plugin.pluginId) != null && ctx.ours(plugin.pluginId) == null
     }
 }

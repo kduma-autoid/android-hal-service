@@ -8,6 +8,7 @@ import dev.duma.android.hal.client.core.LocalCatalog
 import dev.duma.android.hal.client.core.LocalPluginRuntime
 import dev.duma.android.hal.client.core.HalResult
 import dev.duma.android.hal.client.core.HalEvent
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +20,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class OwnershipCoordinatorTest {
-    private class Runtime(cat: LocalCatalog) : LocalPluginRuntime {
+    private open class Runtime(cat: LocalCatalog) : LocalPluginRuntime {
         val flow = MutableStateFlow(cat)
         override val catalog: StateFlow<LocalCatalog> get() = flow
         override val events: Flow<HalEvent> = MutableSharedFlow()
@@ -151,5 +152,56 @@ class OwnershipCoordinatorTest {
         assertEquals(emptyList(), rt.released)
         rt.flow.value = lcat(lplugin("a", shared = true, sourceId = "com.app/.A", remoteLeased = false))
         assertEquals(listOf("a"), rt.released.toList())
+    }
+
+    /** A runtime whose release is awaited: records starts and finishes, finishing only when the test opens the gate. */
+    private class AwaitingRuntime(cat: LocalCatalog) : Runtime(cat) {
+        val started = CopyOnWriteArrayList<String>()
+        val finished = CopyOnWriteArrayList<String>()
+        val gates = HashMap<String, CompletableDeferred<Unit>>()
+        /** Plugins HAL leased since the catalog the coordinator saw: the live truth the runtime checks at release time. */
+        val liveRemoteLeased = HashSet<String>()
+
+        override suspend fun releaseOwnershipAndAwait(pluginId: String) {
+            started += pluginId
+            gates.getOrPut(pluginId) { CompletableDeferred() }.await()
+            finished += pluginId
+        }
+
+        override suspend fun releaseOwnershipUnlessRemoteLeased(pluginId: String): Boolean {
+            if (pluginId in liveRemoteLeased) return false
+            releaseOwnershipAndAwait(pluginId)
+            return true
+        }
+    }
+
+    @Test
+    fun `releases are sequential, the next plugin starts only after the previous one let go`() = runTest(UnconfinedTestDispatcher()) {
+        val rt = AwaitingRuntime(local)
+        val json = MutableStateFlow<String?>(remote("com.other/.A"))
+        OwnershipCoordinator(json, MutableStateFlow(ConnectionState.CONNECTED), MutableStateFlow(AuthState.AUTHENTICATED), rt).start(backgroundScope)
+
+        assertEquals(listOf("a"), rt.started.toList(), "only the first release is under way")
+        assertEquals(emptyList(), rt.finished.toList())
+        rt.gates.getValue("a").complete(Unit)
+        assertEquals(listOf("a"), rt.finished.toList().take(1))
+        assertEquals(listOf("a", "b"), rt.started.toList(), "b starts after a is done")
+        rt.gates.getValue("b").complete(Unit)
+        assertEquals(listOf("a", "b"), rt.finished.toList())
+    }
+
+    @Test
+    fun `a lease HAL takes on a later plugin while an earlier release is awaited is not killed`() = runTest(UnconfinedTestDispatcher()) {
+        val rt = AwaitingRuntime(local)
+        val json = MutableStateFlow<String?>(remote("com.other/.A"))
+        OwnershipCoordinator(json, MutableStateFlow(ConnectionState.CONNECTED), MutableStateFlow(AuthState.AUTHENTICATED), rt).start(backgroundScope)
+        assertEquals(listOf("a"), rt.started.toList())
+
+        // While a's release is awaited, HAL activates our copy of b (the catalog the coordinator holds is older).
+        rt.liveRemoteLeased += "b"
+        rt.gates.getValue("a").complete(Unit)
+
+        assertEquals(listOf("a"), rt.started.toList(), "b was skipped: HAL holds a live REMOTE lease on it")
+        assertEquals(listOf("a"), rt.finished.toList())
     }
 }

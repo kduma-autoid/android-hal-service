@@ -170,7 +170,9 @@ class TestRouter(
     var routeFn: (String, RoutingState) -> Route = { _, _ -> Route.Remote },
     var legsFn: (String, RoutingState) -> EventLegs = { _, _ -> EventLegs(local = false, remote = true) },
     var accept: (HalEvent, RoutingState) -> Boolean = { _, _ -> true },
+    var localOwnersFn: (String, RoutingState) -> List<String> = { _, _ -> emptyList() },
 ) : CommandRouter {
+    override fun localOwnersToRelease(method: String, state: RoutingState) = localOwnersFn(method, state)
     override fun route(method: String, state: RoutingState) = routeFn(method, state)
     override fun eventLegs(pattern: String, state: RoutingState) = legsFn(pattern, state)
     override fun acceptRemoteEvent(event: HalEvent, state: RoutingState) = accept(event, state)

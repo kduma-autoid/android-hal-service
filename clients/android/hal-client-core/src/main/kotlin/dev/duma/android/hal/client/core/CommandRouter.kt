@@ -47,6 +47,14 @@ interface CommandRouter {
      * for subscriptions that have a local leg themselves; a subscription without one still receives it.
      */
     fun acceptRemoteEvent(event: HalEvent, state: RoutingState): Boolean = true
+
+    /**
+     * The ids of this app's own local plugins that must let go of the hardware before [method] is sent to HAL:
+     * the method's logical owner/provider, when HAL runs another copy of it while this app's copy still holds
+     * the device (plan section 8). The engine awaits their release before the remote command starts. Default:
+     * none.
+     */
+    fun localOwnersToRelease(method: String, state: RoutingState): List<String> = emptyList()
 }
 
 object RemoteOnlyRouter : CommandRouter {

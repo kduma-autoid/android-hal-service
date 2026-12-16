@@ -150,6 +150,26 @@ class HybridRouter @JvmOverloads constructor(
         return !ctx.deliversLocally(source, event.name)
     }
 
+    /**
+     * The own SHARED copy of the plugin that HAL is about to run for [method], when it must yield first: the
+     * same predicate as [OwnershipCoordinator.pluginsToRelease], applied to the method's logical owner (a native
+     * method's plugin; for an interface method the provider the resolver picks). Offline there is nothing to
+     * yield to.
+     */
+    override fun localOwnersToRelease(method: String, state: RoutingState): List<String> {
+        val ctx = context(state)
+        if (!ctx.online) return emptyList()
+        val sel = MethodSelector.parse(method)
+        val ifaceId = ctx.interfaceOf(sel.name)
+        val ownerId = if (ifaceId != null) {
+            (ctx.ifaces.getValue(ifaceId).resolve(sel.providerId, sel.name) as? ProviderResolution.Resolved)?.provider?.pluginId
+        } else {
+            ctx.remote!!.nativeOwner(sel.name)?.pluginId
+        } ?: return emptyList()
+        val own = ctx.local.plugin(ownerId) ?: return emptyList()
+        return if (OwnershipCoordinator.shouldRelease(ctx, own)) listOf(ownerId) else emptyList()
+    }
+
     internal fun context(state: RoutingState): RoutingContext {
         val online = state.isOnlineAuthorized() && state.remoteCatalogJson != null
         val json = if (online) state.remoteCatalogJson else null

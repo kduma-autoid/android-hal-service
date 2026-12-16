@@ -307,6 +307,7 @@ class HalEngine(
                 val again = router.route(method, fresh)
                 if (again is Route.Local) return executeLocal(method, params, again.providerId)
             }
+            if (attempt == 0) releaseLocalCopies(method)
             val tok = authedSession(ctx, renew = true)!!
             try {
                 val r = timed(config.commandTimeoutMs, "Command '$method'") { ctx.session.execute(method, params) }
@@ -318,6 +319,30 @@ class HalEngine(
                 ctx.authedToken = null
                 if (attempt++ == 0 && auth.handleUnauthorized(tok.token)) continue
                 throw e
+            }
+        }
+    }
+
+    /**
+     * Gate before a remote command: this app's own copy of the plugin that is about to run in HAL gives up the
+     * device first (awaited, under the command timeout), so no remote command starts while the local copy still
+     * holds it. Narrow by design: it cannot see a copy HAL started on its own, and a failure to release is only
+     * logged, because HAL answering is the point of the call.
+     */
+    private suspend fun releaseLocalCopies(method: String) {
+        val runtime = localRuntime ?: return
+        val ids = try {
+            router.localOwnersToRelease(method, routingState().copy(connection = ConnectionState.CONNECTED))
+        } catch (e: Exception) {
+            emptyList()
+        }
+        for (id in ids) {
+            try {
+                timed(config.commandTimeoutMs, "Release of local '$id'") { runtime.releaseOwnershipUnlessRemoteLeased(id) }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                java.util.logging.Logger.getLogger("HalEngine").log(java.util.logging.Level.WARNING, "Could not release the local copy of '$id' before '$method': ${e.message}")
             }
         }
     }

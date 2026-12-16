@@ -52,6 +52,30 @@ interface LocalPluginRuntime {
     fun releaseOwnership(pluginId: String)
 
     /**
+     * [releaseOwnership], returning only once the local instance is disposed, i.e. the device is free (plan
+     * section 8: the local copy yields before the other copy works). Default: [releaseOwnership] without waiting;
+     * a runtime that can wait should override it.
+     */
+    suspend fun releaseOwnershipAndAwait(pluginId: String) {
+        releaseOwnership(pluginId)
+    }
+
+    /**
+     * [releaseOwnershipAndAwait] unless HAL holds a live REMOTE lease on [pluginId] (its entry's `remoteLeased`):
+     * HAL activating this copy is fresher than any catalog this client has, so such a plugin must never be
+     * released. A runtime should check the lease and mark the release under ONE lock, so a lease HAL takes
+     * while another plugin's release is being awaited cannot be killed. Returns whether the release ran.
+     *
+     * The default reads the catalog entry and then releases, which is not atomic: it is only as good as the
+     * catalog is fresh.
+     */
+    suspend fun releaseOwnershipUnlessRemoteLeased(pluginId: String): Boolean {
+        if (catalog.value.plugins.firstOrNull { it.pluginId == pluginId }?.remoteLeased == true) return false
+        releaseOwnershipAndAwait(pluginId)
+        return true
+    }
+
+    /**
      * Called once by every [HalEngine] created with this runtime; closing the handle (on `HalEngine.close()`)
      * tells the runtime that client is gone. One per engine; the runtime may keep lazily-initialised plugins
      * alive while any client is attached.

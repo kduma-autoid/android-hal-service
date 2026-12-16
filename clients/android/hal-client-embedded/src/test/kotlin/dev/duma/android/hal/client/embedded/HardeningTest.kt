@@ -346,4 +346,40 @@ class HardeningTest {
         assertEquals(1, h.catalog.value.plugins.first { it.pluginId == "l.bad" }.version)
         assertEquals("l.bad", h.execute("light.on", null, null).provider)
     }
+
+    // 7 awaited release that spares a live REMOTE lease (HAL activated this copy meanwhile)
+
+    @Test
+    fun `release unless remote leased skips a copy HAL holds a live lease on, and releases one it does not`() = runBlocking {
+        val leased = simple("u.a")
+        val free = simple("u.b")
+        val h = host(reg(leased, PluginExposure.SHARED), reg(free, PluginExposure.SHARED))
+        h.execute("u.b.go", null, null)
+        val lease = h.acquire("u.a", LeaseOwner.REMOTE)
+        assertEquals(1, leased.initCount)
+
+        assertFalse(h.releaseOwnershipUnlessRemoteLeased("u.a"), "HAL's lease is fresher than any catalog")
+        assertEquals(0, leased.disposeCount)
+        assertTrue(lease.isActive)
+        assertFalse(h.catalog.value.plugins.first { it.pluginId == "u.a" }.ownershipReleased)
+
+        assertTrue(h.releaseOwnershipUnlessRemoteLeased("u.b"))
+        assertEquals(1, free.disposeCount, "returned only after the instance was disposed")
+        assertTrue(h.catalog.value.plugins.first { it.pluginId == "u.b" }.ownershipReleased)
+
+        // Once HAL lets go, the same call releases it.
+        lease.release()
+        assertTrue(h.releaseOwnershipUnlessRemoteLeased("u.a"))
+        assertEquals(1, leased.disposeCount)
+        assertFalse(h.releaseOwnershipUnlessRemoteLeased("nobody"), "unknown plugin: nothing to release")
+    }
+
+    @Test
+    fun `a private plugin is never released by the lease-aware release either`() = runBlocking {
+        val p = simple("u.p")
+        val h = host(reg(p))
+        h.execute("u.p.go", null, null)
+        assertFalse(h.releaseOwnershipUnlessRemoteLeased("u.p"))
+        assertEquals(0, p.disposeCount)
+    }
 }

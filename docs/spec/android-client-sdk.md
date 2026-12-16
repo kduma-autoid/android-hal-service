@@ -491,6 +491,23 @@ raportowany w `catalogConflicts`. Gdy HAL wybierze **inną** kopię pluginu, kt�
 autoryzacja) każe lokalnej instancji zwolnić sprzęt; plugin, którego HAL w ogóle nie
 wymienia, zostaje bez zmian. Pełna tabela decyzyjna jest w KDoc `HybridRouter`.
 
+**Zwolnienie lokalnej kopii przed pierwszym poleceniem do HAL.** Zwolnienie jest *oczekiwane*
+(`LocalPluginRuntime.releaseOwnershipAndAwait` wraca dopiero po `dispose` instancji, razem z dokończeniem
+wykonań w toku), a koordynator zwalnia pluginy po kolei, nie równolegle. Reguła „HAL trzyma żywy lease
+`REMOTE` na tej kopii, więc jej nie zwalniamy” jest sprawdzana atomowo z samym zwolnieniem, pod blokadą
+hosta (`releaseOwnershipUnlessRemoteLeased`), bo lease może powstać, gdy zwolnienie wcześniejszego pluginu
+jeszcze trwa. Dodatkowo `HalEngine` przed *pierwszą* próbą polecenia kierowanego do HAL wywołuje
+`CommandRouter.localOwnersToRelease` (dla `HybridRouter`: logiczny właściciel metody, jeśli HAL uruchamia
+jego inną kopię, a nasza trzyma sprzęt) i czeka na zwolnienie, w granicach `commandTimeoutMs`. Błąd lub
+timeout zwolnienia jest tylko logowany: polecenie i tak idzie do HAL. Gwarancja jest wąska:
+**żadne polecenie zdalne nie startuje, dopóki lokalna kopia tej aplikacji nadal trzyma urządzenie**.
+
+Poza tą gwarancją zostają okna, których klient nie zamknie (świadomie, razem z zachowaniem HAL):
+HAL uruchamia własną kopię przy starcie, gdy aplikacja działa offline na swojej; klient bez autoryzacji,
+a HAL nadal trzyma kopię B; starsze bundle bez potwierdzonego zwolnienia (zob.
+[`plugin-contract.md`](plugin-contract.md)); oraz odzyskanie zwolnionej kopii przez lokalny `execute`
+z nieaktualnym katalogiem tuż po ustąpieniu.
+
 ## AIDL v2
 
 Kontrakt (`IHalService.getProtocolVersion()` = 2, `openSession`, jednokierunkowe wywołania

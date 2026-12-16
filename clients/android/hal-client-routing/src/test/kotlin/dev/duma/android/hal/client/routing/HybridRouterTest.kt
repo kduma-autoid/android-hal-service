@@ -562,4 +562,48 @@ class HybridRouterTest {
         assertEquals(true, router.acceptRemoteEvent(HalEvent("printer.jam", "{}", "sunmi.printerx"), st))
         assertEquals(false, router.acceptRemoteEvent(HalEvent("printer.done", "{}", "sunmi.printerx"), st))
     }
+
+    // ------------------------------------------------------------------ localOwnersToRelease (gate before a remote command)
+
+    private val ownScan = lcat(lplugin("own.dev", shared = true, sourceId = "com.app/.S"))
+
+    @Test
+    fun `a method HAL runs from another copy names our copy to release first`() {
+        val other = describe(listOf(hplugin("own.dev", sourceId = "com.other/.S", source = "app_embedded")))
+        assertEquals(listOf("own.dev"), router.localOwnersToRelease("own.dev.run", online(other, ownScan)))
+    }
+
+    @Test
+    fun `nothing to release when HAL runs our own copy, does not list it, or we are offline`() {
+        val ours = describe(listOf(hplugin("own.dev", sourceId = "com.app/.S", source = "app_embedded")))
+        assertEquals(emptyList(), router.localOwnersToRelease("own.dev.run", online(ours, ownScan)))
+        assertEquals(emptyList(), router.localOwnersToRelease("own.dev.run", online(describe(), ownScan)), "HAL does not list it")
+        val other = describe(listOf(hplugin("own.dev", sourceId = "com.other/.S", source = "app_embedded")))
+        assertEquals(emptyList(), router.localOwnersToRelease("own.dev.run", offline(ownScan)), "offline there is nothing to yield to")
+        assertEquals(emptyList(), router.localOwnersToRelease("own.dev.run", RoutingState(ConnectionState.CONNECTED, AuthState.UNAUTHENTICATED, other, ownScan)), "not authorized")
+        assertEquals(emptyList(), router.localOwnersToRelease("other.thing.run", online(other, ownScan)), "a method of a plugin we do not host")
+    }
+
+    @Test
+    fun `an already released copy, a REMOTE lease and a PRIVATE plugin are not released again`() {
+        val other = describe(listOf(hplugin("own.dev", sourceId = "com.other/.S", source = "app_embedded")))
+        assertEquals(emptyList(), router.localOwnersToRelease("own.dev.run", online(other, lcat(lplugin("own.dev", shared = true, sourceId = "com.app/.S", released = true)))))
+        assertEquals(emptyList(), router.localOwnersToRelease("own.dev.run", online(other, lcat(lplugin("own.dev", shared = true, sourceId = "com.app/.S", remoteLeased = true)))))
+        assertEquals(emptyList(), router.localOwnersToRelease("own.dev.run", online(other, lcat(lplugin("own.dev")))))
+    }
+
+    @Test
+    fun `an interface method names the provider HAL resolves when our copy of it is another one`() {
+        val remote = describe(
+            listOf(hplugin("sh.printer", sourceId = "com.other/.P", source = "app_embedded", provides = listOf("printer"))),
+            listOf(hiface("printer", PRINTER_METHODS, listOf(HP("sh.printer", isDefault = true, source = "app_embedded")))),
+        )
+        assertEquals(listOf("sh.printer"), router.localOwnersToRelease("printer.print", online(remote, eventsLocal)))
+        assertEquals(listOf("sh.printer"), router.localOwnersToRelease("printer.print@sh.printer", online(remote, eventsLocal)))
+        val ours = describe(
+            listOf(hplugin("sh.printer", sourceId = "com.app/.P", source = "app_embedded", provides = listOf("printer"))),
+            listOf(hiface("printer", PRINTER_METHODS, listOf(HP("sh.printer", isDefault = true, source = "app_embedded")))),
+        )
+        assertEquals(emptyList(), router.localOwnersToRelease("printer.print", online(ours, eventsLocal)))
+    }
 }

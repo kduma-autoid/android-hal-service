@@ -2,7 +2,9 @@
 
 package dev.duma.android.hal.client.core
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -108,5 +110,78 @@ class RoutingEngineTest {
     fun `default attachClient is a harmless no-op`() {
         FakeLocalRuntime().attachClient().close()
         assertTrue(!LocalPluginEntry("p", 1, true, true, descriptorJson = "{}").ownershipReleased)
+    }
+
+    // ------------------------------------------------------------------ gate before a remote command
+
+    private fun gatedRuntime(log: MutableList<String>, release: suspend (String) -> Unit) = object : LocalPluginRuntime by FakeLocalRuntime() {
+        override suspend fun releaseOwnershipUnlessRemoteLeased(pluginId: String): Boolean {
+            log += "release-start:$pluginId"
+            release(pluginId)
+            log += "release-done:$pluginId"
+            return true
+        }
+    }
+
+    @Test
+    fun `a remote command does not start until the local copy let go of the device`() = runTest {
+        val conn = FakeRemoteConnection()
+        val gate = CompletableDeferred<Unit>()
+        val local = gatedRuntime(conn.log) { gate.await() }
+        val e = newEngine(conn, HalClientConfig("app", initialToken = "t"), local, TestRouter(localOwnersFn = { m, _ -> if (m == "dev.run") listOf("dev") else emptyList() }))
+
+        val call = async { e.execute("dev.run", null) }
+        runCurrent()
+        assertTrue("release-start:dev" in conn.log, "the release began")
+        assertEquals(emptyList(), conn.last.executeCalls.filter { it == "dev.run" }, "the command is held back while the local copy still holds the device")
+        assertTrue(!call.isCompleted)
+
+        gate.complete(Unit)
+        val r = call.await()
+        assertTrue(!r.executedLocally)
+        val order = conn.log.filter { it.startsWith("release-") || it == "execute:dev.run" }
+        assertEquals(listOf("release-start:dev", "release-done:dev", "execute:dev.run"), order)
+    }
+
+    @Test
+    fun `a method with no local copy to release goes straight to HAL`() = runTest {
+        val conn = FakeRemoteConnection()
+        val local = gatedRuntime(conn.log) { error("must not be asked") }
+        val e = newEngine(conn, HalClientConfig("app", initialToken = "t"), local, TestRouter())
+        assertTrue(!e.execute("dev.run", null).executedLocally)
+        assertEquals(emptyList(), conn.log.filter { it.startsWith("release-") })
+    }
+
+    @Test
+    fun `a failed release is not fatal, the command still goes to HAL`() = runTest {
+        val conn = FakeRemoteConnection()
+        val local = gatedRuntime(conn.log) { error("device busy") }
+        val e = newEngine(conn, HalClientConfig("app", initialToken = "t"), local, TestRouter(localOwnersFn = { _, _ -> listOf("dev", "dev2") }))
+        assertTrue(!e.execute("dev.run", null).executedLocally)
+        assertEquals(listOf("release-start:dev", "release-start:dev2"), conn.log.filter { it.startsWith("release-") }, "each plugin is attempted, one after the other")
+        assertTrue("execute:dev.run" in conn.log)
+    }
+
+    @Test
+    fun `a release that hangs is cut off by the command timeout and the command proceeds`() = runTest {
+        val conn = FakeRemoteConnection()
+        val local = gatedRuntime(conn.log) { awaitNever() }
+        val e = newEngine(conn, HalClientConfig("app", initialToken = "t", commandTimeoutMs = 100), local, TestRouter(localOwnersFn = { _, _ -> listOf("dev") }))
+        val call = async { e.execute("dev.run", null) }
+        testScheduler.advanceTimeBy(101)
+        testScheduler.runCurrent()
+        assertTrue(!call.await().executedLocally)
+        assertTrue("execute:dev.run" in conn.log)
+    }
+
+    @Test
+    fun `a local route never asks for a release`() = runTest {
+        val conn = FakeRemoteConnection()
+        val fake = FakeLocalRuntime()
+        val local = object : LocalPluginRuntime by fake {
+            override suspend fun releaseOwnershipUnlessRemoteLeased(pluginId: String): Boolean = error("must not be asked")
+        }
+        val e = newEngine(conn, HalClientConfig("app"), local, TestRouter(routeFn = { _, _ -> Route.Local("dev") }, localOwnersFn = { _, _ -> listOf("dev") }))
+        assertTrue(e.execute("dev.run", null).executedLocally)
     }
 }
