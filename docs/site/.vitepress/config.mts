@@ -3,7 +3,7 @@ import { defineConfig } from 'vitepress'
 const base = process.env.DOCS_BASE || '/docs/'
 const group = (text: string, folder: string, pages: [string, string][]) => ({
   text,
-  collapsed: false,
+  collapsed: true,
   items: pages.map(([label, slug]) => ({ text: label, link: `/${folder}/${slug}` })),
 })
 
