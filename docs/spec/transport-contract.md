@@ -24,6 +24,8 @@ interface EventTransport {
     val isToggleable: Boolean      // true dla broadcast, intent
     var isEnabled: Boolean         // Runtime toggle w Dashboard
     fun pushEvent(eventName: String, jsonData: String, source: String)  // source = pluginId nadawcy (nagłówek)
+    // Przeciążenie z tożsamością implementacji nadawcy; domyślnie deleguje do wersji 3-argumentowej (transport bez miejsca w protokole je ignoruje):
+    fun pushEvent(eventName: String, jsonData: String, source: String, sourceId: String?, buildVersionCode: Long)
 }
 ```
 
@@ -77,8 +79,8 @@ class TransportRegistry {
     fun stopAll()
     fun getCommandTransports(): List<CommandTransport>
     fun getEventTransports(): List<EventTransport>
-    fun pushEvent(eventName: String, jsonData: String, source: String)
-    // → iteruje enabled EventTransports, wywołuje pushEvent na każdym (source = pluginId nadawcy)
+    fun pushEvent(eventName: String, jsonData: String, source: String, sourceId: String? = null, buildVersionCode: Long = 0L)
+    // → iteruje enabled EventTransports, wywołuje pushEvent na każdym (source = pluginId nadawcy; sourceId/buildVersionCode = implementacja nadawcy, przekazywane do 5-argumentowego przeciążenia)
 }
 ```
 

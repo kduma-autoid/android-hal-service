@@ -9,8 +9,9 @@ export interface IEventTransport extends ITokenAware {
    * - `true`: `HalClient` obtains/validates the token first.
    * - `false`: no token needed (purely local pattern); the check is skipped.
    * - `'partial'`: hybrid pattern — the local part needs no token, the remote part does. `HalClient`
-   *   subscribes immediately, and in the background obtains a token only if that needs no user
-   *   dialog (service key or auto-renewable); it never opens a consent dialog by itself.
+   *   subscribes immediately, and in the background obtains a token only if it can be had
+   *   automatically (service key or auto-renewable); with `autoRequestToken` that may open the consent dialog,
+   *   otherwise it never asks the user.
    */
   requiresAuth?(pattern: string): boolean | 'partial' | Promise<boolean | 'partial'>;
   /** Optional: the service rejected a token on this channel (e.g. WebSocket re-authentication). */

@@ -374,7 +374,7 @@ describe('HalClient requiresAuth', () => {
     await expect(plain.execute('x')).rejects.toMatchObject({ code: 'unauthorized' });
   });
 
-  describe("'optional' (use a token if it can be had silently, never fail for lack of one)", () => {
+  describe("'optional' (use a token if it can be had automatically, never fail for lack of one; with autoRequestToken that may show the consent dialog)", () => {
     function optionalTransport(): ICommandTransport {
       const transport = createMockCommandTransport();
       transport.requiresAuth = vi.fn().mockResolvedValue('optional');
