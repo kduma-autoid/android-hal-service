@@ -16,6 +16,7 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlin.coroutines.coroutineContext
+import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
@@ -38,7 +39,7 @@ class AuthManagerConsentQueueTest {
 
     /** Dialogs in the order they were shown, and what each is waiting for. */
     private val shown = CopyOnWriteArrayList<String>()
-    private val answers = HashMap<String, CompletableDeferred<GrantDecision>>()
+    private val answers = ConcurrentHashMap<String, CompletableDeferred<GrantDecision>>()
     private val cancelledDialogs = CopyOnWriteArrayList<String>()
     private val onScreen = AtomicInteger()
     private val maxOnScreen = AtomicInteger()
@@ -67,7 +68,12 @@ class AuthManagerConsentQueueTest {
         }
     }
 
-    private fun answerFor(client: String) = answers.getOrPut(client) { CompletableDeferred() }
+    /**
+     * The answer a client's dialog waits for, shared by the dialog (a Default thread) and the test (which answers as
+     * soon as it sees the dialog in [shown]). One instance per client, whichever side asks first: with a plain map
+     * both could miss at once and each keep its own, the dialog then waiting for an answer nobody gives.
+     */
+    private fun answerFor(client: String): CompletableDeferred<GrantDecision> = answers.computeIfAbsent(client) { CompletableDeferred() }
 
     /** Budgets handed to the dialogs (what HalService turns into the dialog's timeout), in order. */
     private val budgets = CopyOnWriteArrayList<Long>()
@@ -79,13 +85,15 @@ class AuthManagerConsentQueueTest {
         tokenManager, verifier,
         showGrantDialog = { _, request ->
             val id = request.clientId + ":" + (request.requestedPermissions?.joinToString(",") ?: "*")
+            // The answer exists before the dialog is announced: the test answers as soon as it sees it in [shown].
+            val answer = answerFor(request.clientId)
             shown += id
             maxOnScreen.accumulateAndGet(onScreen.incrementAndGet(), ::maxOf)
             val budget = coroutineContext[ConsentBudget]!!.timeoutMs
             budgets += budget
             try {
                 // Like HalService: the dialog times out by itself after its budget.
-                withTimeoutOrNull(budget) { answerFor(request.clientId).await() } ?: GrantDecision.Timeout
+                withTimeoutOrNull(budget) { answer.await() } ?: GrantDecision.Timeout
             } catch (e: CancellationException) {
                 cancelledDialogs += id
                 throw e
