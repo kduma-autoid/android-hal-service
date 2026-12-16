@@ -178,9 +178,9 @@ jobs:
 
       - name: Install mobile build tools
         run: |
-          sdkmanager "platforms;android-36.1" "platforms;android-37.0" "build-tools;37.0.0"
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36.1" "platforms;android-37.0" "build-tools;37.0.0"
           if [[ "${{ matrix.app }}" == expo ]]; then
-            sdkmanager "ndk;27.1.12297006" "cmake;3.22.1"
+            "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "ndk;27.1.12297006" "cmake;3.22.1"
           fi
 
       - name: Stage the Android SDK from this checkout
@@ -385,14 +385,15 @@ jobs:
           merge-multiple: true
           path: build/mobile-examples
 
+      - name: Install APK signing tools
+        run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0"'
+
       - name: Sign and verify both standalone examples
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
           LABEL: ${{ needs.build-android.outputs.label }}
-        run: |
-          sdkmanager "build-tools;37.0.0"
-          scripts/ci/sign-mobile-examples.sh "$LABEL" /tmp/android-artifacts
+        run: scripts/ci/sign-mobile-examples.sh "$LABEL" /tmp/android-artifacts
 
       - name: Upload android-artifacts as workflow artifact
         if: "!startsWith(github.ref, 'refs/tags/')"
