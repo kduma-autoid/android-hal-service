@@ -11,7 +11,7 @@ Wynika z planu, rozdz. 16 i 18.5.
 | Publikacja i dostęp prywatny | `https://registry.caston.pl/` |
 | Publiczny katalog | `https://hal-registry.duma.dev/` |
 | Publiczny Maven | `https://hal-registry.duma.dev/maven` |
-| Publiczne APK po nadaniu dostępu | `https://hal-registry.duma.dev/generic/android-hal%2F<applicationId>/<wersja>` |
+| Publiczne APK po nadaniu dostępu | `https://hal-registry.duma.dev/generic/hal-service%2F<applicationId>/<wersja>` |
 | Publiczny npm | `https://hal-registry.duma.dev/npm/` |
 | Prywatny Maven / npm | `https://registry.caston.pl/maven`, `https://registry.caston.pl/npm/` |
 | GitHub Packages (historia, ostatni fallback do czasu weryfikacji migracji) | `https://maven.pkg.github.com/kduma-autoid/android-hal-service`, `https://npm.pkg.github.com` |
@@ -42,10 +42,10 @@ a `npm publish` nie jest używany.
   bo staje się `artifactId`. Dla wersji 0.0.18 obowiązywała wcześniejsza lista jawnie włączonych modułów.
 - Pozostałe biblioteki wymagają `publishLibrary=true`. Wewnętrzne moduły `:service:transport:`
   pozostają w aplikacji i nie są publikowane ani w Maven, ani w GitHub Releases.
-- Każda aplikacja ma własny pakiet generic `android-hal/<applicationId>`. Identyfikator pochodzi
+- Każda aplikacja ma własny pakiet generic `hal-service/<applicationId>`. Identyfikator pochodzi
   z manifestu podpisanego APK. Warianty tej samej aplikacji trafiają do jednej wersji pakietu
   jako osobne pliki o nazwach identycznych jak w GitHub Releases. Przykładowo pakiet
-  `android-hal/dev.duma.android.hal.plugins.dymo` zawiera oba APK DYMO (stable i development).
+  `hal-service/dev.duma.android.hal.plugins.dymo` zawiera oba APK DYMO (stable i development).
   HAL Service ma osobny pakiet z czterema wariantami. Każdy przykład ma własny pakiet.
   Po przeniesieniu bundle’a do osobnego repozytorium zachowaj `applicationId` i klucz podpisu.
   Wersję pakietu wyznacza tag repozytorium wydającego aplikację, więc historia może być kontynuowana niezależnie.
@@ -232,7 +232,7 @@ mógł odczytać ten fallback; uprawnienie usuwa się razem z nim.
 Brak statycznego poświadczenia odczytu i sekretu `REGISTRY_READ_TOKEN`: CI czyta rejestr tokenem OIDC.
 
 Po stronie rejestru: poświadczenie `ci-hal-service` (role *read* i *publish*; grants: `maven` `dev.duma.android.hal:*`,
-`maven` `dev.duma.android.hal.vendor:*`, `npm` `@kduma-autoid/*`, **`generic` `android-hal/*`**) z trzema wpisami *GitHub Actions* dla
+`maven` `dev.duma.android.hal.vendor:*`, `npm` `@kduma-autoid/*`, **`generic` `hal-service/*`**) z trzema wpisami *GitHub Actions* dla
 `kduma-autoid/android-hal-service`:
 
 | Ref | Workflow | Zakres |
@@ -242,16 +242,16 @@ Po stronie rejestru: poświadczenie `ci-hal-service` (role *read* i *publish*; g
 | `refs/heads/main` | `.github/workflows/verify-registry.yml` | read (workflow trzeba uruchamiać z `main`) |
 
 Przed pierwszym wydaniem z APK w rejestrze nadaj poświadczeniu `ci-hal-service` dostęp
-**read + publish** dla ekosystemu `generic` i wzorca `android-hal/*` (wszystkie wersje).
+**read + publish** dla ekosystemu `generic` i wzorca `hal-service/*` (wszystkie wersje).
 Wpis OIDC dla tagów pozostaje ten sam. Aby udostępnić APK bez logowania, dodaj również grant
-`generic:android-hal/*` w konfiguracji publicznego repozytorium `hal-registry.duma.dev`.
+`generic:hal-service/*` w konfiguracji publicznego repozytorium `hal-registry.duma.dev`.
 Przy wydzielaniu pluginu utwórz osobne poświadczenie OIDC dla repozytorium, workflow i tagów pluginu
-z dostępem wyłącznie do jego pakietu APK (np. `generic:android-hal/dev.duma.android.hal.plugins.dymo`).
+z dostępem wyłącznie do jego pakietu APK (np. `generic:hal-service/dev.duma.android.hal.plugins.dymo`).
 Zastąp szeroki grant publikacji w monorepo listą pozostających w nim pakietów.
 
 W adresach HTTP zakoduj ukośnik w nazwie pakietu jako `%2F`.
-Metadane pod adresem `/generic/android-hal%2F<applicationId>/<wersja>` zawierają nazwy plików i sumy SHA-256.
-Pojedynczy plik pobierzesz z `/generic/android-hal%2F<applicationId>/<wersja>/<nazwa.apk>`, podążając za
+Metadane pod adresem `/generic/hal-service%2F<applicationId>/<wersja>` zawierają nazwy plików i sumy SHA-256.
+Pojedynczy plik pobierzesz z `/generic/hal-service%2F<applicationId>/<wersja>/<nazwa.apk>`, podążając za
 przekierowaniem. Wersja w adresie nie zawiera początkowego `v`.
 
 ### Skrypty

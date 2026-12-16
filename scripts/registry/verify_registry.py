@@ -274,7 +274,7 @@ def apk_packages(directory: Path, version: str) -> dict[str, list[Path]]:
         # Do not normalize IDs: distinct Android applications must never collide in the registry.
         if not re.fullmatch(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+", app_id) or "__" in app_id:
             raise ValueError(f"invalid generic package identifier for {apk}: {app_id!r}")
-        name = f"android-hal/{app_id}"
+        name = f"hal-service/{app_id}"
         files = packages.setdefault(name, [])
         files.append(apk)
         if len(files) > 64:

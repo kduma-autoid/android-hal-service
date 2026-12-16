@@ -82,10 +82,10 @@ esac
     def test_generic_manifest(self):
         file = {"name": self.app.name, "size": 3, "sha256": hashlib.sha256(b"app").hexdigest()}
         def verify(files):
-            data = {"name": "android-hal/dev.example.app", "version": "1.2.3", "files": files}
+            data = {"name": "hal-service/dev.example.app", "version": "1.2.3", "files": files}
             class Http:
                 def get(self, url, auth):
-                    assert url == "https://r/generic/android-hal%2Fdev.example.app/1.2.3" and not auth
+                    assert url == "https://r/generic/hal-service%2Fdev.example.app/1.2.3" and not auth
                     return 200, json.dumps(data).encode()
             return vr.main(["generic", "--public", "https://r", "--version", "1.2.3",
                             "--apk-dir", str(self.apks)], http=Http(), log=lambda _: None)
@@ -99,8 +99,8 @@ esac
         cmd = [sys.executable, "-I", SCRIPTS / "publish_apks.py", "--dry-run", "1.2.3", self.apks]
         (self.apks / "bundle-1.2.3-development.apk").write_bytes(b"apk")
         result = subprocess.run(cmd, check=True, capture_output=True, text=True)
-        self.assertIn("android-hal/dev.example.app@1.2.3: example-expo-1.2.3.apk", result.stdout)
-        self.assertIn("android-hal/dev.bundle.dymo@1.2.3: bundle-1.2.3-development.apk", result.stdout)
+        self.assertIn("hal-service/dev.example.app@1.2.3: example-expo-1.2.3.apk", result.stdout)
+        self.assertIn("hal-service/dev.bundle.dymo@1.2.3: bundle-1.2.3-development.apk", result.stdout)
         self.assertNotIn(".aar", result.stdout)
         (self.apks / "bad-1.2.2.apk").write_bytes(b"apk")
         self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
@@ -122,8 +122,8 @@ esac
             calls = [c.args[0] for c in run.call_args_list if c.args[0][0] == "sreg"]
             flags = ["--no-append", "--skip-existing", "--oidc", "--oidc-project", "hal"]
             self.assertCountEqual(calls, [
-                ["sreg", "generic", "publish", "android-hal/dev.example.app", "1.2.3", self.app, *flags],
-                ["sreg", "generic", "publish", "android-hal/dev.bundle.dymo", "1.2.3", dev, stable, *flags],
+                ["sreg", "generic", "publish", "hal-service/dev.example.app", "1.2.3", self.app, *flags],
+                ["sreg", "generic", "publish", "hal-service/dev.bundle.dymo", "1.2.3", dev, stable, *flags],
             ])
 
     def test_standalone_bundle_keeps_its_name_at_an_independent_version(self):
@@ -131,7 +131,7 @@ esac
         standalone.mkdir()
         moved = standalone / "renamed-4.0.0.apk"
         moved.write_bytes(b"app")
-        self.assertEqual(vr.apk_packages(standalone, "4.0.0"), {"android-hal/dev.bundle.dymo": [moved]})
+        self.assertEqual(vr.apk_packages(standalone, "4.0.0"), {"hal-service/dev.bundle.dymo": [moved]})
 
     def test_validate_every_app_before_publishing(self):
         (self.apks / "invalid-1.2.3.apk").write_bytes(b"bad")
