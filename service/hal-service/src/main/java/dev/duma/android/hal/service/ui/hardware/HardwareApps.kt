@@ -36,7 +36,7 @@ fun BundleAppStatusLabel(app: BundleAppUi, modifier: Modifier = Modifier) {
     when (app.state) {
         BundleAppState.Connected -> StatusLabel(Status.Ok, text, modifier)
         BundleAppState.Connecting -> StatusLabel(Status.Info, text, modifier, icon = Icons.Outlined.Sync)
-        BundleAppState.Detected -> StatusLabel(Status.Neutral, text, modifier)
+        BundleAppState.Detected, BundleAppState.Standby -> StatusLabel(Status.Neutral, text, modifier)
         BundleAppState.Failed -> StatusLabel(Status.Error, text, modifier)
         BundleAppState.Disconnected, BundleAppState.NoPlugin -> StatusLabel(Status.Warning, text, modifier)
     }
@@ -52,6 +52,7 @@ fun bundleStateText(app: BundleAppUi): String = if (app.isPartial) {
     BundleAppState.Connected -> pluralStringResource(R.plurals.hw_app_state_connected, app.connectedPlugins, app.connectedPlugins)
     BundleAppState.Connecting -> stringResource(R.string.hw_app_state_connecting)
     BundleAppState.Detected -> stringResource(R.string.hw_app_state_detected)
+    BundleAppState.Standby -> stringResource(R.string.hw_app_state_standby)
     BundleAppState.Failed -> stringResource(R.string.hw_app_state_failed)
     BundleAppState.Disconnected -> stringResource(R.string.hw_app_state_disconnected)
     BundleAppState.NoPlugin -> stringResource(R.string.hw_app_state_no_plugin)
@@ -67,6 +68,7 @@ fun bundleExplanation(app: BundleAppUi): String? = when {
         BundleErrorKind.NullBinding -> stringResource(R.string.hw_app_error_null_binding)
         BundleErrorKind.BindingDied -> stringResource(R.string.hw_app_error_binding_died)
         BundleErrorKind.NotKept -> stringResource(R.string.hw_app_error_not_kept)
+        BundleErrorKind.StartFailed -> stringResource(R.string.hw_app_error_start_failed)
         null -> null
     }
     app.state == BundleAppState.NoPlugin -> stringResource(R.string.hw_app_no_plugin_body)

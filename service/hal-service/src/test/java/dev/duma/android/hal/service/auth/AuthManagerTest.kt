@@ -49,8 +49,7 @@ class AuthManagerTest {
         every { verifier.verify(any(), any(), any()) } returns VerificationResult.Success(
             ServiceKeyClaims(permissions = listOf("printer"), clientTypes = listOf("android"))
         )
-        coEvery { tokenManager.findExistingToken(any(), any(), any(), any(), any(), any()) } returns null
-        coEvery { tokenManager.createToken(any(), any(), any(), any(), any(), any(), any()) } returns testTokenEntity
+        coEvery { tokenManager.findOrCreateToken(any(), any(), any(), any(), any(), any(), any()) } returns testTokenEntity
 
         val result = authManager.requestToken(
             TokenRequest(serviceKey = "valid-jwt", clientId = "app"),
@@ -81,7 +80,7 @@ class AuthManagerTest {
         dialogCalled = false
         dialogDecision = GrantDecision.AllowPermanent
         coEvery { tokenManager.findExistingToken(any(), any(), any(), any(), any(), any()) } returns null
-        coEvery { tokenManager.createToken(any(), any(), any(), any(), any(), any(), any()) } returns testTokenEntity
+        coEvery { tokenManager.findOrCreateToken(any(), any(), any(), any(), any(), any(), any()) } returns testTokenEntity
 
         val result = authManager.requestToken(
             TokenRequest(serviceKey = null, clientId = "app"),
@@ -106,7 +105,7 @@ class AuthManagerTest {
         assertIs<TokenResponse.Error>(result)
         assertEquals("timeout", result.code)
         assertEquals(true, dialogCalled)
-        coVerify(exactly = 0) { tokenManager.createToken(any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { tokenManager.findOrCreateToken(any(), any(), any(), any(), any(), any(), any()) }
     }
 
     @Test
@@ -125,11 +124,11 @@ class AuthManagerTest {
     }
 
     @Test
-    fun `existing token skips createToken for serviceKey`() = runTest {
+    fun `serviceKey grant is find-or-create in one step`() = runTest {
         every { verifier.verify(any(), any(), any()) } returns VerificationResult.Success(
             ServiceKeyClaims(permissions = listOf("printer"), clientTypes = listOf("android"))
         )
-        coEvery { tokenManager.findExistingToken(any(), any(), any(), any(), any(), any()) } returns testTokenEntity
+        coEvery { tokenManager.findOrCreateToken(any(), any(), any(), any(), any(), any(), any()) } returns testTokenEntity
 
         val result = authManager.requestToken(
             TokenRequest(serviceKey = "valid-jwt", clientId = "app"),
@@ -138,7 +137,8 @@ class AuthManagerTest {
 
         assertIs<TokenResponse.Success>(result)
         assertEquals("test-token-hex", result.token)
-        coVerify(exactly = 0) { tokenManager.createToken(any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 1) { tokenManager.findOrCreateToken(any(), any(), any(), any(), any(), any(), any()) }
+        coVerify(exactly = 0) { tokenManager.findExistingToken(any(), any(), any(), any(), any(), any()) }
     }
 
     @Test

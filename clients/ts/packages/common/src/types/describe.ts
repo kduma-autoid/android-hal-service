@@ -7,6 +7,33 @@ export interface DescribeResponse {
   plugins: PluginDescriptor[];
   /** Registered interfaces (server-side interface layer). */
   interfaces?: InterfaceDescriptor[];
+  /**
+   * Set by SDK clients that serve the shared catalog (the native bridge of Expo / Capacitor with embedded
+   * plugins): `online` is HAL's catalog merged with the app's own plugins, `offline` is the app's own
+   * plugins alone (HAL not installed, no token, rejected token, or disconnected for good). Absent when HAL
+   * answered directly (web, or an app without embedded plugins).
+   */
+  mode?: 'online' | 'offline';
+  /** Interfaces whose contract differs between HAL and an embedded plugin; not advertised in `interfaces`. */
+  conflicts?: CatalogConflict[];
+  /** Why HAL could not be queried (`mode: 'offline'` only); absent when it was not asked. */
+  remoteError?: CatalogRemoteError;
+}
+
+/** An interface whose HAL contract and embedded contract are incompatible (see {@link DescribeResponse.conflicts}). */
+export interface CatalogConflict {
+  interfaceId: string;
+  /** `contract_version_mismatch` or `contract_method_set_mismatch`. */
+  reason: string;
+  remoteVersion?: number;
+  localVersion?: number;
+  message: string;
+}
+
+/** The HAL error behind an offline answer: `code` is the error code of the failed HAL call, e.g. `hal_not_installed`, `unauthorized`. */
+export interface CatalogRemoteError {
+  code: string;
+  message: string;
 }
 
 /**
@@ -83,6 +110,8 @@ export interface PluginDescriptor {
    * DescribeResponse.interfaces.
    */
   definesInterfaces?: string[];
+  /** True when this app's own embedded copy is the plugin's (active) implementation. Shared catalog only. */
+  local?: boolean;
 }
 
 export interface DescriptorGroup {

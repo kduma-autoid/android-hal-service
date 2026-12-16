@@ -19,7 +19,41 @@ dependencyResolutionManagement {
     repositories {
         google()
         mavenCentral()
+        // HAL libraries (dev.duma.android.hal, dev.duma.android.hal.vendor) now live in the Serverless
+        // Registry. Read order: private registry (needs a read credential; skipped when none is configured),
+        // public read-only host, then GitHub Packages.
+        val halGroups = listOf("dev.duma.android.hal", "dev.duma.android.hal.vendor")
+        val registryUrl = (System.getenv("REGISTRY_URL")?.takeIf { it.isNotBlank() }
+            ?: providers.gradleProperty("registry.url").orNull?.takeIf { it.isNotBlank() }
+            ?: "https://registry.caston.pl").trimEnd('/')
+        // Token format `project:secret` -> Basic credentials username=project, password=secret.
+        val registryToken = System.getenv("REGISTRY_TOKEN")?.takeIf { it.isNotBlank() }
+            ?: providers.gradleProperty("registry.token").orNull?.takeIf { it.isNotBlank() }
+        val registryUser = System.getenv("REGISTRY_USER")?.takeIf { it.isNotBlank() }
+            ?: providers.gradleProperty("registry.user").orNull?.takeIf { it.isNotBlank() }
+            ?: registryToken?.substringBefore(':', "")?.takeIf { it.isNotEmpty() }
+        val registryPassword = registryToken?.let { if (':' in it) it.substringAfter(':') else it }
+        if (registryUser != null && registryPassword != null) {
+            maven {
+                name = "HalRegistry"
+                url = uri("$registryUrl/maven")
+                credentials {
+                    username = registryUser
+                    password = registryPassword
+                }
+                content { halGroups.forEach { includeGroup(it) } }
+            }
+        }
         maven {
+            name = "HalRegistryPublic"
+            url = uri("https://hal-registry.duma.dev/maven")
+            content { halGroups.forEach { includeGroup(it) } }
+        }
+        // Last fallback, kept until the migration to the registry is verified (scripts/registry-migration,
+        // docs/spec/distribution.md): historical versions stay resolvable if a registry grant is missing.
+        // Remove together with the GitHub Packages publishing leftovers once `verify` reports a complete copy.
+        maven {
+            name = "GitHubPackages"
             url = uri("https://maven.pkg.github.com/kduma-autoid/android-hal-service")
             credentials {
                 username = System.getenv("GITHUB_ACTOR")
@@ -27,11 +61,24 @@ dependencyResolutionManagement {
                 password = System.getenv("GITHUB_TOKEN")
                     ?: providers.gradleProperty("gpr.key").orNull ?: ""
             }
+            content { halGroups.forEach { includeGroup(it) } }
         }
     }
 }
 
 rootProject.name = "HAL Service"
+
+include(":shared:hal-routing-core")
+
+include(":clients:android:hal-client-contract")
+include(":clients:android:hal-client-core")
+include(":clients:android:hal-client-aidl")
+include(":clients:android:hal-client-routing")
+include(":clients:android:hal-client-embedded")
+include(":clients:android:hal-client-provider")
+include(":clients:android:hal-client")
+include(":clients:android:hal-client-bridge")
+include(":clients:android:example")
 
 include(":service:hal-contract")
 include(":service:hal-service")
@@ -50,6 +97,7 @@ include(":plugins:common:camera-scanner-lib")
 
 include(":plugins:generic:plugin-generic-lib")
 include(":plugins:generic:plugin-generic-demo-lib")
+include(":plugins:generic:plugin-generic-demo-beta-bundle")
 
 include(":plugins:msr605x:plugin-msr605x-lib")
 include(":plugins:msr605x:plugin-msr605x-bundle")

@@ -10,7 +10,11 @@ sealed class WsMessage {
     data class RequestToken(
         override val id: String,
         val clientId: String,
-        val serviceKey: String?
+        val serviceKey: String?,
+        /** Optional narrowing of the grant; null asks for everything the key / dialog can give. */
+        val requestedPermissions: List<String>? = null,
+        /** Set when `requestedPermissions` was present but malformed: answered `bad_request`, never widened to "all". */
+        val requestedPermissionsError: String? = null
     ) : WsMessage()
 
     data class Authenticate(

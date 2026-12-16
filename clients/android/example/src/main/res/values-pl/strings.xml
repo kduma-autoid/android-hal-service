@@ -1,0 +1,75 @@
+<resources>
+    <string name="java_title">HAL Example (API Java)</string>
+
+    <string name="header_embeds">Wbudowane: %1$s</string>
+    <string name="header_package">Pakiet: %1$s</string>
+
+    <string name="mode_title">Tryb</string>
+    <string name="mode_remote">Remote</string>
+    <string name="mode_standalone">Standalone</string>
+    <string name="mode_hybrid">Hybrid</string>
+    <string name="mode_hint">Remote korzysta tylko z HAL Service, Standalone tylko z pluginów wbudowanych w tę aplikację, Hybrid z obu. Przełączenie zamyka poprzedniego klienta.</string>
+    <string name="mode_unavailable">Standalone wymaga wbudowanych pluginów; ten wariant ich nie ma.</string>
+
+    <string name="conn_title">Połączenie i autoryzacja</string>
+    <string name="conn_connection">Połączenie: %1$s</string>
+    <string name="conn_auth">Autoryzacja: %1$s</string>
+    <string name="conn_none">brak klienta</string>
+    <string name="token_request">Poproś o token (demo)</string>
+    <string name="token_busy">Czekam na okno zgody…</string>
+    <string name="token_granted">Token przyznany: %1$s</string>
+    <string name="token_none">Brak tokenu. Standalone go nie potrzebuje; Remote i Hybrid potrzebują go do HAL.</string>
+    <string name="open_java">Otwórz przykład w Javie</string>
+
+    <string name="catalog_title">Pluginy i providery</string>
+    <string name="catalog_refresh">Odśwież</string>
+    <string name="catalog_online">Katalog połączony: HAL online</string>
+    <string name="catalog_offline">Katalog połączony: HAL offline (tylko pluginy lokalne)</string>
+    <string name="catalog_empty">Brak katalogu.</string>
+    <string name="plugins_title">Pluginy</string>
+    <string name="plugin_local_copy">ma kopię w tej aplikacji</string>
+    <string name="plugin_active">Aktywna: %1$s</string>
+    <string name="plugin_active_none">Aktywna implementacja nieznana</string>
+    <string name="interfaces_title">Providery interfejsów</string>
+    <string name="provider_default">domyślny</string>
+    <string name="provider_disabled">wyłączony</string>
+    <string name="provider_unavailable">niedostępny</string>
+    <string name="provider_run">Wykonaj %1$s</string>
+    <string name="provider_hint">Wybierz providera, aby wykonać demo.echo@provider dokładnie na nim.</string>
+    <string name="conflicts_title">Konflikty (nie ogłaszane)</string>
+
+    <string name="console_title">Konsola poleceń</string>
+    <string name="console_method">Metoda (lub metoda@provider)</string>
+    <string name="console_params">Parametry (JSON)</string>
+    <string name="console_run">Wykonaj</string>
+    <string name="console_running">Wykonuję…</string>
+    <string name="console_rejected">Nie wysłano: %1$s</string>
+    <string name="console_ok">%1$s zakończone powodzeniem</string>
+    <string name="console_failed">%1$s nie powiodło się: %2$s (%3$s)</string>
+    <string name="console_body">Wynik: %1$s</string>
+    <string name="console_meta">provider=%1$s, sourceId=%2$s, executedLocally=%3$s</string>
+
+    <string name="monitor_title">Monitor zdarzeń</string>
+    <string name="monitor_pattern">Wzorzec zdarzeń</string>
+    <string name="monitor_start">Start</string>
+    <string name="monitor_stop">Stop</string>
+    <string name="monitor_clear">Wyczyść</string>
+    <string name="monitor_running">Nasłuchuję…</string>
+    <string name="monitor_empty">Brak zdarzeń. Podczas nasłuchu demo.* wykonaj demo.emit w konsoli.</string>
+    <string name="monitor_event">%1$s od %2$s: %3$s</string>
+
+    <string name="log_title">Dziennik zmian providerów</string>
+    <string name="log_empty">Jeszcze nic. Zainstaluj lub odinstaluj inną kopię Alpha albo bundle Beta.</string>
+    <string name="log_clear">Wyczyść</string>
+    <string name="subs_title">Subskrypcje zdarzeń</string>
+    <string name="subs_none">Brak aktywnych subskrypcji</string>
+
+    <string name="java_mode_remote">Remote</string>
+    <string name="java_mode_standalone">Standalone</string>
+    <string name="java_mode_hybrid">Hybrid</string>
+    <string name="java_request_token">Poproś o token</string>
+    <string name="java_text_hint">Tekst dla demo.echo</string>
+    <string name="java_listen">Nasłuchuj demo.*</string>
+    <string name="java_stop">Przestań nasłuchiwać</string>
+    <string name="java_close">Zamknij klienta</string>
+</resources>

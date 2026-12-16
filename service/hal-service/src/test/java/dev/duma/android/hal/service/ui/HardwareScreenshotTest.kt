@@ -7,7 +7,12 @@ import androidx.compose.ui.unit.dp
 import androidx.test.core.app.ApplicationProvider
 import dev.duma.android.hal.service.ui.hardware.DetailState
 import dev.duma.android.hal.service.ui.hardware.FakeHardware
+import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.SUNMI_PRINTER
 import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.fullDevice
+import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.implementationOf
+import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.printerImplementations
+import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.sourceIdOf
+import dev.duma.android.hal.service.ui.hardware.ImplementationChoice
 import dev.duma.android.hal.service.ui.hardware.HardwareCallbacks
 import dev.duma.android.hal.service.ui.hardware.HardwareDetail
 import dev.duma.android.hal.service.ui.hardware.HardwareDetailScreen
@@ -144,6 +149,40 @@ class HardwareScreenshotTest : ComposeScreenshotTest("") {
         captureScreen("hw-plugin-ss2222", ScreenshotDevice.Pos) { Main(h, HardwareTab.Plugins, true, ss2222) }
         captureScreen("hw-plugin-ss2222", ScreenshotDevice.Flex3) { Main(h, HardwareTab.Plugins, true, ss2222) }
         captureScreen("hw-plugin-ss2222-tall", ScreenshotDevice.PhoneTall) { Page(h, ss2222) }
+    }
+
+    private val impl = HardwareRef.Plugin(SUNMI_PRINTER)
+
+    @Test fun pluginImplementation() {
+        val h = hw { printerImplementations() }
+        both("hw-plugin-impl") { Page(h, impl) }
+        captureScreen("hw-plugin-impl", ScreenshotDevice.Pos) { Main(h, HardwareTab.Plugins, true, impl) }
+        captureScreen("hw-plugin-impl", phone, locale = "pl") { Page(h, impl) }
+    }
+
+    /** The user pinned the bundle, which then failed: the banner, the error and the hint all show. */
+    @Test fun pluginImplementationPreferredFailed() {
+        val bundle = implementationOf(19, 19)
+        val h = hw {
+            builtIn(implementationOf(17, 17)); external(bundle, "com.sunmi.bundle"); appEmbedded(implementationOf(21, 21), "com.example.pos")
+            mapper.setImplementation(SUNMI_PRINTER, ImplementationChoice.Specific(sourceIdOf("com.sunmi.bundle", bundle)))
+            registry.externalFailed(bundle, "binding died")
+        }
+        both("hw-plugin-impl-failed") { Page(h, impl) }
+        captureScreen("hw-plugin-impl-failed", ScreenshotDevice.Pos) { Main(h, HardwareTab.Plugins, true, impl) }
+        captureScreen("hw-plugin-impl-failed", phone, locale = "pl") { Page(h, impl) }
+    }
+
+    /** The pinned bundle was uninstalled: its row stays, selected, as "Not installed". */
+    @Test fun pluginImplementationPinGone() {
+        val bundle = implementationOf(19, 19)
+        val h = hw {
+            builtIn(implementationOf(17, 17)); external(bundle, "com.sunmi.bundle"); appEmbedded(implementationOf(21, 21), "com.example.pos")
+            mapper.setImplementation(SUNMI_PRINTER, ImplementationChoice.Specific(sourceIdOf("com.sunmi.bundle", bundle)))
+            registry.unregisterExternal(bundle)
+        }
+        captureScreen("hw-plugin-impl-gone", phone) { Page(h, impl) }
+        captureScreen("hw-plugin-impl-gone", phone, locale = "pl") { Page(h, impl) }
     }
 
     @Test fun pluginSs2222Tabs() {

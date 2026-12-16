@@ -46,4 +46,11 @@ interface HalPlugin {
      * ([SetupCode]). Read when the user opens them; expected to be constant for the instance. Default: none.
      */
     fun getSetupCodes(): List<SetupCode> = emptyList()
+
+    /**
+     * Release this implementation was built as (generated `HalBuildInfo` of its library), or null
+     * when the library carries none. Resolved by walking up the plugin class's package; a remote
+     * plugin reports the value over AIDL instead.
+     */
+    val buildInfo: PluginBuildInfo? get() = PluginBuildInfo.lookup(javaClass)
 }

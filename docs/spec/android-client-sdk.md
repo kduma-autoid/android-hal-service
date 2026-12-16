@@ -1,206 +1,549 @@
 # Android Client SDK
 
-**Status: PRZYSZŁA IMPLEMENTACJA.**
+Natywna biblioteka kliencka dla aplikacji Android (Kotlin i Java), a przez `hal-client-bridge` także dla
+Expo i Capacitora ([`mobile-integrations.md`](mobile-integrations.md)). Jeden obiekt `HalClient`
+łączy się z HAL Service przez AIDL v2 ([`protocol-aidl.md`](protocol-aidl.md)) i — opcjonalnie — wykonuje
+część poleceń w procesie aplikacji, na pluginach osadzonych w niej
+([`embedded-plugins.md`](embedded-plugins.md)).
 
-Natywna biblioteka kliencka dla Android — wrapper ułatwiający integrację
-z HAL Service z poziomu React Native, Capacitor, i natywnych apek Android.
+Źródłem prawdy jest kod (`clients/android/**/src/main`); ten dokument opisuje jego aktualny kształt.
+Aplikacja przykładowa: [`clients/android/example`](../../clients/android/example/README.md).
 
 ## Moduły
 
+| Moduł Gradle | Rodzaj | Do czego służy |
+|---|---|---|
+| `:clients:android:hal-client` | AAR | **Publiczna fasada**: `HalClient`, `HalClientBuilder`, `HalMode`, `Cancellable`, `Subscription`. Składa silnik, połączenie AIDL i router. Jedyna zależność większości aplikacji. |
+| `:clients:android:hal-client-core` | JVM | Silnik `HalEngine` (sesje, autoryzacja, subskrypcje, odtwarzanie stanu po reconnect), modele (`HalResult`, `HalEvent`, `TokenInfo`, stany), hierarchia błędów, SPI (`RemoteConnection`, `LocalPluginRuntime`, `CommandRouter`, `TokenStore`). Bez zależności od Androida. |
+| `:clients:android:hal-client-aidl` | AAR | Implementacja `RemoteConnection` na bound service: bind do HAL Service, handshake wersji protokołu, sesja, reconnect z wykładniczym opóźnieniem, wykrywanie instalacji/usunięcia HAL. |
+| `:clients:android:hal-client-contract` | AAR | Kontrakt AIDL v2 (`IHalService`, `IHalSession`, `IHalCallback`), `HalPayload`/`HalResponse`, strumieniowanie dużych danych, `HalProtocol`. Współdzielony z usługą (`transport-aidl`). |
+| `:clients:android:hal-client-routing` | JVM | `HybridRouter`, scalanie katalogów (`CatalogMerger`), wykrywanie zmian providerów (`ProviderChangeDetector`), koordynacja własności instancji (`OwnershipCoordinator`). |
+| `:clients:android:hal-client-embedded` | AAR | Host pluginów osadzonych: `HalEmbeddedPlugins.install`, `PluginExposure` (`PRIVATE`/`SHARED`), dzierżawy, `EmbeddedPluginHost`. Rejestruje się w `HalRuntimeRegistry`. |
+| `:clients:android:hal-client-provider` | AAR | Usługi providera (`HalPluginSlot0`…`HalPluginSlot15`), przez które HAL Service używa pluginów `SHARED` aplikacji; `ProviderManifestGenerator`, `HalProviderDiagnostics`. |
+| `:clients:android:hal-client-bridge` | AAR | Most dla Expo i Capacitora (`HalBridge`, `HalBridgeInitProvider`); nie jest przeznaczony do bezpośredniego użycia. |
+| `:shared:hal-routing-core` | JVM | Czysta logika współdzielona przez usługę i SDK: `ImplementationSelector` (ranking kandydatów), `ProviderResolver`, selektory metod (`method@provider`) i wzorców zdarzeń, `PluginSource`, `LocalRouteTable`. |
+
+Graf zależności (strzałka = `api`, myślnik = `implementation`):
+
 ```
-hal-client-core/        ← AAR, wspólne interfejsy i modele
-hal-client-aidl/        ← AAR, klient AIDL (bind + callbacks)
-hal-client-ws/          ← AAR, klient WebSocket
-hal-client-http/        ← AAR, klient HTTP
-hal-client-intent/      ← AAR, klient Intent (fire-and-forget)
-hal-client-auto/        ← AAR, automatyczny wybór najlepszego kanału
+hal-client ──► hal-client-core ──► hal-routing-core
+   ├── hal-client-aidl ──► hal-client-core   (− hal-client-contract)
+   └── hal-client-routing ──► hal-client-core, hal-routing-core
+hal-client-embedded ──► hal-client-core, hal-contract   (− hal-routing-core)
+hal-client-provider ──► hal-client-embedded             (− hal-contract)
+hal-client-bridge   ──► hal-client
 ```
 
-## hal-client-core — wspólny interfejs
+`hal-client` **nie** zależy od `hal-client-embedded` ani `hal-client-provider`: moduły opcjonalne wykrywa
+w czasie działania przez `HalRuntimeRegistry.localRuntime`, który ustawia `HalEmbeddedPlugins.install`.
+
+Co dodaje aplikacja:
+
+| Scenariusz | Zależności |
+|---|---|
+| Sam klient HAL Service | `hal-client` |
+| Klient + pluginy osadzone (`PRIVATE`) | `hal-client`, `hal-client-embedded` i artefakty pluginów |
+| Klient + pluginy współdzielone z HAL (`SHARED`) | j.w. oraz `hal-client-provider` |
+| Tylko pluginy lokalne, bez HAL Service | `hal-client`, `hal-client-embedded` i pluginy ([`standalone-sdk.md`](standalone-sdk.md)) |
+| Expo / Capacitor | `hal-client-bridge` (dodawane przez generator, zob. [`mobile-integrations.md`](mobile-integrations.md)) |
+
+Moduły `hal-client-core`, `-aidl`, `-contract`, `-routing` i `shared/hal-routing-core` pobierają się
+tranzytywnie; aplikacja nie deklaruje ich jawnie.
+
+## Współrzędne i instalacja
+
+- Maven: `dev.duma.android.hal:<artifactId>:<wersja>`, gdzie `artifactId` = nazwa projektu Gradle
+  (np. `hal-client`), a wersja = `projectVersion` (aktualnie `0.0.18`).
+- Repozytorium: `https://hal-registry.duma.dev/maven` (dostęp prywatny i pozostałe adresy: [`distribution.md`](distribution.md)).
+- `minSdk` 24 (wszystkie moduły Androida), `compileSdk` 36.1; Java/Kotlin 11.
+
+Kotlin DSL:
 
 ```kotlin
-interface HalClient {
-    // Autoryzacja
-    suspend fun requestToken(serviceKey: String? = null, clientId: String): TokenResult
-    suspend fun authenticate(token: String): Boolean
-
-    // Komendy
-    suspend fun execute(method: String, params: String = "{}"): String
-
-    // Subskrypcje (nie wszystkie kanały wspierają)
-    suspend fun subscribe(events: List<String>): SubscribeResult
-    suspend fun unsubscribe(events: List<String>)
-    fun onEvent(callback: (eventName: String, jsonData: String, source: String) -> Unit): Disposable  // source = pluginId nadawcy
-
-    // System
-    suspend fun ping(): Boolean
-    suspend fun status(): String
-    suspend fun describe(): String
-
-    // Lifecycle
-    fun connect()
-    fun disconnect()
-    val isConnected: Boolean
-}
-
-data class TokenResult(
-    val token: String?,
-    val permissions: List<String>,
-    val error: String?
-)
-
-data class SubscribeResult(
-    val subscribed: List<String>,
-    val denied: List<String>   // Brak uprawnień
-)
-
-fun interface Disposable {
-    fun dispose()
-}
-```
-
-## hal-client-aidl
-
-```kotlin
-class AidlHalClient(context: Context) : HalClient {
-    // bindService → IHalService
-    // authenticate → sesja per Binder
-    // onEvent → IHalCallback registered
-    // subscribe/unsubscribe → IHalService.subscribe()
-    // Auto-rebind on disconnect
-}
-```
-
-Najszybszy kanał. Wymaga bycia na tym samym urządzeniu.
-React Native: native module wrappujący AidlHalClient.
-Capacitor: plugin Javy/Kotlina wrappujący AidlHalClient.
-
-## hal-client-ws
-
-```kotlin
-class WsHalClient(url: String = "ws://localhost:8400/ws") : HalClient {
-    // WebSocket connection
-    // JSON-RPC-like protocol
-    // Auto-reconnect z exponential backoff
-    // Event push przez onMessage
-}
-```
-
-Działa zarówno z tego samego urządzenia jak i zdalnie (w sieci lokalnej).
-Pełne wsparcie eventów i subskrypcji.
-
-## hal-client-http
-
-```kotlin
-class HttpHalClient(baseUrl: String = "http://localhost:8400/api") : HalClient {
-    // OkHttp / Ktor client
-    // Bearer token per request
-    // subscribe/unsubscribe → UnsupportedOperationException
-    // onEvent → UnsupportedOperationException (stateless)
-}
-```
-
-Najprostszy. Bez eventów. Dobry do jednorazowych operacji.
-
-## hal-client-intent
-
-```kotlin
-class IntentHalClient(context: Context) : HalClient {
-    // startActivityForResult z actions dev.duma.hal.*
-    // Bez subscribe/onEvent (jednorazowy)
-    // Najprostszy, zero setup, działa z Tasker
-}
-```
-
-## hal-client-auto
-
-Automatyczny wybór najlepszego kanału:
-
-```kotlin
-class AutoHalClient(context: Context) : HalClient {
-    // Priorytet: AIDL → WS → HTTP → Intent
-    // 1. Próbuj bind AIDL (najszybszy, pełne eventy)
-    // 2. Jeśli AIDL niedostępny → WS (eventy OK)
-    // 3. Jeśli WS niedostępny → HTTP (bez eventów)
-    // 4. Fallback: Intent (jednorazowy)
-    //
-    // Auto-fallback: jeśli AIDL disconnect → przełącz na WS
-    // Transparent dla klienta — ten sam interfejs
-}
-```
-
-## Użycie w React Native
-
-```kotlin
-// Android native module
-class HalModule(reactContext: ReactApplicationContext) : ReactContextBaseJavaModule(reactContext) {
-    private val client = AutoHalClient(reactContext)
-
-    @ReactMethod
-    fun requestToken(serviceKey: String?, clientId: String, promise: Promise) {
-        scope.launch {
-            val result = client.requestToken(serviceKey, clientId)
-            promise.resolve(result.toWritableMap())
-        }
-    }
-
-    @ReactMethod
-    fun execute(method: String, params: String, promise: Promise) {
-        scope.launch {
-            val result = client.execute(method, params)
-            promise.resolve(result)
-        }
-    }
-
-    @ReactMethod
-    fun subscribe(events: ReadableArray) {
-        scope.launch {
-            client.subscribe(events.toStringList())
-        }
-    }
-
-    // Eventy → RN EventEmitter
-    init {
-        client.onEvent { event, data, source ->
-            sendEvent(reactContext, "HalEvent", Arguments.createMap().apply {
-                putString("event", event)
-                putString("data", data)
-                putString("source", source)
-            })
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven {
+            url = uri("https://hal-registry.duma.dev/maven")
+            content { includeGroupByRegex("dev\\.duma\\.android\\.hal(\\.vendor)?") }
         }
     }
 }
+
+// app/build.gradle.kts
+dependencies {
+    implementation("dev.duma.android.hal:hal-client:0.0.18")
+    // opcjonalnie — pluginy osadzone:
+    implementation("dev.duma.android.hal:hal-client-embedded:0.0.18")
+    implementation("dev.duma.android.hal:hal-client-provider:0.0.18")   // tylko dla SHARED
+    implementation("dev.duma.android.hal:plugin-generic-demo-lib:0.0.18")   // plugin demonstracyjny
+}
 ```
 
-## Użycie w Capacitor
+Groovy:
+
+```groovy
+// settings.gradle
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven {
+            url 'https://hal-registry.duma.dev/maven'
+            content { includeGroupByRegex 'dev\\.duma\\.android\\.hal(\\.vendor)?' }
+        }
+    }
+}
+
+// app/build.gradle
+dependencies {
+    implementation 'dev.duma.android.hal:hal-client:0.0.18'
+    implementation 'dev.duma.android.hal:hal-client-embedded:0.0.18'
+    implementation 'dev.duma.android.hal:hal-client-provider:0.0.18'
+    implementation 'dev.duma.android.hal:plugin-generic-demo-lib:0.0.18'   // plugin demonstracyjny
+}
+```
+
+`plugin-generic-demo-lib` to plugin demonstracyjny (`DemoAlphaPlugin`, `DemoBetaPlugin`, bez sprzętu), użyty w przykładach; własne pluginy dodajesz tak samo, jako artefakty Maven.
+
+Manifest aplikacji nie wymaga ręcznych wpisów dla samego klienta: `hal-client-aidl` dokłada
+`<queries>` z pakietem `dev.duma.android.hal.service` i akcją `dev.duma.hal.HAL_SERVICE` (bez tego od
+Androida 11 klient nie widziałby HAL Service i zgłaszałby `HalNotInstalledException`).
+
+## API Kotlin
+
+### Budowanie klienta
 
 ```kotlin
-@CapacitorPlugin(name = "HalService")
-class HalServicePlugin : Plugin() {
-    private lateinit var client: HalClient
+val client = HalClient.builder(context)
+    .clientId("my-pos-app")
+    .requestedPermissions("printer", "barcodeScanner")
+    .build()
+```
 
-    override fun load() {
-        client = AutoHalClient(context)
+`HalClient.builder(context)` zwraca `HalClientBuilder`. Konstrukcja tylko spina obiekty; do HAL Service
+klient łączy się leniwie (pierwsza operacja, która go potrzebuje, albo `connect()`). Setter wywołany
+ponownie nadpisuje poprzednią wartość; `serviceKey` i `serviceKeyProvider` zastępują się nawzajem.
+`build()` rzuca `IllegalArgumentException` (zła wartość) lub `IllegalStateException` (niespójna
+kombinacja).
+
+| Opcja | Znaczenie | Domyślnie |
+|---|---|---|
+| `clientId(id)` | identyfikuje aplikację wobec HAL Service; **wymagane** | — |
+| `requestedPermissions(vararg / Collection)` | uprawnienia w prośbie o token; pusta lista = „co użytkownik przyzna” | puste |
+| `serviceKey(key)` / `serviceKeyProvider(provider)` | klucz serwisowy, dzięki któremu token powstaje bez dialogu; provider jest pytany przy każdej prośbie, więc odnowienie nie użyje wygasłego klucza | brak |
+| `token(token)` | już wydany token, sprawdzany leniwie przy pierwszej sesji | brak |
+| `tokenStore(store)` | miejsce trwałego przechowania tokenu (`TokenStore`: `load`/`save`/`clear`) | w pamięci (`InMemoryTokenStore`) |
+| `autoRequestToken(enabled)` | sam pokazuje dialog zgody, gdy operacja potrzebuje tokenu, a nie ma żadnego | `false` |
+| `commandTimeout(ms)` | limit jednego polecenia | 30 000 |
+| `tokenRequestTimeout(ms)` | limit prośby o token (wlicza zgodę użytkownika) | 75 000 |
+| `maxReconnectDelay(ms)` | górna granica opóźnienia reconnect | 30 000 |
+| `callbackExecutor(executor)` | `Executor` callbacków API Java | wątek główny |
+| `mode(mode)` | skład klienta, zob. niżej | `HalMode.AUTO` |
+| `localRoute(method, pluginId)` / `localRoutePrefix(prefix, pluginId)` | trasa prywatna: metoda (lub wszystko pod prefiksem) zawsze w procesie, na wskazanym pluginie, także online | brak |
+| `servicePackage(pkg)`, `serviceAction(action)` | zaawansowane: pakiet i akcja bindowania HAL Service | `dev.duma.android.hal.service`, `dev.duma.hal.HAL_SERVICE` |
+
+Wartości liczbowe muszą być dodatnie; `token` i wpisy `requestedPermissions` nie mogą być puste.
+`localRoute*` mają sens tylko w `HalMode.AUTO` — `build()` odrzuca je w pozostałych trybach, a w `AUTO`
+bez zainstalowanego hosta pluginów są ignorowane. Metoda `remoteConnectionFactory(...)` jest
+oznaczona `@InternalHalApi` (testy i narzędzia).
+
+### Tryby (`HalMode`)
+
+| Tryb | Zachowanie |
+|---|---|
+| `AUTO` (domyślny) | gdy w procesie zainstalowano host pluginów osadzonych (`HalEmbeddedPlugins.install`) — routing hybrydowy; w przeciwnym razie jak `REMOTE_ONLY` |
+| `REMOTE_ONLY` | wszystko przez HAL Service; zainstalowany host jest ignorowany |
+| `LOCAL_ONLY` | wszystko w procesie; HAL Service nigdy nie jest bindowany (`connectionState` = `UNAVAILABLE`). `build()` rzuca `IllegalStateException`, gdy hosta brak |
+
+Host jest odczytywany **raz**, w `build()`. Host zainstalowany później nie trafi do już zbudowanego klienta,
+dlatego `HalEmbeddedPlugins.install` wołaj w `Application.onCreate`, przed budowaniem klientów.
+`HalClient.mode` zwraca tryb, w jakim klient został złożony.
+
+### Połączenie i zamknięcie
+
+```kotlin
+client.connect()        // suspend; bind + sesja teraz (no-op w LOCAL_ONLY)
+client.disconnect()     // przestaje się łączyć, aż do następnej operacji lub connect()
+client.close()          // ostateczne, idempotentne; HalClient jest AutoCloseable
+```
+
+`close()` kończy operacje w toku błędem `HalDisposedException` (w Javie trafia do `onError`), po cichu
+zdejmuje listenery i subskrypcje i zamyka silnik. Każda późniejsza operacja kończy się
+`HalDisposedException`.
+
+Stany (`StateFlow`):
+
+| Właściwość | Wartości |
+|---|---|
+| `connectionState` | `ConnectionState`: `DISCONNECTED`, `CONNECTING`, `CONNECTED`, `RECONNECTING`, `UNAVAILABLE`, `DISPOSED`. `CONNECTED` dopiero po odtworzeniu sesji (autoryzacja → katalog → subskrypcje). |
+| `authState` | `AuthState`: `UNAUTHENTICATED`, `AUTHENTICATING`, `AUTHENTICATED`, `REFRESHING`, `EXPIRED`, `DENIED` |
+| `subscriptionStates` | `Map<String, SubscriptionState>` po wzorcu; `status`: `LOCAL_ONLY`, `PENDING_REMOTE`, `ACTIVE`, `PARTIAL`, `DENIED`; `deniedNames`; `remoteLeg`: `PENDING`, `ACTIVE`, `DENIED`, `UNAVAILABLE` |
+
+### Token i uprawnienia
+
+```kotlin
+val token: TokenInfo = client.requestToken()                       // uprawnienia z buildera
+val printOnly = client.requestToken(listOf("printer"))             // inna lista
+client.authenticate(savedToken)                                    // przyjmij istniejący token
+client.clearToken()                                                // zapomnij (i wyczyść TokenStore)
+```
+
+- `requestToken()` pokazuje dialog zgody, chyba że skonfigurowano klucz serwisowy
+  ([`auth.md`](auth.md)). W `HalMode.LOCAL_ONLY` kończy się `ServiceUnavailableException`.
+- `requestToken(list)` wymaga niepustej listy bez pustych wpisów (pusta oznaczałaby w protokole „bez
+  ograniczeń”, czyli poszerzenie prośby), inaczej `IllegalArgumentException` — także z wariantu
+  `requestTokenAsync`. Duplikaty są usuwane. Automatyczne odnowienia powtarzają listę ostatniej
+  *udanej* jawnej prośby; kolejne `requestToken()` bez listy, `authenticate` lub `clearToken` wracają do listy z buildera.
+- `TokenInfo(token, permissions, expiresAt)`; `expiresAt` w milisekundach epoki, `null` = bezterminowy.
+- Polecenia wykonane lokalnie (trasa lokalna, `executedLocally = true`) tokenu nie potrzebują.
+
+### Polecenia
+
+```kotlin
+val r: HalResult = client.execute("printer.print", """{"text":"Hello"}""")
+println("${r.body} provider=${r.provider} sourceId=${r.sourceId} local=${r.executedLocally}")
+
+client.execute("light.on@sunmi.tms.led")                  // provider wskazany przez method@provider
+client.execute("printer.print", buildJsonObject { put("text", "Hello") })   // JsonElement
+```
+
+`HalResult(body, provider, sourceId, executedLocally)`: `body` to wynik jako tekst JSON (lub `null`),
+`provider` — id pluginu, który obsłużył wywołanie interfejsu, `sourceId` — komponent providera,
+`executedLocally` — wykonano w tym procesie (bez HAL Service). Błędy to `HalException` (zob. niżej).
+
+`getStatus()` i `getDescribe(withSuper = false, withExperimental = false)` zwracają `HalResult` z
+`system.status` / `system.describe` ([`system-methods.md`](system-methods.md)). Z hostem pluginów
+`getStatus()` dokłada obiekt `"local"` (pluginy aplikacji), a `getDescribe()` zwraca **katalog scalony**
+(HAL + pluginy osadzone, po jednym wpisie na `pluginId`, `isDefault` zgodne z routingiem,
+niezgodne kontrakty w `conflicts` zamiast w ofercie). Gdy HAL jest nieosiągalny
+(`HalNotInstalledException`, `ServiceUnavailableException`, `BackgroundStartRestrictedException`,
+`HalUnauthorizedException`, `HalTimeoutException`), obie metody — o ile jest host lokalny — odpowiadają
+z katalogu lokalnego: ciało ma `"mode":"offline"`, `executedLocally = true`, a powód w
+`"remoteError":{"code","message"}`. Inne błędy propagują się. Bez hosta zwracany jest czysty
+wynik HAL.
+
+Surowe `execute("system.describe" | "system.status")` **nie** korzysta z katalogu współdzielonego: idzie
+za routerem (`system.*` → HAL, potrzebny token) i zwraca ciało HAL bez zmian. Katalog scalony z fallbackiem
+offline dają `getDescribe()` / `getStatus()` oraz — dla JS (Expo, Capacitor) — most natywny
+(`hal-client-bridge`): jego `execute("system.describe" | "system.status")` jest obsługiwane przez ten sam
+katalog, o ile aplikacja ma host lokalny. Parametry `system.describe` most czyta tak jak HAL
+(`withSuper`, `withExperimental`: wartości JSON-owe `true`/`false` albo napisy `"true"`/`"false"`; brak
+parametrów, pusty tekst, nie-obiekt, niepoprawny JSON i inne klucze są ignorowane, czyli obie flagi =
+`false`). `authRequirement(...)` dla tych dwóch metod zwraca w moście `PARTIAL` ("token używany, jeśli jest;
+nigdy wymagany"): klient JS odnawia token tylko wtedy, gdy potrafi to zrobić sam (`serviceKey` lub
+`autoRequestToken`; przy `autoRequestToken` i braku tokenu może to pokazać dialog zgody HAL przy pierwszym
+wywołaniu katalogu), a nieudane lub odrzucone odnowienie i brak tokenu nie są błędem (wywołanie idzie offline). Po
+`disconnect(permanent = true)` te metody dalej działają, ale tylko na widoku lokalnym (`"mode":"offline"`,
+bez `remoteError`) i nigdy nie łączą się z HAL ponownie. Gdy HAL odrzuci token (`HalUnauthorizedException`),
+odpowiedź degraduje się do `"mode":"offline"` z `remoteError.code = "unauthorized"`, a most zgłasza
+`halAuthState` `rejected` dla użytego tokenu, żeby JS go odnowił. Bez hosta lokalnego nic się nie zmienia:
+`REQUIRED` i `service_not_installed`.
+
+### Zdarzenia i subskrypcje
+
+```kotlin
+scope.launch {
+    client.events("barcodeScanner.onScan").collect { ev: HalEvent ->
+        println("${ev.name} ${ev.data} z ${ev.source}")
     }
+}
+```
 
-    @PluginMethod
-    fun execute(call: PluginCall) {
-        scope.launch {
-            val result = client.execute(
-                call.getString("method")!!,
-                call.getString("params") ?: "{}"
-            )
-            call.resolve(JSObject(result))
+`events(pattern): Flow<HalEvent>` jest zimny: zebranie subskrybuje, anulowanie ostatniego kolektora
+wypisuje. Wzorzec: `nazwa`, `prefiks.*`, `*`, opcjonalnie `@source` (`event@sunmi.scanner.inner`).
+`HalEvent(name, data, source, sourceId, buildVersionCode)` — `source` (nadawca, zwykle id pluginu) jest poza JSON-em
+`data`; `sourceId` i `buildVersionCode` (opcjonalne, `null` = nieznane) wskazują implementację, która zdarzenie
+wyemitowała, i służą deduplikacji (patrz „Routing hybrydowy”).
+Flow kończy się błędem tylko wtedy, gdy żadna noga nie może dostarczać (HAL odmówił, a nie ma nogi
+lokalnej) i normalnie po `close()`. Stan każdej subskrypcji widać w `subscriptionStates`.
+
+W hybrydzie wzorzec może mieć nogę lokalną (bez tokenu) i zdalną (z tokenem); zdarzenia nogi
+lokalnej płyną, nawet gdy zdalna czeka na połączenie lub autoryzację.
+
+**Wzorzec wyłącznie zdalny kończy się błędem połączenia.** Gdy `events()` czeka na HAL (bez nogi lokalnej), a
+próba połączenia nie powiedzie się, flow kończy się **tym samym wyjątkiem**, który dostał właściciel próby
+(`ServiceUnavailableException`, `HalNotInstalledException`, `ProtocolMismatchException`,
+`BackgroundStartRestrictedException`) — także gdy próbę rozpoczęło `connect()`, polecenie zdalne albo start HAL w
+tle po poleceniu lokalnym, a subskrypcja tylko na nią czeka. Dotyczy to wszystkich takich wzorców naraz (także
+kilku kolektorów jednego wzorca). Gdy połączenie samo zrezygnuje (`RECONNECTING` → `UNAVAILABLE`, bez próby silnika),
+oczekujące flow kończą się `ServiceUnavailableException`; silnik nie rozpoczyna wtedy własnej próby. Mieszany wzorzec
+(noga lokalna + zdalna) nie kończy się: lokalne zdarzenia płyną dalej, a `subscriptionStates` pokazuje
+`PENDING_REMOTE` z `remoteLeg = UNAVAILABLE`; następne udane `connect()` (albo instalacja HAL) dołącza nogę zdalną
+tego samego wpisu. Ponowne `events()` po błędzie zaczyna od nowa.
+
+`disconnect()` jest wyjątkiem **z założenia**: stan `DISCONNECTED` po jawnym `disconnect()` nie kończy oczekujących
+flow wyłącznie zdalnych — pozostają zarejestrowane i czekają, aż następna operacja lub `connect()` odtworzy sesję
+(subskrypcje są wtedy odtwarzane). Błąd dostają dopiero wtedy, gdy połączenie przejdzie w `UNAVAILABLE`.
+Most mobilny widzi to jako stan subskrypcji `unavailable`, a kolektor startuje ponownie, gdy łącze wróci
+([`mobile-integrations.md`](mobile-integrations.md)).
+
+### Zmiany providerów i katalog
+
+```kotlin
+client.providerChanges.collect { change ->          // ProviderChange(reason)
+    // reason: REMOTE_CATALOG, LOCAL_CATALOG, CONNECTION, AUTH
+    recreatePinnedHandles()
+}
+val conflicts: List<HalCatalogConflict> = client.catalogConflicts
+client.catalogConflictUpdates().collect { /* ... */ }
+```
+
+`providerChanges` sygnalizuje, że wybór providera mógł się zmienić (inny domyślny provider lub
+implementacja, pojawienie się/zniknięcie providera lub pluginu, przejście online/offline). Operacje bez
+przypięcia po prostu użyją nowego wyboru; uchwyty przypięte do providera (`@source`, fasady) należy
+utworzyć ponownie. Szum, który nie zmienia scalonego katalogu (samo połączenie, autoryzacja), jest
+odfiltrowany. Flow jest zimny — punktem odniesienia jest katalog z chwili zebrania.
+`HalCatalogConflict(interfaceId, remoteVersion, localVersion, reason)`; `reason` to
+`contract_version_mismatch` lub `contract_method_set_mismatch`.
+
+## API Java
+
+API Java to rodzina `*Async` (funkcje `suspend` nie mają wariantów `@JvmOverloads`). Callbacki to
+`java.util.function.Consumer` / `Runnable`.
+
+```java
+HalClient client = HalClient.builder(context)
+        .clientId("my-pos-app")
+        .requestedPermissions("printer")
+        .build();
+
+Cancellable op = client.executeAsync("printer.print", "{\"text\":\"Hello\"}",
+        result -> Log.i(TAG, "body=" + result.getBody() + " local=" + result.getExecutedLocally()),
+        error -> Log.e(TAG, error.getCode() + ": " + error.getMessage()));
+
+Subscription sub = client.on("barcodeScanner.onScan",
+        ev -> Log.i(TAG, ev.getName() + " " + ev.getData()),
+        err -> Log.w(TAG, "subscription ended: " + err.getCode()));
+
+// później
+sub.close();
+op.cancel();
+client.close();
+```
+
+| Operacja | Metody |
+|---|---|
+| Asynchroniczne (zwracają `Cancellable`) | `connectAsync`, `requestTokenAsync` (także z listą uprawnień), `authenticateAsync`, `executeAsync` (z i bez `paramsJson`), `getStatusAsync`, `getDescribeAsync` |
+| Listenery (zwracają `Subscription`) | `on(pattern, listener[, onError])`, `addConnectionStateListener`, `addAuthStateListener`, `addProviderChangeListener` |
+| Synchroniczne | `clearToken()`, `disconnect()`, `close()`, `getMode()`, `getCatalogConflicts()` |
+
+Zasady:
+
+- Callbacki idą na `callbackExecutor` buildera (domyślnie wątek główny). Kolejność wywołań zachowana
+  tylko dla wykonawcy szeregowego (domyślny taki jest).
+- Dla jednej operacji wywoływany jest **dokładnie jeden** z callbacków, chyba że wcześniej wywołano
+  `Cancellable.cancel()` — wtedy żaden (także `HalCancelledException` nie trafia do `onError`).
+  `cancel()` jest idempotentne i nic nie robi po zakończeniu; `isDone` jest `true` po wyniku, błędzie
+  lub anulowaniu. Polecenie zdalne już wysłane jest anulowane w trybie *best effort* — mogło się wykonać.
+- Błąd walidacji argumentów (`IllegalArgumentException`, np. pusta lista uprawnień) jest rzucany
+  synchronicznie; każdy inny trafia do `onError` jako `HalException`.
+- `Subscription.close()` jest idempotentne; po jego powrocie nie dojdzie już żaden callback.
+  `on(...)` woła `onError` co najwyżej raz i kończy subskrypcję (np. HAL odmówił uprawnienia).
+  Listenery stanu dostają najpierw stan bieżący, potem zmiany.
+- Po `close()` klienta nowe operacje kończą się natychmiast `HalDisposedException` w `onError`.
+
+## Wątki
+
+- Metody `suspend` można wołać z dowolnego dyspozytora, także głównego: praca idzie w silniku
+  (`Dispatchers.Default`), a bind i handshake AIDL — na `Dispatchers.IO`, nigdy na wątku głównym.
+  Callbacki `ServiceConnection` przychodzą na wątku głównym, `IHalCallback` na wątkach Bindera; stan
+  połączenia jest chroniony jednym monitorem.
+- `Flow` i `StateFlow` zbierasz w dowolnym kontekście; wartości są emitowane w kontekście kolektora.
+- API Java: patrz wyżej (`callbackExecutor`).
+- Wynik polecenia (JSON) jest tekstem; duże dane (powyżej 64 KiB) idą strumieniem, zob.
+  [`protocol-aidl.md`](protocol-aidl.md#przesyłanie-dużych-danych-halpayload).
+
+## Limity czasu
+
+| Limit | Wartość | Uwagi |
+|---|---|---|
+| Polecenie (`commandTimeout`) | 30 000 ms | `HalTimeoutException`; do usługi wysyłane jest anulowanie. Dotyczy też poleceń lokalnych. |
+| Prośba o token (`tokenRequestTimeout`) | 75 000 ms | wlicza dialog zgody; `HalTimeoutException`. Dialog po stronie usługi ma własny limit 60 s ([`error-codes.md`](error-codes.md)). |
+| Oczekiwanie na sesję | `commandTimeout` | gdy HAL nie wstał na czas: `ServiceUnavailableException` |
+| Bind do HAL Service | 10 000 ms (stałe, wewnętrzne) | brak połączenia: `ServiceUnavailableException` |
+| Strumień dużego payloadu | 15 000 ms, maks. 32 MiB | `HalTimeoutException` / `PayloadTooLargeException` |
+| Wygaśnięcie tokenu | margines 5 000 ms | token blisko wygaśnięcia jest odnawiany z wyprzedzeniem |
+
+## Polityka ponawiania
+
+Klient ponawia **jedno** polecenie co najwyżej **raz** i tylko po jednoznacznym `HalUnauthorizedException`
+(usługa odrzuciła token, zanim cokolwiek wykonała), pod warunkiem że da się mieć nowy token bez udziału
+aplikacji: klucz serwisowy albo `autoRequestToken(true)`, lub token odnowiony w międzyczasie przez inną operację.
+Odnowienie jest jedno na odrzucenie (współbieżne wywołania współdzielą jedno trwające odnowienie), a odnowiony token,
+który też zostanie odrzucony, kończy się stanem `EXPIRED` i wyjątkiem — bez pętli. Taka sama jedna próba
+dotyczy odrzucenia tokenu przy `authenticate` nowej sesji.
+
+Nie są ponawiane: przekroczenie czasu, utrata połączenia, anulowanie, `forbidden` i każdy inny błąd —
+wynik takiego polecenia jest niejednoznaczny (mogło się wykonać).
+
+`unauthorized` jest zarezerwowany dla kontroli tokenu w HAL, która poprzedza przekazanie polecenia pluginowi.
+Plugin, który zwróci taki kod (albo `ErrorType.UNAUTHORIZED`), dociera do klienta jako `CommandFailedException`
+z kodem `plugin_error` — HAL robi to w `PluginRegistry`, a lokalny host w `EmbeddedPluginHost`, zanim kod trafi do
+`HalErrors.fromWire`. Taki wynik nie jest ponawiany, nie zmienia `authState` i nie kasuje tokenu. Klient nie
+sprawdza tokenu dodatkowo: klient AIDL v2 rozmawia tylko z HAL z tej samej rodziny, która remapuje.
+
+## Reconnect i restart usługi
+
+Po **utracie** połączenia (śmierć procesu HAL Service, unbind, zakończenie sesji przez usługę) klient
+łączy się sam, bez końca, z opóźnieniem 500 ms, 1 s, 2 s … do `maxReconnectDelay` (deterministycznie, bez
+jittera); stan to `RECONNECTING`. Błędy chwilowe (usługa padła, `bindService` zwrócił `false`, błąd lub
+przekroczenie czasu handshake) zostają w `RECONNECTING`; trwałe przenoszą w `UNAVAILABLE`.
+
+Każde udane połączenie tworzy **nową** sesję. Silnik odtwarza ją w kolejności: autoryzacja (token
+z `TokenStore`, ewentualnie jedno odnowienie) → katalog → ponowne subskrypcje; dopiero wtedy
+`connectionState` = `CONNECTED`, a polecenia czekają na koniec odtwarzania, więc nie wyprzedzą
+ponownej autoryzacji własnej sesji. Polecenia w toku na starej sesji kończą się
+`ServiceUnavailableException`.
+
+Dodatkowo, między `connect()` a `disconnect()`, klient nasłuchuje `ACTION_PACKAGE_ADDED/REMOVED` pakietu
+HAL: usunięcie → `UNAVAILABLE` (oczekujący dostają `HalNotInstalledException`); instalacja → natychmiastowa
+nowa próba (także po niezgodności protokołu wywołanej zbyt starym HAL). Aktualizacja HAL
+(`EXTRA_REPLACING`) jest ignorowana — restart procesu obsługuje zwykły reconnect.
+
+Wersja protokołu inna niż `HalProtocol.VERSION` (2) to trwały `ProtocolMismatchException`, bez pętli.
+
+## Błędy
+
+Wszystko, co wychodzi z API, to `HalException(code, message, cause)` (pakiet
+`dev.duma.android.hal.client.core`); wyjątek spoza hierarchii silnik opakowuje w
+`CommandFailedException("internal_error")`. `HalErrors.fromWire` dobiera klasę **wyłącznie po kodzie**
+(`errorType` jest zbyt zgrubny — `user_denied` i `forbidden` oba są FORBIDDEN, ale tylko drugi to brak
+uprawnienia — i trafia jedynie do `CommandFailedException.errorType`).
+
+| Klasa | `code` | Znaczenie |
+|---|---|---|
+| `HalNotInstalledException` | `hal_not_installed` | HAL Service nie jest zainstalowany |
+| `ProtocolMismatchException` | `protocol_mismatch` | niezgodna wersja protokołu AIDL |
+| `ServiceUnavailableException` | `service_unavailable` | brak połączenia z HAL, utrata sesji, brak hosta lokalnego dla trasy lokalnej |
+| `BackgroundStartRestrictedException` | `background_start_restricted` | Android odmówił startu usługi z tła |
+| `HalUnauthorizedException` | `unauthorized` | token odrzucony lub brak tokenu |
+| `HalForbiddenException` | `forbidden` | brak uprawnienia do metody lub zdarzenia |
+| `HalTimeoutException` | `timeout` | przekroczono limit czasu |
+| `HalCancelledException` | `cancelled` | anulowano |
+| `HalDisposedException` | `disposed` | klient zamknięty |
+| `PayloadTooLargeException` | `payload_too_large` | payload ponad limit |
+| `CommandFailedException` | kod z protokołu | każdy inny błąd HAL lub pluginu (`device_unavailable`, `invalid_params`, `user_denied`, `plugin_error`, …); `errorType` — nazwa `ErrorType` z protokołu |
+
+Kody protokołu są wspólne dla wszystkich kanałów: [`error-codes.md`](error-codes.md). Odmowa tokenu
+(`HalErrors.TOKEN_DENIAL_CODES`: `user_denied`, `invalid_key`, `key_expired`, `restriction_mismatch`;
+`HalErrors.isTokenDenial(e)`) oznacza, że ponowienie z tymi samymi danymi nie pomoże; klient nie
+odnawia wtedy tokenu w pętli.
+
+## `@InternalHalApi`
+
+Adnotacja `@InternalHalApi` (opt-in na poziomie `ERROR`) oznacza API dla modułów mostu
+(`hal-client-bridge`) i testów, które może się zmienić bez uprzedzenia: `HalClient.sessionInvalidations`
+(powody `token_revoked` / `token_expired`), `HalClient.authRequirement(name, target)` (`AuthRequirement`:
+`NONE`, `PARTIAL`, `REQUIRED`; `AuthTarget`: `METHOD`, `EVENT`), `HalClient.hasLocalRuntime`,
+`HalClient.catalog(method, paramsJson, queryRemote)` (katalog współdzielony dla mostu; zwraca `CatalogOutcome`:
+`HalResult` + `remoteFailure`) oraz `HalClientBuilder.remoteConnectionFactory(...)`. Aplikacje ich nie używają.
+
+## Pluginy osadzone (PRIVATE / SHARED)
+
+Aplikacja może zawierać pluginy HAL i używać ich w procesie. `HalEmbeddedPlugins.install(application) { … }`
+w `Application.onCreate` rejestruje host; `register(factory, exposure)` przyjmuje
+`PluginExposure.PRIVATE` (domyślnie — tylko ta aplikacja, trasy lokalne i fallback offline) lub `SHARED`
+(dodatkowo dla HAL przez usługę providera, jako kandydat `APP_EMBEDDED`).
+
+```kotlin
+class MyApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        HalEmbeddedPlugins.install(this) {
+            register(factory = { DemoAlphaPlugin() }, exposure = PluginExposure.SHARED)
+            register(factory = { InternalPlugin() })           // PRIVATE
         }
     }
 }
 ```
 
-## Kolejność implementacji (przyszła)
+Szczegóły — sloty providera, manifest, generator, autodiagnostyka, kontrola wołającego, cykl życia
+dzierżaw — w [`embedded-plugins.md`](embedded-plugins.md). Ranking kandydatów jednego `pluginId`
+(`BUILT_IN`, `EXTERNAL`, `APP_EMBEDDED`), preferencje i przełączanie: [`plugin-sources.md`](plugin-sources.md).
 
-1. hal-client-core — interfejsy
-2. hal-client-aidl — najbardziej potrzebny (natywne apki)
-3. hal-client-ws — dla web-based frameworks
-4. hal-client-auto — convenience wrapper
-5. hal-client-http, hal-client-intent — na żądanie
-6. React Native module, Capacitor plugin — na żądanie
+## Routing hybrydowy
+
+W `HalMode.AUTO` z hostem `HybridRouter` najpierw ustala **logicznego providera**, a dopiero potem miejsce
+wykonania. Reguły, od góry, pierwsza pasująca wygrywa:
+
+1. Trasa prywatna (`localRoute`/`localRoutePrefix`) — lokalnie, także online.
+2. Offline (brak połączenia, autoryzacji lub katalogu HAL) i lokalny katalog obsługuje metodę — lokalnie;
+   równolegle klient próbuje podnieść HAL w tle (poza stanem `UNAVAILABLE`).
+3. Online, metoda natywna pluginu, którego aktywną implementacją HAL jest **własny komponent `SHARED`**
+   tej aplikacji **i którą HAL wymienia w katalogu dla tej sesji** — lokalnie; w przeciwnym razie przez HAL.
+4. Online, metoda interfejsu — kolejność providerów HAL plus własne providery `PRIVATE` (po HAL),
+   rozstrzygane `ProviderResolver`em (`method@provider`, cechy); provider prywatny (HAL go nie zna) — lokalnie;
+   provider, którego aktywną implementacją jest własny komponent — lokalnie tylko gdy HAL wymienia tę metodę
+   interfejsu dla tej sesji; reszta przez HAL.
+5. `system.*` i metody nieznane — przez HAL.
+6. Zdarzenia: noga lokalna własnego pluginu `SHARED` niesie tylko zdarzenia, które HAL wymienia dla tej sesji
+   (zdarzenia pluginu i interfejsów, które udostępnia); pluginy `PRIVATE` nie są filtrowane. Filtr działa na każde
+   zdarzenie nogi lokalnej (`CommandRouter.acceptLocalEvent`), więc także gdy wzorzec z wildcardem dołączył nogę
+   lokalną przez inne, widoczne zdarzenie; offline (bez sesji HAL) nic nie jest odfiltrowane. Zdarzenie HAL jest
+   odrzucane jako duplikat tylko wtedy, gdy **(a)** wyemitowała je własna instancja `SHARED` tej aplikacji **i (b)**
+   ta sama noga lokalna je dostarcza — zdarzenie ukryte przed nogą lokalną nigdy nie ginie jako „duplikat”.
+   Warunek (a) rozstrzyga tożsamość, którą zdarzenie niesie samo (`HalEvent.sourceId` i `buildVersionCode`, z
+   `onEvent` — [`protocol-aidl.md`](protocol-aidl.md)): zdarzenie jest „nasze”, gdy `sourceId` równa się komponentowi
+   lokalnego wpisu (a gdy znany jest build po obu stronach, także `buildVersionCode`). Katalog HAL nie jest wtedy
+   czytany, więc po `system.plugins.changed` pierwsze zdarzenia nowej kopii (także skany) nie giną, zanim wróci
+   odświeżony `system.describe`. Zdarzenie bez tożsamości (starszy HAL, źródło bez informacji) wraca do reguły
+   katalogowej: aktywna implementacja `source` w ostatnim katalogu. Kto ma wątpliwość, przyjmuje zdarzenie — rzadki
+   duplikat jest lepszy niż zgubiony skan. Decyzja dotyczy tożsamości, nie treści, więc dwa identyczne zdarzenia
+   sprzętowe pozostają dwoma zdarzeniami. Werdykt „duplikat” obowiązuje tylko subskrypcje, które same mają nogę
+   lokalną; subskrypcja bez nogi lokalnej dostaje zdarzenie zdalne zawsze.
+
+**Autoryzacja lokalnego wykonania.** Po zmianie tokenu lub sesji SDK unieważnia poprzedni katalog,
+odrzuca jego spóźnione odpowiedzi i odtwarza subskrypcje. Dopóki trwa połączenie z HAL i aplikacja
+korzysta z tokenu, SDK dopuszcza lokalne wykonanie przez własny plugin `SHARED` wyłącznie na podstawie
+katalogu bieżącej autoryzacji. Jeśli brakuje wiarygodnego katalogu, takie komendy trafiają do HAL,
+a lokalne zdarzenia `SHARED` pozostają wstrzymane. Aplikacja bez tokenu i aplikacja offline nadal mogą
+korzystać z lokalnych urządzeń. Jawne trasy prywatne działają niezależnie od sesji.
+
+Domyślny `system.describe` sprawdza uprawnienie eksperymentalne osobno dla każdej operacji. Dostęp
+do jednej metody nie wystarcza do uruchomienia pozostałych metod tego samego interfejsu lub pluginu.
+HAL rozstrzyga wywołania niewymienione w katalogu, wybór eksperymentalnego providera oraz przypięte
+wywołania wymagające dodatkowych uprawnień, gdyż grant może zależeć od pełnej nazwy z `@provider`.
+Selektor providera wolno podać tylko dla metod interfejsu. Jawny selektor na metodzie natywnej
+powoduje błąd także w lokalnym hoście. SDK przekazuje wewnętrzny wybór właściciela osobno.
+
+Własny plugin `SHARED` wyłączony lub nieznany w HAL nigdy nie jest wykonywany lokalnie „na skróty”: HAL
+odpowie, że jest niedostępny. Interfejs o kontrakcie niezgodnym z HAL idzie wyłącznie do HAL i jest
+raportowany w `catalogConflicts`. Gdy HAL wybierze **inną** kopię pluginu, który aplikacja też osadza jako
+`SHARED`, `OwnershipCoordinator` (działa, dopóki klient jest otwarty, a katalog HAL jest wiarygodny: połączenie,
+autoryzacja) każe lokalnej instancji zwolnić sprzęt; plugin, którego HAL w ogóle nie
+wymienia, zostaje bez zmian. Pełna tabela decyzyjna jest w KDoc `HybridRouter`.
+
+**Zwolnienie sprzętu przed wysłaniem komendy.** Przed przekazaniem operacji do HAL silnik czeka,
+aż lokalna kopia zakończy rozpoczęte polecenia i pomyślnie wykona `dispose()`. Flaga `ownershipReleased`
+oznacza początek zwalniania. Jeśli proces już trwa, silnik czeka na jego wynik. Gdy HAL ma aktywną
+dzierżawę `REMOTE` na tej samej instancji, host pozostawia ją działającą.
+
+Nieudane zwolnienie lub odzyskanie instancji przerywa wysyłkę (`ownership_release_failed`).
+Przekroczenie limitu oczekiwania zwraca `timeout`. Każde oczekiwanie na zwolnienie i samo wykonanie
+mają osobny limit `commandTimeoutMs`. Silnik ponownie sprawdza sesję i token po oczekiwaniu.
+Mechanizm obejmuje komendy wysyłane przez tego klienta. Nie kontroluje niezależnego uruchomienia
+HAL, innych aplikacji offline ani wcześniejszych wersji kontraktu pluginu.
+
+Wywołanie lokalne, któremu własna kopia ustąpiła *po* decyzji routera (katalog był jeszcze nieaktualny), a *przed*
+jego startem — host odpowiada kodem `ownership_released` (`HalErrors.OWNERSHIP_RELEASED`), nic się nie wykonało —
+`HalEngine` rozstrzyga jeszcze raz na bieżącym stanie: jeśli router kieruje już do HAL (katalog dogonił zmianę),
+polecenie idzie do HAL (z bramką zwolnienia jak zwykle); jeśli nadal lokalnie, błąd wraca do wywołującego. Inne
+błędy lokalne nie są powtarzane. Jeżeli sam plugin zwróci `ownership_released`, host zamienia go na
+`plugin_error`, ponieważ polecenie mogło już wywołać skutek fizyczny. Bez tego wywołanie przegrywające wyścig z `OwnershipCoordinator` kończyłoby się
+błędem mimo że HAL ma działającą kopię.
+
+## AIDL v2
+
+Kontrakt (`IHalService.getProtocolVersion()` = 2, `openSession`, jednokierunkowe wywołania
+`IHalSession` z `requestId`, `IHalCallback`) i `HalPayload` (do 64 KiB w transakcji, powyżej
+strumieniem) opisuje [`protocol-aidl.md`](protocol-aidl.md). Klient obsługuje wyłącznie v2; zgodności
+z v1 nie ma. Sesje są niezależne — każdy `HalClient` ma własną tożsamość, token i subskrypcje.
+
+## Aplikacja przykładowa
+
+[`clients/android/example`](../../clients/android/example/README.md) (moduł `:clients:android:example`)
+pokazuje tryby Remote, Standalone i Hybrid, token, katalog scalony, konsolę poleceń, monitor zdarzeń,
+wybór providera, dziennik zmian oraz przykład w Javie. Opis ról i budowania znajduje się w jej README.

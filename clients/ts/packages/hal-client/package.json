@@ -35,6 +35,16 @@
         "types": "./dist/ws.d.cts",
         "default": "./dist/ws.cjs"
       }
+    },
+    "./web": {
+      "import": {
+        "types": "./dist/web.d.ts",
+        "default": "./dist/web.js"
+      },
+      "require": {
+        "types": "./dist/web.d.cts",
+        "default": "./dist/web.cjs"
+      }
     }
   },
   "files": [

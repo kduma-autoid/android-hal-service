@@ -615,6 +615,7 @@ Uruchomienie: `./gradlew :service:hal-service:test`
 7. **Capabilities musza byc unikalne** -- ta sama capability nie moze byc w dwoch pluginach
 8. **Konstruktor pluginu:** Vendor-specific pluginy MUSZA miec konstruktor z opcjonalnym `Context` parametrem: `(appContext: Context? = null)`. `tryRegisterPlugin()` uzywa refleksji -- probuje najpierw konstruktor `(Context)`, potem bezargumentowy. Bundle serwisy przekazuja `applicationContext` wprost. Definery interfejsu moga miec bezargumentowy konstruktor (nie potrzebuja `Context`)
 9. **Kazdy plugin-lib MUSI zalezec od `:service:hal-contract`**
+10. **Nie zwracaj zarezerwowanych kodow autoryzacji:** `unauthorized` / `ErrorType.UNAUTHORIZED` nalezy do kontroli tokenu w HAL. Klient na jego widok odnawia token i wykonuje komende drugi raz, wiec HAL zamienia taki wynik pluginu na `plugin_error` (HTTP 500). Do odmowy uzywaj `CommandResult.forbidden(...)` (brak uprawnienia) albo `badRequest`/`internalError`. Patrz [plugin-contract.md](plugin-contract.md#kody-błędów-zarezerwowane-dla-hal)
 
 ---
 

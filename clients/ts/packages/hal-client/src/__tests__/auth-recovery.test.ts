@@ -86,6 +86,22 @@ describe('auth recovery', () => {
     expect(commands.execute).toHaveBeenCalledTimes(2);
   });
 
+  it('plugin_error (a plugin that ran and answered unauthorized) is never retried and keeps the token', async () => {
+    // A HAL that carries the remap turns a plugin's own `unauthorized` into `plugin_error`; the command already
+    // executed, so a second execute would repeat its physical effect.
+    const { client, auth, commands, states } = setup({ serviceKey: 'key' });
+    await client.requestToken();
+    commands.execute.mockRejectedValue(new HalError('plugin_error', "plugin returned 'unauthorized': x", 500));
+
+    await expect(client.execute('x.y')).rejects.toMatchObject({ code: 'plugin_error' });
+
+    expect(commands.execute).toHaveBeenCalledTimes(1);
+    expect(auth.requestToken).toHaveBeenCalledTimes(1);
+    expect(client.token).toBe('t1');
+    expect(client.authState).toBe('authenticated');
+    expect(states).toEqual(['authenticated']);
+  });
+
   it('calls a service-key function for every token request', async () => {
     let n = 0;
     const serviceKey = vi.fn(async () => `jwt-${++n}`);
@@ -208,6 +224,17 @@ describe('auth recovery over HTTP', () => {
     await expect(client.execute('system.ping')).resolves.toEqual({ pong: true });
     expect(requests.map((r) => r.url.replace('http://hal', ''))).toEqual(['/api/token', '/api/execute', '/api/token', '/api/execute']);
     expect(requests[3].headers.Authorization).toBe('Bearer h2');
+  });
+
+  it('a 500 plugin_error is neither renewed nor retried: exactly one execute request', async () => {
+    const { client, responses, requests } = httpClient({ serviceKey: 'key' });
+    responses.push({ status: 200, body: { token: 'h1', permissions: ['*'], expires_at: Date.now() + 3_600_000 } });
+    await client.requestToken();
+
+    responses.push({ status: 500, body: { error: 'plugin_error', message: "plugin returned 'unauthorized': x" } });
+    await expect(client.execute('printer.print')).rejects.toMatchObject({ code: 'plugin_error' });
+    expect(requests.map((r) => r.url.replace('http://hal', ''))).toEqual(['/api/token', '/api/execute']);
+    expect(client.authState).toBe('authenticated');
   });
 
   it('a 401 without a service key ends in expired', async () => {

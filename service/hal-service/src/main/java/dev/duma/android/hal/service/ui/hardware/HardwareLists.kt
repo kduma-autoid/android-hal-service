@@ -261,7 +261,11 @@ fun PluginRow(item: PluginListItem, selected: Boolean, inset: Boolean, onClick: 
         if (item.errorNotices > 0) append(", ").append(pluralStringResource(R.plurals.hw_notice_errors, item.errorNotices, item.errorNotices))
         if (item.warningNotices > 0) append(", ").append(pluralStringResource(R.plurals.hw_notice_warnings, item.warningNotices, item.warningNotices))
     }
-    val kindCd = stringResource(if (item.source == SourceKind.External) R.string.hw_plugin_external_cd else R.string.hw_plugin_builtin_cd)
+    val kindCd = stringResource(when (item.source) {
+        SourceKind.External -> R.string.hw_plugin_external_cd
+        SourceKind.AppEmbedded -> R.string.hw_plugin_app_embedded_cd
+        else -> R.string.hw_plugin_builtin_cd
+    })
     ListItem(
         modifier = rowModifier(selected, inset)
             .clickable(onClickLabel = stringResource(R.string.hw_open_plugin_details), onClick = onClick)
@@ -270,7 +274,7 @@ fun PluginRow(item: PluginListItem, selected: Boolean, inset: Boolean, onClick: 
         leadingContent = {
             Box(Modifier.semantics { contentDescription = kindCd }) {
                 IconCircle(
-                    if (item.source == SourceKind.External) Icons.Outlined.Extension else Icons.Outlined.Memory,
+                    if (item.source == SourceKind.External || item.source == SourceKind.AppEmbedded) Icons.Outlined.Extension else Icons.Outlined.Memory,
                     container = if (muted) MaterialTheme.colorScheme.surfaceContainerHigh else MaterialTheme.colorScheme.secondaryContainer,
                     content = if (muted) subColor else MaterialTheme.colorScheme.onSecondaryContainer,
                 )

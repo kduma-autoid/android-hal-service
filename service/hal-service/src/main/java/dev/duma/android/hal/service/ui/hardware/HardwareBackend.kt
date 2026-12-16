@@ -20,4 +20,7 @@ interface HardwareBackend {
 
     /** Moves a provider one step up (-1) or down (+1) among the supported ones. */
     fun moveProvider(interfaceId: String, pluginId: String, delta: Int)
+
+    /** Pins [pluginId] to one implementation, or back to automatic selection. The registry decides what that means. */
+    fun setImplementation(pluginId: String, choice: ImplementationChoice)
 }

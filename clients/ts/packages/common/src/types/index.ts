@@ -11,7 +11,7 @@ export {
   TOKEN_DENIAL_CODES,
 } from './error.js';
 export type { HalEvent, EventMeta, EventHandler, EventSubscription } from './event.js';
-export type { ExecuteRequest, ExecuteResponse, CommandMeta, ExecuteOptions } from './command.js';
+export type { ExecuteRequest, ExecuteResponse, CommandMeta, AbortSignalLike, ExecuteOptions } from './command.js';
 export type {
   DescribeOptions,
   DescribeResponse,
@@ -22,9 +22,19 @@ export type {
   InterfaceDescriptor,
   InterfaceFeature,
   InterfaceProvider,
+  CatalogConflict,
+  CatalogRemoteError,
 } from './describe.js';
 export { allMethods, allEvents, isInterfaceDefinerOnly, PROVIDER_SELECTOR, methodForProvider } from './describe.js';
-export type { StatusResponse, PluginStatus, TransportStatus } from './status.js';
+export type {
+  StatusResponse,
+  PluginStatus,
+  TransportStatus,
+  LocalStatus,
+  LocalPluginStatus,
+  OfflineStatusResponse,
+} from './status.js';
+export { isOfflineStatus } from './status.js';
 export type { HealthResponse } from './health.js';
 export type {
   LightColor,

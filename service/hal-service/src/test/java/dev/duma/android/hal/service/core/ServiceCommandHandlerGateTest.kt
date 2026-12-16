@@ -3,6 +3,7 @@ package dev.duma.android.hal.service.core
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.duma.android.hal.contract.CommandResult
+import dev.duma.android.hal.contract.EventDescriptor
 import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.HalPluginEventCallback
 import dev.duma.android.hal.contract.InterfaceBinding
@@ -41,6 +42,80 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ServiceCommandHandlerGateTest {
+    @Test
+    fun reviewDescribeMustNotGrantExperimentalAccessAcrossPermissions() = runTest {
+        val contract = InterfaceContract(
+            interfaceId = "combo",
+            methods = listOf(
+                MethodDescriptor("combo.read", "read", "read", exampleParameters = "{}", exampleOutput = "{}", experimental = true),
+                MethodDescriptor("combo.write", "write", "write", exampleParameters = "{}", exampleOutput = "{}", experimental = true)
+            )
+        )
+        val handler = handlerFor("read,write,read.experimental") {
+            it.registerBuiltIn(FakeDefiner(contract))
+            it.registerBuiltIn(FakeProvider("test.combo", listOf("combo")))
+        }
+        val rejected = handler.execute("t", "combo.write", "{}", caller) as CommandResult.Failure
+        assertEquals("forbidden", rejected.code)
+        val body = (handler.execute("t", "system.describe", "{}", caller) as CommandResult.Success).body!!
+        val iface = Json.parseToJsonElement(body).jsonObject["interfaces"]!!.jsonArray
+            .single { it.jsonObject["interfaceId"]!!.jsonPrimitive.content == "combo" }
+        val names = iface.jsonObject["methods"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content }
+        assertEquals(listOf("combo.read"), names)
+    }
+
+    @Test
+    fun `native experimental access is scoped to the operation even on a fully experimental plugin`() = runTest {
+        for (wholePlugin in listOf(false, true)) {
+            val plugin = object : HalPlugin by FakeProvider("dual", emptyList()) {
+                override fun getCapabilities() = listOf("read", "write")
+                override fun getDescriptor() = PluginDescriptor.withFlatLists(
+                    pluginId, "Dual", version, experimental = wholePlugin, capabilities = getCapabilities(),
+                    methods = getCapabilities().map {
+                        MethodDescriptor("$it.run", it, it, experimental = !wholePlugin, exampleParameters = "{}", exampleOutput = "{}")
+                    },
+                    events = getCapabilities().map {
+                        EventDescriptor("$it.done", it, it, experimental = !wholePlugin, exampleEvent = "{}")
+                    }
+                )
+            }
+            val handler = handlerFor("read,write,read.experimental") { it.registerBuiltIn(plugin) }
+            suspend fun group(params: String) = Json.parseToJsonElement(
+                (handler.execute("t", "system.describe", params, caller) as CommandResult.Success).body!!
+            ).jsonObject["plugins"]!!.jsonArray.single().jsonObject["groups"]!!.jsonArray.single().jsonObject
+
+            assertTrue(handler.execute("t", "read.run", "{}", caller) is CommandResult.Success)
+            assertEquals("forbidden", (handler.execute("t", "write.run", "{}", caller) as CommandResult.Failure).code)
+            val visible = group("{}")
+            val all = group("""{"withExperimental":true}""")
+            for ((kind, name) in mapOf("methods" to "read.run", "events" to "read.done")) {
+                assertEquals(name, visible[kind]!!.jsonArray.single().jsonObject["name"]!!.jsonPrimitive.content)
+                assertEquals(listOf("true", "false"), all[kind]!!.jsonArray.map { it.jsonObject["experimentalActive"]!!.jsonPrimitive.content })
+            }
+        }
+    }
+
+    @Test
+    fun `experimental contract honors individual method grants without widening a pin`() = runTest {
+        val contract = InterfaceContract(
+            interfaceId = "duplex", experimental = true,
+            methods = listOf("read", "write").map {
+                MethodDescriptor("duplex.$it", it, "duplex", exampleParameters = "{}", exampleOutput = "{}")
+            }
+        )
+        val handler = handlerFor("duplex,duplex.read.experimental") {
+            it.registerBuiltIn(FakeDefiner(contract))
+            it.registerBuiltIn(FakeProvider("dual", listOf("duplex")))
+        }
+        val body = (handler.execute("t", "system.describe", "{}", caller) as CommandResult.Success).body!!
+        val methods = Json.parseToJsonElement(body).jsonObject["interfaces"]!!.jsonArray.single().jsonObject["methods"]!!.jsonArray
+        assertEquals("duplex.read", methods.single().jsonObject["name"]!!.jsonPrimitive.content)
+        assertEquals("true", methods.single().jsonObject["experimentalActive"]!!.jsonPrimitive.content)
+        assertTrue(handler.execute("t", "duplex.read", "{}", caller) is CommandResult.Success)
+        for (name in listOf("duplex.read@dual", "duplex.write")) {
+            assertEquals("forbidden", (handler.execute("t", name, "{}", caller) as CommandResult.Failure).code)
+        }
+    }
 
     private val caller = CallerContext(transport = "test")
 
@@ -209,6 +284,52 @@ class ServiceCommandHandlerGateTest {
         assertTrue(allowed is CommandResult.Success)
     }
 
+    // --- a plugin's own `unauthorized` ---
+
+    /** Native plugin that counts its executions and answers [reply]. */
+    private class AuthProbe(var reply: CommandResult) : HalPlugin {
+        var executions = 0
+        override val pluginId = "probe.dev"
+        override val version = 1
+        override fun isSupported() = true
+        override fun getCapabilities() = listOf(pluginId)
+        override fun getDescriptor() = PluginDescriptor.withFlatLists(
+            pluginId = pluginId, name = pluginId, version = version, capabilities = listOf(pluginId),
+            methods = listOf(MethodDescriptor("probe.dev.go", "go", pluginId, exampleParameters = "{}", exampleOutput = "{}"))
+        )
+        override fun initialize(pluginContext: PluginContext) {}
+        override suspend fun execute(method: String, params: String): CommandResult {
+            executions++
+            return reply
+        }
+        override fun setEventCallback(callback: HalPluginEventCallback?) {}
+    }
+
+    @Test
+    fun `a plugin returning unauthorized is plugin_error while an invalid token stays unauthorized`() = runTest {
+        val probe = AuthProbe(CommandResult.unauthorized("plugin says no"))
+        val valid = handlerFor("probe.dev") { it.registerBuiltIn(probe) }
+        val r = valid.execute("t", "probe.dev.go", "{}", caller) as CommandResult.Failure
+        assertEquals("plugin_error", r.code)
+        assertEquals(CommandResult.ErrorType.INTERNAL, r.type)
+        assertTrue(r.message.contains("plugin says no"))
+        assertEquals(1, probe.executions)
+
+        // The genuine rejection happens before dispatch: the plugin is never reached.
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val registry = PluginRegistry().also { it.registerBuiltIn(probe) }
+        val tokenManager = mockk<TokenManager>()
+        coEvery { tokenManager.validateToken(any(), any()) } returns null
+        val rejecting = ServiceCommandHandler(
+            authManager = mockk<AuthManager>(relaxed = true), tokenManager = tokenManager, pluginRegistry = registry,
+            transportRegistry = TransportRegistry(), experimentalConfig = ExperimentalConfig(context)
+        )
+        val denied = rejecting.execute("bad", "probe.dev.go", "{}", caller) as CommandResult.Failure
+        assertEquals("unauthorized", denied.code)
+        assertEquals(CommandResult.ErrorType.UNAUTHORIZED, denied.type)
+        assertEquals(1, probe.executions)
+    }
+
     // --- interface configuration gate ---
 
     @Test
@@ -268,6 +389,22 @@ class ServiceCommandHandlerGateTest {
             val definer = plugins.single { it["pluginId"]!!.jsonPrimitive.content == "interface.light" }
             assertEquals(listOf("light"), definer["definesInterfaces"]!!.jsonArray.map { it.jsonPrimitive.content })
         }
+    }
+
+    @Test
+    fun `status and describe name the active implementation`() = runTest {
+        val handler = handlerFor("*")
+        val status = Json.parseToJsonElement(
+            (handler.execute("t", "system.status", "{}", caller) as CommandResult.Success).body!!
+        ).jsonObject["plugins"]!!.jsonObject["interface.light"]!!.jsonObject["implementation"]!!.jsonObject
+        assertEquals("built_in", status["source"]!!.jsonPrimitive.content)
+        assertTrue(status["sourceId"]!!.jsonPrimitive.content.startsWith("builtin:"))
+        assertFalse(status.containsKey("packageName"))
+
+        val described = Json.parseToJsonElement(
+            (handler.execute("t", "system.describe", "{}", caller) as CommandResult.Success).body!!
+        ).jsonObject["plugins"]!!.jsonArray.map { it.jsonObject }.single { it["pluginId"]!!.jsonPrimitive.content == "interface.light" }
+        assertEquals("built_in", described["implementation"]!!.jsonObject["source"]!!.jsonPrimitive.content)
     }
 
     // --- a token with no permissions ---

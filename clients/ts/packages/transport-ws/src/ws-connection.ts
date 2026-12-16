@@ -129,6 +129,14 @@ export class WsConnection implements IConnectable {
     this.logger = options.logger;
   }
 
+  /**
+   * Identity of the current socket attempt: changes whenever a socket is opened or abandoned. Lets a
+   * session hook ignore the late outcome of a superseded socket.
+   */
+  get socketGeneration(): number {
+    return this.generation;
+  }
+
   get connectionState(): ConnectionState {
     return this._connectionState;
   }

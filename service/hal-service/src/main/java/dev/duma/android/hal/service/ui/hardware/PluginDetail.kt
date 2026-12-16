@@ -201,11 +201,16 @@ private fun PluginOverview(ui: PluginDetailUi, callbacks: HardwareCallbacks, onS
                 }
             }
         }
+        ui.implementation?.let { impl ->
+            item(key = "impl") { ImplementationSection(ui.id, impl, callbacks.onImplementation) }
+        }
         item(key = "about-h") { SectionHeader(stringResource(R.string.hw_about_title), top = 24.dp) }
         item(key = "source") {
             LabeledValue(stringResource(R.string.hw_about_source)) {
-                if (ui.source == SourceKind.External) {
-                    Text(stringResource(R.string.hw_about_external_app), style = MaterialTheme.typography.bodyLarge)
+                if (ui.source == SourceKind.External || ui.source == SourceKind.AppEmbedded) {
+                    Text(
+                        stringResource(if (ui.source == SourceKind.AppEmbedded) R.string.hw_about_embedded_app else R.string.hw_about_external_app),
+                        style = MaterialTheme.typography.bodyLarge)
                     ui.packageName?.let { Text(it, style = HalType.monoBody) }
                 } else {
                     Text(sourceText(ui.source), style = MaterialTheme.typography.bodyLarge)

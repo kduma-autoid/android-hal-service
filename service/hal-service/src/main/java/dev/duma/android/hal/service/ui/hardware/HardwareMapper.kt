@@ -14,6 +14,10 @@ import dev.duma.android.hal.service.config.ExperimentalConfig
 import dev.duma.android.hal.service.config.PluginSettingsConfig
 import dev.duma.android.hal.service.plugin.BundleBindState
 import dev.duma.android.hal.service.plugin.BundleRecord
+import dev.duma.android.hal.routing.CandidateState
+import dev.duma.android.hal.routing.ImplementationSelector
+import dev.duma.android.hal.routing.PluginCandidate
+import dev.duma.android.hal.routing.PluginSource
 import dev.duma.android.hal.service.plugin.PluginRegistry
 import dev.duma.android.hal.service.ui.components.EventDocUi
 import dev.duma.android.hal.service.ui.components.MethodDocUi
@@ -180,6 +184,7 @@ class HardwareMapper(
                 description = d.description,
                 notices = notices,
                 setupCodes = setupCodes,
+                implementation = reg.getPluginSlot(id)?.let(::implementation),
             ),
         )
     }
@@ -263,6 +268,10 @@ class HardwareMapper(
         reg.setInterfaceOrder(interfaceId, order + all.filter { !it.supported }.map { it.pluginId })
     }
 
+    override fun setImplementation(pluginId: String, choice: ImplementationChoice) {
+        registry()?.setPreferredImplementation(pluginId, (choice as? ImplementationChoice.Specific)?.sourceId)
+    }
+
     // ------------------------------------------------------------------ helpers
 
     /** One read of the registry's descriptor and state sets, shared by everything a call maps. */
@@ -289,11 +298,7 @@ class HardwareMapper(
     private fun interfaceName(reg: PluginRegistry, facts: Facts, interfaceId: String, fallbackDefiner: String? = null) =
         namer.name(interfaceId, facts.definerName(interfaceId) ?: fallbackDefiner)
 
-    private fun sourceOf(reg: PluginRegistry, pluginId: String) = when (reg.getPluginInfo(pluginId)?.source) {
-        PluginRegistry.PluginSource.BUILT_IN -> SourceKind.BuiltIn
-        PluginRegistry.PluginSource.EXTERNAL -> SourceKind.External
-        null -> SourceKind.Unknown
-    }
+    private fun sourceOf(reg: PluginRegistry, pluginId: String) = kindOf(reg.getPluginInfo(pluginId)?.source)
 
     private fun methodItem(m: MethodDescriptor, group: String, wholeExperimental: Boolean, prefix: String, needs: String? = null) =
         MethodItem(
@@ -312,6 +317,79 @@ class HardwareMapper(
         )
 
     companion object {
+        fun kindOf(source: PluginSource?) = when (source) {
+            PluginSource.BUILT_IN -> SourceKind.BuiltIn
+            PluginSource.EXTERNAL -> SourceKind.External
+            PluginSource.APP_EMBEDDED -> SourceKind.AppEmbedded
+            null -> SourceKind.Unknown
+        }
+
+        /**
+         * The "Implementation source" section of one slot. Null while there is nothing to choose or explain:
+         * a single candidate that is serving. A lone candidate that is not serving, failed or unsupported
+         * still gets the section, because it is the only place that says why the plugin does not work.
+         * Usable candidates come in the selector's order, the others after them.
+         */
+        fun implementation(view: PluginRegistry.PluginSlotView): ImplementationUi? {
+            val slot = view.slot
+            val only = slot.candidates.singleOrNull()
+            if (only != null && only.sourceId == slot.activeSourceId && slot.preferredSourceId.let { it == null || it == only.sourceId } && only.state != CandidateState.FAILED && only.state != CandidateState.UNSUPPORTED) return null
+            val ranked = view.selection.ranking
+            val rankedIds = ranked.mapTo(HashSet()) { it.sourceId }
+            val ordered = ranked + slot.candidates.filter { it.sourceId !in rankedIds }
+            val real = ordered.map { it.toUi(it.sourceId == slot.activeSourceId) }
+            // A pin whose source is gone (app uninstalled) is kept by the registry; show it, so the radio group
+            // always has the selected row it reports.
+            val pinned = slot.preferredSourceId
+            val candidates = if (pinned != null && real.none { it.sourceId == pinned }) real + missing(pinned) else real
+            val automatic = ImplementationSelector.select(slot.candidates, null).winner
+            val active = candidates.firstOrNull { it.active }
+            return ImplementationUi(
+                choice = slot.preferredSourceId?.let { ImplementationChoice.Specific(it) } ?: ImplementationChoice.Automatic,
+                candidates = candidates,
+                reason = view.selection.reason,
+                automaticName = automatic?.displayName(),
+                automaticBuiltIn = automatic?.source == PluginSource.BUILT_IN,
+                preferredUnavailable = view.selection.preferredUnavailable,
+                activeName = active?.name,
+                activeBuiltIn = active?.source == SourceKind.BuiltIn,
+            )
+        }
+
+        /** What the UI calls a candidate: its app label, else its package, else the raw sourceId. */
+        private fun PluginCandidate.displayName() = label?.takeIf { it.isNotBlank() } ?: packageName ?: sourceId
+
+        /** The pinned source is not a candidate any more; its sourceId is `package/class`, so the package names it. */
+        private fun missing(sourceId: String) = ImplementationCandidateUi(
+            sourceId = sourceId,
+            name = sourceId.substringBefore('/').ifEmpty { sourceId },
+            source = SourceKind.Unknown,
+            packageName = null,
+            version = "",
+            active = false,
+            state = ImplementationState.Missing,
+        )
+
+        private fun PluginCandidate.toUi(active: Boolean) = ImplementationCandidateUi(
+            sourceId = sourceId,
+            name = if (source == PluginSource.BUILT_IN) null else displayName(),
+            source = kindOf(source),
+            packageName = packageName.takeIf { source != PluginSource.BUILT_IN },
+            version = buildVersionName?.takeIf { it.isNotBlank() } ?: pluginVersion.toString(),
+            active = active,
+            state = when {
+                state == CandidateState.FAILED -> ImplementationState.Failed
+                state == CandidateState.UNSUPPORTED || !supported -> ImplementationState.Unsupported
+                !contractCompatible -> ImplementationState.ContractIncompatible
+                !connectable || state == CandidateState.REMOVED -> ImplementationState.NotConnected
+                state == CandidateState.DISCOVERED || state == CandidateState.INSPECTING -> ImplementationState.Inspecting
+                state == CandidateState.ACTIVATING -> ImplementationState.Connecting
+                state == CandidateState.STANDBY -> ImplementationState.Standby
+                else -> ImplementationState.Ready
+            },
+            error = lastError.takeIf { state == CandidateState.FAILED },
+        )
+
         /**
          * Groups per-service records into one row per app. [BundleAppUi.problemServices] counts the services in
          * a problem state (Failed, Disconnected, NoPlugin). When only some services have a problem the app's
@@ -352,6 +430,7 @@ class HardwareMapper(
             BundleBindState.NoPlugin -> BundleAppState.NoPlugin
             BundleBindState.Detected -> BundleAppState.Detected
             BundleBindState.Connected -> BundleAppState.Connected
+            BundleBindState.Standby -> BundleAppState.Standby
         }
 
         /** `sunmi.printer.print` under `sunmi.printer` -> `print`. A name outside the prefix stays whole. */

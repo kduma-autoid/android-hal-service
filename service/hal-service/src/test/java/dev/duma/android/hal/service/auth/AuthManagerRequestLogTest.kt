@@ -5,6 +5,9 @@ import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.cancelAndJoin
@@ -39,17 +42,21 @@ class AuthManagerRequestLogTest {
     private val caller = CallerContext(transport = "http", packageName = "com.acme", origin = null)
     private val token = TokenEntity(1, "secret-token", "app", "android", "printer", "user", 0, null, "com.acme", null, null)
 
+    /** Consent work runs here; tests that observe cancellation point it at the test scheduler. */
+    private var consentScope: CoroutineScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
     private fun manager(dialog: suspend (CallerContext, TokenRequest) -> GrantDecision) = AuthManager(
         tokenManager, verifier,
         showGrantDialog = dialog,
         requestLog = AccessRequestLog(dao) { time },
         grantChannel = { channel },
         clock = { time },
+        consentScope = consentScope,
     )
 
     private fun noExisting() {
         coEvery { tokenManager.findExistingToken(any(), any(), any(), any(), any(), any()) } returns null
-        coEvery { tokenManager.createToken(any(), any(), any(), any(), any(), any(), any()) } returns token
+        coEvery { tokenManager.findOrCreateToken(any(), any(), any(), any(), any(), any(), any()) } returns token
     }
 
     private val request = TokenRequest(serviceKey = null, clientId = "app", requestedPermissions = listOf("printer.print", "scale.read"))
@@ -90,6 +97,7 @@ class AuthManagerRequestLogTest {
     }
 
     @Test fun `a client that goes away is recorded as cancelled`() = runTest(UnconfinedTestDispatcher()) {
+        consentScope = backgroundScope
         noExisting()
         val never = CompletableDeferred<GrantDecision>()
         val job = async { manager { _, _ -> never.await() }.requestToken(request, caller) }
@@ -98,6 +106,7 @@ class AuthManagerRequestLogTest {
     }
 
     @Test fun `an answer is still recorded when the client cancels right after it`() = runTest(UnconfinedTestDispatcher()) {
+        consentScope = backgroundScope
         noExisting()
         dao.beforeInsert = { kotlinx.coroutines.yield() } // a suspension point where a cancelled caller would stop
         lateinit var job: kotlinx.coroutines.Job
@@ -107,6 +116,7 @@ class AuthManagerRequestLogTest {
             requestLog = AccessRequestLog(dao) { time },
             grantChannel = { job.cancel(); channel },
             clock = { time },
+            consentScope = consentScope,
         )
         job = async(start = kotlinx.coroutines.CoroutineStart.LAZY) { m.requestToken(request, caller) }
         job.start()

@@ -46,6 +46,13 @@ export class TokenManager {
   private _authState: AuthState;
   private authStateHandlers: AuthStateHandler[] = [];
   private expiryTimer: ReturnType<typeof setTimeout> | null = null;
+  private disposed = false;
+  /**
+   * The token a rejection-triggered renewal produced. If the service rejects that one too, renewing
+   * again would only chase a service that refuses everything we send (distinct tokens defeat the
+   * same-token loop guard): stop and let the app decide.
+   */
+  private renewedAfterRejection: string | null = null;
   private lastAutoRefresh: { at: number; rejectedToken: string | null } | null = null;
   /**
    * The service hands back the same token while it is still valid, so a renewal inside the store's
@@ -139,12 +146,16 @@ export class TokenManager {
     try {
       result = await this.authTransport.requestToken(fullRequest);
     } catch (error) {
-      if (error instanceof HalError && TOKEN_DENIAL_CODES.includes(error.code)) {
+      if (!this.disposed && error instanceof HalError && TOKEN_DENIAL_CODES.includes(error.code)) {
         this.setAuthState('denied');
       }
       throw error;
     }
 
+    // The client was disposed while the request was in flight: no store write, no propagation, no timer.
+    if (this.disposed) throw new HalError('cancelled', 'Token manager disposed');
+
+    this.renewedAfterRejection = null;
     this.confirmedUntil = result.token === previous && result.expiresAt !== undefined ? result.expiresAt : 0;
     this.tokenStore.setToken(result);
     this.propagateToken(result.token);
@@ -192,6 +203,7 @@ export class TokenManager {
    * cannot be renewed without the app.
    */
   async handleUnauthorized(rejectedToken: string | null): Promise<boolean> {
+    if (this.disposed) return false;
     const current = this.tokenStore.getToken();
     if (current !== null && current !== rejectedToken && this._authState === 'authenticated') {
       return true;
@@ -209,6 +221,12 @@ export class TokenManager {
       return false;
     }
 
+    // The token our own renewal produced was rejected as well: one renewal per rejection, no more.
+    if (rejectedToken !== null && rejectedToken === this.renewedAfterRejection) {
+      this.markExpired();
+      return false;
+    }
+
     // A renewal that the service rejects right away again (e.g. a binding that no longer matches)
     // would loop; stop and let the app decide.
     const last = this.lastAutoRefresh;
@@ -220,10 +238,21 @@ export class TokenManager {
 
     try {
       await this.renew();
+      if (this.disposed) return false;
+      this.renewedAfterRejection = this.tokenStore.getToken();
       return true;
     } catch {
       return false;
     }
+  }
+
+  /**
+   * The service accepted `token`. If it is the one a rejection-triggered renewal produced, it has
+   * proven itself: a later rejection (revocation after hours) earns its own automatic renewal again.
+   * A token rejected right away is never accepted, so the loop guard stays intact.
+   */
+  noteTokenAccepted(token: string | null): void {
+    if (token !== null && token === this.renewedAfterRejection) this.renewedAfterRejection = null;
   }
 
   getToken(): string | null {
@@ -250,8 +279,20 @@ export class TokenManager {
     this.setAuthState('unauthenticated');
   }
 
-  /** Stops timers; call when the client is disposed. */
+  /**
+   * Whether a token can be obtained without asking the user: a usable token is already held, or a
+   * service key lets us request one silently. Used for background token acquisition (hybrid
+   * subscriptions) — a consent dialog is never opened automatically.
+   */
+  canObtainTokenSilently(): boolean {
+    if (this.disposed) return false;
+    if (!this.tokenStore.isExpired() || Date.now() < this.confirmedUntil) return true;
+    return this.authTransport !== null && this.options.serviceKey !== undefined;
+  }
+
+  /** Stops timers and drops in-flight renewals' results; call when the client is disposed. */
   dispose(): void {
+    this.disposed = true;
     this.clearExpiryTimer();
     this.authStateHandlers = [];
   }
@@ -283,6 +324,7 @@ export class TokenManager {
    */
   private scheduleExpiryRenewal(result: TokenResult): void {
     this.clearExpiryTimer();
+    if (this.disposed) return;
     if (!this.canRenewAutomatically || this.options.serviceKey === undefined || result.expiresAt === undefined) return;
 
     const delay = Math.min(Math.max(result.expiresAt - Date.now() + 1000, 1000), MAX_TIMER_MS);
@@ -301,6 +343,7 @@ export class TokenManager {
 
   private markExpired(): void {
     this.clearExpiryTimer();
+    if (this.disposed) return;
     if (this._authState === 'expired') return;
     this.setAuthState('expired');
     this.options.onTokenExpired?.();

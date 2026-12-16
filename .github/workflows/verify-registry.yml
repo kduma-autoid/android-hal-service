@@ -1,0 +1,88 @@
+name: Verify Registry
+
+# Pre-switch gate (plan 16.2 / 18.5): do all required packages and their transitive dependencies resolve
+# from the Serverless Registry, and are the public ones reachable without credentials?
+# Run it after the migration (scripts/registry-migration) and before relying on the registry for releases.
+on:
+  workflow_dispatch:
+    inputs:
+      public:
+        description: 'Also verify the public host (hal-registry.duma.dev) without credentials'
+        type: boolean
+        default: false
+      version:
+        description: 'Maven version to verify (default: projectVersion from gradle.properties)'
+        required: false
+        type: string
+  workflow_call:
+
+env:
+  REGISTRY_URL: ${{ vars.REGISTRY_URL || 'https://registry.caston.pl' }}
+
+# Private checks read with the run's GitHub OIDC token (no stored read secret). The registry credential's gh entry for
+# this workflow is bound to `refs/heads/main` + `.github/workflows/verify-registry.yml` (scope read), so dispatch
+# it from `main`; from another branch the registry answers 401. If another workflow calls this one with `uses:`,
+# the OIDC claims are those of the CALLER run (its ref and workflow), which that workflow's own gh entry must cover.
+permissions:
+  contents: read
+  id-token: write   # GitHub OIDC token for the registry reads
+
+jobs:
+  verify-registry:
+    name: Verify packages resolve from the registry
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v6
+
+      - name: Verify private registry (authenticated)
+        run: |
+          args=()
+          if [[ -n "${VERSION}" ]]; then args+=(--version "${VERSION}"); fi
+          python3 scripts/registry/verify_registry.py all --auth oidc "${args[@]}"
+        env:
+          REGISTRY_OIDC_PROJECT: ${{ vars.REGISTRY_OIDC_PROJECT }}
+          VERSION: ${{ inputs.version }}
+
+      # Throwaway Gradle resolution with ONLY google + mavenCentral + the registry (no GitHub Packages):
+      # proves a consumer needs nothing else.
+      - name: Set up JDK 17
+        uses: actions/setup-java@v5
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v6
+
+      - name: Resolve the SDK in a clean Gradle project
+        # Fetches a fresh OIDC read token right before Gradle starts (ID tokens live only minutes).
+        run: scripts/registry/verify-gradle-resolution.sh
+        env:
+          REGISTRY_OIDC_PROJECT: ${{ vars.REGISTRY_OIDC_PROJECT }}
+
+      # Clean Expo and Capacitor consumers (npm, not pnpm) installing from the PUBLIC npm registry: no credentials.
+      - name: Set up Node.js
+        if: inputs.public
+        uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+
+      - name: Install the SDK in clean Expo and Capacitor projects (public npm, no credentials)
+        if: inputs.public
+        run: |
+          args=()
+          if [[ -n "${VERSION}" ]]; then args+=(--version "${VERSION}"); fi
+          scripts/registry/verify-npm-install.sh --registry https://hal-registry.duma.dev/npm/ "${args[@]}"
+        env:
+          VERSION: ${{ inputs.version }}
+
+      - name: Verify public host (no credentials)
+        if: inputs.public
+        run: |
+          args=()
+          if [[ -n "${VERSION}" ]]; then args+=(--version "${VERSION}"); fi
+          python3 scripts/registry/verify_registry.py all --public "${args[@]}"
+        env:
+          VERSION: ${{ inputs.version }}

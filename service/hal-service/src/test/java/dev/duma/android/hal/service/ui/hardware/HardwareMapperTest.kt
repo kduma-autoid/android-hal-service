@@ -9,12 +9,17 @@ import dev.duma.android.hal.contract.PluginSetting
 import dev.duma.android.hal.contract.SetupCode
 import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.definer
 import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.lightContract
+import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.SUNMI_PRINTER
+import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.implementationOf
 import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.printerContract
+import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.printerImplementations
+import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.sourceIdOf
 import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.printerProvider
 import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.printerWith5Providers
 import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.scaleContract
 import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.scannerContract
 import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.ss2222
+import dev.duma.android.hal.routing.SelectionReason
 import dev.duma.android.hal.service.ui.state.InterfaceHint
 import dev.duma.android.hal.service.ui.state.InterfaceHintKind
 import dev.duma.android.hal.service.ui.state.Severity
@@ -703,5 +708,133 @@ class HardwareMapperTest {
     @Test fun `no tracked apps leaves the lists as before`() {
         hw.builtIn(ss2222())
         assertTrue(hw.lists().plugins.apps.isEmpty())
+    }
+
+    // ------------------------------------------------------------------ implementation source
+
+    private val pos = sourceIdOf("com.example.pos", implementationOf(21, 21))
+    private val bundle = sourceIdOf("com.sunmi.bundle", implementationOf(19, 19))
+    private val warehouse = sourceIdOf("com.example.warehouse", implementationOf(18, 18))
+    private val builtIn = "builtin:" + FakePlugin::class.java.name
+
+    private fun impl() = hw.plugin(SUNMI_PRINTER).implementation
+
+    @Test fun `several candidates list the usable ones in selector order with the active one marked`() {
+        hw.printerImplementations()
+        val impl = impl()!!
+        assertEquals(listOf(pos, bundle, warehouse, builtIn), impl.candidates.map { it.sourceId })
+        assertEquals(listOf(true, false, false, false), impl.candidates.map { it.active })
+        assertEquals(
+            listOf(SourceKind.AppEmbedded, SourceKind.External, SourceKind.AppEmbedded, SourceKind.BuiltIn),
+            impl.candidates.map { it.source },
+        )
+        assertEquals(listOf("21", "19", "18", "17"), impl.candidates.map { it.version })
+        assertEquals(listOf("com.example.pos", "com.sunmi.bundle", "com.example.warehouse", null), impl.candidates.map { it.packageName })
+        assertNull("the built-in implementation is named by the UI", impl.candidates.last().name)
+        assertEquals(
+            listOf(ImplementationState.Ready, ImplementationState.Standby, ImplementationState.Standby, ImplementationState.Standby),
+            impl.candidates.map { it.state },
+        )
+        assertEquals(ImplementationChoice.Automatic, impl.choice)
+        assertEquals(SelectionReason.NEWEST_BUILD, impl.reason)
+        assertEquals("com.example.pos", impl.automaticName)
+        assertFalse(impl.preferredUnavailable)
+        assertFalse(impl.hasIneligible)
+    }
+
+    @Test fun `the active implementation sets the plugin's source in the list and the detail`() {
+        hw.printerImplementations()
+        assertEquals(SourceKind.AppEmbedded, item(SUNMI_PRINTER).source)
+        assertEquals(SourceKind.AppEmbedded, hw.plugin(SUNMI_PRINTER).source)
+        assertEquals("com.example.pos", hw.plugin(SUNMI_PRINTER).packageName)
+    }
+
+    @Test fun `a preference is a specific choice that decides the active one`() {
+        hw.printerImplementations()
+        hw.mapper.setImplementation(SUNMI_PRINTER, ImplementationChoice.Specific(builtIn))
+        val impl = impl()!!
+        assertEquals(ImplementationChoice.Specific(builtIn), impl.choice)
+        assertEquals(builtIn, impl.candidates.first().sourceId)
+        assertTrue(impl.candidates.first().active)
+        assertEquals(SelectionReason.PREFERRED, impl.reason)
+        assertTrue(impl.activeBuiltIn)
+        // Automatic still says what it would pick.
+        assertEquals("com.example.pos", impl.automaticName)
+        assertFalse(impl.preferredUnavailable)
+
+        hw.mapper.setImplementation(SUNMI_PRINTER, ImplementationChoice.Automatic)
+        assertEquals(ImplementationChoice.Automatic, impl()!!.choice)
+        assertEquals(SelectionReason.NEWEST_BUILD, impl()!!.reason)
+    }
+
+    @Test fun `a preferred implementation that cannot serve raises the banner flag and names the fallback`() {
+        val bundlePlugin = implementationOf(19, 19)
+        hw.builtIn(implementationOf(17, 17)).external(bundlePlugin, "com.sunmi.bundle")
+        hw.mapper.setImplementation(SUNMI_PRINTER, ImplementationChoice.Specific(bundle))
+        hw.registry.externalFailed(bundlePlugin, "binding died")
+
+        val impl = impl()!!
+        assertTrue(impl.preferredUnavailable)
+        assertEquals(ImplementationChoice.Specific(bundle), impl.choice)
+        assertTrue(impl.activeBuiltIn)
+        assertTrue(impl.hasIneligible)
+        // The pin is kept and still selectable, listed after the usable ones.
+        assertEquals(listOf(builtIn, bundle), impl.candidates.map { it.sourceId })
+    }
+
+    @Test fun `a failed candidate shows its error and is not active`() {
+        val bundlePlugin = implementationOf(19, 19)
+        hw.builtIn(implementationOf(17, 17)).external(bundlePlugin, "com.sunmi.bundle")
+        hw.registry.externalFailed(bundlePlugin, "binding died")
+
+        val failed = impl()!!.candidates.single { it.sourceId == bundle }
+        assertEquals(ImplementationState.Failed, failed.state)
+        assertFalse(failed.active)
+        assertTrue(failed.error!!.contains("binding died"))
+        assertEquals(builtIn, impl()!!.candidates.first().sourceId)
+    }
+
+    @Test fun `an unsupported candidate is listed after the usable ones`() {
+        hw.builtIn(implementationOf(17, 17)).external(FakePlugin(SUNMI_PRINTER, "Sunmi Printer", 30, groups = listOf(DescriptorGroup(methods = listOf(method("$SUNMI_PRINTER.print")))), supported = false, buildCode = 30), "com.unsupported")
+        val impl = impl()!!
+        assertEquals(builtIn, impl.candidates.first().sourceId)
+        assertEquals(ImplementationState.Unsupported, impl.candidates.last().state)
+        assertTrue(impl.hasIneligible)
+    }
+
+    @Test fun `a single serving candidate has no section`() {
+        hw.builtIn(implementationOf(17, 17))
+        assertNull(impl())
+        hw.builtIn(ss2222())
+        assertNull(hw.plugin("sunmi.scanner.ss2222").implementation)
+    }
+
+    @Test fun `a pin whose source is gone stays as a selected Not installed row at the end`() {
+        val bundlePlugin = implementationOf(19, 19)
+        hw.builtIn(implementationOf(17, 17)).external(bundlePlugin, "com.sunmi.bundle")
+        hw.mapper.setImplementation(SUNMI_PRINTER, ImplementationChoice.Specific(bundle))
+        hw.registry.unregisterExternal(bundlePlugin)
+
+        val impl = impl()
+        // One candidate is left and serving, but the pin keeps the section alive.
+        val pinned = HardwareMapper.implementation(hw.registry.getPluginSlot(SUNMI_PRINTER)!!)!!
+        assertEquals(listOf(builtIn, bundle), pinned.candidates.map { it.sourceId })
+        val row = pinned.candidates.last()
+        assertEquals(ImplementationState.Missing, row.state)
+        assertEquals("com.sunmi.bundle", row.name)
+        assertEquals("", row.version)
+        assertEquals(ImplementationChoice.Specific(bundle), pinned.choice)
+        assertTrue(pinned.preferredUnavailable)
+        assertEquals(pinned, impl)
+    }
+
+    @Test fun `a lone candidate that failed still gets the section, to explain why`() {
+        val only = implementationOf(19, 19)
+        hw.external(only, "com.sunmi.bundle")
+        hw.registry.externalFailed(only, "binding died")
+        val impl = HardwareMapper.implementation(hw.registry.getPluginSlot(SUNMI_PRINTER)!!)!!
+        assertEquals(ImplementationState.Failed, impl.candidates.single().state)
+        assertEquals(SelectionReason.NONE, impl.reason)
+        assertNull(impl.automaticName)
     }
 }

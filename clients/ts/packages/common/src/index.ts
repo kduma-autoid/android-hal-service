@@ -13,6 +13,7 @@ export type {
   ExecuteRequest,
   ExecuteResponse,
   CommandMeta,
+  AbortSignalLike,
   ExecuteOptions,
   DescribeOptions,
   DescribeResponse,
@@ -23,9 +24,14 @@ export type {
   InterfaceDescriptor,
   InterfaceFeature,
   InterfaceProvider,
+  CatalogConflict,
+  CatalogRemoteError,
   StatusResponse,
   PluginStatus,
   TransportStatus,
+  LocalStatus,
+  LocalPluginStatus,
+  OfflineStatusResponse,
   HealthResponse,
   LightColor,
   FlashStep,
@@ -63,6 +69,7 @@ export {
   isInterfaceDefinerOnly,
   PROVIDER_SELECTOR,
   methodForProvider,
+  isOfflineStatus,
 } from './types/index.js';
 
 export { LIGHT_COLORS } from './types/index.js';

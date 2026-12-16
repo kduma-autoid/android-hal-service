@@ -1,0 +1,79 @@
+<resources>
+    <string name="app_name">HAL Example</string>
+    <string name="java_title">HAL Example (Java API)</string>
+
+    <string name="header_embeds">Embeds: %1$s</string>
+    <string name="header_package">Package: %1$s</string>
+
+    <string name="mode_title">Mode</string>
+    <string name="mode_remote">Remote</string>
+    <string name="mode_standalone">Standalone</string>
+    <string name="mode_hybrid">Hybrid</string>
+    <string name="mode_hint">Remote uses HAL Service only, Standalone uses only the plugins embedded in this app, Hybrid does both. Switching closes the previous client.</string>
+    <string name="mode_unavailable">Standalone needs embedded plugins; this build has none.</string>
+
+    <string name="conn_title">Connection and authorization</string>
+    <string name="conn_connection">Connection: %1$s</string>
+    <string name="conn_auth">Authorization: %1$s</string>
+    <string name="conn_none">no client</string>
+    <string name="token_request">Request token (demo)</string>
+    <string name="token_busy">Waiting for the consent dialog…</string>
+    <string name="token_granted">Token granted: %1$s</string>
+    <string name="token_none">No token yet. Standalone needs none; Remote and Hybrid need one for HAL.</string>
+    <string name="open_java">Open the Java example</string>
+
+    <string name="catalog_title">Plugins and providers</string>
+    <string name="catalog_refresh">Refresh</string>
+    <string name="catalog_online">Merged catalog: HAL online</string>
+    <string name="catalog_offline">Merged catalog: HAL offline (local plugins only)</string>
+    <string name="catalog_empty">No catalog yet.</string>
+    <string name="plugins_title">Plugins</string>
+    <string name="plugin_local_copy">has a copy in this app</string>
+    <string name="plugin_active">Active: %1$s</string>
+    <string name="plugin_active_none">Active implementation unknown</string>
+    <string name="interfaces_title">Interface providers</string>
+    <string name="provider_default">default</string>
+    <string name="provider_disabled">disabled</string>
+    <string name="provider_unavailable">unavailable</string>
+    <string name="provider_run">Run %1$s</string>
+    <string name="provider_hint">Pick a provider to run demo.echo@provider on exactly that one.</string>
+    <string name="conflicts_title">Conflicts (not advertised)</string>
+
+    <string name="console_title">Command console</string>
+    <string name="console_method">Method (or method@provider)</string>
+    <string name="console_params">Params (JSON)</string>
+    <string name="console_run">Run</string>
+    <string name="console_running">Running…</string>
+    <string name="console_rejected">Not sent: %1$s</string>
+    <string name="console_ok">%1$s succeeded</string>
+    <string name="console_failed">%1$s failed: %2$s (%3$s)</string>
+    <string name="console_body">Result: %1$s</string>
+    <string name="console_meta">provider=%1$s, sourceId=%2$s, executedLocally=%3$s</string>
+
+    <string name="monitor_title">Event monitor</string>
+    <string name="monitor_pattern">Event pattern</string>
+    <string name="monitor_start">Start</string>
+    <string name="monitor_stop">Stop</string>
+    <string name="monitor_clear">Clear</string>
+    <string name="monitor_running">Listening…</string>
+    <string name="monitor_empty">No events. Run demo.emit in the console while listening to demo.*.</string>
+    <string name="monitor_event">%1$s from %2$s: %3$s</string>
+
+    <string name="log_title">Provider change log</string>
+    <string name="log_empty">Nothing yet. Install or uninstall another copy of Alpha or the Beta bundle.</string>
+    <string name="log_clear">Clear</string>
+    <string name="subs_title">Event subscriptions</string>
+    <string name="subs_none">No active subscriptions</string>
+
+    <!-- Java screen -->
+    <string name="java_mode_remote">Remote</string>
+    <string name="java_mode_standalone">Standalone</string>
+    <string name="java_mode_hybrid">Hybrid</string>
+    <string name="java_request_token">Request token</string>
+    <string name="java_echo">demo.echo</string>
+    <string name="java_text_hint">Text for demo.echo</string>
+    <string name="java_emit">demo.emit</string>
+    <string name="java_listen">Listen to demo.*</string>
+    <string name="java_stop">Stop listening</string>
+    <string name="java_close">Close client</string>
+</resources>

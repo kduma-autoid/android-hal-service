@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!-- Installs the generated embedded plugins early; see HalBridgeInitProvider. -->
+        <provider
+            android:name="dev.duma.android.hal.client.bridge.HalBridgeInitProvider"
+            android:authorities="${applicationId}.dev.duma.hal.bridge.init"
+            android:exported="false"
+            android:initOrder="100" />
+    </application>
+
+</manifest>

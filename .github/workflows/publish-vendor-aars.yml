@@ -3,13 +3,18 @@ name: Publish Vendor AARs
 on:
   workflow_dispatch:
 
+env:
+  # Must equal the registry's PUBLIC_URL exactly (it is the OIDC token audience).
+  REGISTRY_URL: ${{ vars.REGISTRY_URL || 'https://registry.caston.pl' }}
+
 jobs:
   publish:
-    name: Publish vendor AARs to GitHub Packages
+    name: Publish vendor AARs to the Serverless Registry
     runs-on: ubuntu-latest
     timeout-minutes: 10
     permissions:
-      packages: write
+      contents: read
+      id-token: write   # GitHub OIDC token for `sreg --oidc`
 
     steps:
       - name: Checkout repository
@@ -24,14 +29,25 @@ jobs:
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
 
-      - name: Publish vendor AARs
-        id: publish
-        run: ./gradlew :vendor:publish --continue
-        continue-on-error: true
+      - name: Stage vendor AARs
+        run: ./gradlew :vendor:publishAllPublicationsToRegistryStagingRepository
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_ACTOR: ${{ github.actor }}
 
-      - name: Report publish result
-        if: steps.publish.outcome == 'failure'
-        run: echo "::warning::Vendor AAR publish step reported a failure (one or more versions may already exist in GitHub Packages, which is expected for unchanged AARs)."
+      - name: Install sreg
+        run: scripts/registry/install-sreg.sh
+
+      # A version that is already in the registry is skipped (vendor AARs are not bumped by releases);
+      # any other failure fails the workflow.
+      - name: Publish vendor AARs
+        run: scripts/registry/publish-maven.sh --auth oidc --skip-existing --group dev.duma.android.hal.vendor
+        env:
+          REGISTRY_OIDC_PROJECT: ${{ vars.REGISTRY_OIDC_PROJECT }}
+
+      # Reads with the job's GitHub OIDC token (the `refs/heads/main` + this workflow gh entry has read + publish);
+      # waits for registry propagation.
+      - name: Verify vendor AARs
+        run: python3 scripts/registry/verify_registry.py maven --auth oidc --staging build/registry-staging --group dev.duma.android.hal.vendor
+        env:
+          REGISTRY_OIDC_PROJECT: ${{ vars.REGISTRY_OIDC_PROJECT }}

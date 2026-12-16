@@ -1,0 +1,8 @@
+node_modules/
+.expo/
+dist/
+web-build/
+# `expo prebuild` output; regenerate with `pnpm prebuild:android`.
+/android/
+/ios/
+*.tsbuildinfo

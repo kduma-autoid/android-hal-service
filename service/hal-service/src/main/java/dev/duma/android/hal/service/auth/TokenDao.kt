@@ -3,6 +3,7 @@ package dev.duma.android.hal.service.auth
 import androidx.room.Dao
 import androidx.room.Insert
 import androidx.room.Query
+import androidx.room.Transaction
 import kotlinx.coroutines.flow.Flow
 
 /**
@@ -10,31 +11,45 @@ import kotlinx.coroutines.flow.Flow
  * creation, deletion, and cleanup of expired tokens.
  */
 @Dao
-interface TokenDao {
+abstract class TokenDao {
     @Query("SELECT * FROM tokens WHERE token = :token LIMIT 1")
-    suspend fun getByToken(token: String): TokenEntity?
+    abstract suspend fun getByToken(token: String): TokenEntity?
 
     @Query("SELECT * FROM tokens")
-    suspend fun getAll(): List<TokenEntity>
+    abstract suspend fun getAll(): List<TokenEntity>
 
     /** Every stored token, newest grant first, re-emitted whenever the table changes. */
     @Query("SELECT * FROM tokens ORDER BY grantedAt DESC, id DESC")
-    fun observeAll(): Flow<List<TokenEntity>>
+    abstract fun observeAll(): Flow<List<TokenEntity>>
 
     @Insert
-    suspend fun insert(entity: TokenEntity): Long
+    abstract suspend fun insert(entity: TokenEntity): Long
 
     @Query("DELETE FROM tokens WHERE token = :token")
-    suspend fun deleteByToken(token: String)
+    abstract suspend fun deleteByToken(token: String)
 
     @Query("DELETE FROM tokens WHERE clientId = :clientId")
-    suspend fun deleteByClientId(clientId: String)
+    abstract suspend fun deleteByClientId(clientId: String)
+
+    @Query("SELECT token FROM tokens WHERE clientId = :clientId")
+    abstract suspend fun tokensOfClient(clientId: String): List<String>
+
+    /**
+     * Deletes every token of [clientId] and returns exactly the ones deleted. Read and delete share one
+     * transaction, so a token created in between is neither deleted unnoticed nor reported unrevoked.
+     */
+    @Transaction
+    open suspend fun deleteAllOfClient(clientId: String): List<String> {
+        val tokens = tokensOfClient(clientId)
+        deleteByClientId(clientId)
+        return tokens
+    }
 
     @Query("DELETE FROM tokens WHERE expiresAt IS NOT NULL AND expiresAt < :now")
-    suspend fun deleteExpired(now: Long)
+    abstract suspend fun deleteExpired(now: Long)
 
     @Query("UPDATE tokens SET expiresAt = :expiresAt WHERE token = :token")
-    suspend fun updateExpiry(token: String, expiresAt: Long)
+    abstract suspend fun updateExpiry(token: String, expiresAt: Long)
 
     @Query("""
         SELECT * FROM tokens
@@ -45,7 +60,7 @@ interface TokenDao {
         AND (boundOrigin IS :boundOrigin)
         AND (expiresAt IS NULL OR expiresAt > :now)
     """)
-    suspend fun findCandidateTokens(
+    abstract suspend fun findCandidateTokens(
         clientId: String,
         grantedBy: String,
         boundPackageName: String?,

@@ -1,0 +1,12 @@
+// Both demo apps use the same release identity as the native example. Expo regenerates
+// android/ on prebuild and normally signs its release build with the debug key.
+// Produce unsigned APKs so only the separate signing step needs access to secrets.
+beforeProject { project ->
+    project.pluginManager.withPlugin('com.android.application') {
+        project.androidComponents.finalizeDsl { android ->
+            android.defaultConfig.versionName = System.getenv('HAL_VERSION')
+            android.defaultConfig.versionCode = System.getenv('HAL_VERSION_CODE').toInteger()
+            android.buildTypes.release.signingConfig = null
+        }
+    }
+}

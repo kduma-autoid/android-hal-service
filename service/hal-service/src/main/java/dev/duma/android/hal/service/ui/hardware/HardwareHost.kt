@@ -48,6 +48,7 @@ private fun rememberHardwareCallbacks(
             onOpenAppInfo = { pkg -> openAppInfo(context, pkg) },
             onProviderEnabled = vm::setProviderEnabled,
             onMove = vm::moveProvider,
+            onImplementation = vm::setImplementation,
         )
     }
 }

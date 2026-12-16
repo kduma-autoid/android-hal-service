@@ -56,4 +56,25 @@ class WsTransportConcurrencyTest {
             assertTrue(commandReplies.any { it.contains("\"slow\":\"done\"") }, replies.toString())
         }
     }
+
+    @Test
+    fun `malformed requestedPermissions is answered bad_request and never reaches the handler`() = testApplication {
+        val seen = mutableListOf<String>()
+        val handler = object : CommandHandler by BlockingHandler() {
+            override suspend fun requestToken(request: String, callerContext: CallerContext): CommandResult {
+                seen += request
+                return CommandResult.Success("{}")
+            }
+        }
+        application { with(WsTransport()) { installWs(handler) } }
+        val client = createClient { install(ClientWebSockets) }
+
+        client.webSocket("/ws") {
+            send(Frame.Text("""{"id":"1","type":"requestToken","clientId":"app","requestedPermissions":"printer"}"""))
+            send(Frame.Text("""{"id":"2","type":"requestToken","clientId":"app","requestedPermissions":[]}"""))
+            val replies = withTimeout(5_000) { List(2) { (incoming.receive() as Frame.Text).readText() } }
+            replies.forEach { assertTrue(it.contains("\"bad_request\""), it) }
+            assertTrue(seen.isEmpty(), seen.toString())
+        }
+    }
 }

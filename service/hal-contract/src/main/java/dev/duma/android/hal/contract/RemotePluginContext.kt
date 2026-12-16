@@ -54,6 +54,21 @@ class RemotePluginContext(
         }
     }
 
+    /**
+     * Tells HAL how this initialize ended (see [InitializationObserver]). Call it at most once per
+     * initialize, and never from a lock a Binder call back into this process could need. A failure is
+     * reported BEFORE any `setPluginAvailable(false)`: an older HAL ignores the unknown transaction and
+     * then still gets today's availability signal. Advisory like [setPluginAvailable]: a HAL that is gone
+     * or too old to know the transaction makes it a no-op.
+     */
+    fun reportInitialized(success: Boolean, error: String?) {
+        try {
+            binder.onInitialized(success, error)
+        } catch (e: Exception) {
+            // hal-service gone or built before onInitialized: it counts the plugin as initialized.
+        }
+    }
+
     override fun getBooleanSetting(key: String, default: Boolean): Boolean = try {
         binder.getSetting(key)?.toBooleanStrictOrNull() ?: default
     } catch (e: Exception) {

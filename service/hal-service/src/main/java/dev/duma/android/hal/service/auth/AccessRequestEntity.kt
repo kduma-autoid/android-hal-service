@@ -16,7 +16,10 @@ enum class AccessDecision {
     /** The requesting client went away before anybody answered. */
     Cancelled,
 
-    /** Nobody could have answered: neither the overlay nor a notification could be shown. */
+    /**
+     * Nobody could have answered: neither the overlay nor a notification could be shown, or the request
+     * waited so long behind other dialogs that it gave up before its turn.
+     */
     NotShown,
 }
 
