@@ -28,6 +28,19 @@ allprojects {
     }
 }
 
+// Plugin libraries are embeddable by default. SDK/shared libraries opt in and service
+// transports stay internal. A plugin may opt out in its own gradle.properties.
+fun Project.shouldPublishLibrary(): Boolean {
+    if (path.startsWith(":service:transport:")) return false
+    val flag = findProperty("publishLibrary")?.toString()
+    return when (flag) {
+        null -> path.startsWith(":plugins:")
+        "true" -> true
+        "false" -> false
+        else -> error("$path: publishLibrary must be true or false")
+    }
+}
+
 subprojects {
     plugins.withId("com.android.application") {
         extensions.configure<com.android.build.api.dsl.ApplicationExtension> {
@@ -72,14 +85,14 @@ subprojects {
             }
         }
 
-        if (project.findProperty("publishLibrary")?.toString()?.toBoolean() == true) {
+        if (project.shouldPublishLibrary()) {
             configureHalPublishing(componentName = "release")
         }
     }
 
     // Plain Kotlin/JVM libraries (shared routing rules, client core) publish the `java` component.
     plugins.withId("java-library") {
-        if (project.findProperty("publishLibrary")?.toString()?.toBoolean() == true) {
+        if (project.shouldPublishLibrary()) {
             configureHalPublishing(componentName = "java")
         }
     }
@@ -168,7 +181,7 @@ subprojects {
 fun Project.configureHalPublishing(componentName: String) {
     // Published libraries depend on each other through project(...) dependencies; their POM/module
     // metadata take the coordinates from the target project's group, so every publishable module
-    // carries the Maven group. (Not set globally: two unpublished plugin libs share a project name.)
+    // carries the Maven group.
     group = "dev.duma.android.hal"
     // Apply publishing before attaching the components after evaluation.
     apply(plugin = "maven-publish")

@@ -16,7 +16,7 @@ Przed rozpoczeciem pracy musisz ustalisc, jaki typ pluginu tworzysz. Istnieja tr
 - Obsluguje konkretne urzadzenie od konkretnego producenta
 - NIE wymaga `PluginContext` (nie korzysta z komunikacji miedzy-pluginowej)
 - Pakiet: `dev.duma.android.hal.plugins.{vendor}.{device}`
-- Przyklad: `plugin-sunmi-printer-lib` z klasa `SunmiPrinterPlugin`
+- Przyklad: `printerx/plugin-sunmi-printer-lib` z klasa `SunmiPrinterXPrinterPlugin`
 
 **Wybierz ten typ gdy:** dodajesz obsluge konkretnego urzadzenia hardwarowego od konkretnego vendora (np. drukarka Sunmi, skaner Zebra, czytnik RFID Chainway).
 
@@ -25,7 +25,7 @@ Przed rozpoczeciem pracy musisz ustalisc, jaki typ pluginu tworzysz. Istnieja tr
 - Grupuje wiele vendor-specific plugin-lib modulow jednego vendora w jeden APK
 - Jeden `Service` na kazdy plugin, kazdy opakowuje `PluginServiceWrapper`
 - Pakiet: `dev.duma.android.hal.plugins.{vendor}.bundle`
-- Przyklad: `plugin-sunmi-bundle` z `SunmiPrinterService` i `SunmiScannerService`
+- Przyklad: `plugin-sunmi-bundle` z `SunmiScannerService` i `SunmiPrinterXPrinterService`
 
 **Wybierz ten typ gdy:** chcesz wdrozyc pluginy vendora jako oddzielna aplikacje (out-of-process), a nie kompilowac je bezposrednio do hal-service.
 
@@ -58,18 +58,18 @@ providerami. Pelny opis warstwy: [`interfaces.md`](interfaces.md).
 
 | Element | Format | Przyklad |
 |---|---|---|
-| pluginId vendor-specific | `{vendor}.{device}` | `sunmi.printer` |
+| pluginId vendor-specific | `{vendor}.{device}` | `sunmi.printerx.printer` |
 | pluginId definera interfejsu | `interface.{device}` | `interface.printer` |
 | interfaceId (kontrakt) | `{device}` | `printer` |
-| Capability | identyczny z pluginId (definer: brak) | `sunmi.printer` |
-| Metoda | `{capability}.{operacja}` | `sunmi.printer.print` |
+| Capability | identyczny z pluginId (definer: brak) | `sunmi.printerx.printer` |
+| Metoda | `{capability}.{operacja}` | `sunmi.printerx.printer.line.printText` |
 | Event | `{capability}.{event}` | `sunmi.scanner.barcode` |
-| Modul library | `plugin-{vendor}-{device}-lib` | `plugin-sunmi-printer-lib` |
+| Modul library | `plugin-{vendor}-{device}-lib` | `printerx/plugin-sunmi-printer-lib` |
 | Modul bundle | `plugin-{vendor}-bundle` | `plugin-sunmi-bundle` |
 | Pakiet library | `dev.duma.android.hal.plugins.{vendor}.{device}` | |
 | Pakiet bundle | `dev.duma.android.hal.plugins.{vendor}.bundle` | |
-| Klasa pluginu | `{Vendor}{Device}Plugin` | `SunmiPrinterPlugin` |
-| Klasa serwisu | `{Vendor}{Device}Service` | `SunmiPrinterService` |
+| Klasa pluginu | `{Vendor}{Device}Plugin` | `SunmiPrinterXPrinterPlugin` |
+| Klasa serwisu | `{Vendor}{Device}Service` | `SunmiPrinterXPrinterService` |
 
 ---
 
@@ -666,9 +666,9 @@ Uruchomienie: `./gradlew :service:hal-service:test`
 | `service/hal-service/src/main/java/.../service/HalService.kt` | Rejestracja pluginow |
 | `service/hal-service/build.gradle.kts` | Flavory i zaleznosci |
 | `settings.gradle.kts` | Moduly Gradle |
-| `plugins/sunmi/plugin-sunmi-printer-lib/.../SunmiPrinterPlugin.kt` | Wzorzec vendor plugin |
+| `plugins/sunmi/printerx/plugin-sunmi-printer-lib/.../SunmiPrinterXPrinterPlugin.kt` | Wzorzec vendor plugin |
 | `plugins/sunmi/plugin-sunmi-scanner-lib/.../SunmiScannerPlugin.kt` | Wzorzec vendor plugin z eventami |
 | `plugins/generic/plugin-generic-lib/.../PrinterInterface.kt` | Wzorzec definera interfejsu |
 | `plugins/generic/plugin-generic-lib/.../ScannerInterface.kt` | Wzorzec definera interfejsu z eventem |
 | `service/hal-contract/.../contract/InterfaceContract.kt` | Kontrakt + binding + feature |
-| `plugins/sunmi/plugin-sunmi-bundle/.../SunmiPrinterService.kt` | Wzorzec serwisu bundle |
+| `plugins/sunmi/plugin-sunmi-bundle/.../SunmiPrinterXPrinterService.kt` | Wzorzec serwisu bundle |

@@ -28,9 +28,9 @@ Status usługi. Wymaga tokenu.
 ← {
     "uptime": 3600,
     "plugins": {
-      "sunmi.printer": {
-        "version":1,"capabilities":["sunmi.printer"],"source":"built_in",
-        "implementation": {"source":"built_in","sourceId":"builtin:dev.duma.android.hal.plugins.sunmi.printer.SunmiPrinterPlugin","buildVersionCode":20,"buildVersionName":"0.0.17"}
+      "sunmi.printerx.printer": {
+        "version":1,"capabilities":["sunmi.printerx.printer"],"source":"built_in",
+        "implementation": {"source":"built_in","sourceId":"builtin:dev.duma.android.hal.plugins.sunmi.printerx.printer.SunmiPrinterXPrinterPlugin","buildVersionCode":20,"buildVersionName":"0.0.17"}
       },
       "vendor.thing": {
         "version":1,"capabilities":["vendor.thing"],"source":"external","package":"com.vendor.bundle",
@@ -74,13 +74,13 @@ Wymaga tokenu. Klient widzi tylko metody/eventy do których ma uprawnienia.
 ← {
     "plugins": [
       {
-        "pluginId": "sunmi.printer",
+        "pluginId": "sunmi.printerx.printer",
         "version": 1,
-        "capabilities": ["sunmi.printer"],
-        "implementation": {"source":"built_in","sourceId":"builtin:dev.duma.android.hal.plugins.sunmi.printer.SunmiPrinterPlugin","buildVersionCode":20,"buildVersionName":"0.0.17"},
+        "capabilities": ["sunmi.printerx.printer"],
+        "implementation": {"source":"built_in","sourceId":"builtin:dev.duma.android.hal.plugins.sunmi.printerx.printer.SunmiPrinterXPrinterPlugin","buildVersionCode":20,"buildVersionName":"0.0.17"},
         "methods": [
-          {"name":"sunmi.printer.print","description":"Print receipt","permission":"sunmi.printer"},
-          {"name":"sunmi.printer.status","description":"Get status","permission":"sunmi.printer"}
+          {"name":"sunmi.printerx.printer.line.printText","description":"Print receipt","permission":"sunmi.printerx.printer"},
+          {"name":"sunmi.printerx.printer.query.getStatus","description":"Get status","permission":"sunmi.printerx.printer"}
         ],
         "events": []
       },
