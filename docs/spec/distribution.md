@@ -141,6 +141,12 @@ mógł odczytać ten fallback; uprawnienie usuwa się razem z nim.
    i wersji każdego publicznego pakietu npm — niepodbity tag kończy workflow błędem, a nie „pominięciem istniejących".
    Wydanie z tagu publikuje tylko grupę `dev.duma.android.hal` (`publish-maven.sh --group …`, dopasowanie dokładne);
    biblioteki vendor publikuje wyłącznie `publish-vendor-aars.yml`.
+   Ponowne uruchomienie częściowo opublikowanego tagu jest bezpieczne, bo archiwa są powtarzalne (`build.gradle.kts`:
+   `isPreserveFileTimestamps = false`, `isReproducibleFileOrder = true` dla każdego `AbstractArchiveTask`, także AGP
+   `BundleAar`): `--skip-existing` pomija już wysłane wersje, a weryfikacja sha256 nie widzi różnic. Sprawdzone
+   empirycznie (dwa czyste buildy po „touch" źródeł, AAR + JAR + sources/javadoc: identyczne sumy). Gdyby mimo to
+   weryfikacja zgłosiła niezgodność sha256 dla wersji już w rejestrze (np. zmieniła się zawartość generowana przez
+   toolchain), **nie** nadpisuj jej — opublikowana wersja jest niezmienna; wypuść kolejną wersję (nowy tag `vX.Y.Z+1`).
 6. Weryfikacja po publikacji (zawsze, na każdym buildzie tagu; bez sekretu odczytu): `scripts/registry/verify_registry.py --auth oidc`
    czyta rejestr **tokenem GitHub OIDC** zadania (`_:gh.<jwt>`, audience = `REGISTRY_URL` bez końcowego `/`, tak samo jak
    w `sreg --oidc`), porównuje sha256 każdego wysłanego pliku z rejestrem, przegląda POM-y i zależności (patrz sekcja 7).

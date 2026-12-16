@@ -17,6 +17,15 @@ plugins {
 
 allprojects {
     version = project.properties["projectVersion"] as String? ?: "0.0.0"
+
+    // Byte-identical archives (jars, sources/javadoc jars, AARs: AGP's BundleAar is a Zip task too) for the same
+    // sources: `sreg --skip-existing` skips versions a partly failed tag build already published, and
+    // verify_registry.py compares the sha256 of a rebuilt file with the registry. Gradle 9 already defaults to
+    // this; it is pinned here so that no project property or plugin can silently turn it off.
+    tasks.withType<AbstractArchiveTask>().configureEach {
+        isPreserveFileTimestamps = false
+        isReproducibleFileOrder = true
+    }
 }
 
 subprojects {
