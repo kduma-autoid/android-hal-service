@@ -157,9 +157,19 @@ html:not(.hal-docs-ready) :is(.VPNavBarHamburger, .VPNavBarSearch, .VPLocalNav) 
     align-items: center;
   }
 
+  .hal-docs-ready .VPNavBarAppearance.appearance::before {
+    display: none;
+  }
+
   .VPNavBar .VPNavBarHamburger,
   .VPLocalNav .menu {
     display: none;
+  }
+}
+
+@media (max-width: 359px) {
+  .VPNavBar .wrapper {
+    padding-left: 16px;
   }
 }
 
