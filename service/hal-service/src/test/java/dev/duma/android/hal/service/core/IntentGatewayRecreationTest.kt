@@ -78,7 +78,9 @@ class IntentGatewayRecreationTest {
             IntentGatewayActivity::class.java,
             Intent(IntentGatewayActivity.ACTION_REQUEST_TOKEN).putExtra("clientId", "app")
         ).setup()
-        pump { started.get() >= 2 }
+        // The recreated instance restarted the command (2); the one started by `second` is the third. Only once it
+        // is running can finishing cancel it: cancelling before its body was dispatched would skip the handler.
+        pump { started.get() >= 3 }
         second.get().finish()
         second.destroy()
         pump { cancelled.isCompleted }
