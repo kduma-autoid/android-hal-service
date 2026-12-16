@@ -110,6 +110,10 @@ open class FakeCallback : IHalCallback.Stub() {
 class FakeHandler : CommandHandler {
     val tokens: MutableMap<String, Long?> = java.util.Collections.synchronizedMap(HashMap<String, Long?>())
     @Volatile var validateDelayMs = 0L
+    /** Runs when a validation starts (tests: proof that a handler was still available). */
+    @Volatile var onValidateStart: () -> Unit = {}
+    /** Runs when the token-invalidation subscription is closed, i.e. at the start of a transport stop. */
+    @Volatile var onSubscriptionClose: () -> Unit = {}
     @Volatile var execute: suspend (token: String, method: String, params: String) -> CommandResult =
         { token, method, params -> CommandResult.Success("""{"token":"$token","method":"$method","len":${params.length}}""") }
     @Volatile var subscribeResult: (token: String, events: String) -> CommandResult = { _, _ -> CommandResult.Success() }
@@ -139,6 +143,7 @@ class FakeHandler : CommandHandler {
     override suspend fun unsubscribe(token: String, events: String, callerContext: CallerContext) = CommandResult.Success()
 
     override suspend fun validateToken(token: String, callerContext: CallerContext): CommandResult {
+        onValidateStart()
         if (validateDelayMs > 0) kotlinx.coroutines.delay(validateDelayMs)
         if (!tokens.containsKey(token)) return CommandResult.unauthorized("Invalid token")
         return CommandResult.Success("""{"authenticated":true,"expires_at":${tokens[token] ?: "null"}}""")
@@ -146,7 +151,7 @@ class FakeHandler : CommandHandler {
 
     override fun addTokenInvalidationListener(listener: (token: String, reason: String) -> Unit): AutoCloseable {
         listeners.add(listener)
-        return AutoCloseable { listeners.remove(listener) }
+        return AutoCloseable { onSubscriptionClose(); listeners.remove(listener) }
     }
 
     override fun getStatus() = "{}"

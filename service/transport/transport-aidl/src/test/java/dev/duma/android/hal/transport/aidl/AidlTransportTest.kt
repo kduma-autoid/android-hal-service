@@ -437,6 +437,28 @@ class AidlTransportTest {
     }
 
     @Test
+    fun `service stop keeps the handler until the sessions are closed`() {
+        // A control op that starts while stop() is under way must still see the handler, so shutdown
+        // (not "unavailable") is what answers it. Deterministic: the op is sent from inside stop().
+        val h = Harness()
+        h.handler.tokens["t"] = null
+        h.handler.validateDelayMs = 60_000
+        val validating = CountDownLatch(1)
+        h.handler.onValidateStart = { validating.countDown() }
+        val (s, cb) = h.open()
+        h.handler.onSubscriptionClose = {
+            s.authenticate(1, "t")
+            waitUntil { validating.count == 0L || cb.allReplies.isNotEmpty() }
+        }
+
+        h.transport.stop()
+
+        assertEquals(HalProtocol.ERROR_SESSION_CLOSED, cb.replyFor(1).code)
+        assertEquals(1, cb.allReplies.size)
+        assertEquals(0, s.pendingRequestCount)
+    }
+
+    @Test
     fun `client close sends nothing even for waiting control ops`() {
         val h = Harness()
         h.handler.tokens["t"] = null

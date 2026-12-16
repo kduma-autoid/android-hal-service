@@ -119,12 +119,15 @@ class AidlTransport internal constructor(private val env: AidlEnvironment) :
     override fun stop() {
         val toClose = synchronized(sessionsLock) {
             running = false
-            handler = null
             sessions.toList().also { sessions.clear() }
         }
         invalidationSubscription?.close()
         invalidationSubscription = null
         toClose.forEach { it.shutdown(HalProtocol.INVALIDATED_SERVICE_STOPPING) }
+        // Only now, with every session closed (and no new one possible: running is false). Clearing it
+        // first let a queued control op that had not started yet find no handler and answer
+        // "unavailable" before shutdown could answer it session_closed.
+        synchronized(sessionsLock) { handler = null }
     }
 
     /** Called on the main thread by the event bridge; must stay cheap (see [AidlSession.offerEvent]). */
