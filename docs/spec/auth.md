@@ -155,6 +155,12 @@ dać tokenu bez bindingu (ważnego dobę z każdej aplikacji, przez każdy kana�
   `certHash`. Jeśli `certHash` nie da się ustalić (odczyt podpisu się nie powiódł) →
   `restriction_mismatch` („Caller identity could not be determined"), zanim pokaże się dialog, i bez tokenu.
   Dotyczy to też klucza `android` bez `package_name`/`cert_sha256` (tylko `client_id`).
+- **AIDL różni się tu od Intent (świadomie).** Dla AIDL uid wywołującego z Binderu jest rozstrzygający, a
+  `packageName` jest z niego wyprowadzany, więc pakiet jest zawsze znany. Gdy odczyt podpisu się nie
+  powiedzie (`certHash == null`), AIDL nie odmawia sam z siebie: klucz z `cert_sha256` odrzuci takiego
+  wywołującego (`restriction_mismatch`), ale klucz z samym `package_name` (bez `cert_sha256`) albo zgoda
+  użytkownika wydadzą token związany **tylko z pakietem** (`certHash` puste). Intent w tym samym przypadku
+  odmawia (`AuthManager.callerIdentityUnknown`, tylko Intent).
 - Klucz `unrestricted` przez Intent (z `startActivityForResult`) → token bez bindingu, `certHash` niewymagany.
 - Użycie już istniejącego niezwiązanego tokenu w EXECUTE przez Intent jest dozwolone, także bez wywołującego.
 

@@ -71,6 +71,12 @@ nadpisywał token pierwszego.
   wtedy takiego wywołującego jako `restriction_mismatch` (ograniczenie, którego nie da się sprawdzić, nie
   przechodzi, patrz `auth.md`). Kod ustalania podpisu jest wspólny z bramą Intent (`CallerIdentity`
   w transport-core).
+- **Dlaczego AIDL nie odmawia przy nieznanym podpisie.** Uid z `Binder.getCallingUid()` jest ustawiany przez
+  jądro i nie da się go podrobić, a `packageName` jest z niego wyprowadzany (nigdy nie jest deklarowany przez
+  klienta). Brak `certHash` oznacza więc tylko, że nie umiemy go ustalić, a nie że wywołujący jest nieznany.
+  Token z klucza bez `cert_sha256` albo ze zgody użytkownika jest wtedy związany wyłącznie z pakietem.
+  Intent nie ma takiej gwarancji (wywołującego zna tylko przy `startActivityForResult`), dlatego tam
+  `callerIdentityUnknown` odmawia; patrz `auth.md`.
 - **Właściciel sesji.** Każda metoda `IHalSession` sprawdza, czy `Binder.getCallingUid()` równa się uid
   właściciela sesji. Wywołania z innego uid są ignorowane (z wpisem w logu) — referencja do sesji, która
   wyciekła do innej aplikacji, nic nie daje.
