@@ -73,13 +73,27 @@ class AidlTransport internal constructor(private val env: AidlEnvironment) :
                 )
                 val recipient = IBinder.DeathRecipient { session.onClientDied() }
                 session.deathRecipient = recipient
+                // Register before linking: a death can be delivered the moment linkToDeath has returned
+                // (on another binder thread, which does not take sessionsLock), and its shutdown removes the
+                // session from the set. Added afterwards, a session that died in that window would be put
+                // into the set closed and then counted against the per-uid limit forever.
+                sessions.add(session)
                 try {
                     callback.asBinder().linkToDeath(recipient, 0)
                 } catch (e: RemoteException) {
+                    session.shutdown(reason = null) // also removes it from the set
+                    throw IllegalStateException("Callback is already dead")
+                } catch (t: Throwable) {
+                    // Never leave a session nobody holds a handle to: its scope would run, its slot stay used.
                     session.shutdown(reason = null)
+                    throw t
+                }
+                if (session.isClosed) {
+                    // Died right after linking. Not the invariant (the set already cleans up after a death),
+                    // just no point in handing a dead session to the client.
+                    sessions.remove(session)
                     throw IllegalStateException("Callback is already dead")
                 }
-                sessions.add(session)
                 Log.i(TAG, "Session opened for uid $uid (${caller.packageName})")
                 return session
             }
@@ -122,6 +136,9 @@ class AidlTransport internal constructor(private val env: AidlEnvironment) :
     }
 
     internal val sessionCount: Int get() = sessions.size
+
+    /** Tests: the sessions currently counted against the per-uid limit. */
+    internal fun sessionsSnapshot(): List<AidlSession> = sessions.toList()
 
     private companion object {
         const val TAG = "AidlTransport"

@@ -562,41 +562,45 @@ internal class AidlSession(
      */
     fun shutdown(reason: String?) {
         if (!closed.compareAndSet(false, true)) return
-        if (reason == null) silent = true
-        val pending = requests.values.toList()
-        for (req in pending) {
-            val won = req.claim()
-            requests.remove(req.id, req)
-            req.closePayload()
-            req.job?.cancel()
-            if (won && reason != null) {
-                val response = HalResponse.failure(HalProtocol.ERROR_SESSION_CLOSED, "Session closed", CommandResult.ErrorType.UNAVAILABLE.name)
-                try {
-                    callback.onResult(req.id, response)
-                } catch (_: Exception) {
-                } finally {
-                    response.close()
+        try {
+            if (reason == null) silent = true
+            val pending = requests.values.toList()
+            for (req in pending) {
+                val won = req.claim()
+                requests.remove(req.id, req)
+                req.closePayload()
+                req.job?.cancel()
+                if (won && reason != null) {
+                    val response = HalResponse.failure(HalProtocol.ERROR_SESSION_CLOSED, "Session closed", CommandResult.ErrorType.UNAVAILABLE.name)
+                    try {
+                        callback.onResult(req.id, response)
+                    } catch (_: Exception) {
+                    } finally {
+                        response.close()
+                    }
                 }
             }
-        }
-        inFlightCommands.set(0)
-        if (reason != null) {
-            try {
-                callback.onSessionInvalidated(reason)
-            } catch (_: Exception) {
+            inFlightCommands.set(0)
+            if (reason != null) {
+                try {
+                    callback.onSessionInvalidated(reason)
+                } catch (_: Exception) {
+                }
             }
-        }
-        synchronized(stateLock) { auth = null; subscriptions.clear() }
-        controlQueue.close()
-        eventQueue.close()
-        scope.cancel()
-        deathRecipient?.let { recipient ->
-            try {
-                callback.asBinder().unlinkToDeath(recipient, 0)
-            } catch (_: Exception) {
+            synchronized(stateLock) { auth = null; subscriptions.clear() }
+            controlQueue.close()
+            eventQueue.close()
+            scope.cancel()
+            deathRecipient?.let { recipient ->
+                try {
+                    callback.asBinder().unlinkToDeath(recipient, 0)
+                } catch (_: Exception) {
+                }
             }
+        } finally {
+            // A step above that throws must not leave a closed session counted against its uid.
+            onClosed(this)
         }
-        onClosed(this)
     }
 
     private fun callerIsOwner(op: String): Boolean {

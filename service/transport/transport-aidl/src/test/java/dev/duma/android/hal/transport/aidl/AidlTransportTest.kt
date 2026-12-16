@@ -488,6 +488,143 @@ class AidlTransportTest {
         }
     }
 
+    /** A callback whose death-recipient handling the test controls. Records what the transport did to it. */
+    private open class LinkingCallback(private val h: Harness) : FakeCallback() {
+        @Volatile var recipient: android.os.IBinder.DeathRecipient? = null
+        val unlinked = java.util.concurrent.atomic.AtomicInteger()
+
+        /** The sessions counted while linking: with register-before-link the new one is among them. */
+        @Volatile var duringLink: List<AidlSession> = emptyList()
+
+        override fun linkToDeath(recipient: android.os.IBinder.DeathRecipient, flags: Int) {
+            duringLink = h.transport.sessionsSnapshot()
+            this.recipient = recipient
+        }
+
+        override fun unlinkToDeath(recipient: android.os.IBinder.DeathRecipient, flags: Int): Boolean {
+            unlinked.incrementAndGet()
+            return true
+        }
+    }
+
+    private fun assertSlotFree(h: Harness) {
+        assertEquals(0, h.transport.sessionCount)
+        val (s, _) = h.open() // maxSessionsPerUid = 1: only works when no slot is held
+        assertEquals(1, h.transport.sessionCount)
+        s.close()
+        assertEquals(0, h.transport.sessionCount)
+    }
+
+    private fun assertCreatedSessionReleased(cb: LinkingCallback) {
+        val created = cb.duringLink.single()
+        assertTrue(created.isClosed)
+        assertFalse(created.isScopeActive)
+    }
+
+    @Test
+    fun `a callback that dies while it is being linked never holds a session slot`() {
+        val h = Harness(maxSessionsPerUid = 1)
+        val cb = object : LinkingCallback(h) {
+            override fun linkToDeath(recipient: android.os.IBinder.DeathRecipient, flags: Int) {
+                super.linkToDeath(recipient, flags)
+                recipient.binderDied() // the death notification overtakes the registration
+            }
+        }
+        assertFailsWith<IllegalStateException> { h.open(cb) }
+        assertCreatedSessionReleased(cb)
+        assertSlotFree(h)
+    }
+
+    @Test
+    fun `an already dead callback is rejected and holds no slot`() {
+        val h = Harness(maxSessionsPerUid = 1)
+        val cb = object : LinkingCallback(h) {
+            override fun linkToDeath(recipient: android.os.IBinder.DeathRecipient, flags: Int) {
+                super.linkToDeath(recipient, flags)
+                throw DeadObjectException()
+            }
+        }
+        assertFailsWith<IllegalStateException> { h.open(cb) }
+        assertCreatedSessionReleased(cb)
+        assertSlotFree(h)
+    }
+
+    @Test
+    fun `a failing linkToDeath is rethrown and the session it created is released`() {
+        val h = Harness(maxSessionsPerUid = 1)
+        val cb = object : LinkingCallback(h) {
+            override fun linkToDeath(recipient: android.os.IBinder.DeathRecipient, flags: Int) {
+                super.linkToDeath(recipient, flags)
+                throw SecurityException("denied")
+            }
+        }
+        assertFailsWith<SecurityException> { h.open(cb) }
+        assertCreatedSessionReleased(cb)
+        assertSlotFree(h)
+    }
+
+    @Test
+    fun `a callback without a binder is rejected and its session released`() {
+        val h = Harness(maxSessionsPerUid = 1)
+        var duringLink: List<AidlSession> = emptyList()
+        val cb = object : FakeCallback() {
+            override fun asBinder(): android.os.IBinder? {
+                duringLink = h.transport.sessionsSnapshot()
+                return null
+            }
+        }
+        assertFailsWith<NullPointerException> { h.service.openSession(cb) }
+        val created = duringLink.single()
+        assertTrue(created.isClosed)
+        assertFalse(created.isScopeActive)
+        assertSlotFree(h)
+    }
+
+    @Test
+    fun `a death after a normal open frees the slot`() {
+        val h = Harness(maxSessionsPerUid = 1)
+        val cb = LinkingCallback(h)
+        val (s, _) = h.open(cb)
+        assertEquals(1, h.transport.sessionCount)
+        assertFailsWith<IllegalStateException> { h.open() }
+
+        cb.recipient!!.binderDied() // as the binder driver does on the callback's death
+        assertTrue(s.isClosed)
+        assertFalse(s.isScopeActive)
+        assertSlotFree(h)
+    }
+
+    @Test
+    fun `stop unlinks every session and empties the set`() {
+        val h = Harness()
+        val callbacks = (1..3).map { LinkingCallback(h) }
+        val sessions = callbacks.map { h.open(it).first }
+        assertEquals(3, h.transport.sessionCount)
+
+        h.transport.stop()
+        assertEquals(0, h.transport.sessionCount)
+        assertTrue(sessions.all { it.isClosed && !it.isScopeActive })
+        assertTrue(callbacks.all { it.unlinked.get() == 1 })
+        callbacks.forEach { assertEquals(HalProtocol.INVALIDATED_SERVICE_STOPPING, it.invalidation()) }
+    }
+
+    @Test
+    fun `a shutdown whose step throws still releases the session slot`() {
+        class Boom : Error("boom")
+        val h = Harness(maxSessionsPerUid = 1)
+        val cb = object : LinkingCallback(h) {
+            override fun onSessionInvalidated(reason: String) {
+                throw Boom()
+            }
+        }
+        val (s, _) = h.open(cb)
+        assertEquals(1, h.transport.sessionCount)
+
+        assertFailsWith<Boom> { s.shutdown(HalProtocol.INVALIDATED_SERVICE_STOPPING) }
+        assertTrue(s.isClosed)
+        assertSlotFree(h)
+    }
+
     @Test
     fun `close cancels running jobs and drops the session`() {
         val h = Harness()

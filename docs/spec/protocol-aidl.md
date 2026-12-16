@@ -75,7 +75,10 @@ nadpisywał token pierwszego.
   `RemoteException`/`DeadObjectException` z dowolnego wywołania callbacku) zamyka sesję: anuluje żądania w
   toku, czyści subskrypcje i token, zwalnia zasoby.
 - **Limit.** Maksymalnie 64 otwarte sesje na uid; `openSession` ponad limit rzuca `IllegalStateException`.
-  `openSession` rzuca też `IllegalStateException`, gdy usługa jest zatrzymana.
+  `openSession` rzuca też `IllegalStateException`, gdy usługa jest zatrzymana. Sesja, której callback
+  umiera w trakcie `openSession` (martwy binder albo śmierć w chwili podpinania `linkToDeath`), jest
+  odrzucana z `IllegalStateException` i nigdy nie zajmuje miejsca w limicie: sesja trafia do rejestru
+  przed `linkToDeath`, więc każde jej zamknięcie ją stamtąd usuwa.
 - `close()` kończy sesję: anuluje wszystkie żądania **bez** odpowiedzi (klient sam zamknął sesję),
   czyści stan.
 
