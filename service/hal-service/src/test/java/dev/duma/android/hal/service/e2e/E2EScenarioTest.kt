@@ -259,6 +259,8 @@ class E2EScenarioTest : E2EBase() {
      * `demo.alpha` must never be reported unavailable and must stay listed. (Replaces grepping the registry's own log,
      * which says nothing about a flip made by a stale instance.) Only events after construction count.
      */
+    private companion object Bounds { const val MAX_HANDOVER_ABSENCE_MS = 2_000L }
+
     private inner class AlphaWatch(private val second: RawAidlClient) : AutoCloseable {
         private val web = WebClient(world.port)
         private val ws: java.net.http.WebSocket
@@ -266,6 +268,8 @@ class E2EScenarioTest : E2EBase() {
         private val webFirst: Int
         private val missing = ArrayList<String>()
         private var lastSample = 0L
+        /** When `demo.alpha` was last seen listed (an upper bound of where the current absence began). */
+        private var lastListed = System.nanoTime()
 
         init {
             val token = web.requestToken("demo")
@@ -300,6 +304,13 @@ class E2EScenarioTest : E2EBase() {
             // flight before, during or after describing (one that ended while describing was pending before), is a vanished plugin.
             val handover = pendingBefore || world.registry.pendingHandoverCount() > 0 || world.registry.startedHandoverCount() != handoversBefore
             if (!listed && !handover) missing += label
+            if (listed) lastListed = now
+            else if (handover) {
+                // A hand-over takes tens of milliseconds (measured about 70 ms); the fail-open deadline is 7 s. An
+                // absence that long is a wedged release being excused, not a hand-over.
+                val absentMs = (now - lastListed) / 1_000_000L
+                if (absentMs > MAX_HANDOVER_ABSENCE_MS) missing += "$label (absent for $absentMs ms across a hand-over)"
+            }
         }
 
         /** [Pump.until] that samples on every poll. */
