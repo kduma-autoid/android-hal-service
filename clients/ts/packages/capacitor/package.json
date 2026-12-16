@@ -1,6 +1,6 @@
 {
   "name": "@kduma-autoid/hal-client-capacitor",
-  "version": "0.0.17",
+  "version": "0.0.18",
   "description": "HAL client for Capacitor apps: native Android plugin over the HAL SDK bridge, web fallback and a `cap sync` hook.",
   "type": "module",
   "main": "./dist/index.cjs",

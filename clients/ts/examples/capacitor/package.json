@@ -1,7 +1,7 @@
 {
   "name": "hal-client-capacitor-example",
   "private": true,
-  "version": "0.0.17",
+  "version": "0.0.18",
   "type": "module",
   "description": "Capacitor 9 demo of the HAL SDK (Android + Web). Separate pnpm root, see README.md.",
   "engines": {
