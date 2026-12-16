@@ -79,14 +79,23 @@ internal class FakeBridgeClient : BridgeClient {
         conn.value = ConnectionState.DISCONNECTED
     }
 
+    /** The token the "engine" holds: set by a successful authenticate, dropped by clearToken. */
+    @Volatile var engineToken: String? = null
+
+    /** Runs at the start of [clearToken], before the engine forgets its token (to open a race window). */
+    @Volatile var onClearToken: () -> Unit = {}
+
     override suspend fun authenticate(token: String) {
         authenticated += token
         authenticateGate?.await()
         authenticateFailure?.let { throw it }
+        engineToken = token
         auth.value = AuthState.AUTHENTICATED
     }
 
     override fun clearToken() {
+        onClearToken()
+        engineToken = null
         clearCount.incrementAndGet()
         auth.value = AuthState.UNAUTHENTICATED
     }

@@ -640,6 +640,33 @@ class HalBridgeTest {
     }
 
     @Test
+    fun setTokenLandingWhileATokenIsBeingClearedIsNotWipedByThatClear() {
+        for (viaInvalidation in listOf(false, true)) {
+            val id = create("race-$viaInvalidation")
+            val c = backend.clients.last()
+            runBlocking { bridge.setToken(id, "tok-A") }
+            await { c.engineToken == "tok-A" }
+            await(what = "bridge collecting invalidations") { c.invalidations.subscriptionCount.value > 0 }
+            val pusher = Thread { runBlocking { bridge.setToken(id, "tok-B") } }
+            // Opens the window between the bridge dropping tok-A and the engine forgetting it: the new push is
+            // started right there and the clear holds on until that push is either blocked behind it or has been
+            // fully handed over to the engine.
+            c.onClearToken = {
+                c.onClearToken = {}
+                pusher.start()
+                await(what = "push blocked or adopted") {
+                    pusher.state == Thread.State.BLOCKED || (!pusher.isAlive && c.engineToken == "tok-B")
+                }
+            }
+            if (viaInvalidation) c.invalidations.tryEmit("token_revoked") else c.auth.value = AuthState.DENIED
+            await(what = "tok-B pushed") { pusher.state != Thread.State.NEW && !pusher.isAlive }
+            await(what = "tok-B adopted") { c.authenticated.contains("tok-B") }
+            await(what = "settled") { c.auth.value == AuthState.AUTHENTICATED }
+            assertEquals("tok-B", c.engineToken, "the clear of tok-A wiped tok-B (invalidation=$viaInvalidation)")
+        }
+    }
+
+    @Test
     fun staleExpiredStateDoesNotRejectATokenBeingPushed() {
         val id = create()
         runBlocking { bridge.setToken(id, "tok-A") }

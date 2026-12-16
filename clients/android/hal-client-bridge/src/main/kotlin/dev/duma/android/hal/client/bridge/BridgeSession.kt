@@ -197,8 +197,15 @@ internal class BridgeSession(
         synchronized(lock) {
             if (token != rejected) return
             token = null
+            // Same critical section as the null above: a setToken(new) either ran before (then token != rejected and
+            // we returned) or runs after the engine forgot the old token, so the clear can never wipe the new one.
+            clearEngineToken()
         }
         emitAuth("rejected", rejected)
+    }
+
+    /** Callers hold [lock]: it orders the engine's clear against [setToken]'s hand-over of a newer token. */
+    private fun clearEngineToken() {
         try {
             client.clearToken()
         } catch (_: Throwable) {
@@ -209,12 +216,9 @@ internal class BridgeSession(
         synchronized(lock) {
             token = null
             lastAuth = null
+            clearEngineToken() // before JS can hear about it and push a new token, see onRejected
         }
         emit(BridgeContract.SESSION_INVALIDATED, envelope().string("reason", reason).build())
-        try {
-            client.clearToken()
-        } catch (_: Throwable) {
-        }
     }
 
     private fun publishSubscriptionStates(states: Map<String, SubscriptionState>) {
