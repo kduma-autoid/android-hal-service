@@ -290,14 +290,15 @@ class E2EScenarioTest : E2EBase() {
             if (now - lastSample < 50_000_000L) return
             lastSample = now
             val handoversBefore = world.registry.startedHandoverCount()
+            val pendingBefore = world.registry.pendingHandoverCount() > 0
             val described = second.execute("system.describe")
             // A failing describe is a failure of its own, not "demo.alpha vanished".
             assertTrue("system.describe failed while waiting for '$label': ${described.errorCode}", described.ok)
             val listed = json(described.body)["plugins"]!!.jsonArray.any { it.jsonObject.str("pluginId") == "demo.alpha" }
             // A switch away from a running copy waits for its confirmed release (plan 5.4): until the successor is
             // initialized the plugin is not served and not listed, by design. Only an absence with no hand-over in
-            // flight, started or ended while describing, is a vanished plugin.
-            val handover = world.registry.pendingHandoverCount() > 0 || world.registry.startedHandoverCount() != handoversBefore
+            // flight before, during or after describing (one that ended while describing was pending before), is a vanished plugin.
+            val handover = pendingBefore || world.registry.pendingHandoverCount() > 0 || world.registry.startedHandoverCount() != handoversBefore
             if (!listed && !handover) missing += label
         }
 
