@@ -6,6 +6,7 @@ import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.hasScrollAction
 import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.junit4.v2.createEmptyComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onFirst
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -81,9 +82,18 @@ class ListScrollRestoreTest {
         HalService::class.java.getDeclaredField(name).apply { isAccessible = true }.set(null, value)
     }
 
-    private fun launch(target: String) {
+    private fun launch(target: String, firstRow: String) {
         scenario = ActivityScenario.launch(Intent(context, MainActivity::class.java).putExtra(MainActivity.EXTRA_TARGET, target))
         rule.waitForIdle()
+        // The lists are fed by view-model flows on a background dispatcher, which waitForIdle() does not wait for:
+        // until the first row is composed there is no list to scroll, so wait for the data to be on screen.
+        awaitDisplayed(firstRow)
+    }
+
+    /** Waits for [text] to be composed, then asserts it is displayed. */
+    private fun awaitDisplayed(text: String, substring: Boolean = false) {
+        rule.waitUntil(LOAD_TIMEOUT_MS) { rule.onAllNodesWithText(text, substring = substring).fetchSemanticsNodes().isNotEmpty() }
+        rule.onNodeWithText(text, substring = substring).assertIsDisplayed()
     }
 
     private fun back() {
@@ -94,53 +104,52 @@ class ListScrollRestoreTest {
     private fun scrollTo(text: String) {
         rule.onAllNodes(hasScrollAction()).onFirst().performScrollToNode(hasText(text))
         rule.waitForIdle()
-        rule.onNodeWithText(text).assertIsDisplayed()
+        awaitDisplayed(text)
     }
 
     @Test fun `plugins list keeps its position after opening a plugin and going back`() {
-        launch(ShortcutTarget.HARDWARE_PLUGINS)
-        rule.onNodeWithText("Plugin 00").assertIsDisplayed()
+        launch(ShortcutTarget.HARDWARE_PLUGINS, "Plugin 00")
         scrollTo("Plugin ${COUNT - 3}")
         rule.onNodeWithText("Plugin ${COUNT - 3}").performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Plugin ${COUNT - 3}").assertIsDisplayed()
+        awaitDisplayed("Plugin ${COUNT - 3}")
         back()
-        rule.onNodeWithText("Plugin ${COUNT - 3}").assertIsDisplayed()
+        awaitDisplayed("Plugin ${COUNT - 3}")
         rule.onNodeWithText("Plugin 00").assertDoesNotExist()
     }
 
     @Test fun `interfaces list keeps its position after opening an interface and going back`() {
-        launch(ShortcutTarget.HARDWARE_INTERFACES)
+        launch(ShortcutTarget.HARDWARE_INTERFACES, "if00")
         scrollTo("if${COUNT - 3}")
         rule.onNodeWithText("if${COUNT - 3}", substring = true).performClick()
         rule.waitForIdle()
         back()
-        rule.onNodeWithText("if${COUNT - 3}", substring = true).assertIsDisplayed()
+        awaitDisplayed("if${COUNT - 3}", substring = true)
     }
 
     @Test fun `each Hardware tab keeps its own scroll position when switching tabs`() {
-        launch(ShortcutTarget.HARDWARE_PLUGINS)
+        launch(ShortcutTarget.HARDWARE_PLUGINS, "Plugin 00")
         scrollTo("Plugin ${COUNT - 3}")
         rule.onNodeWithText("Interfaces", substring = true).performClick()
         rule.waitForIdle()
         rule.onNodeWithText("Plugin ${COUNT - 3}").assertDoesNotExist()
         rule.onNodeWithText("Plugins", substring = true).performClick()
         rule.waitForIdle()
-        rule.onNodeWithText("Plugin ${COUNT - 3}").assertIsDisplayed()
+        awaitDisplayed("Plugin ${COUNT - 3}")
     }
 
     @Test fun `tokens list keeps its position after opening a token and going back`() {
-        launch(ShortcutTarget.ACCESS_TOKENS)
+        launch(ShortcutTarget.ACCESS_TOKENS, "client00")
         scrollTo("client${COUNT - 3}")
         rule.onNodeWithText("client${COUNT - 3}").performClick()
         rule.waitForIdle()
         back()
-        rule.onNodeWithText("client${COUNT - 3}").assertIsDisplayed()
+        awaitDisplayed("client${COUNT - 3}")
         rule.onNodeWithText("client00").assertDoesNotExist()
     }
 
     @Test fun `a configuration change with a plugin open keeps the list position behind it`() {
-        launch(ShortcutTarget.HARDWARE_PLUGINS)
+        launch(ShortcutTarget.HARDWARE_PLUGINS, "Plugin 00")
         scrollTo("Plugin ${COUNT / 2}")
         rule.onNodeWithText("Plugin ${COUNT / 2}").performClick()
         rule.waitForIdle()
@@ -149,13 +158,15 @@ class ListScrollRestoreTest {
         RuntimeEnvironment.setQualifiers("w411dp-h891dp-port-night-xxhdpi")
         scenario!!.recreate()
         rule.waitForIdle()
-        rule.onNodeWithText("Plugin ${COUNT / 2}").assertIsDisplayed() // the detail page names it too
+        // The detail page names it too; its data is loaded in the background again by the recreated activity.
+        awaitDisplayed("Plugin ${COUNT / 2}")
         back()
-        rule.onNodeWithText("Plugin ${COUNT / 2}").assertIsDisplayed()
+        awaitDisplayed("Plugin ${COUNT / 2}")
         rule.onNodeWithText("Plugin 00").assertDoesNotExist()
     }
 
     private companion object {
         const val COUNT = 30
+        const val LOAD_TIMEOUT_MS = 10_000L
     }
 }
