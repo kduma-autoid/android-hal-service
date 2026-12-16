@@ -199,12 +199,16 @@ class PluginRegistry {
         fun setState(state: CandidateState) = update { it.copy(state = state) }
     }
 
-    /**
-     * A confirmed release in flight (plan 5.4/8): [from] was deactivated for a switch to another copy and has
-     * been asked to let go of the device; the successor is initialized only when [token]'s hand-over finishes.
-     * [deadline] fires the fail-open timeout. Guarded by the registry monitor.
-     */
-    private class Handover(val from: CandidateRecord, val token: Long, val timeoutMs: Long, val deadline: Runnable)
+    /** An unconfirmed release blocks the slot, even after the caller's deadline. */
+    private class Handover(
+        val from: CandidateRecord,
+        val token: Long,
+        val timeoutMs: Long,
+        val deadline: Runnable,
+        val mayRetry: Boolean,
+        val previousError: String?,
+        var blocked: Boolean = false,
+    )
 
     /** What reading a freshly bound service told us, without initializing it. */
     private class Inspection(
@@ -232,12 +236,7 @@ class PluginRegistry {
     private val handovers = HashMap<String, Handover>()
     private val nextHandoverToken = AtomicLong(0L)
 
-    /**
-     * Upper bound of one confirmed release. The provider is given [handoverTimeoutMs] minus a margin, which
-     * must stay above the hosted provider's drain of executions still running (5 s). When it runs out the
-     * previous copy is unbound and the successor starts anyway: a wedged provider cannot be killed by HAL, and
-     * the initialization report ([onInitializationResult]) is the safety net if the device is still held.
-     */
+    /** Deadline for one release attempt. A late confirmation can still unblock the slot. */
     @Volatile var handoverTimeoutMs: Long = 7_000L
 
     /**
@@ -601,7 +600,13 @@ class PluginRegistry {
             val replacementComing = slots[pluginId]?.values?.any {
                 (it.meta.state == CandidateState.ACTIVATING || it.meta.state == CandidateState.INSPECTING) &&
                     it.binding != null && it.meta.connectable
-            } == true || handovers.containsKey(pluginId) // the successor starts when the release is confirmed
+            } == true || handovers[pluginId]?.let { handover ->
+                // Defer only for an actual switch. A removed last copy or an unconfirmed
+                // release must invalidate the clients' previous catalog immediately.
+                !handover.blocked && slots[pluginId]?.values?.any {
+                    ImplementationSelector.isEligible(it.meta)
+                } == true
+            } == true
             if (replacementComing) return
         }
         announcedBuild.remove(pluginId)
@@ -630,7 +635,7 @@ class PluginRegistry {
             active = null
             // A failed or unsupported external copy may still hold the device (a failed initialize is not
             // disposed until the unbind): it releases before the next copy initializes. A copy that is being
-            // inspected or bound keeps its binding for that; a dead or removed one has nothing to release.
+            // inspected or bound keeps its binding for that; a removed but still bound copy must release too.
             val inUse = gone.meta.state == CandidateState.INSPECTING || gone.meta.state == CandidateState.ACTIVATING
             if (!inUse && beginHandover(pluginId, gone)) return false
         }
@@ -679,74 +684,73 @@ class PluginRegistry {
         return false
     }
 
-    /**
-     * Releases the copy [old] that was just deactivated, before its successor initializes (plan 5.4/8).
-     * [deactivate] already disposed an in-process one; for an external one that only detached HAL's
-     * callback, the device is still held.
-     *
-     * - A provider that can confirm (contract >= 3, connectable): the release is requested on its own thread
-     *   (a Binder call, never on the main thread or under the monitor) and this returns true: the slot then
-     *   waits for [finishHandover], which the result or the deadline triggers.
-     * - A legacy or unreachable external one: unbound right here, before the successor starts, so at least
-     *   the release is initiated first; returns false and the caller activates the winner.
-     * - A built-in: nothing to do, returns false.
-     */
+    /** Starts release of the previous copy before a successor can initialize. */
     private fun beginHandover(pluginId: String, old: CandidateRecord): Boolean {
-        if (old.component == null) return false
+        if (old.component == null) return handovers.containsKey(pluginId)
         val confirmable = old.plugin as? ConfirmedRelease
         if (confirmable == null || (old.contractVersion ?: 0) < 3 || !old.meta.connectable) {
             if (old.meta.connectable) releaseBinding(old)
             return false
         }
+        requestHandover(pluginId, old, confirmable, mayRetry = true)
+        return true
+    }
+
+    private fun requestHandover(
+        pluginId: String,
+        old: CandidateRecord,
+        confirmable: ConfirmedRelease,
+        mayRetry: Boolean,
+        previousError: String? = old.meta.lastError,
+    ) {
         val token = nextHandoverToken.incrementAndGet()
         val timeoutMs = handoverTimeoutMs
         val deadline = Runnable { finishHandover(pluginId, token, null) }
-        handovers[pluginId] = Handover(old, token, timeoutMs, deadline)
+        handovers[pluginId] = Handover(old, token, timeoutMs, deadline, mayRetry, previousError)
         mainHandler.postDelayed(deadline, timeoutMs)
-        Log.i(TAG, "Plugin $pluginId: waiting for ${old.sourceId} to release the device")
         try {
             handoverCalls.execute {
                 val result = try {
                     confirmable.releaseForHandover((timeoutMs - HANDOVER_MARGIN_MS).coerceAtLeast(1L))
-                } catch (e: Throwable) {
+                } catch (e: android.os.DeadObjectException) {
                     HandoverResult.GONE
+                } catch (e: Throwable) {
+                    HandoverResult.FAILED
                 }
                 mainHandler.post { finishHandover(pluginId, token, result) }
             }
         } catch (e: java.util.concurrent.RejectedExecutionException) {
-            mainHandler.post { finishHandover(pluginId, token, HandoverResult.UNSUPPORTED) }
+            mainHandler.post { finishHandover(pluginId, token, HandoverResult.FAILED) }
         }
-        return true
     }
 
-    /**
-     * End of a hand-over, on the main thread: [result] is the provider's answer, null when the deadline came
-     * first. A stale [token] (the hand-over was cleared by [disconnectAll], or it already finished) is
-     * ignored. The previous copy is then let go (unbound) when it did not confirm, and the slot selects again:
-     * the winner that is best NOW is activated through the normal path, which may no longer be the one the
-     * hand-over was started for.
-     */
     private fun finishHandover(pluginId: String, token: Long, result: HandoverResult?) {
         synchronized(this) {
-            val handover = handovers[pluginId]
-            if (handover == null || handover.token != token) return
-            handovers.remove(pluginId)
+            val handover = handovers[pluginId] ?: return
+            if (handover.token != token) return
             mainHandler.removeCallbacks(handover.deadline)
             val old = handover.from
             Log.i(TAG, "Plugin $pluginId: hand-over of ${old.sourceId} ended: ${result ?: "no answer in time"}")
-            reselect(pluginId) {
-                when (result) {
-                    HandoverResult.RELEASED, HandoverResult.GONE ->
-                        // A failed copy kept its binding for the release; it has served its purpose.
-                        if (old.meta.state == CandidateState.FAILED) releaseBinding(old)
-                    HandoverResult.UNSUPPORTED -> releaseBinding(old)
-                    HandoverResult.TIMED_OUT, null -> {
-                        // Fail open: a wedged provider cannot be killed, and waiting longer gives nothing new.
-                        // Unbinding is the last-resort release; the initialization report is the safety net.
-                        old.update { it.copy(lastError = "release not confirmed after ${handover.timeoutMs} ms") }
-                        releaseBinding(old)
+            if (result == HandoverResult.RELEASED || result == HandoverResult.GONE) {
+                handovers.remove(pluginId)
+                reselect(pluginId) {
+                    if (old.meta.lastError?.startsWith("release not confirmed:") == true) {
+                        old.update { it.copy(lastError = handover.previousError) }
                     }
+                    if (old.meta.state == CandidateState.FAILED || old.meta.state == CandidateState.REMOVED) releaseBinding(old)
                 }
+                return
+            }
+
+            old.update { it.copy(lastError = "release not confirmed: ${result ?: "deadline exceeded after ${handover.timeoutMs} ms"}") }
+            // Retry a completed request once. A Binder call that has yet to answer retains its token
+            // and may still confirm later. No extra calls are made to a wedged process.
+            val provider = old.plugin as? ConfirmedRelease
+            if (result != null && result != HandoverResult.UNSUPPORTED && handover.mayRetry && provider != null) {
+                requestHandover(pluginId, old, provider, mayRetry = false, previousError = handover.previousError)
+            } else {
+                handover.blocked = true
+                reselect(pluginId)
             }
         }
     }
@@ -806,7 +810,8 @@ class PluginRegistry {
                 record.plugin = null
                 record.component?.let { bundleStates.disconnected(it) }
             } else {
-                markFailed(record, BundleErrorKind.StartFailed, "activation failed: ${e.message}")
+                markFailed(record, BundleErrorKind.StartFailed, "activation failed: ${e.message}", releaseBinding = false)
+                beginHandover(id, record)
             }
             return false
         }
@@ -814,9 +819,9 @@ class PluginRegistry {
         return true
     }
 
-    /** A Binder failure means the other process is gone; anything else is the plugin's own error. */
+    /** A dead Binder reports that the provider process is gone. */
     private fun isRemoteDeath(e: Throwable): Boolean =
-        generateSequence(e) { it.cause?.takeIf { c -> c !== it } }.take(8).any { it is android.os.RemoteException }
+        generateSequence(e) { it.cause?.takeIf { c -> c !== it } }.take(8).any { it is android.os.DeadObjectException }
 
     /**
      * Takes [record] out of service. Never calls into the plugin except `dispose()`, which tolerates a
@@ -840,7 +845,21 @@ class PluginRegistry {
         pluginInfo.remove(id)
         unindexInterfaces(id)
         unindexKeyboardRules(id)
-        if (plugin != null) safeDispose(plugin, id)
+        if (plugin != null && !safeDispose(plugin, id) && record.component == null) {
+            // Built-ins have no Binder endpoint. Retry teardown on their lifecycle thread before
+            // allowing the slot to initialize any other implementation.
+            val token = nextHandoverToken.incrementAndGet()
+            val retry = Runnable {
+                synchronized(this) {
+                    if (handovers[id]?.token != token) return@synchronized
+                    val result = if (safeDispose(plugin, id)) HandoverResult.RELEASED else HandoverResult.FAILED
+                    finishHandover(id, token, result)
+                }
+            }
+            handovers[id] = Handover(record, token, handoverTimeoutMs, retry, mayRetry = false, previousError = record.meta.lastError)
+            record.update { it.copy(lastError = "release not confirmed: FAILED") }
+            mainHandler.post(retry)
+        }
         if (record.meta.state == CandidateState.ACTIVE) record.setState(CandidateState.STANDBY)
     }
 
@@ -1586,6 +1605,11 @@ class PluginRegistry {
         if (via != null && record.binding !== via) return
         Log.w(TAG, "Disconnected external plugin service: ${record.pluginId} from ${record.meta.packageName}")
         record.component?.let { bundleStates.disconnected(it) }
+        handovers[record.pluginId]?.takeIf { it.from === record }?.let {
+            mainHandler.removeCallbacks(it.deadline)
+            handovers.remove(record.pluginId)
+            if (record.meta.state == CandidateState.REMOVED) releaseBinding(record)
+        }
         reselect(record.pluginId) {
             record.update { it.copy(connectable = false) }
             record.plugin = null
@@ -1606,10 +1630,9 @@ class PluginRegistry {
         if (component != null) externalRecords.remove(component, record)
         val id = record.pluginId
         reselect(id) {
-            releaseBinding(record)
-            record.plugin = null
             record.update { it.copy(state = CandidateState.REMOVED) }
         }
+        if (handovers[id]?.from !== record) releaseBinding(record)
         dropRecord(record)
         slots[id]?.let { updateReserve(id) }
     }
@@ -2214,7 +2237,10 @@ class PluginRegistry {
             } catch (_: IllegalArgumentException) { }
         }
         packageReceiver = null
-        handovers.values.forEach { mainHandler.removeCallbacks(it.deadline) }
+        handovers.values.forEach {
+            mainHandler.removeCallbacks(it.deadline)
+            if (it.from.meta.state == CandidateState.REMOVED) releaseBinding(it.from)
+        }
         handovers.clear() // a late answer or deadline finds no hand-over and does nothing
         externalRecords.values.forEach { it.binding?.unbind(); it.binding = null }
         externalRecords.clear()
@@ -2255,11 +2281,11 @@ class PluginRegistry {
      * member is a binder call, and when the remote side is already gone, reading the id for the log
      * line would throw a second `DeadObjectException` out of the handler.
      */
-    private fun safeDispose(plugin: HalPlugin, pluginId: String) {
-        try {
-            plugin.dispose()
-        } catch (e: Exception) {
-            Log.w(TAG, "dispose() failed for $pluginId: ${e.message}")
-        }
+    private fun safeDispose(plugin: HalPlugin, pluginId: String): Boolean = try {
+        plugin.dispose()
+        true
+    } catch (e: Exception) {
+        Log.w(TAG, "dispose() failed for $pluginId: ${e.message}")
+        false
     }
 }

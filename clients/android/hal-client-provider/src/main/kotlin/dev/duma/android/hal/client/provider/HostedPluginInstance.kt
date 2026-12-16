@@ -222,6 +222,7 @@ class HostedPluginInstance(
     private suspend fun reacquire(a: Attachment): PluginLease? {
         val job = scope.async {
             a.reacquireLock.withLock {
+                if (!a.active) return@withLock null
                 a.lease.get()?.takeIf { it.isActive }?.let { return@withLock it }
                 val fresh = try {
                     access.acquire(pluginId, LeaseOwner.REMOTE)
@@ -256,24 +257,23 @@ class HostedPluginInstance(
         old?.let { detach(it) }
     }
 
-    /**
-     * HAL is switching to another copy. Detaches HAL's attachment and waits until the host disposed the
-     * plugin, which drops the app's own LOCAL lease too: two copies must never hold the device. Runs on a
-     * Binder thread. Best effort for the app's own use: its next router-driven local execute may reclaim
-     * the plugin while its catalog is still stale; such a reclaim ends the wait early (the host completes the
-     * waiters of a release it no longer carries out), so the hand-over returns instead of timing out. A hand-over
-     * that times out reports false; the host
-     * keeps releasing in the background.
-     */
+    /** Waits on the Binder thread for the host to confirm disposal. */
     override fun handOver(timeoutMs: Long): Boolean {
-        val old = synchronized(lock) { attachment.also { attachment = null } }
-        old?.let { detach(it) }
-        val release = scope.async { access.releaseOwnershipAndAwait(pluginId) }
+        val old = synchronized(lock) {
+            attachment.also {
+                it?.active = false
+                attachment = null
+            }
+        }
+        val release = scope.async(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            access.releaseOwnershipAndAwait(pluginId)
+        }
         return try {
             runBlocking { withTimeoutOrNull(timeoutMs) { release.await() } != null }
-        } catch (e: Exception) {
-            Log.w(TAG, "Hand-over of '$pluginId' failed: ${e.message}")
-            false
+        } finally {
+            // Cancellation removes this waiter. The host continues the release.
+            release.cancel()
+            old?.let { detach(it) }
         }
     }
 

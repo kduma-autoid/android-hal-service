@@ -79,7 +79,9 @@ internal class AidlSession(
         fun closePayload() { payload?.close() }
     }
 
-    private class AuthState(val token: String, val expiresAt: Long?)
+    // The marker outlives token refreshes for the same principal, but never a logout or A → B → A.
+    // Queued items retain only the marker, not the credentials.
+    private class AuthState(val token: String, val expiresAt: Long?, val generation: Any)
 
     private sealed interface Control {
         val request: Request
@@ -89,7 +91,10 @@ internal class AidlSession(
         class Unsubscribe(override val request: Request, override val seq: Long, val events: List<String>) : Control
     }
 
-    private class EventItem(val name: String, val json: String, val source: String, val sourceId: String?, val buildVersionCode: Long)
+    private class EventItem(
+        val name: String, val json: String, val source: String, val sourceId: String?,
+        val buildVersionCode: Long, val generation: Any,
+    )
 
     private val scope = CoroutineScope(SupervisorJob() + env.dispatcher)
     private val closed = AtomicBoolean(false)
@@ -426,8 +431,9 @@ internal class AidlSession(
         synchronized(stateLock) {
             // A different token is a different principal: its permissions may be narrower, so the old
             // subscriptions must not carry over.
-            if (auth?.token != token) subscriptions.clear()
-            auth = AuthState(token, TokenInvalidation.expiresAtOf(result.body))
+            val samePrincipal = auth?.takeIf { it.token == token && !isExpired(it) }
+            if (samePrincipal == null) subscriptions.clear()
+            auth = AuthState(token, TokenInvalidation.expiresAtOf(result.body), samePrincipal?.generation ?: Any())
         }
         if (invalidated.contains(token)) {
             // Revoked between validation and now.
@@ -471,7 +477,7 @@ internal class AidlSession(
         val state = auth ?: return
         if (isExpired(state)) { expire(state.token); return }
         if (!subscribedTo(name, source)) return
-        eventQueue.trySend(EventItem(name, json, source, sourceId, buildVersionCode)) // DROP_OLDEST: never fails while open
+        eventQueue.trySend(EventItem(name, json, source, sourceId, buildVersionCode, state.generation)) // DROP_OLDEST: never fails while open
     }
 
     private fun noteDroppedEvent(item: EventItem) {
@@ -510,14 +516,17 @@ internal class AidlSession(
     }
 
     private suspend fun deliverEvent(item: EventItem) {
-        val state = auth ?: return
-        if (isExpired(state)) { expire(state.token); return }
-        if (!subscribedTo(item.name, item.source)) return // unsubscribed while queued
+        if (auth?.generation !== item.generation || !subscribedTo(item.name, item.source)) return
         // One payload per session (a streamed payload has a single reader) and only now that the
         // recipient is certain; closed right after the call.
         var payload: HalPayload? = null
         try {
             payload = HalPayload.of(item.json)
+            // A new token can re-subscribe to the same pattern while a payload is being built.
+            val state = auth ?: return
+            if (closed.get() || state.generation !== item.generation) return
+            if (isExpired(state)) { expire(state.token); return }
+            if (!subscribedTo(item.name, item.source)) return
             callback.onEvent(item.name, payload, item.source, item.sourceId, item.buildVersionCode)
         } catch (e: IOException) {
             Log.w(TAG, "Dropping event ${item.name}: cannot create payload (${e.message})")

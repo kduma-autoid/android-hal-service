@@ -85,21 +85,19 @@ implementacji.
   być znów poprzednia kopia, jeśli np. użytkownik ją przypiął albo następca zniknął).
   Świadomy koszt: w tym oknie logiczny plugin i jego interfejsy nie są routowane (wywołania dostają
   `not_found`/niedostępność, a `system.describe` go nie wymienia), dopóki następca nie zostanie zainicjalizowany;
-  okno trwa zwykle milisekundy, a co najwyżej `handoverTimeoutMs`.
+  długość przerwy zależy od potwierdzenia zwolnienia sprzętu.
 - **Starsze bundle (kontrakt < 3)** nie umieją potwierdzić: HAL odpina je (`unbindService`) przed inicjalizacją
   następcy. To best effort (zwolnienie jest tylko zainicjowane); bundle bez `releaseForHandover` zwalnia
   urządzenie dopiero po zniszczeniu swojego Service.
-- **Timeout zwolnienia** (`handoverTimeoutMs`, 7 s; provider dostaje o 0,5 s mniej, a hostowany czeka do 5 s na
-  wykonania w toku): HAL **nie** blokuje się na zawsze. Po terminie poprzednia kopia dostaje
-  `lastError = "release not confirmed after N ms"`, jest odpinana (`unbindService` to ostatnia deska
-  ratunku), a następca startuje mimo to (*fail open*: zawieszonego procesu providera HAL nie zabije, a martwy
-  slot byłby gorszy). Wyjątek od litery §5.4 jest świadomy; jeśli urządzenie naprawdę nadal jest zajęte,
-  `initialize` następcy kończy się błędem i raport inicjalizacji (zob. wyżej) przełącza na kopię, która je
-  trzyma. Odpowiedź providera `2` (jego własny timeout) jest traktowana tak samo.
-- **Wyjątek providera i zdarzenia starej kopii.** `RuntimeException` (np. `SecurityException`) z
-  `releaseForHandover` providera jest traktowany jak zwolnienie (fail-open, jak timeout). Zdarzenia emitowane
-  przez starą kopię w oknie hand-overu (np. z wykonań, które jeszcze się kończą, do 5 s u hostowanych) są
-  odrzucane, bo jej kontekst nie jest już bieżący.
+- **Brak potwierdzenia w kontrakcie v3.** HAL czeka domyślnie 7 s na pojedynczą próbę. Po upływie
+  terminu zapisuje przyczynę w `lastError` i pozostawia plugin niedostępny. Przyjmuje spóźnione
+  potwierdzenie. Gdy provider zwróci `TIMED_OUT`, `FAILED` lub `RECLAIMED`, HAL podejmuje jeszcze
+  jedną próbę zwolnienia. Jeśli próba również zawiedzie, następca pozostaje zablokowany. Nieznana odpowiedź
+  od providera deklarującego kontrakt v3 również blokuje następcę. Potwierdzone zakończenie procesu
+  poprzedniego providera pozwala kontynuować wybór. W przypadku wbudowanego pluginu HAL ponawia
+  nieudane `dispose()` raz na wątku głównym. Trwały błąd może wymagać restartu usługi.
+- **Zdarzenia starej kopii.** HAL odrzuca zdarzenia wyemitowane po dezaktywacji, także z operacji,
+  które rozpoczęły się przed zmianą implementacji.
 - **Nieudana inicjalizacja** przechodzi przez to samo potwierdzone zwolnienie: kopia, której `initialize` się
   nie powiodło, zachowuje powiązanie do czasu hand-overu, więc starsza kopia startuje dopiero po jej
   zwolnieniu (tak samo gdy aktywny kandydat przestaje się kwalifikować, a jego proces żyje). Martwy provider

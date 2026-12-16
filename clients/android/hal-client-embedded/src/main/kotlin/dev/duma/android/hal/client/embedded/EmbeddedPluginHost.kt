@@ -15,6 +15,7 @@ import dev.duma.android.hal.client.core.LocalPluginRuntime
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.HalPluginEventCallback
+import dev.duma.android.hal.contract.HandoverException
 import dev.duma.android.hal.contract.InterfaceContract
 import dev.duma.android.hal.contract.PluginBuildInfo
 import dev.duma.android.hal.contract.PluginDescriptor
@@ -35,6 +36,7 @@ import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -44,7 +46,6 @@ import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.suspendCancellableCoroutine
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.encodeToString
 import kotlinx.serialization.json.Json
 
@@ -89,6 +90,9 @@ internal class HostedEntry(
     val dependencies = HashMap<String, PluginLease>()
     /** (lock) Executions running per generation. */
     val inFlight = HashMap<Long, Int>()
+    // (lock) Keep unconfirmed teardown state after the live generation ends.
+    var disposing = false
+    var disposalFailure: Throwable? = null
     var draining = false
     var drainExpired = false
     var initFailed = false
@@ -296,6 +300,9 @@ class EmbeddedPluginHost internal constructor(
         var cleared = false
         var endedRelease = emptyList<CompletableDeferred<Unit>>()
         synchronized(lock) {
+            if (entry.disposing || entry.disposalFailure != null) {
+                throw CommandFailedException("unavailable", "Device release for '${entry.pluginId}' is unconfirmed", "UNAVAILABLE")
+            }
             if (entry.released) {
                 if (!clearRelease) {
                     throw CommandFailedException(HalErrors.OWNERSHIP_RELEASED, "Ownership of '${entry.pluginId}' was released to another implementation", "UNAVAILABLE")
@@ -314,7 +321,7 @@ class EmbeddedPluginHost internal constructor(
             }
             entry.initFailed = false
         }
-        endedRelease.forEach { it.complete(Unit) }
+        endedRelease.forEach { it.completeExceptionally(HandoverException(reclaimed = true)) }
         if (cleared || kind == LeaseKind.REMOTE) publishCatalog()
         reconcileAll()
         var failure: String? = null
@@ -382,7 +389,7 @@ class EmbeddedPluginHost internal constructor(
 
     private sealed interface Action {
         class Init(val entry: HostedEntry, val generation: Long) : Action
-        class Dispose(val entry: HostedEntry, val waiters: List<CompletableDeferred<Unit>>) : Action
+        class Dispose(val entry: HostedEntry) : Action
     }
 
     /**
@@ -395,10 +402,7 @@ class EmbeddedPluginHost internal constructor(
             val action = synchronized(lock) { nextActionLocked() } ?: return
             when (action) {
                 is Action.Init -> initialize(action.entry, action.generation)
-                is Action.Dispose -> {
-                    dispose(action.entry)
-                    action.waiters.forEach { it.complete(Unit) }
-                }
+                is Action.Dispose -> teardown(action.entry)
             }
         }
     }
@@ -433,6 +437,14 @@ class EmbeddedPluginHost internal constructor(
         for (e in entries.values) {
             val active = e.activeGeneration != 0L
             val isWanted = e in wanted
+            if (e.disposing) continue
+            if (!active && e.disposalFailure != null) {
+                if (e.released && e.disposeWaiters.isNotEmpty()) {
+                    e.disposing = true
+                    return Action.Dispose(e)
+                }
+                continue
+            }
             if (isWanted && !active) {
                 if (e.initFailed) continue // retried by the next acquire, not in a loop
                 val gen = ++generationCounter
@@ -445,7 +457,7 @@ class EmbeddedPluginHost internal constructor(
                 e.draining = false
             } else if (!isWanted && active) {
                 val gen = e.activeGeneration
-                if ((e.inFlight[gen] ?: 0) > 0 && !e.drainExpired) {
+                if ((e.inFlight[gen] ?: 0) > 0 && (e.released || !e.drainExpired)) {
                     if (!e.draining) {
                         e.draining = true
                         mainThread.postDelayed({ onDrainTimeout(e, gen) }, disposeTimeoutMs)
@@ -457,11 +469,10 @@ class EmbeddedPluginHost internal constructor(
                     e.drainExpired = false
                     // Listeners die with their generation; EventBus has no removal, we do.
                     e.listeners.clear()
-                    e.inFlight.remove(gen)
                     for (d in e.dependencies.values) d.killed = true
                     e.dependencies.clear()
-                    val waiters = e.disposeWaiters.toList().also { e.disposeWaiters.clear() }
-                    return Action.Dispose(e, waiters)
+                    e.disposing = true
+                    return Action.Dispose(e)
                 }
             }
         }
@@ -501,31 +512,33 @@ class EmbeddedPluginHost internal constructor(
                     for (d in entry.dependencies.values) d.killed = true
                     entry.dependencies.clear()
                 }
+                entry.disposing = true
                 entry.initFailed = true
                 entry.lastError = e.message ?: e.javaClass.simpleName
             }
-            safeTeardown(entry)
-            completeDisposeWaiters(entry)
+            teardown(entry)
         }
     }
 
-    private fun completeDisposeWaiters(entry: HostedEntry) {
-        val waiters = synchronized(lock) { takeDisposeWaitersLocked(entry) }
-        waiters.forEach { it.complete(Unit) }
-    }
-
-    /** (lock) Detaches the callers waiting for [entry]'s dispose; the caller completes them outside the lock. */
+    /** (lock) Detaches callers waiting for [entry]'s dispose. */
     private fun takeDisposeWaitersLocked(entry: HostedEntry): List<CompletableDeferred<Unit>> =
         entry.disposeWaiters.toList().also { entry.disposeWaiters.clear() }
 
-    private fun dispose(entry: HostedEntry) {
-        safeTeardown(entry)
-        Log.i(TAG, "Disposed ${entry.pluginId}")
-    }
-
-    private fun safeTeardown(entry: HostedEntry) {
+    private fun teardown(entry: HostedEntry) {
         try { entry.plugin.setEventCallback(null) } catch (e: Throwable) { Log.w(TAG, "setEventCallback(null) failed: ${e.message}") }
-        try { entry.plugin.dispose() } catch (e: Throwable) { Log.w(TAG, "dispose() failed for ${entry.pluginId}: ${e.message}") }
+        val failure = runCatching { entry.plugin.dispose() }.exceptionOrNull()
+        val waiters = synchronized(lock) {
+            entry.disposing = false
+            entry.disposalFailure = failure
+            if (failure != null || entry.inFlight.isEmpty()) takeDisposeWaitersLocked(entry) else emptyList()
+        }
+        if (failure == null) {
+            Log.i(TAG, "Disposed ${entry.pluginId}")
+            waiters.forEach { it.complete(Unit) }
+        } else {
+            Log.w(TAG, "dispose() failed for ${entry.pluginId}", failure)
+            waiters.forEach { it.completeExceptionally(HandoverException(cause = failure)) }
+        }
     }
 
     // ---- Ownership, client sessions, event interest ---------------------------------------------
@@ -537,56 +550,34 @@ class EmbeddedPluginHost internal constructor(
     }
 
     /**
-     * [releaseOwnership], returning once the instance is disposed (hand-over before the other copy starts):
-     * also when executions still running on it have to drain first (up to [disposeTimeoutMs]). Cancelling the
-     * caller stops the waiting, not the release. A reclaim that ends the release before the dispose happened
-     * (a REMOTE lease from HAL, a router-driven local execute, [reclaimOwnership]) also ends the waiting: that
-     * dispose will never come, and the caller must not wait out its own timeout for it. It returns normally; the
-     * plugin simply is not released any more, which the caller sees in the catalog.
+     * Waits for commands to drain and disposal to succeed. Cancellation ends the wait while release
+     * continues. Reclaim and teardown failure are reported as [HandoverException].
      */
     override suspend fun releaseOwnershipAndAwait(pluginId: String) {
         val entry = entries[pluginId] ?: return
         releaseAndAwait(entry, unlessRemoteLeased = false)
     }
 
-    /**
-     * [releaseOwnershipAndAwait] that leaves a plugin alone while HAL holds a live REMOTE lease on it. The
-     * lease check and the release are one step under the host lock, so a lease HAL takes right after a catalog
-     * was read (or while an earlier plugin's release is still being awaited) cannot be killed. Returns whether
-     * the release ran: true also when a reclaim ended it before the dispose (the waiting stops, see
-     * [releaseOwnershipAndAwait]), false only when the plugin was left alone.
-     */
+    /** Leaves the plugin alone while HAL holds a live REMOTE lease. */
     override suspend fun releaseOwnershipUnlessRemoteLeased(pluginId: String): Boolean {
         val entry = entries[pluginId] ?: return false
         return releaseAndAwait(entry, unlessRemoteLeased = true)
     }
 
     private suspend fun releaseAndAwait(entry: HostedEntry, unlessRemoteLeased: Boolean): Boolean {
-        val disposed = CompletableDeferred<Unit>()
-        var waiting = false
-        val released = withContext(NonCancellable) {
-            // Already released and already disposed: nothing to publish, reconcile or wait for (the gate in front
-            // of every remote command calls this, so the settled case has to be cheap).
-            if (synchronized(lock) { entry.released && entry.activeGeneration == 0L }) return@withContext true
-            if (!markReleased(entry, unlessRemoteLeased)) return@withContext false
-            // Registered before the reconcile that disposes, so the completion cannot be missed. A release that
-            // another path started (and that is still draining or disposing) is waited for just the same:
-            // `released` flips before the instance is disposed.
-            waiting = synchronized(lock) {
-                (entry.activeGeneration != 0L).also { if (it) entry.disposeWaiters += disposed }
-            }
-            onMain { reconcileAll() }
-            true
+        if (!markReleased(entry, unlessRemoteLeased)) return false
+        val disposed = synchronized(lock) {
+            if (!entry.released) throw HandoverException(reclaimed = true)
+            if (entry.activeGeneration == 0L && !entry.disposing && entry.disposalFailure == null && entry.inFlight.isEmpty()) return true
+            CompletableDeferred<Unit>().also { entry.disposeWaiters += it }
         }
-        if (waiting) {
-            try {
-                disposed.await()
-            } finally {
-                // A cancelled caller must not leave its waiter behind (a reclaim or the dispose already took it).
-                synchronized(lock) { entry.disposeWaiters.remove(disposed) }
-            }
+        try {
+            reconcileAsync()
+            disposed.await()
+            return true
+        } finally {
+            synchronized(lock) { entry.disposeWaiters.remove(disposed) }
         }
-        return released
     }
 
     /** Test seam: how many releases are waiting for [pluginId] to be disposed. */
@@ -630,10 +621,11 @@ class EmbeddedPluginHost internal constructor(
     fun reclaimOwnership(pluginId: String) {
         val entry = entries[pluginId] ?: return
         val endedRelease = synchronized(lock) {
+            if (entry.disposing || entry.disposalFailure != null) return
             entry.released = false
             takeDisposeWaitersLocked(entry)
         }
-        endedRelease.forEach { it.complete(Unit) }
+        endedRelease.forEach { it.completeExceptionally(HandoverException(reclaimed = true)) }
         publishCatalog()
         applyInterestAsync()
     }
@@ -726,6 +718,9 @@ class EmbeddedPluginHost internal constructor(
         val pin = explicitProvider ?: selector.providerId
         val name = selector.name
         val interfaceId = contractOfMethod[name]
+        if (interfaceId == null && selector.providerId != null) {
+            return Routed(CommandResult.badRequest("Provider selector is only supported for interface methods: $name"), null)
+        }
         return if (interfaceId != null) dispatchInterface(interfaceId, pin, name, params, caller) else dispatchNative(name, pin, params, caller)
     }
 
@@ -864,11 +859,16 @@ class EmbeddedPluginHost internal constructor(
     }
 
     private fun endExecution(entry: HostedEntry, generation: Long) {
+        var waiters = emptyList<CompletableDeferred<Unit>>()
         val reconcile = synchronized(lock) {
             val n = (entry.inFlight[generation] ?: return@synchronized false) - 1
             if (n <= 0) entry.inFlight.remove(generation) else entry.inFlight[generation] = n
+            if (entry.inFlight.isEmpty() && entry.activeGeneration == 0L && !entry.disposing && entry.disposalFailure == null) {
+                waiters = takeDisposeWaitersLocked(entry)
+            }
             n <= 0 && entry.draining && entry.activeGeneration == generation
         }
+        waiters.forEach { it.complete(Unit) }
         if (reconcile) reconcileAsync()
     }
 

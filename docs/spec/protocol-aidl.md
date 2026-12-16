@@ -126,7 +126,10 @@ Gwarancje odpowiedzi:
   Porażka: kod błędu z handlera (np. `unauthorized`), a token sesji jest **czyszczony** razem z
   subskrypcjami.
 - **Zmiana tokenu** (inny niż dotychczasowy) czyści subskrypcje sesji — nowy token może mieć węższe
-  uprawnienia. Ten sam token ponownie nie zmienia nic.
+  uprawnienia. Sesja wiąże zdarzenia w kolejce z generacją autoryzacji. Po zmianie lub unieważnieniu tokenu
+  odrzuca wpisy poprzedniej generacji, nawet jeśli klient ponownie zasubskrybuje ten sam wzorzec albo
+  wróci do pierwotnego tokenu. Powtórne uwierzytelnienie tym samym, nadal ważnym tokenem zachowuje
+  subskrypcje i kolejkę. Usługa nie może wycofać wywołania, które przekazała już do Bindera.
 - `execute` używa tokenu sesji; bez niego odpowiedź to `unauthorized`.
 - `requestToken` nie ustawia tokenu sesji — klient wywołuje potem `authenticate` z otrzymanym tokenem.
   Ciało odpowiedzi: `{"token","permissions","expires_at"}`.

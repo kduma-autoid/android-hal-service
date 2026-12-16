@@ -295,8 +295,7 @@ class AidlPluginAdapter(
 
     /**
      * Contract 3+ providers confirm the release; an older one is not asked (it has no such transaction, and
-     * asking could only be misread), so the caller falls back to unbinding it first. A provider that is gone,
-     * or whose call fails, holds nothing any more.
+     * asking could only be misread), so the caller falls back to unbinding it first. A dead Binder confirms that the provider process is gone.
      */
     override fun releaseForHandover(timeoutMs: Long): HandoverResult {
         if (contractVersion < 3) return HandoverResult.UNSUPPORTED
@@ -304,13 +303,17 @@ class AidlPluginAdapter(
             when (binder.releaseForHandover(timeoutMs)) {
                 HandoverCode.RELEASED -> HandoverResult.RELEASED
                 HandoverCode.TIMED_OUT -> HandoverResult.TIMED_OUT
+                HandoverCode.FAILED -> HandoverResult.FAILED
+                HandoverCode.RECLAIMED -> HandoverResult.RECLAIMED
                 else -> HandoverResult.UNSUPPORTED
             }
+        } catch (e: android.os.DeadObjectException) {
+            HandoverResult.GONE
         } catch (e: RemoteException) {
-            HandoverResult.GONE
+            HandoverResult.FAILED
         } catch (e: RuntimeException) {
-            Log.w(TAG, "releaseForHandover() failed, treating the provider as gone: ${e.message}")
-            HandoverResult.GONE
+            Log.w(TAG, "releaseForHandover() failed: ${e.message}")
+            HandoverResult.FAILED
         }
     }
 

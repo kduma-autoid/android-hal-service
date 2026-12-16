@@ -23,6 +23,53 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class AidlTransportTest {
+    @Test
+    fun reviewQueuedEventMustNotCrossTokenBoundary() = queuedScanAfterAuthentication("second")
+
+    @Test
+    fun `returning to the original token does not revive queued events`() =
+        queuedScanAfterAuthentication("second", "first")
+
+    @Test
+    fun `refreshing the same token preserves queued events`() = queuedScanAfterAuthentication("first")
+
+    private fun queuedScanAfterAuthentication(vararg tokens: String) {
+        val h = Harness()
+        val entered = CountDownLatch(1)
+        val resume = CountDownLatch(1)
+        val callback = object : FakeCallback() {
+            override fun onEvent(name: String, data: HalPayload, source: String, sourceId: String?, buildVersionCode: Long) {
+                entered.countDown()
+                resume.await(15, TimeUnit.SECONDS)
+                super.onEvent(name, data, source, sourceId, buildVersionCode)
+            }
+        }
+        val (s, cb) = h.authenticated("first", callback)
+        try {
+            s.subscribeAndWait(cb, 2, "scanner.*")
+            h.transport.pushEvent("scanner.scan", "1", "p")
+            assertTrue(entered.await(5, TimeUnit.SECONDS))
+            h.transport.pushEvent("scanner.scan", "2", "p")
+            h.handler.tokens["second"] = null
+            var request = 3L
+            for (token in tokens) {
+                s.authenticate(request, token)
+                assertTrue(cb.replyFor(request++).ok)
+            }
+            val changed = "second" in tokens
+            assertEquals(if (changed) 0 else 1, s.subscriptionCount)
+            if (changed) s.subscribeAndWait(cb, request, "scanner.*")
+            h.transport.pushEvent("scanner.scan", "3", "p")
+            resume.countDown()
+            assertEquals("1", cb.event().data) // already sent before the switch
+            if (!changed) assertEquals("2", cb.event().data)
+            assertEquals("3", cb.event().data, "scan 2 must not cross an authorization boundary")
+        } finally {
+            resume.countDown()
+            h.transport.stop()
+        }
+    }
+
 
     private fun waitUntil(timeoutMs: Long = 5_000, cond: () -> Boolean) {
         val end = System.currentTimeMillis() + timeoutMs

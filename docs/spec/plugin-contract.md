@@ -133,7 +133,9 @@ może więc ich zwracać: komenda już się wykonała, a ponowienie powtórzyło
 zwróci taki wynik, HAL (`PluginRegistry.executeOnPlugin`/`executeInterface`) i host pluginów osadzonych zamieniają go
 na `plugin_error` / `INTERNAL` z komunikatem `plugin returned 'unauthorized': <komunikat>` (pomocnik
 `CommandResult.asPluginResult()` w `hal-contract`). Do błędów uprawnień wewnątrz pluginu służy `forbidden`.
-Pozostałe wyniki (`Success` i każdy inny `Failure`) przechodzą bez zmian.
+Host zastrzega też kod `ownership_released` na wypadek utraty własności przed uruchomieniem komendy.
+Jeżeli plugin sam zwróci ten kod, również po wywołaniu zagnieżdżonym, HAL i host przekazują klientowi
+`plugin_error`. Klient nie ponowi wtedy operacji na innym urządzeniu.
 
 ### Ograniczenia
 - Out-of-process (AIDL) pluginy dostają `RemotePluginContext`: `execute`, capabilities,
@@ -184,7 +186,7 @@ interface IHardwarePlugin {
     String getMetadataJson();       // dopisane (kontrakt v2); JSON PluginMetadata
     int getContractVersion();       // dopisane (kontrakt v2); PluginContract.CONTRACT_VERSION = 3
     HalResponse executePayload(String method, in HalPayload params);  // dopisane (kontrakt v3)
-    int releaseForHandover(long timeoutMs);  // dopisane (kontrakt v3): 1 = zwolnione, 2 = timeout providera, 0 = nieznane
+    int releaseForHandover(long timeoutMs);  // dopisane (kontrakt v3): 1 = zwolnione, 2 = timeout, 3 = błąd, 4 = odzyskanie, 0 = nieznane
 }
 ```
 
@@ -222,14 +224,10 @@ Opakowuje IHardwarePlugin (Binder) → HalPlugin:
 - `buildInfo` czyta `getMetadataJson()` (`PluginMetadata.build`); stary bundle (wynik `null`, wyjątek
   lub błędny JSON) → `null`. Odpowiedź jest cache'owana.
 - `contractVersion` czyta `getContractVersion()`; stary bundle → `0`, nigdy nie rzuca.
-- `releaseForHandover(timeoutMs)` implementuje `ConfirmedRelease` (`HandoverResult`: `RELEASED`, `TIMED_OUT`,
-  `GONE`, `UNSUPPORTED`). `RemoteException`, `DeadObjectException` i `RuntimeException` to `GONE` (proces
-  zniknął, więc nic nie trzyma urządzenia — traktowane jak „zwolnione”); kontrakt < 3 → `UNSUPPORTED` bez
-  wywołania. Wyjątek z `releaseForHandover` providera (np. `SecurityException` z `callerPolicy`) jest więc
-  traktowany jak „zwolnione” (fail-open, tak samo jak timeout): następca startuje. Zdarzenia, które stara kopia
-  emituje w oknie hand-overu (np. z wykonań, które jeszcze się kończą; hostowany czeka na nie do 5 s), są
-  **odrzucane**, bo jej kontekst przestał być bieżący (token inicjalizacji jest unieważniany przy
-  `deactivate`). `dispose()` pozostaje „tylko odłącz callback” — prawdziwe zwolnienie to osobna transakcja.
+- `releaseForHandover(timeoutMs)` implementuje `ConfirmedRelease`. Adapter rozpoznaje odpowiedzi
+  `RELEASED`, `TIMED_OUT`, `FAILED`, `RECLAIMED` oraz `UNSUPPORTED`. `DeadObjectException` oznacza
+  `GONE`. Pozostałe wyjątki wskazują na niepotwierdzone zwolnienie. `dispose()` adaptera jedynie
+  odłącza callback. [Zasady wyboru następcy](plugin-sources.md) opisują zachowanie po błędzie.
 - `initialize()` podaje bundle'owi `IPluginContext`, którego `onInitialized` adapter przekazuje do
   `PluginContext` hosta, jeśli ten implementuje `InitializationObserver` (kontekst HAL tak robi; wyjątek
   obserwatora jest połykany). Publiczny `PluginContext` pozostaje bez zmian.
@@ -261,22 +259,15 @@ Zmiana implementacji nie może zainicjalizować następcy, dopóki poprzednia ko
 (plan §5.4, §8). `dispose()` adaptera odłącza tylko callback, więc HAL woła na poprzedniej kopii
 `IHardwarePlugin.releaseForHandover(timeoutMs)` (poza wątkiem głównym i poza monitorem rejestru) i czeka na
 wynik. `PluginServiceWrapper.releaseForHandover` sprawdza wołającego (`callerPolicy`, jak każda transakcja),
-po czym woła `instance.handOver(timeoutMs)`; zwraca `1` (zwolnione), `2` (providerowi skończył się czas) albo —
-dla wrappera już zniszczonego — `1`.
+po czym woła `instance.handOver(timeoutMs)`. Zwraca `1` po zwolnieniu, `2` po przekroczeniu limitu,
+`3` przy błędzie i `4`, gdy host odzyskał instancję w trakcie zwalniania. HAL przeznacza domyślnie
+7 s na próbę, z czego 6,5 s dostaje provider.
 
-- **Standalone (`OwnedPluginInstance`)**: na wątku głównym odłącza callback, woła `plugin.dispose()` i czeka
-  (z timeoutem). Kolejne `initialize` inicjalizuje plugin ponownie (callback jest podpinany od nowa).
-  `close()` (Service `onDestroy`) nie woła `dispose()` drugi raz po hand-oferze. **`dispose()` pluginu serwowanego
-  przez wrapper musi być idempotentny, a plugin musi dać się zainicjalizować ponownie** (wbudowane już tak
-  działają: HAL inicjalizuje ponownie zarezerwowany built-in po `dispose`).
-- **Hostowany (`HostedPluginInstance`)**: odłącza dołączenie HAL i czeka na
-  `HostedPluginAccess.releaseOwnershipAndAwait(pluginId)` (implementuje `EmbeddedPluginHost`): zabija wszystkie
-  dzierżawy, także `LOCAL` własnego UI aplikacji (dwie kopie nigdy nie trzymają urządzenia), i wraca dopiero po
-  `dispose()` — po dopłynięciu wykonań w toku, maks. `DEFAULT_DISPOSE_TIMEOUT_MS` (5 s). Zwolnienie jest *best
-  effort* po stronie aplikacji: jej następny `execute` z routera lokalnego może odzyskać plugin, dopóki jej katalog
-  jest nieaktualny (nie wie jeszcze, że HAL przełączył kopię).
-- Timeout po stronie HAL (`PluginRegistry.handoverTimeoutMs`, 7 s) musi przekraczać drenaż hosta; provider dostaje
-  `timeout - 500 ms`.
+- **Standalone** blokuje nowe komendy, czeka na zakończenie rozpoczętych, a potem odłącza callback
+  i wywołuje `dispose()` na głównym wątku. Plugin powinien obsłużyć ponowienie po błędzie zwolnienia
+  oraz późniejszą inicjalizację po udanym zwolnieniu.
+- **Hostowany** zwalnia również lokalne dzierżawy. `releaseOwnershipAndAwait` kończy się sukcesem
+  dopiero po zakończeniu operacji i udanym `dispose()`. Przerwanie oczekiwania nie potwierdza zwolnienia.
 - Kontrakt < 3 (opublikowane 0.0.17) nie ma tej transakcji (odpowiada `0` = nieznane): HAL wtedy odpina taką
   kopię (`unbindService`) **przed** inicjalizacją następcy. To tylko inicjuje zwolnienie, bez potwierdzenia.
 

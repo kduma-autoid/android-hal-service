@@ -17,12 +17,14 @@ sealed interface Route {
 }
 
 /** Everything the router may base a decision on; a consistent snapshot taken per decision. */
-data class RoutingState(
+data class RoutingState @JvmOverloads constructor(
     val connection: ConnectionState,
     val auth: AuthState,
     /** Last `system.describe` body from HAL, null while offline or unauthorized. */
     val remoteCatalogJson: String?,
     val localCatalog: LocalCatalog?,
+    /** A live HAL session has credentials, so SHARED shortcuts need a verified catalog for them. */
+    val requiresRemoteCatalog: Boolean = false,
 )
 
 /** Which legs deliver a subscription: the embedded host (local) and/or HAL Service (remote). */

@@ -54,7 +54,8 @@ interface PluginInstanceProvider {
     /**
      * HAL is switching to another copy and asks this one to let go of the device before the next copy
      * initializes (plan 5.4/8; `IHardwarePlugin.releaseForHandover`). Returns true once released, false when
-     * [timeoutMs] ran out first. Called on a Binder thread and expected to block until done. Must leave the
+     * [timeoutMs] ran out first. Throws [HandoverException] if release failed or ownership was
+     * reclaimed. Called on a Binder thread and expected to block until done. Must leave the
      * provider usable: HAL may initialize it again later (a handover that was aborted, or this copy winning
      * again), which re-initializes the plugin.
      *
@@ -78,6 +79,11 @@ interface PluginInstanceProvider {
 internal class OwnedPluginInstance(override val plugin: HalPlugin) : PluginInstanceProvider {
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var closed = false
+    private val lock = Any()
+    private var inFlight = 0
+    private var accepting = true
+    private var pendingRelease: java.util.concurrent.CompletableFuture<Unit>? = null
+    private var releaseFailed = false
     private var events: HalPluginEventCallback? = null
 
     /** The plugin's event callback is attached (it is cleared again by a hand-over). Main thread. */
@@ -99,6 +105,13 @@ internal class OwnedPluginInstance(override val plugin: HalPlugin) : PluginInsta
     override fun initialize(remoteContext: PluginContext) {
         mainHandler.post {
             if (closed) return@post
+            val blocked = synchronized(lock) {
+                (pendingRelease != null || releaseFailed).also { if (!it) accepting = true }
+            }
+            if (blocked) {
+                (remoteContext as? RemotePluginContext)?.reportInitialized(false, "Device release is unconfirmed")
+                return@post
+            }
             // After a hand-over the plugin was disposed and detached: attach and initialize it afresh.
             if (!callbackAttached) {
                 plugin.setEventCallback(events)
@@ -119,10 +132,24 @@ internal class OwnedPluginInstance(override val plugin: HalPlugin) : PluginInsta
         }
     }
 
-    override suspend fun execute(method: String, params: String): CommandResult = plugin.execute(method, params)
+    override suspend fun execute(method: String, params: String): CommandResult {
+        synchronized(lock) {
+            if (!accepting || closed) return CommandResult.unavailable("Device release is in progress")
+            inFlight++
+        }
+        try {
+            return plugin.execute(method, params)
+        } finally {
+            val release = synchronized(lock) {
+                inFlight--
+                pendingRelease.takeIf { inFlight == 0 }
+            }
+            release?.let(::scheduleTeardown)
+        }
+    }
 
     override fun onSettingChanged(key: String, value: Boolean) {
-        mainHandler.post { plugin.onSettingChanged(key, value) }
+        mainHandler.post { if (synchronized(lock) { accepting && !closed }) plugin.onSettingChanged(key, value) }
     }
 
     override fun release() {}
@@ -132,42 +159,63 @@ internal class OwnedPluginInstance(override val plugin: HalPlugin) : PluginInsta
      * waits for it. A plugin disposed already (a repeated hand-over) is left alone.
      */
     override fun handOver(timeoutMs: Long): Boolean {
-        if (closed) return true
-        if (Looper.myLooper() == Looper.getMainLooper()) {
-            teardown()
-            return true
+        val release = requestRelease()
+        if (Looper.myLooper() == Looper.getMainLooper() && !release.isDone) return false
+        return try {
+            release.get(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+            true
+        } catch (_: java.util.concurrent.TimeoutException) {
+            false
+        } catch (e: java.util.concurrent.ExecutionException) {
+            throw HandoverException(cause = e.cause)
         }
-        val done = java.util.concurrent.CountDownLatch(1)
-        if (!mainHandler.post { try { teardown() } finally { done.countDown() } }) return false
-        return done.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
     }
 
-    /** Main thread. */
-    private fun teardown() {
-        if (closed) return
-        if (callbackAttached) {
-            plugin.setEventCallback(null)
-            callbackAttached = false
+    private fun requestRelease(): java.util.concurrent.CompletableFuture<Unit> {
+        val release = synchronized(lock) {
+            accepting = false
+            pendingRelease?.let { return it }
+            java.util.concurrent.CompletableFuture<Unit>().also { pendingRelease = it }
         }
-        if (needsDispose) {
-            needsDispose = false
-            try {
-                plugin.dispose()
-            } catch (e: Throwable) {
-                Log.w(TAG, "dispose() failed for ${plugin.pluginId}: ${e.message}")
+        if (synchronized(lock) { inFlight == 0 }) scheduleTeardown(release)
+        return release
+    }
+
+    private fun scheduleTeardown(release: java.util.concurrent.CompletableFuture<Unit>) {
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            finishTeardown(release)
+        } else if (!mainHandler.post { finishTeardown(release) }) {
+            finishRelease(release, IllegalStateException("Main looper stopped"))
+        }
+    }
+
+    private fun finishTeardown(release: java.util.concurrent.CompletableFuture<Unit>) {
+        if (synchronized(lock) { pendingRelease !== release }) return
+        val failure = runCatching {
+            if (callbackAttached) {
+                plugin.setEventCallback(null)
+                callbackAttached = false
             }
+            if (needsDispose) {
+                plugin.dispose()
+                needsDispose = false
+            }
+        }.exceptionOrNull()
+        if (failure != null) Log.w(TAG, "Teardown failed for ${plugin.pluginId}", failure)
+        finishRelease(release, failure)
+    }
+
+    private fun finishRelease(release: java.util.concurrent.CompletableFuture<Unit>, failure: Throwable?) {
+        synchronized(lock) {
+            if (pendingRelease !== release) return
+            pendingRelease = null
+            releaseFailed = failure != null
+            if (failure == null) release.complete(Unit) else release.completeExceptionally(failure)
         }
     }
 
     override fun close() {
-        if (closed) return
         closed = true
-        mainHandler.removeCallbacksAndMessages(null)
-        plugin.setEventCallback(null)
-        callbackAttached = false
-        if (needsDispose) {
-            needsDispose = false
-            plugin.dispose()
-        }
+        requestRelease()
     }
 }

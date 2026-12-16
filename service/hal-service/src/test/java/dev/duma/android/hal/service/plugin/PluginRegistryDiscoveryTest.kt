@@ -117,6 +117,7 @@ class PluginRegistryDiscoveryTest {
         uninstall() // as `pm disable-user` makes it: the service no longer resolves
         broadcast(Intent.ACTION_PACKAGE_CHANGED)
         assertNull(versionOfRegistered())
+        idleUntil { registry.pendingHandoverCount() == 0 }
         assertEquals(1, shadowOf(app).unboundServiceConnections.size) // let go, not leaked
 
         install()
@@ -218,11 +219,13 @@ class PluginRegistryDiscoveryTest {
      * Switching from a running bundle waits for it to confirm that it released the device, which it does on its
      * own thread and through the main looper: keep pumping until the switch is through.
      */
-    private fun idleUntilActive(sourceId: String) {
+    private fun idleUntilActive(sourceId: String) = idleUntil { activeSource() == sourceId }
+
+    private fun idleUntil(done: () -> Boolean) {
         val end = System.currentTimeMillis() + 5_000
         while (System.currentTimeMillis() < end) {
             shadowOf(Looper.getMainLooper()).idle()
-            if (activeSource() == sourceId) return
+            if (done()) return
             Thread.sleep(5)
         }
     }
@@ -254,7 +257,7 @@ class PluginRegistryDiscoveryTest {
 
         shadowOf(app.packageManager).removeService(b)
         app.sendBroadcast(Intent(Intent.ACTION_PACKAGE_REMOVED, Uri.parse("package:com.b")))
-        shadowOf(Looper.getMainLooper()).idle()
+        idleUntilActive(a.flattenToShortString())
         assertEquals(a.flattenToShortString(), activeSource())
         assertEquals(BundleBindState.Connected, registry.bundleStates[a]?.state)
     }

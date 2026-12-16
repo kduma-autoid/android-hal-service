@@ -21,12 +21,15 @@ import dev.duma.android.hal.routing.ProviderResolution
  * | # | Situation | Decision |
  * |---|-----------|----------|
  * | 1 | [privateRoutes] matches the bare method name (exact, then longest prefix) | `Local(pluginId)`, even online |
- * | 2 | Not (CONNECTED and AUTHENTICATED and a parsable remote catalog): the local catalog serves the method (native owner, or interface provider by [ProviderResolver][dev.duma.android.hal.routing.ProviderResolver] honouring `method@provider` and feature gating) | `Local(provider, connectRemote = true)`; `connectRemote = false` while the connection is UNAVAILABLE (HAL not installed) |
+ * | 2 | Offline: the local catalog serves the method (native owner, or interface provider by [ProviderResolver][dev.duma.android.hal.routing.ProviderResolver] honouring `method@provider` and feature gating) | `Local(provider, connectRemote = true)`; `connectRemote = false` while the connection is UNAVAILABLE (HAL not installed) |
  * | 3 | Same, but nothing local can serve it | `Remote` (the engine connects and HAL answers); while UNAVAILABLE and the method is known locally: `Local` so the caller gets the precise local error |
  * | 4 | Online, native method owned by a plugin of HAL's catalog | owner's `implementation.sourceId` is one of this app's own SHARED components AND HAL lists the method for this session ([RemotePlugin.methodSet]): `Local(owner)`; otherwise `Remote` (HAL answers, also for a method it hides or does not know) |
  * | 5 | Online, native method no HAL plugin owns, but a local PRIVATE plugin does | `Local(plugin)` |
  * | 6 | Online, interface method | HAL's provider order plus this app's PRIVATE providers as app-only candidates (after HAL's), resolved by `ProviderResolver`: private provider -> `Local` (HAL is not involved); HAL provider whose active implementation is our own component AND HAL lists the method for this session ([RemoteInterface.methodSet]) -> `Local`; any other HAL provider, an unlisted method, or nothing usable -> `Remote` |
  * | 7 | Anything else (`system.*`, unknown methods) | `Remote` |
+ *
+ * While a HAL session with credentials has no usable catalog, only private candidates can run in-process.
+ * Pinned interface calls with selector-dependent privileges are sent to HAL for authorization.
  *
  * Rows 4 and 6 never run an own SHARED plugin locally when HAL did not select exactly that component: a
  * plugin that HAL lists as disabled, or does not list at all, yields `Remote` so HAL answers "unavailable"
@@ -58,7 +61,12 @@ class HybridRouter @JvmOverloads constructor(
         val sel = MethodSelector.parse(method)
         privateRoutes.lookup(sel.name)?.let { return Route.Local(it) }
         val ctx = context(state)
-        return if (ctx.online) routeOnline(sel, ctx) else routeOffline(sel, ctx, state)
+        return if (ctx.online) routeOnline(sel, ctx) else {
+            val offline = routeOffline(sel, ctx, state)
+            if (state.requiresRemoteCatalog && offline is Route.Local &&
+                ctx.local.plugin(offline.providerId ?: "")?.shared != false
+            ) Route.Remote else offline
+        }
     }
 
     private fun routeOffline(sel: MethodSelector, ctx: RoutingContext, state: RoutingState): Route {
@@ -91,6 +99,8 @@ class HybridRouter @JvmOverloads constructor(
                     // A private provider exists only here. A HAL-known provider runs locally only when HAL itself lists
                     // the method for this session: otherwise HAL answers (forbidden, experimental, ...) like for anyone.
                     if (id in view.localOnlyIds) Route.Local(id)
+                    else if (view.remote?.providers?.any { it.pluginId == id && it.raw.bool("experimental") == true } == true) Route.Remote
+                    else if (sel.providerId != null && view.remote?.needsPinAuthorization(sel.name) == true) Route.Remote
                     else if (ctx.ours(id) != null && sel.name in (view.remote?.methodSet ?: emptySet())) Route.Local(id)
                     else Route.Remote
                 }
@@ -101,6 +111,7 @@ class HybridRouter @JvmOverloads constructor(
         }
         val owner = remote.nativeOwner(sel.name)
         if (owner != null) {
+            if (sel.providerId != null) return Route.Remote
             // Ownership by capability prefix does not prove the session may call the method: HAL's describe hides
             // methods the token lacks, and undeclared names resolve to the owner too. Not listed -> HAL decides.
             return if (ctx.ours(owner.pluginId) != null && sel.name in owner.methodSet) Route.Local(owner.pluginId) else Route.Remote
@@ -118,7 +129,10 @@ class HybridRouter @JvmOverloads constructor(
         if (source != null && source != "*" && !source.endsWith(".*") &&
             ctx.local.plugin(source)?.let { !it.shared } == true
         ) return EventLegs(local = true, remote = false)
-        val local = ctx.localEmitters.any { p -> p.events.any { EventPatterns.matchesSubscription(pattern, it, p.pluginId) } }
+        val local = ctx.localEmitters.any { p ->
+            val eligible = ctx.online || !state.requiresRemoteCatalog || ctx.local.plugin(p.pluginId)?.shared == false
+            eligible && p.events.any { EventPatterns.matchesSubscription(pattern, it, p.pluginId) }
+        }
         return EventLegs(local = local, remote = true)
     }
 
@@ -160,9 +174,9 @@ class HybridRouter @JvmOverloads constructor(
     override fun acceptLocalEvent(event: HalEvent, state: RoutingState): Boolean {
         val source = event.source ?: return true
         val ctx = context(state)
-        if (!ctx.online) return true
         val plugin = ctx.local.plugin(source) ?: return true
-        return !plugin.shared || ctx.deliversLocally(source, event.name)
+        if (!plugin.shared) return true
+        return if (ctx.online) ctx.deliversLocally(source, event.name) else !state.requiresRemoteCatalog
     }
 
     /**
@@ -173,9 +187,19 @@ class HybridRouter @JvmOverloads constructor(
      */
     override fun localOwnersToRelease(method: String, state: RoutingState): List<String> {
         val ctx = context(state)
-        if (!ctx.online) return emptyList()
         val sel = MethodSelector.parse(method)
         val ifaceId = ctx.interfaceOf(sel.name)
+        if (!ctx.online) {
+            if (!state.requiresRemoteCatalog) return emptyList()
+            // The live session has no verified provider order. Yield shared copies that could own this method.
+            val candidates = if (ifaceId != null) ctx.local.providersOf(ifaceId)
+                else if (sel.providerId == null) listOfNotNull(ctx.local.nativeOwner(sel.name))
+                else emptyList()
+            return candidates.filter {
+                it.shared && !it.entry.remoteLeased && (sel.providerId == null || it.pluginId == sel.providerId)
+            }.map { it.pluginId }
+        }
+        if (ifaceId == null && sel.providerId != null) return emptyList()
         val ownerId = if (ifaceId != null) {
             (ctx.ifaces.getValue(ifaceId).resolve(sel.providerId, sel.name) as? ProviderResolution.Resolved)?.provider?.pluginId
         } else {

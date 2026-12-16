@@ -166,7 +166,7 @@ class PluginRegistryAnnouncementTest {
         startWith("com.a" to 2L, "com.b" to 1L)
         remove("com.a")
         assertEquals(emptyList<String>(), seen)
-        idle()
+        idleUntil { registry.pendingHandoverCount() == 0 }
         assertEquals(listOf(ev("implementation", src("com.b"), true)), seen)
     }
 
@@ -176,7 +176,7 @@ class PluginRegistryAnnouncementTest {
         startWith("com.a" to 2L, "com.b" to 1L)
         shadowOf(app).declareComponentUnbindable(comp("com.b"))
         remove("com.a")
-        idle()
+        idleUntil { registry.pendingHandoverCount() == 0 }
         assertEquals(listOf(ev("disconnected", null, false)), seen)
     }
 
@@ -186,7 +186,7 @@ class PluginRegistryAnnouncementTest {
         startWith("com.a" to 2L, "com.b" to 1L)
         ctx.hold = true // B's next bind succeeds and is never answered
         remove("com.a")
-        idle()
+        idleUntil { registry.pendingHandoverCount() == 0 }
         assertEquals(emptyList<String>(), seen)
         ShadowLooper.idleMainLooper(registry.bindTimeoutMs - 1, java.util.concurrent.TimeUnit.MILLISECONDS)
         assertEquals(emptyList<String>(), seen)
@@ -326,7 +326,7 @@ class PluginRegistryAnnouncementTest {
         answer("com.b", Impl(1, 1, pluginId, supported = false))
         remove("com.a")
         assertEquals(emptyList<String>(), seen)
-        idle()
+        idleUntil { registry.pendingHandoverCount() == 0 }
         assertEquals(listOf(ev("disconnected", null, false)), seen)
     }
 

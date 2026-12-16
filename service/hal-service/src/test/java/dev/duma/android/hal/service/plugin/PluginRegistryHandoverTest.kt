@@ -107,8 +107,8 @@ class PluginRegistryHandoverTest {
     ) : DelegatingHardwarePlugin(inner) {
         @Volatile var releaseGate: CountDownLatch? = null
         @Volatile var releaseFails: Throwable? = null
-        /** What the death of the process does to the world before the call fails (its hardware handle goes with it). */
-        @Volatile var onDeath: (() -> Unit)? = null
+        /** Simulate a failed call, including process death or a transient error. */
+        @Volatile var beforeReleaseFailure: (() -> Unit)? = null
         @Volatile var releaseAnswer: Int? = null
         @Volatile var halContext: IPluginContext? = null
         @Volatile var requestedTimeoutMs: Long = -1
@@ -123,7 +123,7 @@ class PluginRegistryHandoverTest {
             requestedTimeoutMs = timeoutMs
             log += "$name.releaseForHandover"
             releaseGate?.await(60, TimeUnit.SECONDS)
-            releaseFails?.let { onDeath?.invoke(); throw it }
+            releaseFails?.let { beforeReleaseFailure?.invoke(); throw it }
             releaseAnswer?.let { return it }
             return super.releaseForHandover(timeoutMs).also { log += "$name.released" }
         }
@@ -309,64 +309,61 @@ class PluginRegistryHandoverTest {
     // --- timeouts and failures ------------------------------------------------------------------------------
 
     @Test
-    fun `a release that never comes fails open at the deadline with one announcement`() {
-        registry.handoverTimeoutMs = 3_000
-        val a = startWithA(exclusive = false)
-        a.releaseGate = CountDownLatch(1) // the provider never answers
-        val unboundBefore = shadowOf(app).unboundServiceConnections.size
-
-        install("com.b", 2, 9, exclusive = false)
-        registry.discoverExternal(app)
-        settle("A was asked to release") { log.contains("A.releaseForHandover") }
-        assertEquals("the provider is given the time minus a margin", 2_500, a.requestedTimeoutMs)
-        ShadowLooper.idleMainLooper(2_900, TimeUnit.MILLISECONDS)
-        assertFalse("not before the deadline", log.any { it.startsWith("B.initialize") })
-        assertNull(activeSourceId())
-
-        ShadowLooper.idleMainLooper(200, TimeUnit.MILLISECONDS)
-        settle("B active after the deadline") { activeSourceId() == src("com.b") }
-        assertTrue(log.toString(), log.any { it.startsWith("B.initialize") })
-        assertEquals("release not confirmed after 3000 ms", candidate("com.a").lastError)
-        assertEquals(CandidateState.STANDBY, candidate("com.a").state)
-        assertEquals("the old binding is dropped", unboundBefore + 1, shadowOf(app).unboundServiceConnections.size)
-        assertEquals(0, registry.pendingHandoverCount())
-        assertEquals(listOf("implementation ${src("com.b")} true"), seen.toList())
-    }
-
-    @Test
-    fun `when the deadline passes with the device still held the successor fails and the old copy serves again`() {
+    fun `the deadline blocks activation until a late confirmation arrives`() {
         registry.handoverTimeoutMs = 3_000
         val a = startWithA()
-        a.releaseGate = CountDownLatch(1)
-
+        val gate = CountDownLatch(1)
+        a.releaseGate = gate
         install("com.b", 2, 9)
         registry.discoverExternal(app)
         settle("A was asked to release") { log.contains("A.releaseForHandover") }
-        ShadowLooper.idleMainLooper(3_100, TimeUnit.MILLISECONDS)
+        assertEquals(2_500L, a.requestedTimeoutMs)
 
-        // B could not open the busy device: its initialization report fails it over to A, which still holds it.
-        settle("failover back to A") { candidate("com.b").state == CandidateState.FAILED && candidate("com.a").state == CandidateState.ACTIVE }
-        assertEquals(1, device.violations.size)
+        ShadowLooper.idleMainLooper(3_100, TimeUnit.MILLISECONDS)
+        assertTrue(candidate("com.a").lastError!!.contains("deadline exceeded"))
+        assertNull(activeSourceId())
+        assertFalse(log.any { it.startsWith("B.initialize") })
         assertEquals("A", device.holder)
-        assertEquals(src("com.a"), activeSourceId())
-        assertTrue(candidate("com.b").lastError!!.startsWith("initialization failed"))
+
+        gate.countDown()
+        settle("B active after the late confirmation") { activeSourceId() == src("com.b") }
+        assertEquals(emptyList<String>(), device.violations.toList())
+        assertEquals(0, registry.pendingHandoverCount())
     }
 
     @Test
-    fun `a provider that answers timed out is treated like a missed deadline`() {
-        val a = startWithA(exclusive = false)
+    fun `a provider that answers timed out is retried once and still blocks activation`() {
+        val a = startWithA()
         a.releaseAnswer = HandoverCode.TIMED_OUT
-        install("com.b", 2, 9, exclusive = false)
+        install("com.b", 2, 9)
         registry.discoverExternal(app)
-        settle("B active") { activeSourceId() == src("com.b") }
-        assertEquals("release not confirmed after 7000 ms", candidate("com.a").lastError)
-        assertEquals(listOf("implementation ${src("com.b")} true"), seen.toList())
+        settle("two timed out attempts") { log.count { it == "A.releaseForHandover" } == 2 }
+        quiesce()
+        assertEquals("release not confirmed: TIMED_OUT", candidate("com.a").lastError)
+        assertEquals(listOf("disconnected - false"), seen.toList())
+        assertNull(activeSourceId())
+        assertFalse(log.any { it.startsWith("B.initialize") })
+        assertEquals("A", device.holder)
+    }
+
+    @Test
+    fun `a failed release can recover on the second attempt before the next plugin starts`() {
+        val a = startWithA()
+        a.releaseFails = IllegalStateException("temporary teardown failure")
+        a.beforeReleaseFailure = { a.releaseFails = null }
+        install("com.b", 2, 9)
+        registry.discoverExternal(app)
+        settle("retry released A and activated B") { activeSourceId() == src("com.b") }
+        assertEquals(2, log.count { it == "A.releaseForHandover" })
+        assertEquals("B", device.holder)
+        assertTrue(device.violations.isEmpty())
+        assertNull(candidate("com.a").lastError)
     }
 
     @Test
     fun `a provider that dies during the hand-over has released the device`() {
         val a = startWithA()
-        a.onDeath = { device.release("A") } // a dead process holds nothing
+        a.beforeReleaseFailure = { device.release("A") } // a dead process holds nothing
         a.releaseFails = DeadObjectException()
         install("com.b", 2, 9)
         registry.discoverExternal(app)
@@ -396,15 +393,14 @@ class PluginRegistryHandoverTest {
     }
 
     @Test
-    fun `a provider that does not know the transaction is unbound like a legacy one`() {
-        val a = startWithA(exclusive = false)
+    fun `an unknown response from a confirmable provider blocks activation`() {
+        val a = startWithA()
         a.releaseAnswer = HandoverCode.UNKNOWN
-        val unboundBefore = shadowOf(app).unboundServiceConnections.size
-        install("com.b", 2, 9, exclusive = false)
+        install("com.b", 2, 9)
         registry.discoverExternal(app)
-        settle("B active") { activeSourceId() == src("com.b") }
-        assertEquals(unboundBefore + 1, shadowOf(app).unboundServiceConnections.size)
-        assertNull(candidate("com.a").lastError)
+        settle("unconfirmed release") { candidate("com.a").lastError == "release not confirmed: UNSUPPORTED" }
+        assertNull(activeSourceId())
+        assertEquals("A", device.holder)
     }
 
     // --- legacy providers -----------------------------------------------------------------------------------

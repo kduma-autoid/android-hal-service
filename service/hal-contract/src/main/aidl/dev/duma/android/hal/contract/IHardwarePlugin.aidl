@@ -40,6 +40,6 @@ interface IHardwarePlugin {
     // BEFORE it initializes the next one, so two copies never hold the same device. Returns once the plugin is
     // disposed (and, for a hosted plugin, the app's own local use is dropped too), or when `timeoutMs` ran out.
     // Appended last: an older bundle answers 0 (unknown), and HAL falls back to unbinding it first.
-    /** 1 = released (the device is free), 2 = not released within `timeoutMs`, 0 = unknown (what an old binder answers). */
+    /** 1 = released, 2 = timed out, 3 = failed, 4 = reclaimed, 0 = unknown (older binder). */
     int releaseForHandover(long timeoutMs);
 }

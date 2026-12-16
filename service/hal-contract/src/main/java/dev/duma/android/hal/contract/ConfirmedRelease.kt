@@ -6,6 +6,8 @@ object HandoverCode {
     const val UNKNOWN = 0
     const val RELEASED = 1
     const val TIMED_OUT = 2
+    const val FAILED = 3
+    const val RECLAIMED = 4
 }
 
 /** What a [ConfirmedRelease.releaseForHandover] call found out. */
@@ -16,10 +18,16 @@ enum class HandoverResult {
     /** The provider answered, but did not finish releasing within the time it was given. */
     TIMED_OUT,
 
-    /** The provider process is gone (or the call failed): nothing there holds the device any more. */
+    /** The provider could not confirm disposal. */
+    FAILED,
+
+    /** Local ownership resumed while the release was pending. */
+    RECLAIMED,
+
+    /** The provider process is gone. */
     GONE,
 
-    /** The provider cannot confirm (contract < 3, or an answer the caller does not know): release is best effort. */
+    /** Unknown response. Only contracts below v3 may rely on unbinding alone. */
     UNSUPPORTED,
 }
 
@@ -39,3 +47,7 @@ interface ConfirmedRelease {
      */
     fun releaseForHandover(timeoutMs: Long): HandoverResult
 }
+
+/** A provider could not complete a requested release. */
+class HandoverException(val reclaimed: Boolean = false, cause: Throwable? = null) :
+    IllegalStateException(if (reclaimed) "Ownership was reclaimed" else "Device release failed", cause)

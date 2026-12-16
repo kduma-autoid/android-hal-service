@@ -149,13 +149,9 @@ class ServiceCommandHandler(
                 // itself, the interface that owns it, and — for native methods — the whole plugin.
                 val interfaceId = pluginRegistry.interfaceIdForMethod(baseMethod)
                 val interfaceContract = interfaceId?.let { pluginRegistry.getInterfaceContract(it) }
-                val pluginForMethod = pluginRegistry.findForMethod(baseMethod)
+                val pluginForMethod = if (interfaceId == null) pluginRegistry.findForMethod(baseMethod) else null
                 val pluginDescriptor = pluginForMethod?.getDescriptor()
-                val callerHasExperimental = permissions.any { perm ->
-                    perm == "experimental" ||                            // global experimental
-                    perm == "$requiredPermission.experimental" ||        // capability-level
-                    perm == "$method.experimental"                       // method-level, provider-specific
-                }
+                val callerHasExperimental = hasExperimentalPermission(permissions, requiredPermission, method)
                 val isExperimental = methodDescriptor?.experimental == true ||
                     interfaceContract?.experimental == true ||
                     pluginDescriptor?.experimental == true
@@ -380,36 +376,34 @@ class ServiceCommandHandler(
             }.filter { it.allMethods.isNotEmpty() || it.allEvents.isNotEmpty() || it.interfaces.isNotEmpty() || it.definesInterfaces.isNotEmpty() }
         }
 
-        // Step 3: Filter experimental methods/plugins unless withExperimental=true
-        val afterExperimentalFilter = if (withExperimental) {
-            afterSuperFilter
-        } else {
+        // Check each declared permission separately. A grant for one capability must not make
+        // other experimental operations of the same plugin callable by the embedded router.
+        val afterExperimentalFilter = if (withExperimental) afterSuperFilter else {
             afterSuperFilter.mapNotNull { desc ->
-                val hasExperimentalViaToken = permissions.any { perm ->
-                    perm == "experimental" ||
-                    desc.capabilities.any { cap -> perm == "$cap.experimental" }
+                if (experimentalConfig.isPluginEnabled(desc.pluginId) || "experimental" in permissions) {
+                    return@mapNotNull desc
                 }
-                val isEnabledViaPrefs = experimentalConfig.isPluginEnabled(desc.pluginId)
-
-                if (hasExperimentalViaToken || isEnabledViaPrefs) {
-                    desc
-                } else if (desc.experimental) {
-                    null
-                } else {
-                    desc.copy(groups = filterGroups(desc.groups, methodPredicate = { !it.experimental }, eventPredicate = { !it.experimental }))
+                val groups = filterGroups(desc.groups,
+                    methodPredicate = { m -> !(m.experimental || desc.experimental) ||
+                        hasExperimentalPermission(permissions, m.requiredPermission, m.name) },
+                    eventPredicate = { e -> !(e.experimental || desc.experimental) ||
+                        hasExperimentalPermission(permissions, e.requiredPermission, e.name) }
+                )
+                val visibleBinding = visibleInterfaces.any { visible ->
+                    (!desc.experimental || visible.expViaToken) &&
+                        desc.interfaces.any { it.interfaceId == visible.contract.interfaceId }
                 }
-            }.filter { it.allMethods.isNotEmpty() || it.allEvents.isNotEmpty() || it.interfaces.isNotEmpty() || it.definesInterfaces.isNotEmpty() }
+                if (groups.isEmpty() && !visibleBinding && desc.definesInterfaces.none { it.interfaceId in visibleInterfaceIds }) null
+                else desc.copy(groups = groups)
+            }
         }
 
-        // Step 4: Build response with extra metadata
         return buildJsonObject {
             putJsonArray("plugins") {
                 afterExperimentalFilter.forEach { desc ->
                     val isExpEnabledViaPrefs = experimentalConfig.isPluginEnabled(desc.pluginId)
-                    val hasExpViaToken = permissions.any { perm ->
-                        perm == "experimental" ||
-                        desc.capabilities.any { cap -> perm == "$cap.experimental" }
-                    }
+                    fun active(permission: String, name: String) =
+                        isExpEnabledViaPrefs || hasExperimentalPermission(permissions, permission, name)
                     add(buildJsonObject {
                         put("pluginId", desc.pluginId)
                         put("name", desc.name)
@@ -417,7 +411,10 @@ class ServiceCommandHandler(
                         put("version", desc.version)
                         if (desc.experimental) {
                             put("experimental", true)
-                            put("experimentalActive", isExpEnabledViaPrefs || hasExpViaToken)
+                            put("experimentalActive", isExpEnabledViaPrefs || "experimental" in permissions ||
+                                desc.allMethods.any { active(it.requiredPermission, it.name) } ||
+                                desc.allEvents.any { active(it.requiredPermission, it.name) } ||
+                                visibleInterfaces.any { v -> v.expViaToken && desc.interfaces.any { it.interfaceId == v.contract.interfaceId } })
                         }
                         putJsonArray("capabilities") { desc.capabilities.forEach { add(JsonPrimitive(it)) } }
                         putImplementation(desc.pluginId)
@@ -442,7 +439,7 @@ class ServiceCommandHandler(
                                                 if (m.superRequired) put("superRequired", true)
                                                 if (m.experimental || desc.experimental) {
                                                     put("experimental", true)
-                                                    put("experimentalActive", isExpEnabledViaPrefs || hasExpViaToken)
+                                                    put("experimentalActive", active(m.requiredPermission, m.name))
                                                 }
                                                 put("exampleParameters", m.exampleParameters)
                                                 put("exampleOutput", m.exampleOutput)
@@ -457,7 +454,7 @@ class ServiceCommandHandler(
                                                 put("requiredPermission", e.requiredPermission)
                                                 if (e.experimental || desc.experimental) {
                                                     put("experimental", true)
-                                                    put("experimentalActive", isExpEnabledViaPrefs || hasExpViaToken)
+                                                    put("experimentalActive", active(e.requiredPermission, e.name))
                                                 }
                                                 put("exampleEvent", e.exampleEvent)
                                             })
@@ -471,7 +468,9 @@ class ServiceCommandHandler(
             }
             putJsonArray("interfaces") {
                 visibleInterfaces.forEach { visible ->
-                    val (contract, methods, events, expViaToken, expUsable) = visible
+                    val (contract, methods, events, expViaToken, expViaPrefs) = visible
+                    fun active(permission: String, name: String) =
+                        expViaPrefs || hasExperimentalPermission(permissions, permission, name)
                     add(buildJsonObject {
                         put("kind", "interface")
                         put("interfaceId", contract.interfaceId)
@@ -479,7 +478,8 @@ class ServiceCommandHandler(
                         contract.description?.let { put("description", it) }
                         if (contract.experimental) {
                             put("experimental", true)
-                            put("experimentalActive", expUsable)
+                            put("experimentalActive", expViaPrefs || expViaToken ||
+                                events.any { active(it.requiredPermission, it.name) })
                         }
                         putJsonArray("features") {
                             contract.features.forEach { f ->
@@ -497,9 +497,9 @@ class ServiceCommandHandler(
                                     put("description", m.description)
                                     put("requiredPermission", m.requiredPermission)
                                     if (m.superRequired) put("superRequired", true)
-                                    if (m.experimental) {
+                                    if (m.experimental || contract.experimental) {
                                         put("experimental", true)
-                                        put("experimentalActive", expUsable)
+                                        put("experimentalActive", active(m.requiredPermission, m.name))
                                     }
                                     put("exampleParameters", m.exampleParameters)
                                     put("exampleOutput", m.exampleOutput)
@@ -512,9 +512,9 @@ class ServiceCommandHandler(
                                     put("name", e.name)
                                     put("description", e.description)
                                     put("requiredPermission", e.requiredPermission)
-                                    if (e.experimental) {
+                                    if (e.experimental || contract.experimental) {
                                         put("experimental", true)
-                                        put("experimentalActive", expUsable)
+                                        put("experimentalActive", active(e.requiredPermission, e.name))
                                     }
                                     put("exampleEvent", e.exampleEvent)
                                 })
@@ -582,7 +582,7 @@ class ServiceCommandHandler(
         val methods: List<MethodDescriptor>,
         val events: List<EventDescriptor>,
         val expViaToken: Boolean,
-        val expUsable: Boolean
+        val expViaPrefs: Boolean
     )
 
     /**
@@ -600,27 +600,26 @@ class ServiceCommandHandler(
         // plugin that *defines* it. `withExperimental` reveals it in the listing regardless, mirroring
         // how the plugins section behaves.
         val definer = pluginRegistry.definerForInterface(contract.interfaceId)
-        val expViaToken = permissions.any { perm ->
-            perm == "experimental" ||
-            contract.methods.any { m -> perm == "${m.requiredPermission}.experimental" }
-        }
         val expViaPrefs = definer?.let { experimentalConfig.isPluginEnabled(it) } ?: false
-        val expUsable = expViaToken || expViaPrefs
-        val expVisible = withExperimental || expUsable
-        if (contract.experimental && !expVisible) return@mapNotNull null
+        fun visible(required: String, name: String, experimental: Boolean): Boolean =
+            ("*" in permissions || permissions.any { required.startsWith(it) }) &&
+                (!(experimental || contract.experimental) || withExperimental || expViaPrefs ||
+                    hasExperimentalPermission(permissions, required, name))
 
-        var methods = if ("*" in permissions) contract.methods
-            else contract.methods.filter { m -> permissions.any { m.requiredPermission.startsWith(it) } }
-        var events = if ("*" in permissions) contract.events
-            else contract.events.filter { e -> permissions.any { e.requiredPermission.startsWith(it) } }
-        if (!withSuper) methods = methods.filterNot { it.superRequired }
-        if (!expVisible) {
-            methods = methods.filterNot { it.experimental }
-            events = events.filterNot { it.experimental }
+        val methods = contract.methods.filter {
+            (withSuper || !it.superRequired) && visible(it.requiredPermission, it.name, it.experimental)
         }
-        if (methods.isEmpty() && events.isEmpty()) null
-        else VisibleInterface(contract, methods, events, expViaToken, expUsable)
+        val events = contract.events.filter { visible(it.requiredPermission, it.name, it.experimental) }
+        if (methods.isEmpty() && events.isEmpty()) return@mapNotNull null
+        // Provider metadata describes the interface as a whole. A provider visible for one
+        // operation still needs the per-call gate, including any explicit @provider selector.
+        val expViaToken = "experimental" in permissions ||
+            methods.any { hasExperimentalPermission(permissions, it.requiredPermission, it.name) }
+        VisibleInterface(contract, methods, events, expViaToken, expViaPrefs)
     }
+
+    private fun hasExperimentalPermission(permissions: List<String>, requiredPermission: String, name: String): Boolean =
+        permissions.any { it == "experimental" || it == "$requiredPermission.experimental" || it == "$name.experimental" }
 
     /**
      * Whether a plugin earns its place in the listing through interface work: it provides or defines

@@ -69,6 +69,14 @@ data class RemoteInterface(
     /** The methods HAL lists for this session (a filtered view of the contract), as a set. */
     val methodSet: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { methods.toSet() }
 
+    /** Whether a pin may require a grant specific to the full request name. */
+    internal fun needsPinAuthorization(method: String): Boolean {
+        val descriptor = raw.objects("methods").firstOrNull { it.str("name") == method }
+        return raw.bool("experimental") == true ||
+            descriptor?.bool("experimental") == true ||
+            descriptor?.bool("superRequired") == true
+    }
+
     /** The events HAL lists for this session, as a set. */
     val eventSet: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { events.toSet() }
 }

@@ -185,8 +185,10 @@ jobs:
             echo "label=$(git rev-parse --short HEAD)" >> "$GITHUB_OUTPUT"
           fi
 
+      # Keep the test and lint JVMs out of the release build. Lint retains the Kotlin/UAST
+      # environment, and release packaging can run several memory-intensive tasks at once.
       - name: Run unit tests
-        run: ./gradlew test
+        run: ./gradlew --no-daemon test
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_ACTOR: ${{ github.actor }}
@@ -195,7 +197,7 @@ jobs:
       # (an error by default) catches an unguarded one, which otherwise crashes the HAL on old devices.
       - name: Lint Android library modules
         run: >
-          ./gradlew
+          ./gradlew --no-daemon
           :clients:android:hal-client-aidl:lintDebug
           :clients:android:hal-client-bridge:lintDebug
           :clients:android:hal-client-contract:lintDebug
@@ -215,8 +217,10 @@ jobs:
           GITHUB_ACTOR: ${{ github.actor }}
 
       - name: Build Android packages
-        run: ./gradlew assembleRelease
+        timeout-minutes: 25
+        run: ./gradlew --no-daemon --max-workers=3 assembleRelease
         env:
+          JAVA_TOOL_OPTIONS: -XX:+ExitOnOutOfMemoryError
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}

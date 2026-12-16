@@ -79,6 +79,31 @@ class HostedHandoverTest {
     }
 
     @Test
+    fun `failed hosted disposal stays unconfirmed until a later release succeeds`() {
+        val plugin = Fixture.handover.getValue("t.handover5")
+        val controller = bindable("t.handover5")
+        val hal = IHardwarePlugin.Stub.asInterface(assertNotNull(controller.get().onBind(Intent())))
+        hal.initialize(FakeHalContext())
+        idle()
+        assertEquals(1, plugin.initCount)
+
+        plugin.disposeFailure = true
+        try {
+            repeat(2) { assertEquals(HandoverCode.FAILED, onBinderThread { hal.releaseForHandover(5_000) }) }
+            hal.initialize(FakeHalContext())
+            idle()
+            assertEquals(1, plugin.initCount)
+            assertEquals(0, plugin.disposeCount)
+        } finally {
+            plugin.disposeFailure = false
+        }
+        assertEquals(HandoverCode.RELEASED, onBinderThread { hal.releaseForHandover(5_000) })
+        assertEquals(1, plugin.disposeCount)
+        controller.destroy()
+        idle()
+    }
+
+    @Test
     fun `without a local lease the hand-over disposes the plugin HAL was holding`() {
         val plugin = Fixture.handover.getValue("t.handover2")
         val controller = bindable("t.handover2")

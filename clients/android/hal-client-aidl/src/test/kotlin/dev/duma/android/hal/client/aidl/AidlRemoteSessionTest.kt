@@ -74,6 +74,20 @@ class AidlRemoteSessionTest {
     }
 
     @Test
+    fun `reauthentication drops and closes events waiting to be decoded`() = runTest {
+        val events = ArrayList<HalEvent>()
+        val (session, fake) = newSession(events)
+        val payload = HalPayload.of(big())
+        fake.callback.onEvent("e", payload, null, null, 0L)
+        session.authenticate("next")
+        fake.event("e", "2")
+        runCurrent()
+        assertClosed(payload)
+        assertEquals(listOf("2"), events.map { it.data })
+        session.close()
+    }
+
+    @Test
     fun `queued events are closed when the session ends`() = runTest {
         val events = ArrayList<HalEvent>()
         val (session, fake) = newSession(events)

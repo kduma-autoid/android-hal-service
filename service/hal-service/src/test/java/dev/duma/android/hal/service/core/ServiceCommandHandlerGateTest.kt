@@ -3,6 +3,7 @@ package dev.duma.android.hal.service.core
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.duma.android.hal.contract.CommandResult
+import dev.duma.android.hal.contract.EventDescriptor
 import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.HalPluginEventCallback
 import dev.duma.android.hal.contract.InterfaceBinding
@@ -41,6 +42,80 @@ import org.robolectric.annotation.Config
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class ServiceCommandHandlerGateTest {
+    @Test
+    fun reviewDescribeMustNotGrantExperimentalAccessAcrossPermissions() = runTest {
+        val contract = InterfaceContract(
+            interfaceId = "combo",
+            methods = listOf(
+                MethodDescriptor("combo.read", "read", "read", exampleParameters = "{}", exampleOutput = "{}", experimental = true),
+                MethodDescriptor("combo.write", "write", "write", exampleParameters = "{}", exampleOutput = "{}", experimental = true)
+            )
+        )
+        val handler = handlerFor("read,write,read.experimental") {
+            it.registerBuiltIn(FakeDefiner(contract))
+            it.registerBuiltIn(FakeProvider("test.combo", listOf("combo")))
+        }
+        val rejected = handler.execute("t", "combo.write", "{}", caller) as CommandResult.Failure
+        assertEquals("forbidden", rejected.code)
+        val body = (handler.execute("t", "system.describe", "{}", caller) as CommandResult.Success).body!!
+        val iface = Json.parseToJsonElement(body).jsonObject["interfaces"]!!.jsonArray
+            .single { it.jsonObject["interfaceId"]!!.jsonPrimitive.content == "combo" }
+        val names = iface.jsonObject["methods"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content }
+        assertEquals(listOf("combo.read"), names)
+    }
+
+    @Test
+    fun `native experimental access is scoped to the operation even on a fully experimental plugin`() = runTest {
+        for (wholePlugin in listOf(false, true)) {
+            val plugin = object : HalPlugin by FakeProvider("dual", emptyList()) {
+                override fun getCapabilities() = listOf("read", "write")
+                override fun getDescriptor() = PluginDescriptor.withFlatLists(
+                    pluginId, "Dual", version, experimental = wholePlugin, capabilities = getCapabilities(),
+                    methods = getCapabilities().map {
+                        MethodDescriptor("$it.run", it, it, experimental = !wholePlugin, exampleParameters = "{}", exampleOutput = "{}")
+                    },
+                    events = getCapabilities().map {
+                        EventDescriptor("$it.done", it, it, experimental = !wholePlugin, exampleEvent = "{}")
+                    }
+                )
+            }
+            val handler = handlerFor("read,write,read.experimental") { it.registerBuiltIn(plugin) }
+            suspend fun group(params: String) = Json.parseToJsonElement(
+                (handler.execute("t", "system.describe", params, caller) as CommandResult.Success).body!!
+            ).jsonObject["plugins"]!!.jsonArray.single().jsonObject["groups"]!!.jsonArray.single().jsonObject
+
+            assertTrue(handler.execute("t", "read.run", "{}", caller) is CommandResult.Success)
+            assertEquals("forbidden", (handler.execute("t", "write.run", "{}", caller) as CommandResult.Failure).code)
+            val visible = group("{}")
+            val all = group("""{"withExperimental":true}""")
+            for ((kind, name) in mapOf("methods" to "read.run", "events" to "read.done")) {
+                assertEquals(name, visible[kind]!!.jsonArray.single().jsonObject["name"]!!.jsonPrimitive.content)
+                assertEquals(listOf("true", "false"), all[kind]!!.jsonArray.map { it.jsonObject["experimentalActive"]!!.jsonPrimitive.content })
+            }
+        }
+    }
+
+    @Test
+    fun `experimental contract honors individual method grants without widening a pin`() = runTest {
+        val contract = InterfaceContract(
+            interfaceId = "duplex", experimental = true,
+            methods = listOf("read", "write").map {
+                MethodDescriptor("duplex.$it", it, "duplex", exampleParameters = "{}", exampleOutput = "{}")
+            }
+        )
+        val handler = handlerFor("duplex,duplex.read.experimental") {
+            it.registerBuiltIn(FakeDefiner(contract))
+            it.registerBuiltIn(FakeProvider("dual", listOf("duplex")))
+        }
+        val body = (handler.execute("t", "system.describe", "{}", caller) as CommandResult.Success).body!!
+        val methods = Json.parseToJsonElement(body).jsonObject["interfaces"]!!.jsonArray.single().jsonObject["methods"]!!.jsonArray
+        assertEquals("duplex.read", methods.single().jsonObject["name"]!!.jsonPrimitive.content)
+        assertEquals("true", methods.single().jsonObject["experimentalActive"]!!.jsonPrimitive.content)
+        assertTrue(handler.execute("t", "duplex.read", "{}", caller) is CommandResult.Success)
+        for (name in listOf("duplex.read@dual", "duplex.write")) {
+            assertEquals("forbidden", (handler.execute("t", name, "{}", caller) as CommandResult.Failure).code)
+        }
+    }
 
     private val caller = CallerContext(transport = "test")
 

@@ -153,25 +153,25 @@ class RoutingEngineTest {
     }
 
     @Test
-    fun `a failed release is not fatal, the command still goes to HAL`() = runTest {
+    fun `a failed release stops remote dispatch`() = runTest {
         val conn = FakeRemoteConnection()
         val local = gatedRuntime(conn.log) { error("device busy") }
         val e = newEngine(conn, HalClientConfig("app", initialToken = "t"), local, TestRouter(localOwnersFn = { _, _ -> listOf("dev", "dev2") }))
-        assertTrue(!e.execute("dev.run", null).executedLocally)
-        assertEquals(listOf("release-start:dev", "release-start:dev2"), conn.log.filter { it.startsWith("release-") }, "each plugin is attempted, one after the other")
-        assertTrue("execute:dev.run" in conn.log)
+        assertEquals("ownership_release_failed", assertFailsWith<CommandFailedException> { e.execute("dev.run", null) }.code)
+        assertEquals(listOf("release-start:dev"), conn.log.filter { it.startsWith("release-") })
+        assertTrue("execute:dev.run" !in conn.log)
     }
 
     @Test
-    fun `a release that hangs is cut off by the command timeout and the command proceeds`() = runTest {
+    fun `a release that hangs is cut off by the command timeout and blocks remote dispatch`() = runTest {
         val conn = FakeRemoteConnection()
         val local = gatedRuntime(conn.log) { awaitNever() }
         val e = newEngine(conn, HalClientConfig("app", initialToken = "t", commandTimeoutMs = 100), local, TestRouter(localOwnersFn = { _, _ -> listOf("dev") }))
-        val call = async { e.execute("dev.run", null) }
+        val call = async { runCatching { e.execute("dev.run", null) } }
         testScheduler.advanceTimeBy(101)
         testScheduler.runCurrent()
-        assertTrue(!call.await().executedLocally)
-        assertTrue("execute:dev.run" in conn.log)
+        assertTrue(call.await().exceptionOrNull() is HalTimeoutException)
+        assertTrue("execute:dev.run" !in conn.log)
     }
 
     @Test

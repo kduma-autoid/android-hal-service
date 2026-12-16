@@ -495,14 +495,19 @@ wykonania. Reguły, od góry, pierwsza pasująca wygrywa:
    sprzętowe pozostają dwoma zdarzeniami. Werdykt „duplikat” obowiązuje tylko subskrypcje, które same mają nogę
    lokalną; subskrypcja bez nogi lokalnej dostaje zdarzenie zdalne zawsze.
 
-Lokalny runtime nie ma warstwy uprawnień (token, `super`, `experimental`), więc o tym, czy sesja może wywołać
-metodę, decyduje wyłącznie HAL: **metoda, której katalog HAL (`system.describe` bez `withSuper` i
-`withExperimental`) nie wymienia dla tej sesji, nigdy nie jest wykonywana lokalnie „na skróty”** — także gdy jej
-właścicielem jest własny plugin `SHARED`, a nazwa pasuje do jego capability (metoda ukryta uprawnieniami,
-`superRequired`, `experimental` albo literówka). Router niczego nie odrzuca sam: trasa idzie przez HAL, który
-odpowiada własnym błędem (`forbidden`, `unsupported_method`, …) jak każdemu innemu klientowi. Kosztem jest jedno
-wywołanie Binder dla własnych metod `super`/`experimental`. Polecenie przypięte do providera prywatnego
-(`printer.cut@app.printer`) zostaje lokalne. Offline nic nie jest filtrowane — decyduje lokalny deskryptor.
+**Autoryzacja lokalnego wykonania.** Po zmianie tokenu lub sesji SDK unieważnia poprzedni katalog,
+odrzuca jego spóźnione odpowiedzi i odtwarza subskrypcje. Dopóki trwa połączenie z HAL i aplikacja
+korzysta z tokenu, SDK dopuszcza lokalne wykonanie przez własny plugin `SHARED` wyłącznie na podstawie
+katalogu bieżącej autoryzacji. Jeśli brakuje wiarygodnego katalogu, takie komendy trafiają do HAL,
+a lokalne zdarzenia `SHARED` pozostają wstrzymane. Aplikacja bez tokenu i aplikacja offline nadal mogą
+korzystać z lokalnych urządzeń. Jawne trasy prywatne działają niezależnie od sesji.
+
+Domyślny `system.describe` sprawdza uprawnienie eksperymentalne osobno dla każdej operacji. Dostęp
+do jednej metody nie wystarcza do uruchomienia pozostałych metod tego samego interfejsu lub pluginu.
+HAL rozstrzyga wywołania niewymienione w katalogu, wybór eksperymentalnego providera oraz przypięte
+wywołania wymagające dodatkowych uprawnień, gdyż grant może zależeć od pełnej nazwy z `@provider`.
+Selektor providera wolno podać tylko dla metod interfejsu. Jawny selektor na metodzie natywnej
+powoduje błąd także w lokalnym hoście. SDK przekazuje wewnętrzny wybór właściciela osobno.
 
 Własny plugin `SHARED` wyłączony lub nieznany w HAL nigdy nie jest wykonywany lokalnie „na skróty”: HAL
 odpowie, że jest niedostępny. Interfejs o kontrakcie niezgodnym z HAL idzie wyłącznie do HAL i jest
@@ -511,33 +516,23 @@ raportowany w `catalogConflicts`. Gdy HAL wybierze **inną** kopię pluginu, kt�
 autoryzacja) każe lokalnej instancji zwolnić sprzęt; plugin, którego HAL w ogóle nie
 wymienia, zostaje bez zmian. Pełna tabela decyzyjna jest w KDoc `HybridRouter`.
 
-**Zwolnienie lokalnej kopii przed pierwszym poleceniem do HAL.** Zwolnienie jest *oczekiwane*
-(`LocalPluginRuntime.releaseOwnershipAndAwait` wraca dopiero po `dispose` instancji, razem z dokończeniem
-wykonań w toku), a koordynator zwalnia pluginy po kolei, nie równolegle. Reguła „HAL trzyma żywy lease
-`REMOTE` na tej kopii, więc jej nie zwalniamy” jest sprawdzana atomowo z samym zwolnieniem, pod blokadą
-hosta (`releaseOwnershipUnlessRemoteLeased`), bo lease może powstać, gdy zwolnienie wcześniejszego pluginu
-jeszcze trwa. Dodatkowo `HalEngine` przed *pierwszą* próbą polecenia kierowanego do HAL wywołuje
-`CommandRouter.localOwnersToRelease` (dla `HybridRouter`: logiczny właściciel metody, jeśli HAL uruchamia
-jego inną kopię, a nasza go nie oddała albo oddaje) i czeka na zwolnienie. Oczekiwanie bramki i samo polecenie mają każde własny limit `commandTimeoutMs`, więc w najgorszym
-przypadku całość trwa ok. 2 × `commandTimeoutMs`; zwolnienie zakończone reclaimem (lease `REMOTE`, lokalne wykonanie
-z routera, `reclaimOwnership`) kończy oczekiwanie od razu, bez czekania na limit.
-Flaga `ownershipReleased` w katalogu wstaje, gdy zwolnienie się *zaczyna* (przed `dispose`, wykonania w toku jeszcze
-dochodzą), dlatego bramka pyta o kopię także wtedy: zwolnienie hosta jest idempotentne, wraca od razu, gdy instancji
-już nie ma, a w przeciwnym razie czeka na trwające `dispose`. Błąd lub
-timeout zwolnienia jest tylko logowany: polecenie i tak idzie do HAL. Gwarancja jest wąska:
-**żadne polecenie zdalne nie startuje, dopóki lokalna kopia tej aplikacji nadal trzyma urządzenie**.
+**Zwolnienie sprzętu przed wysłaniem komendy.** Przed przekazaniem operacji do HAL silnik czeka,
+aż lokalna kopia zakończy rozpoczęte polecenia i pomyślnie wykona `dispose()`. Flaga `ownershipReleased`
+oznacza początek zwalniania. Jeśli proces już trwa, silnik czeka na jego wynik. Gdy HAL ma aktywną
+dzierżawę `REMOTE` na tej samej instancji, host pozostawia ją działającą.
 
-Poza tą gwarancją zostają okna, których klient nie zamknie (świadomie, razem z zachowaniem HAL):
-HAL uruchamia własną kopię przy starcie, gdy aplikacja działa offline na swojej; klient bez autoryzacji,
-a HAL nadal trzyma kopię B; starsze bundle bez potwierdzonego zwolnienia (zob.
-[`plugin-contract.md`](plugin-contract.md)); oraz odzyskanie zwolnionej kopii przez lokalny `execute`
-z nieaktualnym katalogiem tuż po ustąpieniu.
+Nieudane zwolnienie lub odzyskanie instancji przerywa wysyłkę (`ownership_release_failed`).
+Przekroczenie limitu oczekiwania zwraca `timeout`. Każde oczekiwanie na zwolnienie i samo wykonanie
+mają osobny limit `commandTimeoutMs`. Silnik ponownie sprawdza sesję i token po oczekiwaniu.
+Mechanizm obejmuje komendy wysyłane przez tego klienta. Nie kontroluje niezależnego uruchomienia
+HAL, innych aplikacji offline ani wcześniejszych wersji kontraktu pluginu.
 
 Wywołanie lokalne, któremu własna kopia ustąpiła *po* decyzji routera (katalog był jeszcze nieaktualny), a *przed*
 jego startem — host odpowiada kodem `ownership_released` (`HalErrors.OWNERSHIP_RELEASED`), nic się nie wykonało —
 `HalEngine` rozstrzyga jeszcze raz na bieżącym stanie: jeśli router kieruje już do HAL (katalog dogonił zmianę),
 polecenie idzie do HAL (z bramką zwolnienia jak zwykle); jeśli nadal lokalnie, błąd wraca do wywołującego. Inne
-błędy lokalne nie są powtarzane. Bez tego wywołanie przegrywające wyścig z `OwnershipCoordinator` kończyłoby się
+błędy lokalne nie są powtarzane. Jeżeli sam plugin zwróci `ownership_released`, host zamienia go na
+`plugin_error`, ponieważ polecenie mogło już wywołać skutek fizyczny. Bez tego wywołanie przegrywające wyścig z `OwnershipCoordinator` kończyłoby się
 błędem mimo że HAL ma działającą kopię.
 
 ## AIDL v2

@@ -107,7 +107,7 @@ internal class AuthController(
     }
 
     /** The token if it is still usable locally, without any renewal attempt. */
-    fun currentUsable(): TokenInfo? = token?.takeIf { isUsable(it) }
+    fun currentUsable(): TokenInfo? = token?.takeIf { _state.value != AuthState.EXPIRED && isUsable(it) }
 
     private fun isUsable(t: TokenInfo): Boolean {
         val exp = t.expiresAt ?: return true

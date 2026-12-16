@@ -103,6 +103,7 @@ class HalEngine(
     /** The reason (`token_revoked`, `token_expired`) of every invalidation of the current session; hot, no replay. */
     val sessionInvalidations: Flow<String> = _invalidations.asSharedFlow()
 
+    private val catalogLock = Any()
     private val current = MutableStateFlow<SessionCtx?>(null)
     @Volatile private var everReady = false
     @Volatile private var userDisconnected = false
@@ -115,7 +116,7 @@ class HalEngine(
         hasRemote = remote != null,
         requester = ::requestTokenOnSession,
         timerMayRenew = { current.value?.ready == true },
-        onTokenChanged = { if (it != null) syncSession() },
+        onTokenChanged = ::onTokenChanged,
     )
 
     val authState: StateFlow<AuthState> get() = auth.state
@@ -130,7 +131,12 @@ class HalEngine(
          * [localDuplicate]: a remote event the router judged already delivered through the local leg. It is kept
          * for a subscription that has no local leg ([deliverable]).
          */
-        class Ev(val event: HalEvent, val remote: Boolean, val localDuplicate: Boolean = false) : Incoming
+        class Ev(
+            val event: HalEvent,
+            val remote: Boolean,
+            val localDuplicate: Boolean = false,
+            val epoch: Any? = null,
+        ) : Incoming
         object Closed : Incoming
     }
 
@@ -200,7 +206,6 @@ class HalEngine(
     fun clearToken() {
         checkDisposed()
         auth.clear()
-        current.value?.authedToken = null
     }
 
     suspend fun execute(method: String, paramsJson: String?): HalResult = guarded {
@@ -257,7 +262,10 @@ class HalEngine(
         hub.tryEmit(Incoming.Closed)
         disposedSignal.complete(Unit)
         current.value?.let { runCatching { it.session.close() } }
-        current.value = null
+        synchronized(catalogLock) {
+            current.value = null
+            setCatalog(null)
+        }
         auth.dispose()
         runCatching { remote?.dispose() }
         updateInterest(forceEmpty = true)
@@ -325,8 +333,10 @@ class HalEngine(
                 val again = router.route(method, fresh)
                 if (again is Route.Local) return executeLocal(method, params, again.providerId)
             }
-            if (attempt == 0) releaseLocalCopies(method)
             val tok = authedSession(ctx, renew = true)!!
+            val epoch = ctx.epoch
+            releaseLocalCopies(method)
+            if (ctx.epoch != epoch || !isCurrent(ctx) || auth.token?.token != tok.token) continue
             try {
                 val r = timed(config.commandTimeoutMs, "Command '$method'") { ctx.session.execute(method, params) }
                 auth.noteTokenAccepted(tok.token)
@@ -334,7 +344,7 @@ class HalEngine(
             } catch (e: HalUnauthorizedException) {
                 // The service rejected the token before executing anything: the one retriable case.
                 // Timeouts, disconnects and every other failure are ambiguous and never retried.
-                ctx.authedToken = null
+                forgetAuthorization(ctx, epoch)
                 if (attempt++ == 0 && auth.handleUnauthorized(tok.token)) continue
                 throw e
             }
@@ -344,23 +354,20 @@ class HalEngine(
     /**
      * Gate before a remote command: this app's own copy of the plugin that is about to run in HAL gives up the
      * device first (awaited, under the command timeout), so no remote command starts while the local copy still
-     * holds it. Narrow by design: it cannot see a copy HAL started on its own, and a failure to release is only
-     * logged, because HAL answering is the point of the call.
+     * holds it. A failed handover aborts dispatch. A live HAL lease on the same instance needs no release.
      */
     private suspend fun releaseLocalCopies(method: String) {
         val runtime = localRuntime ?: return
-        val ids = try {
-            router.localOwnersToRelease(method, routingState().copy(connection = ConnectionState.CONNECTED))
-        } catch (e: Exception) {
-            emptyList()
-        }
+        val ids = router.localOwnersToRelease(method, routingState().copy(connection = ConnectionState.CONNECTED))
         for (id in ids) {
             try {
                 timed(config.commandTimeoutMs, "Release of local '$id'") { runtime.releaseOwnershipUnlessRemoteLeased(id) }
             } catch (e: CancellationException) {
                 throw e
+            } catch (e: HalException) {
+                throw e
             } catch (e: Exception) {
-                java.util.logging.Logger.getLogger("HalEngine").log(java.util.logging.Level.WARNING, "Could not release the local copy of '$id' before '$method': ${e.message}")
+                throw CommandFailedException("ownership_release_failed", "Could not release the local copy of '$id': ${e.message}", null, e)
             }
         }
     }
@@ -418,8 +425,8 @@ class HalEngine(
         /** Patterns the service acknowledged. */
         val confirmed: MutableSet<String> = ConcurrentHashMap.newKeySet()
         @Volatile var ready = false
-        /** Bumped whenever the service-side subscriptions of this session are dropped (token change, invalidation). */
-        @Volatile var epoch = 0
+        /** Unique across sessions and token changes, including a return to an earlier token. */
+        @Volatile var epoch = Any()
         /** Completed after the auth-restore step: enough for commands. */
         val authRestored = CompletableDeferred<Unit>()
         /** Completed after the catalog step. */
@@ -428,7 +435,7 @@ class HalEngine(
         val restored = CompletableDeferred<Unit>()
 
         fun dropSubscriptions() {
-            epoch++
+            epoch = Any()
             subscribed.clear()
             confirmed.clear()
         }
@@ -445,14 +452,14 @@ class HalEngine(
         var waited = false
         while (true) {
             checkDisposed()
-            current.value?.let { return it }
+            current.value?.takeIf(::isCurrent)?.let { return it }
             val s = conn.state.value
             when {
                 s == ConnectionState.DISPOSED -> throw HalDisposedException()
                 s == ConnectionState.CONNECTING || s == ConnectionState.RECONNECTING || s == ConnectionState.CONNECTED -> {
                     waited = true
-                    combine(current, conn.state) { c, st ->
-                        c != null || (st != ConnectionState.CONNECTING && st != ConnectionState.RECONNECTING && st != ConnectionState.CONNECTED)
+                    combine(current, conn.state, conn.sessions) { c, st, session ->
+                        (c != null && c.session === session) || (st != ConnectionState.CONNECTING && st != ConnectionState.RECONNECTING && st != ConnectionState.CONNECTED)
                     }.first { it }
                 }
                 waited && s == ConnectionState.UNAVAILABLE -> throw ServiceUnavailableException("HAL Service is unavailable")
@@ -540,7 +547,6 @@ class HalEngine(
                 authenticateCtx(ctx, tok)
                 return tok
             } catch (e: HalUnauthorizedException) {
-                ctx.authedToken = null
                 if (attempt++ == 0 && auth.handleUnauthorized(tok.token)) continue
                 throw e
             }
@@ -548,22 +554,50 @@ class HalEngine(
     }
 
     private suspend fun authenticateCtx(ctx: SessionCtx, tok: TokenInfo) {
-        var changed = false
         ctx.authLock.withLock {
-            if (ctx.authedToken == tok.token) return
+            val epoch = synchronized(catalogLock) {
+                if (!isCurrent(ctx) || auth.token?.token != tok.token) throw HalCancelledException("Authentication superseded")
+                if (ctx.authedToken == tok.token) {
+                    auth.confirm(null)
+                    return
+                }
+                forgetAuthorization(ctx)
+                ctx.epoch
+            }
             val body = timed(config.commandTimeoutMs, "Authenticate") { ctx.session.authenticate(tok.token) }
-            ctx.authedToken = tok.token
-            // A token change drops the service-side subscriptions of the session.
-            ctx.dropSubscriptions()
-            resetDenials()
-            auth.confirm(parseExpiresAt(body))
-            auth.noteTokenAccepted(tok.token)
-            changed = true
+            synchronized(catalogLock) {
+                if (!isCurrent(ctx) || ctx.epoch != epoch || auth.token?.token != tok.token) {
+                    throw HalCancelledException("Authentication superseded")
+                }
+                ctx.authedToken = tok.token
+                resetDenials()
+                auth.confirm(parseExpiresAt(body))
+                auth.noteTokenAccepted(tok.token)
+            }
         }
-        if (changed && ctx.authRestored.isCompleted) {
+        if (ctx.authRestored.isCompleted) {
             catalogKick.trySend(Unit)
             reconcileKick.trySend(Unit)
         }
+    }
+
+    private fun onTokenChanged(info: TokenInfo?) {
+        synchronized(catalogLock) {
+            current.value?.let { ctx ->
+                if (ctx.authedToken != info?.token || info == null) forgetAuthorization(ctx)
+            }
+        }
+        if (info != null) syncSession()
+    }
+
+    private fun isCurrent(ctx: SessionCtx): Boolean =
+        current.value === ctx && remote?.sessions?.value === ctx.session
+
+    private fun forgetAuthorization(ctx: SessionCtx, expectedEpoch: Any? = null) = synchronized(catalogLock) {
+        if (expectedEpoch != null && expectedEpoch != ctx.epoch) return@synchronized
+        ctx.authedToken = null
+        ctx.dropSubscriptions()
+        if (current.value === ctx) setCatalog(null)
     }
 
     private fun parseExpiresAt(body: String): Long? = try {
@@ -589,22 +623,25 @@ class HalEngine(
     }
 
     private fun onInvalidated(ctx: SessionCtx, reason: String) {
-        if (current.value !== ctx) return
+        val rejected = synchronized(catalogLock) {
+            if (!isCurrent(ctx)) return
+            val token = ctx.authedToken ?: auth.token?.token
+            // Dropping the catalog wakes subscription reconciliation. It must never re-present
+            // the just-rejected token while the renewal below is still waiting to run.
+            if (token != null && token == auth.token?.token) auth.markExpired()
+            forgetAuthorization(ctx)
+            token
+        }
         _invalidations.tryEmit(reason)
-        val rejected = ctx.authedToken ?: auth.token?.token
-        ctx.authedToken = null
-        ctx.dropSubscriptions()
         publishStates()
         engineScope.launch {
             // token_revoked / token_expired: renew if we can, otherwise the state turns EXPIRED.
-            val renewed = try {
-                auth.handleUnauthorized(rejected) && runCatching { authedSession(ctx, renew = true) }.isSuccess
+            try {
+                if (auth.handleUnauthorized(rejected)) authedSession(ctx, renew = true)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
-                false
             }
-            if (!renewed) setCatalog(null)
             reconcileKick.trySend(Unit)
         }
     }
@@ -643,20 +680,21 @@ class HalEngine(
     }
 
     private suspend fun refreshCatalog(ctx: SessionCtx) {
-        if (ctx.authedToken == null) {
-            setCatalog(null)
-            return
+        val epoch = synchronized(catalogLock) {
+            if (!isCurrent(ctx) || ctx.authedToken == null || ctx.authedToken != auth.token?.token) return
+            ctx.epoch
         }
         try {
             val r = timed(config.commandTimeoutMs, "system.describe") { ctx.session.execute("system.describe", null) }
-            setCatalog(r.body)
+            synchronized(catalogLock) {
+                if (isCurrent(ctx) && ctx.epoch == epoch && ctx.authedToken == auth.token?.token) setCatalog(r.body)
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: HalUnauthorizedException) {
-            ctx.authedToken = null
-            setCatalog(null)
-        } catch (e: Exception) {
-            // keep the previous catalog
+            forgetAuthorization(ctx, epoch)
+        } catch (_: Exception) {
+            // A catalog already verified for this authorization remains usable.
         }
     }
 
@@ -669,12 +707,19 @@ class HalEngine(
 
     // ---------------------------------------------------------------- subscriptions
 
-    private fun routingState() = RoutingState(
-        connection = _connection.value,
-        auth = auth.state.value,
-        remoteCatalogJson = _remoteCatalog.value,
-        localCatalog = localRuntime?.catalog?.value,
-    )
+    /** Current routing inputs, with a catalog only for the live session and its current token. */
+    fun routingState(): RoutingState = synchronized(catalogLock) {
+        val ctx = current.value
+        RoutingState(
+            connection = _connection.value,
+            auth = auth.state.value,
+            remoteCatalogJson = _remoteCatalog.value.takeIf {
+                ctx != null && isCurrent(ctx) && ctx.authedToken != null && ctx.authedToken == auth.token?.token
+            },
+            localCatalog = localRuntime?.catalog?.value,
+            requiresRemoteCatalog = auth.token != null && remote?.sessions?.value != null && !userDisconnected,
+        )
+    }
 
     private fun legsFor(pattern: String): EventLegs {
         val l = router.eventLegs(pattern, routingState())
@@ -728,6 +773,7 @@ class HalEngine(
     private fun deliverable(pattern: String, inc: Incoming.Ev): Boolean {
         if (!EventPatterns.matchesSubscription(pattern, inc.event.name, inc.event.source ?: "")) return false
         val entry = entries[pattern] ?: return false
+        if (inc.epoch != null && inc.epoch !== current.value?.epoch) return false
         if (!inc.remote) return entry.legs.local && router.acceptLocalEvent(inc.event, routingState())
         if (!entry.legs.remote || current.value?.subscribed?.contains(pattern) != true) return false
         // The router's duplicate verdict is global (one per event), but only a subscription whose own local leg
@@ -859,7 +905,6 @@ class HalEngine(
         } else ctx.authedToken
         if (current.value !== ctx) return@withLock
         val authed = tok != null && ctx.authedToken == tok
-        if (ctx.authedToken == null) ctx.dropSubscriptions()
         val want = LinkedHashSet<String>()
         if (authed) {
             wanted.forEach { want.add(it.pattern) }
@@ -886,7 +931,7 @@ class HalEngine(
             ctx.subscribed.add(p) // before the call: events may arrive right after the service accepts it
             try {
                 timed(config.commandTimeoutMs, "Subscribe") { ctx.session.subscribe(listOf(p)) }
-                if (ctx.epoch != epoch) {
+                if (!isCurrent(ctx) || ctx.epoch != epoch) {
                     // A token change dropped the session's subscriptions while this one was in flight:
                     // it belongs to the old token. Start over under the new one.
                     ctx.subscribed.remove(p)
@@ -901,12 +946,16 @@ class HalEngine(
                 throw e
             } catch (e: Exception) {
                 ctx.subscribed.remove(p)
+                if (!isCurrent(ctx) || ctx.epoch != epoch) {
+                    reconcileKick.trySend(Unit)
+                    continue
+                }
                 if (entry != null) {
                     if (e is HalForbiddenException) entry.denied = true
                     entry.outcome.completeExceptionally(e)
                 }
                 if (e is HalUnauthorizedException) {
-                    ctx.authedToken = null
+                    forgetAuthorization(ctx, epoch)
                     if (tok != null && auth.handleUnauthorized(tok)) reconcileKick.trySend(Unit)
                 }
             }
@@ -922,8 +971,11 @@ class HalEngine(
 
     private fun onRemoteEvent(ev: HalEvent) {
         if (ev.name == "system.plugins.changed" || ev.name == "system.interfaces.changed") catalogKick.trySend(Unit)
+        val ctx = current.value ?: return
+        val epoch = ctx.epoch
+        if (!isCurrent(ctx) || ctx.authedToken == null) return
         val duplicate = !router.acceptRemoteEvent(ev, routingState())
-        hub.tryEmit(Incoming.Ev(ev, remote = true, localDuplicate = duplicate))
+        hub.tryEmit(Incoming.Ev(ev, remote = true, localDuplicate = duplicate, epoch = epoch))
     }
 
     // ---------------------------------------------------------------- start
@@ -934,7 +986,13 @@ class HalEngine(
         // Hot sources are collected UNDISPATCHED so nothing emitted right after construction is missed.
         if (localRuntime != null) {
             engineScope.launch(start = CoroutineStart.UNDISPATCHED) {
-                localRuntime.events.collect { hub.tryEmit(Incoming.Ev(it, remote = false)) }
+                localRuntime.events.collect { event ->
+                    val shared = localRuntime.catalog.value.plugins.any { it.shared && it.pluginId == event.source }
+                    val epoch = if (shared) current.value?.epoch else null
+                    // A slow listener must not receive a scan from the gap between two authorizations.
+                    if (shared && !router.acceptLocalEvent(event, routingState())) return@collect
+                    hub.tryEmit(Incoming.Ev(event, remote = false, epoch = epoch))
+                }
             }
             engineScope.launch(start = CoroutineStart.UNDISPATCHED) {
                 localRuntime.catalog.drop(1).collect {
@@ -957,13 +1015,19 @@ class HalEngine(
             engineScope.launch(start = CoroutineStart.UNDISPATCHED) {
                 remote.sessions.collectLatest { s ->
                     if (s == null) {
-                        current.value = null
+                        synchronized(catalogLock) {
+                            current.value = null
+                            setCatalog(null)
+                        }
                         publishConnection()
                         publishStates()
                         return@collectLatest
                     }
                     val ctx = SessionCtx(s)
-                    current.value = ctx
+                    synchronized(catalogLock) {
+                        current.value = ctx
+                        setCatalog(null)
+                    }
                     publishConnection()
                     try {
                         coroutineScope {

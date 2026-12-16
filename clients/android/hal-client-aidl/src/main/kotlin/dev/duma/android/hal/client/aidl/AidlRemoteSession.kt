@@ -80,7 +80,13 @@ internal class AidlRemoteSession(
     private val payloadTimeoutMs: Long = HalProtocol.DEFAULT_STREAM_TIMEOUT_MS,
 ) : RemoteSession {
 
-    private class EventItem(val name: String, val data: HalPayload, val source: String?, val sourceId: String?, val buildVersionCode: Long)
+    private class EventItem(
+        val name: String, val data: HalPayload, val source: String?, val sourceId: String?,
+        val buildVersionCode: Long, val generation: Any,
+    )
+
+    // A streamed payload may finish reading after the session changed credentials.
+    @Volatile private var eventGeneration = Any()
 
     private val nextId = AtomicLong(1)
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<HalResponse>>()
@@ -111,10 +117,11 @@ internal class AidlRemoteSession(
             }
             // DROP_OLDEST: never blocks; a closed queue (dead session) closes the payload via onUndeliveredElement.
             // A failed send (queue closed by terminate()) does not invoke onUndeliveredElement: close it here.
-            if (eventQueue.trySend(EventItem(name, payload, source, sourceId, buildVersionCode)).isFailure) payload.close()
+            if (eventQueue.trySend(EventItem(name, payload, source, sourceId, buildVersionCode, eventGeneration)).isFailure) payload.close()
         }
 
         override fun onSessionInvalidated(reason: String?) {
+            if (reason != null) eventGeneration = Any()
             when (reason) {
                 HalProtocol.INVALIDATED_SESSION_CLOSED, HalProtocol.INVALIDATED_SERVICE_STOPPING -> {
                     // The service ended this session: it is gone for good, the connection must open a new one.
@@ -144,8 +151,15 @@ internal class AidlRemoteSession(
     override suspend fun requestToken(requestJson: String): String =
         bodyOf(roundTrip { id -> sendWithPayload(requestJson) { session.requestToken(id, it) } }) ?: "{}"
 
-    override suspend fun authenticate(token: String): String =
-        bodyOf(roundTrip { id -> session.authenticate(id, token) }) ?: "{}"
+    override suspend fun authenticate(token: String): String {
+        // The engine serializes authentication and only replays subscriptions after the reply.
+        eventGeneration = Any()
+        return try {
+            bodyOf(roundTrip { id -> session.authenticate(id, token) }) ?: "{}"
+        } finally {
+            eventGeneration = Any()
+        }
+    }
 
     override suspend fun execute(method: String, paramsJson: String?): HalResult {
         val response = roundTrip { id -> sendWithPayload(paramsJson) { session.execute(id, method, it) } }
@@ -283,6 +297,7 @@ internal class AidlRemoteSession(
 
     private fun deliver(item: EventItem) {
         try {
+            if (item.generation !== eventGeneration) return
             val data = try {
                 item.data.readUtf8(maxPayloadBytes, payloadTimeoutMs) ?: "null"
             } catch (e: IOException) {
@@ -292,7 +307,7 @@ internal class AidlRemoteSession(
                 Log.w(TAG, "Dropping event ${item.name}: payload already consumed", e)
                 return
             }
-            if (!dead.get()) eventSink(
+            if (!dead.get() && item.generation === eventGeneration) eventSink(
                 HalEvent(item.name, data, item.source, item.sourceId, item.buildVersionCode.takeIf { it > 0 })
             )
         } finally {

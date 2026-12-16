@@ -526,6 +526,13 @@ class HybridRouterTest {
         val st = online(remote, local)
         assertEquals(Route.Local("sunmi.printerx"), router.route("printer.print", st))
         assertEquals(Route.Remote, router.route("printer.cut", st))
+
+        val experimentalMethod = remote.replace("""{"name":"printer.print",""", """{"name":"printer.print","experimental":true,""")
+        val methodState = online(experimentalMethod, local)
+        assertEquals(Route.Local("sunmi.printerx"), router.route("printer.print", methodState))
+        assertEquals(Route.Remote, router.route("printer.print@sunmi.printerx", methodState))
+        val experimentalProvider = remote.replace(""""priority":100""", """"priority":100,"experimental":true""")
+        assertEquals(Route.Remote, router.route("printer.print", online(experimentalProvider, local)))
     }
 
     // ------------------------------------------------------------------ online: events follow what HAL lists

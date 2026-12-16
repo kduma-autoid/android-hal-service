@@ -36,13 +36,17 @@ private class FakeSession(val describeJson: () -> String) : RemoteSession {
     val executed = CopyOnWriteArrayList<String>()
     /** While set, `system.describe` does not answer until it is completed (a slow describe round trip). */
     @Volatile var describeGate: CompletableDeferred<Unit>? = null
+    var describeOverride: (suspend () -> String)? = null
     /** Methods HAL refuses (it applies its own permission layer, which the local runtime does not have). */
     val refused = HashMap<String, Throwable>()
     override suspend fun requestToken(requestJson: String) = """{"token":"t","permissions":["*"],"expires_at":null}"""
     override suspend fun authenticate(token: String) = """{"authenticated":true,"expires_at":null}"""
     override suspend fun execute(method: String, paramsJson: String?): HalResult {
         executed += method
-        if (method == "system.describe") describeGate?.await()
+        if (method == "system.describe") {
+            describeOverride?.let { return HalResult(it(), null, null, false) }
+            describeGate?.await()
+        }
         refused[method]?.let { throw it }
         return if (method == "system.describe") HalResult(describeJson(), null, null, false) else HalResult("""{"remote":true}""", "own.dev", "com.other/.S", false)
     }
@@ -92,6 +96,91 @@ private class FakeRuntime(cat: LocalCatalog) : LocalPluginRuntime {
 }
 
 class EngineIntegrationTest {
+    @Test
+    fun reviewTokenChangeDoesNotReusePreviousMethodGrant() = runTest {
+        val own = lplugin("own.dev", shared = true, sourceId = ourComponent, methods = listOf("own.dev.reset"))
+        val runtime = FakeRuntime(lcat(own))
+        var methods = listOf("own.dev.reset")
+        val session = FakeSession { describe(listOf(hplugin("own.dev", sourceId = ourComponent, source = "app_embedded", methods = methods))) }
+        val engine = HalEngine(HalClientConfig("app", initialToken = "admin"), FakeConnection(session), runtime, HybridRouter(), backgroundScope, clock = { testScheduler.currentTime })
+        engine.connect()
+        testScheduler.runCurrent()
+        assertTrue(engine.remoteCatalogJson.value!!.contains("own.dev.reset"))
+        session.describeGate = CompletableDeferred()
+        methods = listOf("own.dev.info")
+        session.refused["own.dev.reset"] = HalForbiddenException("no permission")
+        engine.authenticate("reader")
+        testScheduler.runCurrent()
+        assertEquals(AuthState.AUTHENTICATED, engine.authState.value)
+        val attempt = backgroundScope.async { runCatching { engine.execute("own.dev.reset", null) } }
+        testScheduler.runCurrent()
+        session.describeGate!!.complete(Unit)
+        testScheduler.runCurrent()
+        assertEquals(emptyList(), runtime.calls.toList(), "admin-only method executed after switching to reader")
+        assertTrue(attempt.await().exceptionOrNull() is HalForbiddenException)
+    }
+
+    @Test
+    fun reviewTokenChangeDoesNotReusePreviousEventGrant() = runTest {
+        val w = switching(ourComponent)
+        testScheduler.runCurrent()
+        assertTrue(w.engine.remoteCatalogJson.value!!.contains("own.dev.scan"))
+        w.session.describeGate = CompletableDeferred()
+        w.session.refused["system.describe"] = HalForbiddenException("no catalog access")
+        w.engine.authenticate("reader")
+        testScheduler.runCurrent()
+        w.session.describeGate!!.complete(Unit)
+        testScheduler.runCurrent()
+        w.runtime.eventFlow.emit(HalEvent("own.dev.scan", "secret", "own.dev"))
+        testScheduler.runCurrent()
+        assertEquals(emptyList(), w.got.map { it.data }, "old grant used after reader's catalog failed")
+    }
+
+    @Test
+    fun reviewLateDescribeFromPreviousTokenIsDiscarded() = runTest {
+        val own = lplugin("own.dev", shared = true, sourceId = ourComponent, methods = listOf("own.dev.reset"))
+        val runtime = FakeRuntime(lcat(own))
+        val adminCatalog = describe(listOf(hplugin("own.dev", sourceId = ourComponent, methods = listOf("own.dev.reset"))))
+        val session = FakeSession { adminCatalog }
+        val connection = FakeConnection(session)
+        val engine = HalEngine(HalClientConfig("app", initialToken = "admin"), connection, runtime, HybridRouter(), backgroundScope, clock = { testScheduler.currentTime })
+        engine.connect()
+        testScheduler.runCurrent()
+
+        val stale = CompletableDeferred<Unit>()
+        val reader = CompletableDeferred<Unit>()
+        session.describeOverride = {
+            session.describeOverride = {
+                reader.await()
+                describe(listOf(hplugin("own.dev", sourceId = ourComponent, methods = emptyList())))
+            }
+            stale.await()
+            adminCatalog
+        }
+        connection.eventFlow.emit(HalEvent("system.plugins.changed", "{}", null))
+        testScheduler.runCurrent()
+        engine.authenticate("reader")
+        stale.complete(Unit)
+        testScheduler.runCurrent()
+
+        assertEquals(null, engine.remoteCatalogJson.value, "a describe started under admin must be discarded")
+        session.refused["own.dev.reset"] = HalForbiddenException("no permission")
+        assertFailsWith<HalForbiddenException> { engine.execute("own.dev.reset", null) }
+        assertEquals(emptyList(), runtime.calls.toList())
+        reader.complete(Unit)
+    }
+
+    @Test
+    fun reviewNativeMethodDoesNotIgnoreInvalidSelector() = runTest {
+        val (engine, runtime, session) = hiddenMethodEngine(backgroundScope, { testScheduler.currentTime }, true)
+        engine.connect()
+        testScheduler.runCurrent()
+        val method = "own.dev.info@other"
+        session.refused[method] = HalForbiddenException("invalid selector")
+        runCatching { engine.execute(method, null) }
+        assertEquals(emptyList(), runtime.calls.toList(), "invalid selector was replaced by the local owner")
+    }
+
     @Test
     fun `offline local call, connect, HAL picks another copy, ownership released, next call is remote`() = runTest {
         val own = lplugin("own.dev", shared = true, sourceId = "com.app/.S", methods = listOf("own.dev.run"))

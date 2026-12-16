@@ -266,6 +266,31 @@ class EventsEngineTest {
         j.cancel()
     }
 
+    @Test
+    fun `a slow collector does not receive events buffered before reauthentication`() = runTest {
+        val conn = FakeRemoteConnection()
+        val engine = newEngine(conn, authed)
+        val got = ArrayList<String>()
+        val resume = kotlinx.coroutines.CompletableDeferred<Unit>()
+        backgroundScope.launch {
+            engine.events("a.*").collect {
+                got += it.data
+                resume.await()
+            }
+        }
+        runCurrent()
+        conn.eventFlow.emit(HalEvent("a.x", "first", null))
+        conn.eventFlow.emit(HalEvent("a.x", "queued", null))
+        runCurrent()
+        assertEquals(listOf("first"), got)
+        engine.authenticate("other")
+        runCurrent()
+        conn.eventFlow.emit(HalEvent("a.x", "new", null))
+        resume.complete(Unit)
+        runCurrent()
+        assertEquals(listOf("first", "new"), got)
+    }
+
     // (c) invalidation keeps the desired set and re-subscribes after a valid token is back
     @Test
     fun `invalidation keeps listeners and re-subscribes once a token is authenticated again`() = runTest {

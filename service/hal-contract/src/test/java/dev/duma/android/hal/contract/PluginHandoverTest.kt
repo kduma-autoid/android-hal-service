@@ -27,6 +27,29 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class PluginHandoverTest {
+    @Test
+    fun reviewFailedDisposeCannotConfirmRelease() {
+        val driver = Device()
+        val plugin = object : HalPlugin by driver {
+            var fail = true
+            override fun dispose() {
+                if (fail) error("exclusive device still held")
+                driver.dispose()
+            }
+        }
+        val wrapper = PluginServiceWrapper(plugin, context)
+        wrapper.initialize(HalSide())
+        idle()
+        repeat(2) { assertEquals(HandoverCode.FAILED, onBinderThread { wrapper.releaseForHandover(5_000) }) }
+        assertEquals(0, driver.disposed.get())
+        wrapper.initialize(HalSide())
+        idle()
+        assertEquals(1, driver.initialized.get())
+        plugin.fail = false
+        assertEquals(HandoverCode.RELEASED, onBinderThread { wrapper.releaseForHandover(5_000) })
+        assertEquals(1, driver.disposed.get())
+    }
+
 
     private val context: Context get() = RuntimeEnvironment.getApplication()
 
@@ -135,6 +158,35 @@ class PluginHandoverTest {
     }
 
     @Test
+    fun `standalone handover waits for a running command and rejects new commands`() {
+        val driver = Device()
+        val running = java.util.concurrent.CountDownLatch(1)
+        val finish = java.util.concurrent.CountDownLatch(1)
+        val plugin = object : HalPlugin by driver {
+            override suspend fun execute(method: String, params: String): CommandResult {
+                running.countDown()
+                check(finish.await(5, java.util.concurrent.TimeUnit.SECONDS))
+                return CommandResult.Success("{}")
+            }
+        }
+        val wrapper = PluginServiceWrapper(plugin, context)
+        wrapper.initialize(HalSide())
+        idle()
+        val command = Thread { wrapper.execute("go", "{}") }.also { it.start() }
+        try {
+            assertTrue(running.await(5, java.util.concurrent.TimeUnit.SECONDS))
+            assertEquals(HandoverCode.TIMED_OUT, onBinderThread { wrapper.releaseForHandover(50) })
+            assertTrue(wrapper.execute("go", "{}") is CommandResult.Failure)
+            assertEquals(0, driver.disposed.get())
+        } finally {
+            finish.countDown()
+            command.join(5_000)
+        }
+        assertEquals(HandoverCode.RELEASED, onBinderThread { wrapper.releaseForHandover(5_000) })
+        assertEquals(1, driver.disposed.get())
+    }
+
+    @Test
     fun `a wrapper that is already disposed holds nothing`() {
         val wrapper = PluginServiceWrapper(Device(), context)
         wrapper.dispose()
@@ -205,15 +257,17 @@ class PluginHandoverTest {
         fun result(answer: () -> Int) = AidlPluginAdapter(Bundle(3, answer)).releaseForHandover(7_000)
         assertEquals(HandoverResult.RELEASED, result { HandoverCode.RELEASED })
         assertEquals(HandoverResult.TIMED_OUT, result { HandoverCode.TIMED_OUT })
+        assertEquals(HandoverResult.FAILED, result { HandoverCode.FAILED })
+        assertEquals(HandoverResult.RECLAIMED, result { HandoverCode.RECLAIMED })
         assertEquals(HandoverResult.UNSUPPORTED, result { HandoverCode.UNKNOWN })
         assertEquals(HandoverResult.UNSUPPORTED, result { 42 })
     }
 
     @Test
-    fun `a dead or failing provider counts as released`() {
+    fun `only a dead provider counts as released`() {
         assertEquals(HandoverResult.GONE, AidlPluginAdapter(Bundle(3) { throw DeadObjectException() }).releaseForHandover(1_000))
-        assertEquals(HandoverResult.GONE, AidlPluginAdapter(Bundle(3) { throw android.os.RemoteException("died") }).releaseForHandover(1_000))
-        assertEquals(HandoverResult.GONE, AidlPluginAdapter(Bundle(3) { throw IllegalStateException("old binder") }).releaseForHandover(1_000))
+        assertEquals(HandoverResult.FAILED, AidlPluginAdapter(Bundle(3) { throw android.os.RemoteException("died") }).releaseForHandover(1_000))
+        assertEquals(HandoverResult.FAILED, AidlPluginAdapter(Bundle(3) { throw IllegalStateException("old binder") }).releaseForHandover(1_000))
     }
 
     @Test

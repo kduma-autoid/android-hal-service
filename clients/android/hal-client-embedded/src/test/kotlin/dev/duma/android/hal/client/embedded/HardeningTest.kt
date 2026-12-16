@@ -268,19 +268,23 @@ class HardeningTest {
     }
 
     @Test
-    fun `an awaited release gives up waiting for a wedged execution after the dispose timeout`() {
+    fun `awaited handover keeps draining after the ordinary dispose timeout`() {
         val main = ExecutorMainThread()
         try {
             val p = simple("f.a")
             val started = CompletableDeferred<Unit>()
-            p.handler = { _, _, _ -> started.complete(Unit); CompletableDeferred<Unit>().await(); CommandResult.Success("{}") }
+            val gate = CompletableDeferred<Unit>()
+            p.handler = { _, _, _ -> started.complete(Unit); gate.await(); CommandResult.Success("{}") }
             val h = EmbeddedPluginHost(app(), listOf(reg(p, PluginExposure.SHARED)), main, emptyMap(), disposeTimeoutMs = 150)
             runBlocking {
                 val job = launch(Dispatchers.Default) { runCatching { h.execute("f.a.go", null, null) } }
                 started.await()
+                assertEquals(null, kotlinx.coroutines.withTimeoutOrNull(300) { h.releaseOwnershipAndAwait("f.a") })
+                assertEquals(0, p.disposeCount)
+                gate.complete(Unit)
+                job.join()
                 h.releaseOwnershipAndAwait("f.a")
                 assertEquals(1, p.disposeCount)
-                job.cancel()
             }
         } finally {
             main.shutdown()
@@ -461,8 +465,8 @@ class HardeningTest {
             runBlocking {
                 val job = launch(Dispatchers.Default) { runCatching { h.execute("f.a.go", null, null) } }
                 started.await()
-                val result = java.util.concurrent.atomic.AtomicReference<Boolean?>(null)
-                val waiter = launch(Dispatchers.Default) { result.set(h.releaseOwnershipUnlessRemoteLeased("f.a")) }
+                val result = java.util.concurrent.atomic.AtomicReference<Throwable?>(null)
+                val waiter = launch(Dispatchers.Default) { result.set(runCatching { h.releaseOwnershipUnlessRemoteLeased("f.a") }.exceptionOrNull()) }
                 val until = System.currentTimeMillis() + 5_000
                 while (h.pendingDisposeWaiters("f.a") == 0 && System.currentTimeMillis() < until) { main.drain(); kotlinx.coroutines.delay(5) }
                 assertEquals(1, h.pendingDisposeWaiters("f.a"))
@@ -471,7 +475,7 @@ class HardeningTest {
                 reclaim(h)
                 val end = System.currentTimeMillis() + 5_000
                 while (result.get() == null && System.currentTimeMillis() < end) { main.drain(); kotlinx.coroutines.delay(5) }
-                assertEquals(true, result.get(), "the waiter must return once the reclaim ended the release")
+                assertTrue((result.get() as? dev.duma.android.hal.contract.HandoverException)?.reclaimed == true)
                 assertEquals(0, p.disposeCount)
                 assertFalse(h.isOwnershipReleased("f.a"))
                 assertEquals(0, h.pendingDisposeWaiters("f.a"))

@@ -7,6 +7,13 @@ import kotlin.test.assertSame
 class PluginResultsTest {
 
     @Test
+    fun `only the host can signal that ownership changed before dispatch`() {
+        val result = CommandResult.Failure("ownership_released", "nested call", CommandResult.ErrorType.UNAVAILABLE).asPluginResult()
+        assertEquals(CommandResult.Failure("plugin_error", "plugin returned 'ownership_released': nested call", CommandResult.ErrorType.INTERNAL), result)
+        assertSame(result, result.asPluginResult())
+    }
+
+    @Test
     fun `an unauthorized code becomes plugin_error and keeps the message`() {
         val r = CommandResult.unauthorized("token expired").asPluginResult()
         assertEquals(

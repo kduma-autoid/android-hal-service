@@ -1,8 +1,19 @@
 package dev.duma.android.hal.client.embedded
 
 import dev.duma.android.hal.client.core.CommandFailedException
+import dev.duma.android.hal.client.core.CommandRouter
+import dev.duma.android.hal.client.core.ConnectionState
+import dev.duma.android.hal.client.core.HalClientConfig
+import dev.duma.android.hal.client.core.HalEngine
+import dev.duma.android.hal.client.core.HalEvent
 import dev.duma.android.hal.client.core.HalException
 import dev.duma.android.hal.client.core.HalForbiddenException
+import dev.duma.android.hal.client.core.HalResult
+import dev.duma.android.hal.client.core.RemoteConnection
+import dev.duma.android.hal.client.core.RemoteOnlyRouter
+import dev.duma.android.hal.client.core.RemoteSession
+import dev.duma.android.hal.client.core.Route
+import dev.duma.android.hal.client.core.RoutingState
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.InterfaceBinding
 import kotlinx.coroutines.runBlocking
@@ -18,6 +29,52 @@ import kotlin.test.assertTrue
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [34])
 class RoutingTest {
+    @Test
+    fun reviewDoNotRetryPluginFailureAfterDispatch() = runBlocking {
+        var localRuns = 0
+        var remoteRuns = 0
+        val p = FakePlugin("v.device", capabilities = listOf("v.device"), methods = listOf("v.device.print"))
+        p.handler = { _, _, _ ->
+            localRuns++
+            CommandResult.Failure("ownership_released", "released during print", CommandResult.ErrorType.UNAVAILABLE)
+        }
+        val session = object : RemoteSession {
+            override val invalidations = kotlinx.coroutines.flow.emptyFlow<String>()
+            override suspend fun authenticate(token: String) = """{"authenticated":true}"""
+            override suspend fun requestToken(requestJson: String): String = error("unexpected")
+            override suspend fun subscribe(events: List<String>) = "{}"
+            override suspend fun unsubscribe(events: List<String>) {}
+            override fun close() {}
+            override suspend fun execute(method: String, paramsJson: String?): HalResult {
+                if (method == "v.device.print") remoteRuns++
+                return HalResult("{}", null, null, false)
+            }
+        }
+        val connection = object : RemoteConnection {
+            override val state = kotlinx.coroutines.flow.MutableStateFlow(ConnectionState.CONNECTED)
+            override val sessions = kotlinx.coroutines.flow.MutableStateFlow<RemoteSession?>(session)
+            override val events = kotlinx.coroutines.flow.emptyFlow<HalEvent>()
+            override suspend fun connect() = session
+            override fun disconnect() {}
+            override fun dispose() {}
+        }
+        // Simulate HAL selecting another copy during the local operation.
+        val router = object : CommandRouter by RemoteOnlyRouter {
+            override fun route(method: String, state: RoutingState): Route =
+                if (localRuns == 0) Route.Local("v.device") else Route.Remote
+        }
+        val engine = HalEngine(HalClientConfig("app", initialToken = "t"), connection, host(reg(p)), router, this)
+        try {
+            engine.connect()
+            val failure = assertFailsWith<CommandFailedException> { engine.execute("v.device.print", null) }
+            assertEquals("plugin_error", failure.code)
+            assertEquals(1, localRuns)
+            assertEquals(0, remoteRuns, "the plugin ran already, so no fallback is safe")
+        } finally {
+            engine.close()
+        }
+    }
+
 
     private fun definer() = FakePlugin("interface.light", defines = listOf(demoContract))
 
@@ -106,6 +163,8 @@ class RoutingTest {
         assertEquals("unsupported_method", h.fail("vendor.printer.secret").code)
         assertEquals("not_found", h.fail("other.thing.run").code)
         assertEquals("bad_request", h.fail("vendor.printer.print@someone").code)
+        assertEquals("bad_request", h.fail("vendor.printer.print@someone", provider = "vendor.printer").code)
+        assertEquals("bad_request", h.fail("vendor.printer.print@vendor.printer").code)
         assertEquals("""{"ran":"vendor.printer.print"}""", h.execute("vendor.printer.print", null, "vendor.printer").body)
     }
 

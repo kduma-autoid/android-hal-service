@@ -447,7 +447,7 @@ class HalClient internal constructor(
     @InternalHalApi
     fun authRequirement(name: String, target: AuthTarget): AuthRequirement {
         checkOpen()
-        val state = routingState()
+        val state = engine.routingState()
         return when (target) {
             AuthTarget.METHOD -> if (router.route(name, state) is Route.Local) AuthRequirement.NONE else AuthRequirement.REQUIRED
             AuthTarget.EVENT -> {
@@ -510,12 +510,13 @@ class HalClient internal constructor(
     private fun localCatalogFlow(): Flow<LocalCatalog> =
         localRuntime?.catalog ?: flowOf(LocalCatalog())
 
-    private fun routingState(remoteJson: String? = engine.remoteCatalogJson.value, local: LocalCatalog? = localRuntime?.catalog?.value) =
-        RoutingState(engine.connectionState.value, engine.authState.value, remoteJson, local)
+    private fun routingState(remoteJson: String?, local: LocalCatalog? = localRuntime?.catalog?.value) =
+        engine.routingState().copy(remoteCatalogJson = remoteJson, localCatalog = local)
 
     private fun mergedNow(): MergedCatalog {
         val local = localRuntime?.catalog?.value ?: LocalCatalog()
-        return CatalogMerger.merge(engine.remoteCatalogJson.value, local, routingState(local = local))
+        val state = engine.routingState().copy(localCatalog = local)
+        return CatalogMerger.merge(state.remoteCatalogJson, local, state)
     }
 
     /** Runs a remote query; a HAL failure becomes null (caller falls back to the offline view), disposal/cancellation propagate. */

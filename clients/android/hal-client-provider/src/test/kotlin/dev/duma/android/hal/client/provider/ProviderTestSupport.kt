@@ -30,6 +30,7 @@ class TPlugin(
     @Volatile var blocked = false
     @Volatile var initCount = 0
     @Volatile var disposeCount = 0
+    @Volatile var disposeFailure = false
     @Volatile var callback: HalPluginEventCallback? = null
     val contexts = java.util.concurrent.CopyOnWriteArrayList<PluginContext>()
     val settingChanges = java.util.concurrent.CopyOnWriteArrayList<Pair<String, Boolean>>()
@@ -46,7 +47,10 @@ class TPlugin(
         initCount++; contexts += pluginContext
         initFailure?.let { throw IllegalStateException(it) }
     }
-    override fun dispose() { disposeCount++ }
+    override fun dispose() {
+        check(!disposeFailure) { "Device still held" }
+        disposeCount++
+    }
     override fun setEventCallback(callback: HalPluginEventCallback?) { this.callback = callback }
     override fun onSettingChanged(key: String, value: Boolean) { settingChanges += key to value }
     override suspend fun execute(method: String, params: String): CommandResult {
@@ -67,7 +71,7 @@ object Fixture {
     /** SHARED plugins whose `initialize` throws (a device that cannot be opened). */
     val failing = (1..3).associate { "t.failing$it" to TPlugin("t.failing$it", initFailure = "cannot open the device") }
     /** SHARED plugins for the hand-over tests. */
-    val handover = (1..4).associate { "t.handover$it" to TPlugin("t.handover$it") }
+    val handover = (1..5).associate { "t.handover$it" to TPlugin("t.handover$it") }
     val private = TPlugin("t.private")
     val unsupported = TPlugin("t.unsupported", supported = false)
 
