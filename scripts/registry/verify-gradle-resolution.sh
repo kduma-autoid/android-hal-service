@@ -39,6 +39,13 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
 
+# Emulate a fresh consumer. If the same AAR is cached from another repository, Gradle
+# first sends HEAD to validate that copy. A 404 there prevents the actual GET. Never
+# reuse a runner's dependency cache or init scripts when checking the live registry.
+if [[ "${repo_url}" != file:* ]]; then
+  export GRADLE_USER_HOME="${tmp}/gradle-home"
+fi
+
 # Warm up the wrapper download and the Gradle JVM BEFORE the short-lived OIDC token is requested, so the token's
 # minutes are spent on resolution only.
 read -ra gradle_cmd <<<"${GRADLE_CMD:-${root}/gradlew --no-daemon --console=plain}"
@@ -86,7 +93,7 @@ GRADLE
   for c in "${coords[@]}"; do echo "    \"probe\"(\"${c}\")"; done
   cat <<'GRADLE'
     // Vendor publications are raw, unclassified AARs with POMs and no Gradle module
-    // metadata. Request the actual files rather than probing AAR vs JAR with HEAD.
+    // metadata. Specify the extension so Gradle does not probe AAR vs JAR.
     components {
         all {
             if (id.group == "dev.duma.android.hal.vendor") {

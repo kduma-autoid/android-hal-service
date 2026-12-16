@@ -84,6 +84,11 @@ Gdy serwer dla żądania `HEAD` zwraca 404 mimo działającego pobierania przez 
 szukać pliku JAR zamiast AAR. Poniższa reguła wskazuje plik dla tej grupy, zachowując zależności
 z POM. Weryfikator stosuje tę samą regułę. Nie jest ona potrzebna do samego `hal-client`.
 
+Ta reguła rozstrzyga rozszerzenie pliku. Jeśli Gradle ma już kopię z innego repozytorium,
+może nadal wysłać `HEAD`, również dla pliku POM. Przy `HEAD 404` i działającym `GET` sprawdź
+pobieranie z nowym `GRADLE_USER_HOME`, bez usuwania dotychczasowego cache. Serwer powinien
+obsługiwać `HEAD` dla tych samych zasobów i uprawnień co `GET`.
+
 ```kotlin
 dependencies {
     components {
@@ -273,6 +278,8 @@ Workflow **Verify Registry** (`verify-registry.yml`, zadanie `verify-registry`; 
    dodatkowo porównuje sha256 lokalnych plików z rejestrem.
 2. `scripts/registry/verify-gradle-resolution.sh`: czysty projekt Gradle z repozytoriami wyłącznie Google, Maven Central
    i rejestr pobiera biblioteki HAL wraz z zależnościami tranzytywnymi osobno dla `stable` i `development`.
+   Przy sprawdzaniu rejestru skrypt używa tymczasowego `GRADLE_USER_HOME`, aby przetestować
+   pierwszą instalację bez bibliotek z innych repozytoriów. Nie sprawdza migracji starego cache.
    Workflow `Build` uruchamia ten sam test przed publikacją na lokalnym katalogu Maven z bieżącego buildu.
    Publiczne pobieranie można sprawdzić bez poświadczeń poleceniem
    `scripts/registry/verify-gradle-resolution.sh --repo-url https://hal-registry.duma.dev/maven` (domyślnie
