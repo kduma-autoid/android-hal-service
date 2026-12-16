@@ -1,6 +1,6 @@
 {
   "name": "@kduma-autoid/hal-client-expo",
-  "version": "0.0.18",
+  "version": "0.0.19",
   "description": "HAL client for Expo: native bridge module (Android), web fallback and config plugin for embedded plugins.",
   "main": "./dist/index.js",
   "module": "./dist/index.mjs",
