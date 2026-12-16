@@ -110,6 +110,22 @@ class PluginRegistryInitFailoverTest {
         override fun getContractVersion(): Int = if (legacy) 0 else super.getContractVersion()
     }
 
+    /** Logs, in one shared order, what HAL asks of each provider; a legacy one answers contract 0 and has no release. */
+    private inner class Ordered(
+        val name: String, inner: IHardwarePlugin, private val legacy: Boolean = false,
+    ) : DelegatingHardwarePlugin(inner) {
+        override fun initialize(context: IPluginContext) {
+            order += "$name.initialize(unboundByThen=${shadowOf(app).unboundServiceConnections.size})"
+            super.initialize(context)
+        }
+        override fun getContractVersion(): Int = if (legacy) 0 else super.getContractVersion()
+        override fun releaseForHandover(timeoutMs: Long): Int {
+            order += "$name.releaseForHandover"
+            return super.releaseForHandover(timeoutMs)
+        }
+    }
+    private val order = CopyOnWriteArrayList<String>()
+
     private fun comp(pkg: String) = ComponentName(pkg, "$pkg.PluginService")
     private fun src(pkg: String) = comp(pkg).flattenToShortString()
 
@@ -358,5 +374,48 @@ class PluginRegistryInitFailoverTest {
         spyA.context!!.onInitialized(true, null)
         quiesce()
         assertEquals(CandidateState.ACTIVE, candidate("com.a").state)
+    }
+
+    @Test
+    fun `the failed copy releases the device before the older copy initializes again`() {
+        val a = standalone("com.a", Impl(1, 5))
+        serve("com.a", Ordered("A", a))
+        registry.discoverExternal(app)
+        settle("older active") { activeSourceId() == src("com.a") }
+        order.clear()
+
+        val b = standalone("com.b", Impl(2, 9) { throw IllegalStateException("sdk refused") })
+        serve("com.b", Ordered("B", b))
+        registry.discoverExternal(app)
+        settle("failover") { candidate("com.b").state == CandidateState.FAILED && candidate("com.a").state == CandidateState.ACTIVE }
+
+        val release = order.indexOf("B.releaseForHandover")
+        val reinit = order.indexOfFirst { it.startsWith("A.initialize") }
+        assertTrue(order.toString(), release >= 0 && reinit >= 0)
+        assertTrue("B released before A initialized: $order", release < reinit)
+        // Once it has released, the failed copy's binding is let go.
+        assertTrue(shadowOf(app).unboundServiceConnections.isNotEmpty())
+    }
+
+    @Test
+    fun `a failed legacy copy is unbound before the older copy initializes again`() {
+        val a = standalone("com.a", Impl(1, 5))
+        serve("com.a", Ordered("A", a))
+        registry.discoverExternal(app)
+        settle("older active") { activeSourceId() == src("com.a") }
+        order.clear()
+
+        val b = standalone("com.b", Impl(2, 9) { throw IllegalStateException("sdk refused") })
+        serve("com.b", object : DelegatingHardwarePlugin(b) {
+            override fun getContractVersion(): Int = 0
+            override fun initialize(context: IPluginContext) { throw IllegalStateException("legacy refused") }
+        })
+        registry.discoverExternal(app)
+        settle("failover") { candidate("com.b").state == CandidateState.FAILED && candidate("com.a").state == CandidateState.ACTIVE }
+
+        val reinit = order.single { it.startsWith("A.initialize") }
+        assertEquals(order.toString(), "A.initialize(unboundByThen=${shadowOf(app).unboundServiceConnections.size})", reinit)
+        assertTrue("B was unbound before A initialized: $order", !reinit.endsWith("=0)"))
+        assertTrue(order.toString(), "B.releaseForHandover" !in order)
     }
 }

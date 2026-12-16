@@ -625,8 +625,14 @@ class PluginRegistry {
         var active = activeRecord(pluginId)
         if (active != null && !ImplementationSelector.isEligible(active.meta)) {
             // Dead, failed, removed or no longer supported: nothing is served until the next one is in.
-            deactivate(active)
+            val gone = active
+            deactivate(gone)
             active = null
+            // A failed or unsupported external copy may still hold the device (a failed initialize is not
+            // disposed until the unbind): it releases before the next copy initializes. A copy that is being
+            // inspected or bound keeps its binding for that; a dead or removed one has nothing to release.
+            val inUse = gone.meta.state == CandidateState.INSPECTING || gone.meta.state == CandidateState.ACTIVATING
+            if (!inUse && beginHandover(pluginId, gone)) return false
         }
         if (winner == null) {
             settle(pluginId, null)
@@ -730,7 +736,9 @@ class PluginRegistry {
             Log.i(TAG, "Plugin $pluginId: hand-over of ${old.sourceId} ended: ${result ?: "no answer in time"}")
             reselect(pluginId) {
                 when (result) {
-                    HandoverResult.RELEASED, HandoverResult.GONE -> {}
+                    HandoverResult.RELEASED, HandoverResult.GONE ->
+                        // A failed copy kept its binding for the release; it has served its purpose.
+                        if (old.meta.state == CandidateState.FAILED) releaseBinding(old)
                     HandoverResult.UNSUPPORTED -> releaseBinding(old)
                     HandoverResult.TIMED_OUT, null -> {
                         // Fail open: a wedged provider cannot be killed, and waiting longer gives nothing new.
@@ -840,9 +848,14 @@ class PluginRegistry {
      * Marks [record] FAILED with a reason. A failed candidate is not eligible, so the next
      * [reselect] round moves on; only a package change retries an external one.
      */
-    private fun markFailed(record: CandidateRecord, kind: BundleErrorKind, detail: String?) {
+    private fun markFailed(
+        record: CandidateRecord,
+        kind: BundleErrorKind,
+        detail: String?,
+        releaseBinding: Boolean = true
+    ) {
         record.update { it.copy(state = CandidateState.FAILED, lastError = detail) }
-        releaseBinding(record)
+        if (releaseBinding) releaseBinding(record)
         record.component?.let { bundleStates.failed(it, kind, detail) }
         Log.w(TAG, "Candidate ${record.sourceId} of ${record.pluginId} failed: $detail")
     }
@@ -1717,7 +1730,9 @@ class PluginRegistry {
                 record.plugin = null
                 record.component?.let { bundleStates.disconnected(it) }
             } else {
-                markFailed(record, BundleErrorKind.StartFailed, "initialization failed: ${e.message}")
+                // The binding stays: the slot's hand-over asks the provider to release the device and
+                // unbinds it afterwards, before the next copy initializes ([reselectStep]).
+                markFailed(record, BundleErrorKind.StartFailed, "initialization failed: ${e.message}", releaseBinding = false)
             }
         }
     }
