@@ -2,6 +2,8 @@ import { HttpCommandTransport } from '@kduma-autoid/hal-client-transport-http';
 import type { IHttpAdapter } from '@kduma-autoid/hal-client-transport-http';
 import { WsConnection, WsSession, WsEventTransport } from '@kduma-autoid/hal-client-transport-ws';
 import type { IWebSocketAdapterFactory } from '@kduma-autoid/hal-client-transport-ws';
+import { createHttpHalClient } from './http.js';
+import { createWsHalClient } from './ws.js';
 import { HalClient } from './hal-client.js';
 import type { HalClientOptions } from './hal-client-options.js';
 import { resolveBaseUrl } from './hal-client-options.js';
@@ -10,13 +12,14 @@ import { resolveBaseUrl } from './hal-client-options.js';
 export interface WebHalClientOverrides {
   /** HTTP adapter for token requests and commands. Default: `fetch`. */
   httpAdapter?: IHttpAdapter;
-  /** WebSocket adapter factory for the event channel. Default: the global `WebSocket`. */
+  /** WebSocket adapter factory for mixed and WebSocket-only clients. Default: the global `WebSocket`. */
   wsAdapterFactory?: IWebSocketAdapterFactory;
 }
 
 /**
- * Web client: HTTP for token requests, commands and `system.describe`/`system.status`; WebSocket
- * only for events.
+ * Select a web transport. HTTP-only has no subscriptions. WebSocket-only requires connect()
+ * before requestToken(), just like createWsHalClient. The default uses HTTP for token requests
+ * and commands and a WebSocket for events. In that mixed mode:
  *
  * - The socket is opened lazily on the first `client.on(...)` subscription or by an explicit
  *   `client.connect()`; WebSocket trouble never blocks HTTP commands.
@@ -26,6 +29,18 @@ export interface WebHalClientOverrides {
  * - `client.connectionState` / `onConnectionStateChange` describe the event channel.
  */
 export function createWebHalClient(options: HalClientOptions, overrides?: WebHalClientOverrides): HalClient {
+  switch (options.webTransport) {
+    case 'http':
+      return createHttpHalClient(options, overrides?.httpAdapter);
+    case 'ws':
+      return createWsHalClient(options, overrides?.wsAdapterFactory);
+    case undefined:
+    case 'http+ws':
+      break;
+    default:
+      throw new TypeError('webTransport must be "http", "ws" or "http+ws"');
+  }
+
   const http = new HttpCommandTransport({
     baseUrl: resolveBaseUrl(options),
     httpAdapter: overrides?.httpAdapter,

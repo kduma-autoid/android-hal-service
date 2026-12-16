@@ -4,7 +4,7 @@ HAL client for [Capacitor](https://capacitorjs.com) 9 apps.
 
 - **Android**: a native Capacitor plugin (`HalClient`) over the HAL SDK. Plugins that are compiled into
   your app run in the app process; everything else is reached through the HAL Service over Binder.
-- **Web**: the same API over HTTP (commands, token) and WebSocket (events) to a HAL Service.
+- **Web**: HTTP for commands and tokens and WebSocket for events by default.
 - **iOS / other**: not supported, `createCapacitorHalClient` throws a clear error.
 
 Embedded plugins are fixed at build time (`capacitor.config` + `cap sync`); nothing is loaded dynamically from JS.
@@ -30,6 +30,7 @@ const client = createCapacitorHalClient({
   requestedPermissions: ['printer', 'barcodeScanner'],
   // Web only: where the HAL Service is. Ignored on Android.
   baseUrl: 'http://localhost:8400',
+  webTransport: 'http+ws', // default on web, ignored on Android
 });
 
 await client.requestToken();
@@ -44,7 +45,7 @@ client.dispose();
 | Platform | Client |
 |---|---|
 | `android` | `createNativeHalClient` over the `HalClient` plugin: one native session per client, local (embedded) routes need no token |
-| `web` | `createWebHalClient`: HTTP + WebSocket, one token for both |
+| `web` | `createWebHalClient` with the selected `webTransport` |
 | anything else | throws `HalNotSupportedError` (`code: 'not_supported'`, same as the Expo package) |
 
 The package also re-exports the shared types (`@kduma-autoid/hal-client-common`) and the low-level transports (`NativeSession`, `NativeCommandTransport`, ...,
@@ -153,6 +154,14 @@ missing Android project (`npx cap add android` first).
 Add `android/` to version control as Capacitor recommends; the patches are plain, reviewable text.
 
 ## Web
+
+Choose `webTransport` when calling `createCapacitorHalClient`. Android always uses the native bridge.
+
+| Mode | Token and commands | Events | Startup |
+|---|---|---|---|
+| `http+ws` (default) | HTTP | WebSocket | The socket opens on the first subscription or explicit `connect()`. |
+| `ws` | WebSocket | Same WebSocket | Call `await client.connect()` before `await client.requestToken()`. |
+| `http` | HTTP | Unavailable | Skip `connect()` and `on()`. |
 
 On web the plugin has no implementation: every method of the raw `HalClient` plugin rejects with
 `UNAVAILABLE` ("use createCapacitorHalClient ..."). `createCapacitorHalClient` never calls it; it returns the

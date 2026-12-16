@@ -58,10 +58,18 @@ bundle działa wszędzie.
 | Platforma | `createExpoHalClient` (`Platform.OS`) | `createCapacitorHalClient` (`Capacitor.getPlatform()`) |
 |---|---|---|
 | `android` | `createNativeHalClient` na module Expo `HalClient`; bez development buildu (Expo Go) rzuca `HalNativeModuleMissingError` (`code: 'native_module_missing'`) | `createNativeHalClient` na pluginie Capacitora `HalClient` |
-| `web` | `createWebHalClient` (HTTP: polecenia i token; WebSocket: zdarzenia) | j.w. |
+| `web` | `createWebHalClient` z opcją `webTransport` | j.w. |
 | inne (iOS…) | `HalNotSupportedError` (`code: 'not_supported'`) | `HalNotSupportedError` (`code: 'not_supported'`) |
 
-Na Androidzie opcje sieciowe (`baseUrl`, `host`, `port`, WebSocket) są ignorowane. Używane są
+Opcja `webTransport` działa w `createWebHalClient` oraz w webowych wersjach Expo i Capacitora.
+
+| Wartość | Token i polecenia | Zdarzenia | Uruchamianie |
+|---|---|---|---|
+| `http+ws` (domyślnie) | HTTP | WebSocket | Pierwsza subskrypcja lub `connect()` otwiera WebSocket. |
+| `ws` | WebSocket | Ten sam WebSocket | Wywołaj `await client.connect()` przed `await client.requestToken()`. |
+| `http` | HTTP | Brak | Pomiń `connect()` i `on()`. |
+
+Na Androidzie opcje sieciowe (`webTransport`, `baseUrl`, `host`, `port`, WebSocket) są ignorowane. Używane są
 `clientId`, `serviceKey`, `requestedPermissions`, `tokenStore`, `logger`, `autoRequestToken`,
 `timeout` i `tokenRequestTimeout` (przekazywane do mostu jako `commandTimeoutMs` i `tokenTimeoutMs`; po
 stronie JS dodatkowo działa zegar ochronny = wartość + 5 s, kończący się `HalTimeoutError` bez ponawiania).
