@@ -12,8 +12,12 @@ signer() {
   "$tools/apksigner" verify --print-certs "$1" | awk '/certificate SHA-256 digest:/ {print $NF}' | sort -u
 }
 
-# Expo has just been signed with the release key in this job.
-expected=$(signer "$dir/example-expo-${tag#v}.apk")
+# Pin the signer from a fresh local build before restoring any GitHub assets.
+shopt -s nullglob
+apks=("$dir"/*.apk)
+shopt -u nullglob
+(( ${#apks[@]} )) || { echo "No APKs in $dir" >&2; exit 1; }
+expected=$(signer "${apks[0]}")
 [[ -n "$expected" ]] || { echo "Missing signing certificate" >&2; exit 1; }
 if ! existing=$(gh release view "$tag" --json assets --jq '.assets[].name'); then
   gh release create "$tag" --title "$tag" --generate-notes
@@ -31,7 +35,7 @@ if grep -q '\.apk$' <<< "$existing"; then
 fi
 
 missing=()
-for apk in "$dir"/*.apk; do
+for apk in "${apks[@]}"; do
   name=${apk##*/}
   if [[ -f "$tmp/$name" ]]; then
     mv "$tmp/$name" "$apk"

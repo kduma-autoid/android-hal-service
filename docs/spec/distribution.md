@@ -11,7 +11,7 @@ Wynika z planu, rozdz. 16 i 18.5.
 | Publikacja i dostęp prywatny | `https://registry.caston.pl/` |
 | Publiczny katalog | `https://hal-registry.duma.dev/` |
 | Publiczny Maven | `https://hal-registry.duma.dev/maven` |
-| Publiczne APK po nadaniu dostępu | `https://hal-registry.duma.dev/generic/android-hal-service/<wersja>` |
+| Publiczne APK po nadaniu dostępu | `https://hal-registry.duma.dev/generic/android-hal%2F<applicationId>/<wersja>` |
 | Publiczny npm | `https://hal-registry.duma.dev/npm/` |
 | Prywatny Maven / npm | `https://registry.caston.pl/maven`, `https://registry.caston.pl/npm/` |
 | GitHub Packages (historia, ostatni fallback do czasu weryfikacji migracji) | `https://maven.pkg.github.com/kduma-autoid/android-hal-service`, `https://npm.pkg.github.com` |
@@ -42,8 +42,13 @@ a `npm publish` nie jest używany.
   bo staje się `artifactId`. Dla wersji 0.0.18 obowiązywała wcześniejsza lista jawnie włączonych modułów.
 - Pozostałe biblioteki wymagają `publishLibrary=true`. Wewnętrzne moduły `:service:transport:`
   pozostają w aplikacji i nie są publikowane ani w Maven, ani w GitHub Releases.
-- Generic: jedna paczka `android-hal-service` na wersję projektu. Zawiera osobne podpisane APK usługi,
-  aplikacji przykładowych i bundli pluginów, z nazwami identycznymi jak w GitHub Releases.
+- Każda aplikacja ma własny pakiet generic `android-hal/<applicationId>`. Identyfikator pochodzi
+  z manifestu podpisanego APK. Warianty tej samej aplikacji trafiają do jednej wersji pakietu
+  jako osobne pliki o nazwach identycznych jak w GitHub Releases. Przykładowo pakiet
+  `android-hal/dev.duma.android.hal.plugins.dymo` zawiera oba APK DYMO (stable i development).
+  HAL Service ma osobny pakiet z czterema wariantami. Każdy przykład ma własny pakiet.
+  Po przeniesieniu bundle’a do osobnego repozytorium zachowaj `applicationId` i klucz podpisu.
+  Wersję pakietu wyznacza tag repozytorium wydającego aplikację, więc historia może być kontynuowana niezależnie.
 - npm: `@kduma-autoid/<nazwa>`; publikowane są wszystkie pakiety z `clients/ts/packages/*` bez `"private": true`.
 - Wersje: jedna wersja projektu (`projectVersion` w `gradle.properties`, tak samo w `package.json` pakietów);
   nadaje ją `release.yml`. Mechanizm wersjonowania jest bez zmian.
@@ -170,11 +175,11 @@ mógł odczytać ten fallback; uprawnienie usuwa się razem z nim.
    `scripts/ci/stage-maven.sh`. Przed publikacją CI porównuje
    współrzędne z `build/registry-staging` z listą projektów, a następnie pobiera zależności obu
    wariantów w osobnym projekcie Gradle.
-   Zadanie `publish-android` umieszcza tylko APK w GitHub Releases i w paczce generic.
+   Zadanie `publish-android` umieszcza tylko APK w GitHub Releases i w pakietach generic.
    Przy ponowieniu wykorzystuje już opublikowane APK z GitHuba po sprawdzeniu podpisu,
    bo nowa kompilacja tego samego tagu może dać inne bajty. Dołącza brakujące pliki.
-   `sreg generic publish --no-append --skip-existing` przesyła komplet w jednej operacji (maksymalnie
-   64 pliki). Weryfikacja wymaga identycznego zestawu nazw, rozmiarów i SHA-256, również po pominięciu
+   `sreg generic publish --no-append --skip-existing` przesyła osobno komplet wariantów każdej aplikacji
+   (maksymalnie 64 pliki na pakiet). Weryfikacja wymaga identycznego zestawu nazw, rozmiarów i SHA-256, również po pominięciu
    istniejącej wersji. Buildy bez tagu zachowują pliki APK i AAR w artefakcie CI i sprawdzają listę APK lokalnie.
    Następnie przy wydaniu `scripts/registry/publish-maven.sh` dla każdej wersji artefaktu wywołuje
    `sreg maven publish --from-dir … --coords g:a --version v`.
@@ -227,7 +232,7 @@ mógł odczytać ten fallback; uprawnienie usuwa się razem z nim.
 Brak statycznego poświadczenia odczytu i sekretu `REGISTRY_READ_TOKEN`: CI czyta rejestr tokenem OIDC.
 
 Po stronie rejestru: poświadczenie `ci-hal-service` (role *read* i *publish*; grants: `maven` `dev.duma.android.hal:*`,
-`maven` `dev.duma.android.hal.vendor:*`, `npm` `@kduma-autoid/*`, **`generic` `android-hal-service`**) z trzema wpisami *GitHub Actions* dla
+`maven` `dev.duma.android.hal.vendor:*`, `npm` `@kduma-autoid/*`, **`generic` `android-hal/*`**) z trzema wpisami *GitHub Actions* dla
 `kduma-autoid/android-hal-service`:
 
 | Ref | Workflow | Zakres |
@@ -237,11 +242,16 @@ Po stronie rejestru: poświadczenie `ci-hal-service` (role *read* i *publish*; g
 | `refs/heads/main` | `.github/workflows/verify-registry.yml` | read (workflow trzeba uruchamiać z `main`) |
 
 Przed pierwszym wydaniem z APK w rejestrze nadaj poświadczeniu `ci-hal-service` dostęp
-**read + publish** dla ekosystemu `generic` i pakietu `android-hal-service` (wszystkie wersje).
+**read + publish** dla ekosystemu `generic` i wzorca `android-hal/*` (wszystkie wersje).
 Wpis OIDC dla tagów pozostaje ten sam. Aby udostępnić APK bez logowania, dodaj również grant
-`generic:android-hal-service` w konfiguracji publicznego repozytorium `hal-registry.duma.dev`.
-Metadane pod adresem `/generic/android-hal-service/<wersja>` zawierają nazwy plików i sumy SHA-256.
-Pojedynczy plik pobierzesz z `/generic/android-hal-service/<wersja>/<nazwa.apk>`, podążając za
+`generic:android-hal/*` w konfiguracji publicznego repozytorium `hal-registry.duma.dev`.
+Przy wydzielaniu pluginu utwórz osobne poświadczenie OIDC dla repozytorium, workflow i tagów pluginu
+z dostępem wyłącznie do jego pakietu APK (np. `generic:android-hal/dev.duma.android.hal.plugins.dymo`).
+Zastąp szeroki grant publikacji w monorepo listą pozostających w nim pakietów.
+
+W adresach HTTP zakoduj ukośnik w nazwie pakietu jako `%2F`.
+Metadane pod adresem `/generic/android-hal%2F<applicationId>/<wersja>` zawierają nazwy plików i sumy SHA-256.
+Pojedynczy plik pobierzesz z `/generic/android-hal%2F<applicationId>/<wersja>/<nazwa.apk>`, podążając za
 przekierowaniem. Wersja w adresie nie zawiera początkowego `v`.
 
 ### Skrypty
@@ -251,9 +261,9 @@ przekierowaniem. Wersja w adresie nie zawiera początkowego `v`.
 | `scripts/registry/install-sreg.sh` | instalacja `sreg` v0.5.0 z weryfikacją sha256 |
 | `scripts/registry/publish-maven.sh` | `sreg maven publish` dla każdej wersji artefaktu z `build/registry-staging`; `--dry-run`, `--sreg-dry-run`, `--skip-existing`, `--group` (dokładna grupa), `--auth oidc\|token` |
 | `scripts/registry/check-release-version.sh` | tag wydania = `projectVersion` = wersje publicznych pakietów npm |
-| `scripts/registry/publish-apks.sh` | `[--dry-run] WERSJA KATALOG`, publikacja generic wyłącznie dla zgodnego tagu przez OIDC i kontrola manifestu |
+| `python3 -I scripts/registry/publish_apks.py` | `[--dry-run] WERSJA KATALOG`, podział APK przez `aapt2` (Build Tools 37.0.0 w `ANDROID_HOME` lub `PATH` przy braku `ANDROID_HOME`), publikacja generic dla zgodnego tagu przez OIDC i kontrola manifestów |
 | `scripts/registry/publish-npm.sh` | `pnpm pack` + `sreg npm publish --archive`; te same opcje, plus `--tag` |
-| `scripts/registry/verify_registry.py` | weryfikacja przed przełączeniem i po publikacji (Maven + npm, prywatna przez OIDC lub token, publiczna anonimowo); `--auth`, `--settle-timeout`, podpolecenie `token` |
+| `scripts/registry/verify_registry.py` | weryfikacja Maven i npm (`all`) lub APK (`generic --apk-dir KATALOG --version WERSJA`), prywatna przez OIDC lub token, publiczna anonimowo. Opcje `--auth`, `--settle-timeout`, podpolecenie `token` |
 | `scripts/registry/verify-gradle-resolution.sh` | czysty projekt Gradle z samymi repozytoriami Google, Maven Central i rejestrem |
 | `scripts/registry-migration/migrate.py` | jednorazowa migracja historii (sekcja 5) |
 

@@ -5,7 +5,7 @@ Read-only: only GET requests. Python 3 standard library only.
 
   verify_registry.py maven [--staging DIR] [--version V]
   verify_registry.py npm   [--workspace DIR] [--pack-dir DIR]
-  verify_registry.py generic --apk-dir DIR [--version V] (compare the generic manifest to the signed APKs)
+  verify_registry.py generic --apk-dir DIR [--version V] (compare each application manifest to its signed APKs)
   verify_registry.py all   (maven + npm)
   verify_registry.py check-staging --staging DIR (compare Maven publications to the Gradle module list, offline)
   verify_registry.py list  (print the required Maven group:artifact:version lines, no network)
@@ -37,6 +37,7 @@ import hashlib
 import json
 import os
 import re
+import subprocess
 import sys
 import time
 import urllib.error
@@ -261,6 +262,28 @@ def discover_repo(root: Path, version: str, *, staging=False) -> list[tuple[str,
     return found
 
 
+def apk_packages(directory: Path, version: str) -> dict[str, list[Path]]:
+    """A package follows the installed app across repository and Gradle module renames."""
+    sdk = os.environ.get("ANDROID_HOME")
+    aapt = str(Path(sdk) / "build-tools/37.0.0/aapt2") if sdk else "aapt2"
+    packages: dict[str, list[Path]] = {}
+    for apk in sorted(directory.glob("*.apk")):
+        if not apk.stat().st_size or not apk.name.endswith((f"-{version}.apk", f"-{version}-development.apk")):
+            raise ValueError(f"empty APK or wrong version: {apk}")
+        app_id = subprocess.check_output([aapt, "dump", "packagename", apk], text=True).strip()
+        # Do not normalize IDs: distinct Android applications must never collide in the registry.
+        if not re.fullmatch(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+", app_id) or "__" in app_id:
+            raise ValueError(f"invalid generic package identifier for {apk}: {app_id!r}")
+        name = f"android-hal/{app_id}"
+        files = packages.setdefault(name, [])
+        files.append(apk)
+        if len(files) > 64:
+            raise ValueError(f"{name} exceeds the 64-file limit for one generic publication")
+    if not packages:
+        raise ValueError(f"no APKs in {directory}")
+    return packages
+
+
 class Verifier:
     def __init__(self, http, base_maven: str, base_npm: str, auth: bool, errors: list, log=print, external=True):
         self.http, self.maven, self.npm, self.auth = http, base_maven.rstrip("/"), base_npm.rstrip("/"), auth
@@ -343,27 +366,23 @@ class Verifier:
         self.fail(f"{owner}: external dependency {group}:{artifact}:{version} not found on Google Maven / Maven Central "
                   f"(HTTP {', '.join(map(str, statuses))})", flaky)
 
-    def check_apks(self, registry: str, version: str, directory: Path) -> None:
-        name = "android-hal-service"
-        local = {p.name: (p.stat().st_size, sha256_file(p)) for p in directory.glob("*.apk")}
-        if not local:
-            self.fail(f"no APKs in {directory}")
-            return
-        status, body = self.http.get(f"{registry}/generic/{name}/{version}", self.auth)
+    def check_apks(self, registry: str, name: str, version: str, local: dict[str, tuple[int, str]]) -> None:
+        segment = urllib.parse.quote(name, safe="")
+        status, body = self.http.get(f"{registry}/generic/{segment}/{version}", self.auth)
         if status != 200:
             self.fail(f"generic {name}@{version}: manifest unavailable (HTTP {status})", status == 404)
             return
         manifest = json.loads(body)
         if manifest.get("name") != name or manifest.get("version") != version:
-            self.fail("unexpected generic package name or version")
+            self.fail(f"generic {name}@{version}: unexpected package name or version")
             return
         files = manifest["files"]
         remote = {f["name"]: (f["size"], f["sha256"]) for f in files}
         if len(remote) != len(files):
-            self.fail("duplicate filenames in generic manifest")
+            self.fail(f"generic {name}@{version}: duplicate filenames in manifest")
         for filename in sorted(local.keys() | remote.keys()):
             if local.get(filename) != remote.get(filename):
-                self.fail(f"generic {filename}: missing, unexpected or different size/SHA-256")
+                self.fail(f"generic {name}@{version}: {filename} missing, unexpected or different size/SHA-256")
         if not self.errors:
             self.log(f"ok    generic {name}@{version}: {len(local)} matching APKs")
 
@@ -574,6 +593,17 @@ def main(argv=None, http=None, log=print, sleep=time.sleep, monotonic=time.monot
         return 0
     http = http or Http(None if oidc else (args.token if auth else None), oidc=oidc)
 
+    if args.target == "generic":
+        version = args.version or read_project_version(root)
+        try:
+            packages_by_app = apk_packages(args.apk_dir, version)
+        except (OSError, ValueError, subprocess.CalledProcessError) as error:
+            print(f"verify_registry: {error}", file=sys.stderr)
+            return 1
+        # Compute hashes once, even if the registry needs time to propagate several packages.
+        expected_apks = {name: {p.name: (p.stat().st_size, sha256_file(p)) for p in files}
+                         for name, files in packages_by_app.items()}
+
     def attempt(emit):
         errors: list[str] = []
         v = Verifier(http, f"{base}/maven", f"{base}/npm", auth, errors, emit, external=not args.no_external)
@@ -589,7 +619,8 @@ def main(argv=None, http=None, log=print, sleep=time.sleep, monotonic=time.monot
                 v.transient.append(False)
             v.check_maven(artifacts, args.staging)
         if args.target == "generic":
-            v.check_apks(base, args.version or read_project_version(root), args.apk_dir)
+            for name, files in expected_apks.items():
+                v.check_apks(base, name, version, files)
         if args.target in ("npm", "all"):
             packages = workspace_packages(args.workspace or root / "clients" / "ts")
             if not packages:

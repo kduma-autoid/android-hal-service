@@ -12,6 +12,7 @@ from unittest.mock import patch
 SCRIPTS = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(SCRIPTS))
 import verify_registry as vr  # noqa: E402
+import publish_apks  # noqa: E402
 
 
 class DistributionTest(unittest.TestCase):
@@ -24,6 +25,21 @@ class DistributionTest(unittest.TestCase):
         self.app = self.apks / "example-expo-1.2.3.apk"
         self.app.write_bytes(b"app")
         (self.apks / "internal.aar").write_bytes(b"not an APK")
+        tools = self.root / "build-tools/37.0.0"
+        tools.mkdir(parents=True)
+        aapt = tools / "aapt2"
+        aapt.write_text("""#!/bin/sh
+test "$1 $2" = 'dump packagename' || exit 2
+case "${3##*/}" in
+  example-*) echo dev.example.app ;;
+  invalid-*) echo Bad/ID ;;
+  *) echo dev.bundle.dymo ;;
+esac
+""")
+        aapt.chmod(0o755)
+        env = patch.dict(os.environ, ANDROID_HOME=str(self.root))
+        env.start()
+        self.addCleanup(env.stop)
 
     def module(self, path, flag=None, kind="library"):
         with (self.root / "settings.gradle.kts").open("a") as settings:
@@ -66,10 +82,10 @@ class DistributionTest(unittest.TestCase):
     def test_generic_manifest(self):
         file = {"name": self.app.name, "size": 3, "sha256": hashlib.sha256(b"app").hexdigest()}
         def verify(files):
-            data = {"name": "android-hal-service", "version": "1.2.3", "files": files}
+            data = {"name": "android-hal/dev.example.app", "version": "1.2.3", "files": files}
             class Http:
                 def get(self, url, auth):
-                    assert url == "https://r/generic/android-hal-service/1.2.3" and not auth
+                    assert url == "https://r/generic/android-hal%2Fdev.example.app/1.2.3" and not auth
                     return 200, json.dumps(data).encode()
             return vr.main(["generic", "--public", "https://r", "--version", "1.2.3",
                             "--apk-dir", str(self.apks)], http=Http(), log=lambda _: None)
@@ -80,53 +96,81 @@ class DistributionTest(unittest.TestCase):
                 self.assertEqual(verify(files), 1)
 
     def test_generic_dry_run_is_offline_and_excludes_aars(self):
-        cmd = [SCRIPTS / "publish-apks.sh", "--dry-run", "1.2.3", self.apks]
+        cmd = [sys.executable, "-I", SCRIPTS / "publish_apks.py", "--dry-run", "1.2.3", self.apks]
         (self.apks / "bundle-1.2.3-development.apk").write_bytes(b"apk")
         result = subprocess.run(cmd, check=True, capture_output=True, text=True)
-        self.assertIn("2 APKs", result.stdout)
+        self.assertIn("android-hal/dev.example.app@1.2.3: example-expo-1.2.3.apk", result.stdout)
+        self.assertIn("android-hal/dev.bundle.dymo@1.2.3: bundle-1.2.3-development.apk", result.stdout)
         self.assertNotIn(".aar", result.stdout)
         (self.apks / "bad-1.2.2.apk").write_bytes(b"apk")
         self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
 
-    def test_tagged_publish_uses_oidc_then_checks_manifest_even_when_skipped(self):
-        # Stub both CLI invocations so this test never requests a real token.
-        for cmd in ("sreg", "python3"):
-            script = self.root / cmd
-            script.write_text('#!/bin/sh\necho "$0 $*" >> "$LOG"\n' +
-                              ('exit 1\n' if cmd == 'python3' else 'exit 0\n'))
-            script.chmod(0o755)
-        log = self.root / "calls"
-        env = dict(os.environ, LOG=str(log), REGISTRY_OIDC_PROJECT="hal",
-                   PATH=str(self.root) + os.pathsep + os.environ["PATH"])
-        cmd = [SCRIPTS / "publish-apks.sh", "1.2.3", self.apks]
-        for ref in ("refs/heads/main", "refs/tags/v1.2.4", "refs/tags/v1.2.3"):
-            env["GITHUB_REF"] = ref
-            self.assertNotEqual(subprocess.run(cmd, env=env, capture_output=True).returncode, 0)
-        publish, verify = log.read_text().splitlines()
-        self.assertIn(f"generic publish android-hal-service 1.2.3 {self.app} --no-append --skip-existing "
-                      "--oidc --oidc-project hal", publish)
-        self.assertIn("verify_registry.py generic --auth oidc --version 1.2.3", verify)
+    def test_independent_applications_and_variants(self):
+        stable = self.apks / "printer-1.2.3.apk"
+        dev = self.apks / "printer-1.2.3-development.apk"
+        for path in (stable, dev):
+            path.write_bytes(b"bundle")
+        packages = vr.apk_packages(self.apks, "1.2.3")
+        with patch.object(vr, "apk_packages", return_value=packages), \
+                patch.dict(os.environ, GITHUB_REF="refs/tags/v1.2.3", REGISTRY_OIDC_PROJECT="hal"), \
+                patch.object(publish_apks.subprocess, "run") as run, patch.object(vr, "main", return_value=1) as verify:
+            run.return_value.returncode = 0
+            # A skipped version still needs verification. Its failure must reach the workflow.
+            self.assertEqual(publish_apks.main(["1.2.3", str(self.apks)]), 1)
+            verify.assert_called_once_with(["generic", "--auth", "oidc", "--version", "1.2.3",
+                                            "--apk-dir", str(self.apks)])
+            calls = [c.args[0] for c in run.call_args_list if c.args[0][0] == "sreg"]
+            flags = ["--no-append", "--skip-existing", "--oidc", "--oidc-project", "hal"]
+            self.assertCountEqual(calls, [
+                ["sreg", "generic", "publish", "android-hal/dev.example.app", "1.2.3", self.app, *flags],
+                ["sreg", "generic", "publish", "android-hal/dev.bundle.dymo", "1.2.3", dev, stable, *flags],
+            ])
 
-    def test_github_retry_reuses_the_first_signed_apk_and_uploads_only_missing_files(self):
+    def test_standalone_bundle_keeps_its_name_at_an_independent_version(self):
+        standalone = self.root / "new-repo"
+        standalone.mkdir()
+        moved = standalone / "renamed-4.0.0.apk"
+        moved.write_bytes(b"app")
+        self.assertEqual(vr.apk_packages(standalone, "4.0.0"), {"android-hal/dev.bundle.dymo": [moved]})
+
+    def test_validate_every_app_before_publishing(self):
+        (self.apks / "invalid-1.2.3.apk").write_bytes(b"bad")
+        for ref in ("refs/heads/main", "refs/tags/v1.2.4", "refs/tags/v1.2.3"):
+            env = dict(os.environ, GITHUB_REF=ref, PATH=str(self.root))
+            result = subprocess.run([sys.executable, "-I", SCRIPTS / "publish_apks.py", "1.2.3", self.apks],
+                                    env=env, capture_output=True, text=True)
+            self.assertEqual(result.returncode, 2)
+            self.assertIn("invalid generic" if ref.endswith("1.2.3") else "matching release tag", result.stderr)
+            self.assertEqual(result.stdout, "")
+
+    def github_release(self, existing=""):
         tools = self.root / "build-tools/37.0.0"
-        tools.mkdir(parents=True)
         signer = tools / "apksigner"
         signer.write_text('#!/bin/sh\necho "certificate SHA-256 digest: ${CERT:-same}"\n')
         signer.chmod(0o755)
         gh = self.root / "gh"
         gh.write_text("""#!/bin/bash
 case "$2" in
-  view) echo example-expo-1.2.3.apk ;;
+  view) echo "$EXISTING" ;;
   download) echo original > "${!#}/example-expo-1.2.3.apk" ;;
   upload) echo "$*" ;;
   *) exit 1 ;;
 esac
 """)
         gh.chmod(0o755)
-        (self.apks / "bundle-1.2.3.apk").write_bytes(b"bundle")
-        env = dict(os.environ, ANDROID_HOME=str(self.root), GITHUB_REF_NAME="v1.2.3",
+        env = dict(os.environ, EXISTING=existing, GITHUB_REF_NAME="v1.2.3",
                    PATH=str(self.root) + os.pathsep + os.environ["PATH"])
-        result = subprocess.run([SCRIPTS.parent / "ci/upload-release-apks.sh", self.apks],
+        return subprocess.run([SCRIPTS.parent / "ci/upload-release-apks.sh", self.apks],
                                 check=True, capture_output=True, text=True, env=env)
+
+    def test_github_standalone_bundle_without_examples(self):
+        self.app.unlink()
+        (self.apks / "bundle-1.2.3.apk").write_bytes(b"bundle")
+        result = self.github_release()
+        self.assertEqual(result.stdout.strip(), f"release upload v1.2.3 {self.apks}/bundle-1.2.3.apk")
+
+    def test_github_retry_reuses_the_first_signed_apk_and_uploads_only_missing_files(self):
+        (self.apks / "bundle-1.2.3.apk").write_bytes(b"bundle")
+        result = self.github_release(self.app.name)
         self.assertEqual(self.app.read_text(), "original\n")
         self.assertEqual(result.stdout.strip(), f"release upload v1.2.3 {self.apks}/bundle-1.2.3.apk")
