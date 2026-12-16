@@ -342,6 +342,11 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_ACTOR: ${{ github.actor }}
 
+      - name: Resolve both Android variants before publishing
+        run: |
+          repo="$GITHUB_WORKSPACE/build/registry-staging"
+          scripts/registry/verify-gradle-resolution.sh --repo-url "file://$repo" --staging "$repo"
+
       - name: List staged Maven publications (dry run)
         if: "!startsWith(github.ref, 'refs/tags/')"
         run: scripts/registry/publish-maven.sh --dry-run

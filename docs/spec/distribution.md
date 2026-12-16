@@ -67,6 +67,41 @@ dependencyResolutionManagement {
 dependencies { implementation("dev.duma.android.hal:hal-client:<wersja>") }
 ```
 
+Jeżeli aplikacja pobiera `plugin-sunmi-scanner-ss2222-lib` i sama nie ma wymiaru
+`stability`, wybierz wariant w module aplikacji. Do testów funkcji eksperymentalnych można podać
+`development` w miejsce `stable`.
+
+```kotlin
+android {
+    defaultConfig {
+        missingDimensionStrategy("stability", "stable")
+    }
+}
+```
+
+Biblioteki producenta w grupie `dev.duma.android.hal.vendor` zawierają POM i pojedynczy AAR.
+Gdy serwer dla żądania `HEAD` zwraca 404 mimo działającego pobierania przez `GET`, Gradle może
+szukać pliku JAR zamiast AAR. Poniższa reguła wskazuje plik dla tej grupy, zachowując zależności
+z POM. Weryfikator stosuje tę samą regułę. Nie jest ona potrzebna do samego `hal-client`.
+
+```kotlin
+dependencies {
+    components {
+        all {
+            if (id.group == "dev.duma.android.hal.vendor") {
+                val aar = "${id.name}-${id.version}.aar"
+                allVariants {
+                    withFiles {
+                        removeAllFiles()
+                        addFile(aar)
+                    }
+                }
+            }
+        }
+    }
+}
+```
+
 ### 3.2. Maven / Gradle — dostęp prywatny
 
 Poświadczenie odczytu to token `projekt:sekret`; dla Basic: login = `projekt`, hasło = `sekret`.
@@ -237,7 +272,11 @@ Workflow **Verify Registry** (`verify-registry.yml`, zadanie `verify-registry`; 
    tarballa, zgodność `dist.integrity` i spełnialność zakresów zależności `@kduma-autoid/*`. Opcja `--staging` / `--pack-dir`
    dodatkowo porównuje sha256 lokalnych plików z rejestrem.
 2. `scripts/registry/verify-gradle-resolution.sh`: czysty projekt Gradle z repozytoriami wyłącznie Google, Maven Central
-   i rejestr rozwiązuje `runtimeClasspath` wszystkich bibliotek HAL (wraz z zależnościami tranzytywnymi).
+   i rejestr pobiera biblioteki HAL wraz z zależnościami tranzytywnymi osobno dla `stable` i `development`.
+   Workflow `Build` uruchamia ten sam test przed publikacją na lokalnym katalogu Maven z bieżącego buildu.
+   Publiczne pobieranie można sprawdzić bez poświadczeń poleceniem
+   `scripts/registry/verify-gradle-resolution.sh --repo-url https://hal-registry.duma.dev/maven` (domyślnie
+   dla wersji z `gradle.properties`).
 3. Z `public=true`: `scripts/registry/verify-npm-install.sh --registry https://hal-registry.duma.dev/npm/` — czyste
    konsumenty Expo i Capacitor (tymczasowy katalog, tylko `.npmrc` z `@kduma-autoid:registry=`, instalacja przez `npm`,
    nie pnpm, wraz z peer-zależnościami `expo`, `react-native`, `@capacitor/core`; bez poświadczeń). Sprawdza: ładowanie
