@@ -9,7 +9,7 @@ describe('createCapacitorHalClient: platform selection', () => {
   it('android: native bridge over the plugin, one native session per client, disposed with it', async () => {
     const plugin = new FakeCapacitorPlugin();
     plugin.bridge.localRoutes.add('demo.alpha.ping');
-    const client = createCapacitorHalClient({ clientId: 'pos', timeout: 4000 }, { platform: 'android', plugin });
+    const client = createCapacitorHalClient({ clientId: 'pos', timeout: 4000, webTransport: 'ws' }, { platform: 'android', plugin });
     expect(client).toBeInstanceOf(HalClient);
 
     // A local route needs no token: no requestToken happens, the call goes straight through the plugin.
@@ -42,6 +42,12 @@ describe('createCapacitorHalClient: platform selection', () => {
     plugin.failNext('createClient', capacitorRejection('plugin missing', 'UNIMPLEMENTED'));
     const client = createCapacitorHalClient({ clientId: 'pos' }, { platform: 'android', plugin });
     await expect(client.execute('demo.alpha.ping')).rejects.toBeInstanceOf(HalConnectionError);
+    client.dispose();
+  });
+
+  it('web: forwards HTTP-only mode without opening an event channel', async () => {
+    const client = createCapacitorHalClient({ clientId: 'pos', webTransport: 'http' }, { platform: 'web' });
+    await expect(client.on('scanner.*', vi.fn())).rejects.toThrow('No event transport');
     client.dispose();
   });
 

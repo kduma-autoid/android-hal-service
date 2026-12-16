@@ -60,6 +60,51 @@ function httpFake(tokens: string[] = ['tok-1', 'tok-2']) {
 const base = { clientId: 'web', baseUrl: 'http://hal:8400', autoReconnect: false, heartbeatInterval: 0 };
 
 describe('createWebHalClient', () => {
+  it('HTTP-only uses the HTTP adapter and does not expose a socket or subscriptions', async () => {
+    const http = httpFake();
+    const ws = wsFactory();
+    const client = createWebHalClient({ ...base, webTransport: 'http' }, {
+      httpAdapter: http.adapter, wsAdapterFactory: ws.factory,
+    });
+    await client.requestToken();
+    await expect(client.getHealth()).resolves.toEqual({ pong: true });
+    await expect(client.on('scanner.*', vi.fn())).rejects.toThrow('No event transport');
+    await expect(client.connect()).rejects.toThrow('No connection');
+    expect(ws.sockets).toHaveLength(0);
+    expect(http.calls).toHaveLength(2);
+    client.dispose();
+  });
+
+  it('WebSocket-only uses a single socket for token, commands and subscriptions', async () => {
+    const http = httpFake();
+    const ws = wsFactory((f) => {
+      if (f.type === 'requestToken') return { result: { token: 'ws-token', permissions: ['*'] } };
+      if (f.type === 'command') return { result: { pong: true } };
+      return { result: {} };
+    });
+    const client = createWebHalClient({ ...base, webTransport: 'ws' }, {
+      httpAdapter: http.adapter, wsAdapterFactory: ws.factory,
+    });
+    await client.connect();
+    await client.requestToken();
+    await expect(client.getHealth()).resolves.toEqual({ pong: true });
+    const handler = vi.fn();
+    const off = await client.on('scanner.*', handler);
+    expect(ws.sockets).toHaveLength(1);
+    const socket = ws.sockets[0];
+    expect(socket.sent.map((f) => f.type)).toEqual(['requestToken', 'authenticate', 'command', 'subscribe']);
+    socket.push({ type: 'event', event: 'scanner.onScan', data: { v: 1 }, source: 'x' });
+    expect(handler).toHaveBeenCalledWith('scanner.onScan', { v: 1 }, { source: 'x' });
+    await off();
+    expect(http.calls).toHaveLength(0);
+    client.dispose();
+  });
+
+  it('rejects unknown transports from JavaScript callers', () => {
+    // @ts-expect-error invalid mode is also rejected at compile time
+    expect(() => createWebHalClient({ ...base, webTransport: 'tcp' })).toThrow('webTransport');
+  });
+
   it('requests the token and runs commands over HTTP without ever opening a WebSocket', async () => {
     const http = httpFake();
     const ws = wsFactory();
@@ -78,10 +123,10 @@ describe('createWebHalClient', () => {
     client.dispose();
   });
 
-  it('opens the socket lazily on first subscription, authenticates with the shared token, delivers events', async () => {
+  it.each([undefined, 'http+ws'] as const)('mixed mode (%s) opens a socket lazily and shares the token', async (webTransport) => {
     const http = httpFake();
     const ws = wsFactory();
-    const client = createWebHalClient(base, { httpAdapter: http.adapter, wsAdapterFactory: ws.factory });
+    const client = createWebHalClient({ ...base, webTransport }, { httpAdapter: http.adapter, wsAdapterFactory: ws.factory });
     await client.requestToken();
     expect(ws.sockets).toHaveLength(0);
 

@@ -25,8 +25,7 @@ export interface CapacitorHalClientOverrides {
  * - `android`: the native bridge. Every call goes through the `HalClient` plugin to the HAL SDK
  *   (embedded plugins run in the app process, the rest over Binder to the HAL Service). Options that
  *   only make sense on the network (`baseUrl`, `host`, WebSocket tuning, ...) are ignored.
- * - `web`: `createWebHalClient`, HTTP for token and commands, WebSocket for events; it needs
- *   `baseUrl`/`host` to reach a HAL Service.
+ * - `web`: `createWebHalClient` with `webTransport` (default HTTP commands and WebSocket events).
  * - anything else (`ios`): throws {@link HalNotSupportedError} (`code: 'not_supported'`) at creation. The
  *   HAL Service is an Android app.
  */

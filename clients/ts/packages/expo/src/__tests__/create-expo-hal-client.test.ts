@@ -49,7 +49,7 @@ describe('platform selection', () => {
     const module = new FakeNativeModule();
     expo.modules.set('HalClient', module);
     module.results.set('execute', '{"result":{"echo":"hi"},"provider":"demo.alpha","local":true}');
-    const client = createExpoHalClient({ clientId: 'pos' });
+    const client = createExpoHalClient({ clientId: 'pos', webTransport: 'ws' });
     const onMeta = vi.fn();
     const result = await client.execute('demo.echo', { text: 'hi' }, { onMeta });
     expect(result).toEqual({ echo: 'hi' });
@@ -74,6 +74,12 @@ describe('platform selection', () => {
       expect((e as HalError).code).toBe('native_module_missing');
       expect((e as Error).message).toMatch(/development build/);
     }
+  });
+
+  it('web: forwards HTTP-only mode without opening an event channel', async () => {
+    const client = createExpoHalClient({ clientId: 'pos', webTransport: 'http' }, { platform: 'web' });
+    await expect(client.on('scanner.*', vi.fn())).rejects.toThrow('No event transport');
+    client.dispose();
   });
 
   it('web: builds the HTTP/WebSocket client and never touches the native module', () => {

@@ -1,9 +1,10 @@
 import { WsConnection, WsSession, WsCommandTransport, WsEventTransport } from '@kduma-autoid/hal-client-transport-ws';
+import type { IWebSocketAdapterFactory } from '@kduma-autoid/hal-client-transport-ws';
 import { HalClient } from './hal-client.js';
 import type { HalClientOptions } from './hal-client-options.js';
 import { resolveBaseUrl } from './hal-client-options.js';
 
-export function createWsHalClient(options: HalClientOptions): HalClient {
+export function createWsHalClient(options: HalClientOptions, wsAdapterFactory?: IWebSocketAdapterFactory): HalClient {
   const wsUrl = resolveBaseUrl(options, 'ws') + '/ws';
   const connection = new WsConnection({
     url: wsUrl,
@@ -13,6 +14,7 @@ export function createWsHalClient(options: HalClientOptions): HalClient {
     heartbeatInterval: options.heartbeatInterval,
     heartbeatTimeout: options.heartbeatTimeout,
     requestTimeout: options.timeout,
+    wsAdapterFactory,
     logger: options.logger,
   });
   // One session authenticates the socket for both transports.

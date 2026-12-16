@@ -28,7 +28,7 @@ function androidBridge(): NativeHalBridge {
  * Creates a HAL client for the current Expo platform:
  * - **android**: `createNativeHalClient` over the `HalClient` Expo module (embedded plugins, local routing
  *   and the HAL Service through Binder). Needs a development build or production APK, not Expo Go.
- * - **web**: `createWebHalClient` (HTTP for commands, WebSocket for events) against `baseUrl`/`host`/`port`.
+ * - **web**: `createWebHalClient` with `webTransport` (default HTTP commands and WebSocket events).
  * - anything else (iOS, ...): throws {@link HalNotSupportedError}.
  *
  * The platform check happens at call time and the native module is only touched on Android, so the same

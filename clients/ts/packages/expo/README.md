@@ -31,6 +31,7 @@ const client = createExpoHalClient({
   requestedPermissions: ['printer', 'barcodeScanner'],
   // Web only: where the HAL Service listens. Android uses the native bridge and ignores it.
   baseUrl: 'http://localhost:8400',
+  webTransport: 'http+ws', // default on web, ignored on Android
 });
 
 await client.requestToken();
@@ -126,9 +127,15 @@ plugin; for unreleased builds enable `mavenLocal` and publish the SDK to `~/.m2`
 
 ## Web
 
-On the web (`expo export --platform web`, `expo start --web`) the client uses HTTP for commands and token
-requests and a WebSocket for events, against `baseUrl` (or `host`/`port`/`secure`). The WebSocket opens on the
-first subscription or `client.connect()`. The browser must be allowed to reach the HAL Service (CORS and, for
+Choose `webTransport` when calling `createExpoHalClient`. Android always uses the native bridge.
+
+| Mode | Token and commands | Events | Startup |
+|---|---|---|---|
+| `http+ws` (default) | HTTP | WebSocket | The socket opens on the first subscription or explicit `connect()`. |
+| `ws` | WebSocket | Same WebSocket | Call `await client.connect()` before `await client.requestToken()`. |
+| `http` | HTTP | Unavailable | Skip `connect()` and `on()`. |
+
+Set `baseUrl` (or `host`/`port`/`secure`). The browser must be allowed to reach the HAL Service (CORS and, for
 an `https` page, TLS). Embedded plugins and the config plugin do not apply on the web.
 
 Platform selection happens at call time (`Platform.OS`), and the native module is only touched on Android, so

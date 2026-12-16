@@ -3,6 +3,12 @@ import type { ServiceKeyProvider } from './token-manager.js';
 
 export interface HalClientOptions {
   clientId: string;
+  /**
+   * Transport for createWebHalClient and the web builds of Expo and Capacitor. Android ignores it.
+   * 'http+ws' (default) uses HTTP for token requests and commands, WebSocket for events.
+   * 'http' has no events. For 'ws', call connect() before requesting a token.
+   */
+  webTransport?: 'http' | 'ws' | 'http+ws';
   /** Full base URL, e.g. `http://localhost:8400`. Takes precedence over `host`/`port`. */
   baseUrl?: string;
   /** Service address/host. Used to build the base URL when `baseUrl` is not set. Default `localhost`. */
