@@ -64,3 +64,22 @@ describe('upsertBlock', () => {
     expect(upsertBlock('x', 'm', 'b', 'end')).toBe('x\n// <hal:m>\nb\n// </hal:m>');
   });
 });
+
+describe('upsertBlock trailing whitespace trimming', () => {
+  /** The text between the markers, i.e. the inserted (trimmed + indented) block. */
+  const inner = (block: string) => {
+    const out = upsertBlock(gradle, 'ws', block, { after: 'android {' });
+    const m = /\/\/ <hal:ws>\n([\s\S]*?)\n\s*\/\/ <\/hal:ws>/.exec(out);
+    return m![1];
+  };
+
+  it('removes trailing spaces, tabs and newlines but keeps inner whitespace', () => {
+    expect(inner('a()\n  b( 1 )  \t\r\n\n \t')).toBe('a()\n  b( 1 )');
+    expect(inner('a( \t 1 )\n\n')).toBe('a( \t 1 )');
+  });
+
+  it('handles a pathological run of spaces in linear time', () => {
+    expect(inner('a()' + ' '.repeat(100_000) + 'x')).toBe('a()' + ' '.repeat(100_000) + 'x');
+    expect(inner('a()' + ' '.repeat(100_000))).toBe('a()');
+  });
+});

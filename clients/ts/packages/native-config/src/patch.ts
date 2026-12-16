@@ -128,6 +128,6 @@ function join(lines: Line[]): string {
 }
 
 function buildBlock(open: string, close: string, blockText: string, indent: string): string[] {
-  const body = blockText.replace(/\s+$/, '').split(/\r?\n/);
+  const body = blockText.trimEnd().split(/\r?\n/);
   return [open, ...body, close].map((l) => (l === '' ? l : indent + l));
 }
