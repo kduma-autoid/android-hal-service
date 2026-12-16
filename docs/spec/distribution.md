@@ -1,0 +1,267 @@
+# Dystrybucja paczek i migracja
+
+Specyfikacja dystrybucji bibliotek HAL (Android/Maven i TypeScript/npm), konfiguracji klientów,
+przebiegu wydania, migracji historii z GitHub Packages oraz weryfikacji przed przełączeniem.
+Wynika z planu, rozdz. 16 i 18.5.
+
+## 1. Rejestry
+
+| Przeznaczenie | Adres |
+|---|---|
+| Publikacja i dostęp prywatny | `https://registry.caston.pl/` |
+| Publiczny katalog | `https://hal-registry.duma.dev/` |
+| Publiczny Maven | `https://hal-registry.duma.dev/maven` |
+| Publiczny npm | `https://hal-registry.duma.dev/npm/` |
+| Prywatny Maven / npm | `https://registry.caston.pl/maven`, `https://registry.caston.pl/npm/` |
+| GitHub Packages (historia, ostatni fallback do czasu weryfikacji migracji) | `https://maven.pkg.github.com/kduma-autoid/android-hal-service`, `https://npm.pkg.github.com` |
+
+Adres głównego rejestru konfiguruje się przez `REGISTRY_URL` (zmienna środowiskowa, właściwość Gradle
+`registry.url`, zmienna repozytorium GitHub `REGISTRY_URL`). Domyślnie `https://registry.caston.pl`.
+
+Rejestr jest domyślnie prywatny; publiczna widoczność to osobne ustawienie właściciela rejestru
+(sekcja *Public* w panelu). Pakiet publiczny nie zadziała bez swoich zależności — grants publiczne
+muszą obejmować `dev.duma.android.hal`, `dev.duma.android.hal.vendor` i `@kduma-autoid/*`
+(albo zależności tranzytywne).
+
+Odczyt jest protokołem tylko do odczytu (`GET`/`HEAD`). **Zapis odbywa się wyłącznie przez `sreg`**
+(deklaracja `init` -> wysyłka plików presigned -> `commit`). Dlatego Gradle nie publikuje po HTTP do rejestru,
+a `npm publish` nie jest używany.
+
+## 2. Współrzędne paczek
+
+- Maven: `dev.duma.android.hal:<artifactId>:<projectVersion>`, `artifactId` = nazwa projektu Gradle.
+  Biblioteki producentów urządzeń: `dev.duma.android.hal.vendor:<artifactId>:<wersja AAR>`.
+- Publikowane moduły Androida klienta: `hal-client`, `hal-client-core`, `hal-client-aidl`, `hal-client-contract`,
+  `hal-client-routing`, `hal-client-embedded`, `hal-client-provider`, `hal-client-bridge`, a ponadto
+  `hal-routing-core` (`shared/`), `hal-contract` oraz plugin demonstracyjny `plugin-generic-demo-lib`
+  (wymagany przez przykłady Expo i Capacitora). Pełna lista: moduły z `publishLibrary=true`.
+- Moduł jest publikowany, gdy ma `publishLibrary=true` w swoim `gradle.properties`
+  (biblioteki Android -> komponent `release`, biblioteki JVM -> komponent `java`).
+- npm: `@kduma-autoid/<nazwa>`; publikowane są wszystkie pakiety z `clients/ts/packages/*` bez `"private": true`.
+- Wersje: jedna wersja projektu (`projectVersion` w `gradle.properties`, tak samo w `package.json` pakietów);
+  nadaje ją `release.yml`. Mechanizm wersjonowania jest bez zmian.
+
+POM-y generowane przez Gradle są *effective POM* (bez `<parent>` i bez `${...}`), czego wymaga rejestr.
+Rejestr sam wylicza sumy kontrolne (`.md5/.sha1/.sha256/.sha512`) i `maven-metadata.xml`; `sreg` pomija takie pliki
+w katalogu Gradle (publikacja pliku o takiej nazwie jest odrzucana).
+
+## 3. Konfiguracja konsumentów
+
+### 3.1. Maven / Gradle — dostęp publiczny (po ustawieniu widoczności)
+
+```kotlin
+// settings.gradle.kts
+dependencyResolutionManagement {
+    repositories {
+        google()
+        mavenCentral()
+        maven {
+            url = uri("https://hal-registry.duma.dev/maven")
+            content { includeGroupByRegex("dev\\.duma\\.android\\.hal(\\.vendor)?") }
+        }
+    }
+}
+```
+
+```kotlin
+dependencies { implementation("dev.duma.android.hal:hal-client:<wersja>") }
+```
+
+### 3.2. Maven / Gradle — dostęp prywatny
+
+Poświadczenie odczytu to token `projekt:sekret`; dla Basic: login = `projekt`, hasło = `sekret`.
+
+```kotlin
+maven {
+    url = uri("https://registry.caston.pl/maven")
+    credentials {
+        username = providers.gradleProperty("registry.user").orNull
+        password = providers.gradleProperty("registry.token").orNull
+    }
+    content { includeGroupByRegex("dev\\.duma\\.android\\.hal(\\.vendor)?") }
+}
+```
+
+`~/.gradle/gradle.properties`: `registry.user=projekt`, `registry.token=sekret`.
+Nie commituj sekretów do repozytorium.
+
+### 3.3. Ten projekt (`settings.gradle.kts`)
+
+Repozytoria odczytu, w kolejności: prywatny rejestr (`REGISTRY_URL`, domyślnie `https://registry.caston.pl`, ścieżka
+`/maven`; pomijany, gdy brak poświadczeń), publiczny `https://hal-registry.duma.dev/maven`, na końcu GitHub Packages.
+Wszystkie ograniczone filtrem treści do grup `dev.duma.android.hal` i `dev.duma.android.hal.vendor`.
+
+Poświadczenia: `REGISTRY_TOKEN` (`projekt:sekret`, rozdzielany na login i hasło) albo `REGISTRY_USER` + `REGISTRY_TOKEN`
+(sekret samodzielnie) albo właściwości Gradle `registry.user` / `registry.token`.
+GitHub Packages pozostaje ostatnim fallbackiem **do czasu zweryfikowanej migracji** (sekcja 6); potem usuwa się go
+z `settings.gradle.kts`. Do tego czasu job `publish-android` (build.yml) ma `packages: read`, żeby `GITHUB_TOKEN`
+mógł odczytać ten fallback; uprawnienie usuwa się razem z nim.
+
+### 3.4. npm — dostęp publiczny
+
+`.npmrc` projektu (działa dla npm i pnpm):
+
+```ini
+@kduma-autoid:registry=https://hal-registry.duma.dev/npm/
+```
+
+### 3.5. npm — dostęp prywatny
+
+```ini
+@kduma-autoid:registry=https://registry.caston.pl/npm/
+//registry.caston.pl/npm/:_authToken=${REGISTRY_TOKEN}
+```
+
+`REGISTRY_TOKEN` = `projekt:sekret`. Wygodnie: `sreg auth npm --write .npmrc` dopisuje linię z tokenem
+(linię `@kduma-autoid:registry=` trzeba dodać ręcznie).
+
+## 4. Przebieg wydania (nowe wersje)
+
+1. Ręcznie uruchamiany **Release** (`release.yml`) podbija wersję w `gradle.properties` i `package.json`, commit,
+   tag `vX.Y.Z` i uruchamia **Build** na tagu (bez zmian).
+2. **Build** (`build.yml`), zadanie `publish-android`: testy, `assembleRelease`, APK/AAR do GitHub Release
+   (bez zmian), potem `./gradlew publishAllPublicationsToRegistryStagingRepository` — publikacje trafiają do lokalnego
+   repozytorium `build/registry-staging` — a następnie `scripts/registry/publish-maven.sh`, który dla każdej wersji
+   artefaktu wywołuje `sreg maven publish --from-dir … --coords g:a --version v`.
+   Zadanie obejmuje biblioteki Android/JVM grupy `dev.duma.android.hal`; biblioteki producentów (`:vendor`)
+   publikuje wyłącznie `publish-vendor-aars.yml` (patrz pkt 5).
+3. Zadanie `publish-npm`: instalacja, build, testy, potem `scripts/registry/publish-npm.sh`: `pnpm pack` każdego
+   publicznego pakietu (zamienia `workspace:*` na konkretną wersję; skrypt odrzuca tarball, w którym została
+   specyfikacja `workspace:`/`link:`/`file:`), następnie `sreg npm publish --archive … [--tag …]`.
+4. Uwierzytelnienie: **GitHub OIDC** (`permissions: id-token: write`, `sreg --oidc`) — brak długoterminowego sekretu publikacji.
+   `sreg` jest instalowany w ustalonej wersji **v0.5.0** przez `scripts/registry/install-sreg.sh` z weryfikacją sha256
+   przypiętą w skrypcie. (Zamiast oficjalnej akcji `kduma-OSS/serverless-registry-action`: potrzebujemy jednej pętli
+   po wielu wersjach artefaktów, trybu `--dry-run` oraz tego samego kodu lokalnie i na Macu przy migracji;
+   akcja publikuje jeden pakiet na wywołanie i jest wskazywana ruchomym tagiem `@v1`.)
+5. Niepowodzenie publikacji **kończy workflow błędem** (brak `continue-on-error`). Skrypty próbują opublikować wszystkie
+   pakiety i dopiero potem kończą się kodem 1. `--skip-existing` jest przekazywane do `sreg` (jego własna opcja:
+   wersja już opublikowana kończy się kodem 0); sukcesem jest **wyłącznie** kod 0, więc błąd użycia (kod 2) nie jest
+   mylony z „już istnieje". Zgodność zawartości sprawdza weryfikacja (pkt 6).
+   Przed publikacją krok `scripts/registry/check-release-version.sh` wymaga, by tag (`vX.Y.Z`) był równy `projectVersion`
+   i wersji każdego publicznego pakietu npm — niepodbity tag kończy workflow błędem, a nie „pominięciem istniejących".
+   Wydanie z tagu publikuje tylko grupę `dev.duma.android.hal` (`publish-maven.sh --group …`, dopasowanie dokładne);
+   biblioteki vendor publikuje wyłącznie `publish-vendor-aars.yml`.
+   Ponowne uruchomienie częściowo opublikowanego tagu jest bezpieczne, bo archiwa są powtarzalne (`build.gradle.kts`:
+   `isPreserveFileTimestamps = false`, `isReproducibleFileOrder = true` dla każdego `AbstractArchiveTask`, także AGP
+   `BundleAar`): `--skip-existing` pomija już wysłane wersje, a weryfikacja sha256 nie widzi różnic. Sprawdzone
+   empirycznie (dwa czyste buildy po „touch" źródeł, AAR + JAR + sources/javadoc: identyczne sumy). Gdyby mimo to
+   weryfikacja zgłosiła niezgodność sha256 dla wersji już w rejestrze (np. zmieniła się zawartość generowana przez
+   toolchain), **nie** nadpisuj jej — opublikowana wersja jest niezmienna; wypuść kolejną wersję (nowy tag `vX.Y.Z+1`).
+6. Weryfikacja po publikacji (zawsze, na każdym buildzie tagu; bez sekretu odczytu): `scripts/registry/verify_registry.py --auth oidc`
+   czyta rejestr **tokenem GitHub OIDC** zadania (`_:gh.<jwt>`, audience = `REGISTRY_URL` bez końcowego `/`, tak samo jak
+   w `sreg --oidc`), porównuje sha256 każdego wysłanego pliku z rejestrem, przegląda POM-y i zależności (patrz sekcja 7).
+   Token ID żyje kilka minut: skrypt pobiera go leniwie, odnawia po ok. 4 minutach i raz po odpowiedzi 401 oraz nigdy
+   go nie wypisuje (w Actions dodatkowo `::add-mask::`). Rejestr może pokazywać świeżo opublikowane wersje z opóźnieniem
+   do ok. 1 minuty (propagacja KV; przy dostępie tranzytywnym dodatkowo do 60 s), dlatego weryfikacja **czeka i ponawia**
+   (`--settle-timeout`, domyślnie 180 s, co `--poll-interval` 15 s), dopóki jedynymi problemami są „jeszcze niewidoczne"
+   (404, brak wersji w metadanych/packumencie, niedostępna zależność). Niezgodność zawartości (sha256, `integrity`)
+   wersji, która jest widoczna, kończy weryfikację błędem od razu. Dla narzędzi z własnym HTTP (Gradle)
+   `verify_registry.py token` wypisuje świeży token `_:gh.<jwt>`; `verify-gradle-resolution.sh` pobiera go tuż przed Gradle.
+7. **Publish Vendor AARs** (`publish-vendor-aars.yml`, ręczny) publikuje biblioteki producentów tą samą ścieżką.
+8. Zmiany poza tagiem: PR i `main` budują i **stage'ują** publikacje oraz pakują npm w trybie `--dry-run`, żeby
+   błędy publikacji wychodziły przed dniem wydania.
+
+### Zmienne i sekrety repozytorium
+
+| Nazwa | Rodzaj | Opis |
+|---|---|---|
+| `REGISTRY_URL` | zmienna | adres rejestru; musi być identyczny z `PUBLIC_URL` workera (audience OIDC); domyślnie `https://registry.caston.pl` |
+| `REGISTRY_OIDC_PROJECT` | zmienna, opcjonalna | nazwa projektu, gdy rejestr nie ustali go z repozytorium |
+| `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_PASSWORD` | sekrety | bez zmian (podpis APK) |
+
+Brak statycznego poświadczenia odczytu i sekretu `REGISTRY_READ_TOKEN`: CI czyta rejestr tokenem OIDC.
+
+Po stronie rejestru: poświadczenie `ci-hal-service` (role *read* i *publish*; grants: `maven` `dev.duma.android.hal:*`,
+`maven` `dev.duma.android.hal.vendor:*`, `npm` `@kduma-autoid/*`) z trzema wpisami *GitHub Actions* dla
+`kduma-autoid/android-hal-service`:
+
+| Ref | Workflow | Zakres |
+|---|---|---|
+| `refs/tags/v*` | `.github/workflows/build.yml` | read + publish (wydanie: publikacja i weryfikacja) |
+| `refs/heads/main` | `.github/workflows/publish-vendor-aars.yml` | read + publish |
+| `refs/heads/main` | `.github/workflows/verify-registry.yml` | read (workflow trzeba uruchamiać z `main`) |
+
+Szczegóły: `scripts/registry-migration/README.md`.
+
+### Skrypty
+
+| Skrypt | Opis |
+|---|---|
+| `scripts/registry/install-sreg.sh` | instalacja `sreg` v0.5.0 z weryfikacją sha256 |
+| `scripts/registry/publish-maven.sh` | `sreg maven publish` dla każdej wersji artefaktu z `build/registry-staging`; `--dry-run`, `--sreg-dry-run`, `--skip-existing`, `--group` (dokładna grupa), `--auth oidc\|token` |
+| `scripts/registry/check-release-version.sh` | tag wydania = `projectVersion` = wersje publicznych pakietów npm |
+| `scripts/registry/publish-npm.sh` | `pnpm pack` + `sreg npm publish --archive`; te same opcje, plus `--tag` |
+| `scripts/registry/verify_registry.py` | weryfikacja przed przełączeniem i po publikacji (Maven + npm, prywatna przez OIDC lub token, publiczna anonimowo); `--auth`, `--settle-timeout`, podpolecenie `token` |
+| `scripts/registry/verify-gradle-resolution.sh` | czysty projekt Gradle z samymi repozytoriami Google, Maven Central i rejestrem |
+| `scripts/registry-migration/migrate.py` | jednorazowa migracja historii (sekcja 5) |
+
+Lokalnie: `./gradlew publishAllPublicationsToRegistryStagingRepository` i `scripts/registry/publish-maven.sh --dry-run`
+pokazują, co zostałoby wysłane, bez żadnego połączenia z rejestrem.
+
+## 5. Migracja historii z GitHub Packages
+
+Jednorazowe narzędzie `scripts/registry-migration/migrate.py` (Python 3, biblioteka standardowa), uruchamiane na Macu
+z lokalnym `gh` (`read:packages`) i skonfigurowanym `sreg`. Pełna procedura dla właściciela:
+`scripts/registry-migration/README.md`.
+
+Podkomendy: `inventory`, `download`, `manifest`, `plan` / `import --dry-run`, `import`, `verify`, `report`.
+Zasady:
+
+- obejmuje wszystkie wersje Maven (z klasyfikatorami, `.module`, sources, javadoc) i npm (tarballe + dist-tagi)
+  oraz biblioteki producentów (`dev.duma.android.hal.vendor`);
+- manifest zawiera sha256 każdego pliku; proces jest wznawialny (plik stanu) i idempotentny;
+- wersja istniejąca w rejestrze z inną zawartością jest zgłaszana (`conflict`) i pomijana — nic nie jest nadpisywane;
+  `--skip-existing` jest przekazywane do `sreg` dopiero po porównaniu sum;
+- Maven: jedno wywołanie `sreg` na wersję artefaktu, z odtworzonym drzewem Maven 2 bez plików sum kontrolnych;
+- npm: tarballe rosnąco wg semver, z `--tag` odpowiadającym oryginalnemu dist-tagowi;
+- dotychczasowe paczki w GitHub Packages pozostają nietknięte.
+
+## 6. Przełączenie
+
+1. Wykonaj migrację (sekcja 5); `verify --deep` kończy się kodem 0, raport bez pozycji „Wymagają uwagi".
+2. Właściciel ustawia publiczny dostęp dla `hal-registry.duma.dev`.
+3. Uruchom workflow **Verify Registry** (z `public=true`) — sekcja 7.
+4. Dopiero wtedy wydanie przez nowy proces (`release.yml` -> `build.yml`) jest uznane za gotowe. Pierwsze wydanie
+   zweryfikuj: `publish-maven.sh`/`publish-npm.sh` zakończone sukcesem, krok „Verify" zielony.
+5. Po okresie obserwacji usuń repozytorium GitHub Packages z `settings.gradle.kts` (komentarz przy nim to opisuje).
+   Same paczki w GitHub Packages pozostają zachowane.
+
+## 7. Weryfikacja przed przełączeniem (plan 16.2, 18.5)
+
+Workflow **Verify Registry** (`verify-registry.yml`, zadanie `verify-registry`; ręczny lub `workflow_call`):
+
+1. `scripts/registry/verify_registry.py all` (uwierzytelniony): dla każdej wymaganej wersji artefaktu
+   `dev.duma.android.hal*` (lista z repozytorium: moduły z `publishLibrary=true` i AAR-y vendor) sprawdza POM i plik główny;
+   następnie przegląda POM-y — każda zależność `dev.duma.android.hal*` (poza zakresem `test`) musi się rozwiązać w rejestrze,
+   a każda inna zależność bezpośrednia musi istnieć w Google Maven / Maven Central. Dla npm: packument, pobranie
+   tarballa, zgodność `dist.integrity` i spełnialność zakresów zależności `@kduma-autoid/*`. Opcja `--staging` / `--pack-dir`
+   dodatkowo porównuje sha256 lokalnych plików z rejestrem.
+2. `scripts/registry/verify-gradle-resolution.sh`: czysty projekt Gradle z repozytoriami wyłącznie Google, Maven Central
+   i rejestr rozwiązuje `runtimeClasspath` wszystkich bibliotek HAL (wraz z zależnościami tranzytywnymi).
+3. Z `public=true`: `scripts/registry/verify-npm-install.sh --registry https://hal-registry.duma.dev/npm/` — czyste
+   konsumenty Expo i Capacitor (tymczasowy katalog, tylko `.npmrc` z `@kduma-autoid:registry=`, instalacja przez `npm`,
+   nie pnpm, wraz z peer-zależnościami `expo`, `react-native`, `@capacitor/core`; bez poświadczeń). Sprawdza: ładowanie
+   `app.plugin.js` i eksport funkcji config pluginu, obecność `android/build.gradle` oraz `HalClientModule.kt`
+   (Expo), działanie binarki `hal-capacitor-sync` (`--help` oraz czyste zakończenie błędem bez projektu), obecność
+   `android/build.gradle` i `HalClientPlugin.java` oraz import ESM wejścia pakietu w Node 22 (Capacitor), a także
+   że wszystkie zależności `@kduma-autoid/*` rozwiązały się w tej samej wersji. Lokalnie, bez rejestru:
+   `scripts/registry/verify-npm-install.sh --tarballs <katalog z .tgz z pnpm pack>` (`--skip-peers` pomija
+   ciężki peer `react-native`).
+4. Z `public=true`: `verify_registry.py all --public` — te same sprawdzenia przeciwko `https://hal-registry.duma.dev`
+   **bez żadnych poświadczeń** (dowód, że paczki publiczne są dostępne bez GitHub/rejestru).
+
+Ręcznie (lokalnie): `REGISTRY_TOKEN=projekt:sekret python3 -I scripts/registry/verify_registry.py all`
+oraz `python3 -I scripts/registry/verify_registry.py all --public`.
+
+Kryteria akceptacji (plan 18.5), które nie są pokryte tymi skryptami i zostają do ręcznego sprawdzenia:
+pełny build aplikacji na urządzeniu; sama instalacja SDK w czystych projektach Android (punkt 2), Expo i Capacitor
+(punkt 3) jest automatycznie sprawdzana.
+
+## 8. Testy skryptów
+
+```bash
+python3 -I -m unittest discover -s scripts/registry/tests -t scripts/registry/tests
+python3 -I -m unittest discover -s scripts/registry-migration/tests -t scripts/registry-migration/tests
+```
+
+Skrypty powłoki są sprawdzane `shellcheck`, workflow — `actionlint`.

@@ -7,7 +7,11 @@ import java.util.Date
 
 /**
  * Verifies service key JWTs using an RSA public key. Checks signature validity,
- * expiration, and restriction matching (package name for Android, origins for web).
+ * expiration, and restriction matching (package name and signer for Android, origins for web).
+ * A restriction fails closed: when the key restricts an attribute the caller's transport could not
+ * establish (an unidentified Android caller, a web request without `Origin`), the result is
+ * [ServiceKeyError.RESTRICTION_MISMATCH]. Unrestricted keys and attributes the key does not restrict are
+ * unaffected.
  * Returns [VerificationResult] with extracted claims or a specific error.
  */
 class ServiceKeyVerifier(
@@ -126,21 +130,23 @@ class ServiceKeyVerifier(
             }
         }
 
-        // Apply type-specific restrictions based on caller's actual type (fields optional)
+        // Apply type-specific restrictions based on caller's actual type. A restriction the key carries is
+        // checked against what the transport knows about the caller; an attribute the transport could NOT
+        // establish (null) never satisfies it. Otherwise a caller that is unidentified, or that hides its
+        // identity, would pass any restricted key (fail-open).
         when (callerType) {
             "android" -> {
-                if (packageName != null && callerContext.packageName != null
-                    && callerContext.packageName != packageName) {
+                if (packageName != null && callerContext.packageName != packageName) {
                     return VerificationResult.Error(ServiceKeyError.RESTRICTION_MISMATCH)
                 }
-                if (certHash != null && callerContext.certHash != null
-                    && callerContext.certHash != certHash) {
+                if (certHash != null && callerContext.certHash != certHash) {
                     return VerificationResult.Error(ServiceKeyError.RESTRICTION_MISMATCH)
                 }
             }
             "web" -> {
-                if (origins != null && callerContext.origin != null
-                    && callerContext.origin !in origins) {
+                // A missing Origin header is "unknown", a literal `Origin: null` is a value that has to be listed.
+                val origin = callerContext.origin
+                if (origins != null && (origin == null || origin !in origins)) {
                     return VerificationResult.Error(ServiceKeyError.RESTRICTION_MISMATCH)
                 }
             }

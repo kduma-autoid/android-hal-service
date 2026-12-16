@@ -42,6 +42,8 @@ tasks.withType<Test> {
 }
 
 dependencies {
+    // HalPayload/HalResponse appear in IHardwarePlugin.executePayload (also on the public surface).
+    api(project(":clients:android:hal-client-contract"))
     implementation(libs.kotlinx.coroutines.core)
     implementation(libs.kotlinx.serialization.json)
 
@@ -49,4 +51,8 @@ dependencies {
     testImplementation(libs.kotlinx.coroutines.test)
     testImplementation(libs.mockk)
     testImplementation(libs.kotlin.test)
+    // PluginServiceWrapper needs Handler/Looper.
+    testImplementation(libs.junit)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.junit.vintage.engine)
 }

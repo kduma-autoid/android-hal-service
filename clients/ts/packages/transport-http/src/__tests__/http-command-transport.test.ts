@@ -203,4 +203,33 @@ describe('HttpCommandTransport', () => {
     await transport.execute('system.ping');
     expect(adapter.lastRequest?.timeout).toBe(30_000);
   });
+
+  describe('baseUrl normalization', () => {
+    async function urlFor(baseUrl: string): Promise<string> {
+      const t = new HttpCommandTransport({ baseUrl, httpAdapter: adapter });
+      t.setToken('tok');
+      adapter.nextResponse = { status: 200, statusText: 'OK', headers: {}, body: '{}' };
+      await t.execute('system.ping');
+      return adapter.lastRequest!.url;
+    }
+
+    it('strips all trailing slashes', async () => {
+      expect(await urlFor('http://h:1///')).toBe('http://h:1/api/execute');
+      expect(await urlFor('http://h:1/')).toBe('http://h:1/api/execute');
+    });
+
+    it('reduces "/" to an empty base', async () => {
+      expect(await urlFor('/')).toBe('/api/execute');
+    });
+
+    it('leaves a URL without trailing slash unchanged and keeps inner slashes', async () => {
+      expect(await urlFor('http://h:1')).toBe('http://h:1/api/execute');
+      expect(await urlFor('http://h:1/a//b/')).toBe('http://h:1/a//b/api/execute');
+    });
+
+    it('handles a pathological input in linear time', async () => {
+      const url = await urlFor('/'.repeat(100_000) + 'x');
+      expect(url).toBe('/'.repeat(100_000) + 'x/api/execute');
+    });
+  });
 });

@@ -1,0 +1,6 @@
+# Own install root: this example is deliberately NOT part of the clients/ts workspace (see README),
+# so the main `pnpm install --frozen-lockfile` + `pnpm -r build/test` never pull React Native / Expo for it.
+packages: []
+
+# pnpm 10+/11 read settings from here (older pnpm reads .npmrc; both say the same).
+nodeLinker: hoisted

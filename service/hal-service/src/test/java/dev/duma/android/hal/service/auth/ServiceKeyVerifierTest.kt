@@ -316,4 +316,118 @@ class ServiceKeyVerifierTest {
         assertIs<VerificationResult.Success>(result)
         assertEquals(listOf("printer"), result.claims.permissions)
     }
+
+    // ---------------------------------------------------------------------------------------------
+    // Restrictions fail closed: an attribute the transport could not establish never satisfies one.
+    // ---------------------------------------------------------------------------------------------
+
+    private fun assertMismatch(result: VerificationResult) {
+        assertIs<VerificationResult.Error>(result)
+        assertEquals(ServiceKeyError.RESTRICTION_MISMATCH, result.error)
+    }
+
+    private val partnerPackage = "com.partner.posapp"
+    private val partnerCert = "A1:B2:C3"
+
+    @Test
+    fun `a key restricted to package and cert refuses an android caller with no identity`() {
+        val jwt = createTestJwt(clientType = "android", packageName = partnerPackage, certHash = partnerCert)
+        for (transport in listOf("aidl", "intent")) {
+            assertMismatch(verifier.verify(jwt, CallerContext(transport = transport), "test-client"))
+        }
+    }
+
+    @Test
+    fun `a package restriction is not satisfied by an unknown package`() {
+        val jwt = createTestJwt(clientType = "android", packageName = partnerPackage)
+        for (transport in listOf("aidl", "intent")) {
+            // The certificate is known, the package is not.
+            assertMismatch(verifier.verify(jwt, CallerContext(transport = transport, certHash = partnerCert), "test-client"))
+        }
+    }
+
+    @Test
+    fun `a cert restriction is not satisfied by an unknown signer`() {
+        val jwt = createTestJwt(clientType = "android", certHash = partnerCert)
+        for (transport in listOf("aidl", "intent")) {
+            // The package is known, the signer could not be read.
+            assertMismatch(verifier.verify(jwt, CallerContext(transport = transport, packageName = partnerPackage), "test-client"))
+        }
+    }
+
+    @Test
+    fun `a key restricted to package and cert needs both to be known`() {
+        val jwt = createTestJwt(clientType = "android", packageName = partnerPackage, certHash = partnerCert)
+        assertMismatch(verifier.verify(jwt, CallerContext(transport = "intent", packageName = partnerPackage), "test-client"))
+        assertMismatch(verifier.verify(jwt, CallerContext(transport = "intent", certHash = partnerCert), "test-client"))
+    }
+
+    @Test
+    fun `a matching android caller is accepted and a mismatching one is refused`() {
+        val jwt = createTestJwt(clientType = "android", packageName = partnerPackage, certHash = partnerCert)
+        for (transport in listOf("aidl", "intent")) {
+            assertIs<VerificationResult.Success>(
+                verifier.verify(jwt, CallerContext(transport = transport, packageName = partnerPackage, certHash = partnerCert), "test-client")
+            )
+            assertMismatch(verifier.verify(jwt, CallerContext(transport = transport, packageName = "com.other", certHash = partnerCert), "test-client"))
+            assertMismatch(verifier.verify(jwt, CallerContext(transport = transport, packageName = partnerPackage, certHash = "FF:FF"), "test-client"))
+        }
+    }
+
+    @Test
+    fun `keys without an android restriction accept a caller with no identity`() {
+        // unrestricted, and an android key restricted by client_id only: nothing for the verifier to compare
+        for (jwt in listOf(createTestJwt(clientType = "unrestricted"), createTestJwt(clientType = "android", clientId = "test-client"))) {
+            for (transport in listOf("aidl", "intent")) {
+                assertIs<VerificationResult.Success>(verifier.verify(jwt, CallerContext(transport = transport), "test-client"))
+            }
+        }
+    }
+
+    @Test
+    fun `an origin restricted key refuses a web caller without an Origin header`() {
+        val jwt = createTestJwt(clientType = "web", origins = listOf("https://myapp.com"))
+        for (transport in listOf("http", "ws")) {
+            assertMismatch(verifier.verify(jwt, CallerContext(transport = transport), "test-client"))
+        }
+    }
+
+    @Test
+    fun `an origin restricted key accepts the listed Origin and refuses another`() {
+        val jwt = createTestJwt(clientType = "web", origins = listOf("https://myapp.com", "https://other.com"))
+        for (transport in listOf("http", "ws")) {
+            val ok = verifier.verify(jwt, CallerContext(transport = transport, origin = "https://other.com"), "test-client")
+            assertIs<VerificationResult.Success>(ok)
+            assertEquals(listOf("https://myapp.com", "https://other.com"), ok.claims.origins)
+            assertMismatch(verifier.verify(jwt, CallerContext(transport = transport, origin = "https://evil.com"), "test-client"))
+        }
+    }
+
+    @Test
+    fun `a literal Origin null header is a value, refused unless it is listed`() {
+        val restricted = createTestJwt(clientType = "web", origins = listOf("https://myapp.com"))
+        // file:// pages and sandboxed iframes send the string "null"
+        assertMismatch(verifier.verify(restricted, CallerContext(transport = "http", origin = "null"), "test-client"))
+
+        val listed = createTestJwt(clientType = "web", origins = listOf("null"))
+        assertIs<VerificationResult.Success>(verifier.verify(listed, CallerContext(transport = "http", origin = "null"), "test-client"))
+        assertMismatch(verifier.verify(listed, CallerContext(transport = "http"), "test-client"))
+    }
+
+    @Test
+    fun `a web key without origins accepts a caller without Origin, as before`() {
+        // Nothing to compare: such a key is not bound to a website (see auth.md).
+        val jwt = createTestJwt(clientType = "web")
+        for (transport in listOf("http", "ws")) {
+            assertIs<VerificationResult.Success>(verifier.verify(jwt, CallerContext(transport = transport), "test-client"))
+        }
+    }
+
+    @Test
+    fun `an unrestricted key accepts web callers without Origin`() {
+        val jwt = createTestJwt(clientType = "unrestricted")
+        for (transport in listOf("http", "ws")) {
+            assertIs<VerificationResult.Success>(verifier.verify(jwt, CallerContext(transport = transport), "test-client"))
+        }
+    }
 }

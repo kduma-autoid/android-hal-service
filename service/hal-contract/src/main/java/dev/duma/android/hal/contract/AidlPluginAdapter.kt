@@ -2,10 +2,15 @@ package dev.duma.android.hal.contract
 
 import android.os.RemoteException
 import android.util.Log
+import dev.duma.android.hal.client.contract.HalPayload
+import dev.duma.android.hal.client.contract.HalProtocol
+import dev.duma.android.hal.client.contract.HalResponse
+import dev.duma.android.hal.client.contract.PayloadTooLargeException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.json.Json
+import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
@@ -15,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class AidlPluginAdapter(
     private val binder: IHardwarePlugin
-) : HalPlugin {
+) : HalPlugin, ConfirmedRelease {
 
     internal companion object {
         private const val TAG = "AidlPluginAdapter"
@@ -92,6 +97,40 @@ class AidlPluginAdapter(
         return decodeKeyboardFilterRules(json)
     }
 
+    /**
+     * Build info reported by the bundle, cached (it never changes while connected). A bundle built
+     * before `getMetadataJson` existed returns null (no reply) or throws; both mean "no build info"
+     * and the host falls back to [version].
+     */
+    override val buildInfo: PluginBuildInfo? by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        try {
+            PluginMetadata.fromJson(binder.metadataJson)?.build
+        } catch (e: Exception) {
+            Log.w(TAG, "getMetadataJson() unavailable: ${e.message}")
+            null
+        }
+    }
+
+    @Volatile private var cachedContractVersion: Int? = null
+
+    /**
+     * AIDL contract version of the bundle ([PluginContract.CONTRACT_VERSION] for current ones). Only an
+     * answer is cached: a bundle without the transaction answers 0 (no reply reads as 0) and stays 0. A
+     * failure (transient `RemoteException`, or an old Binder implementation that throws) returns 0 for
+     * that call only and is retried next time, so a hiccup cannot pin a v3 bundle to the legacy
+     * `execute` (and its 1 MiB transaction limit) for the adapter's lifetime.
+     */
+    val contractVersion: Int
+        get() {
+            cachedContractVersion?.let { return it }
+            return try {
+                binder.contractVersion.also { cachedContractVersion = it }
+            } catch (e: Exception) {
+                Log.w(TAG, "getContractVersion() unavailable: ${e.message}")
+                0
+            }
+        }
+
     override fun initialize(pluginContext: PluginContext) {
         val pluginContextBinder = object : IPluginContext.Stub() {
             override fun execute(method: String, jsonParams: String): CommandResult {
@@ -110,6 +149,15 @@ class AidlPluginAdapter(
 
             override fun setPluginAvailable(available: Boolean) {
                 pluginContext.setPluginAvailable(available)
+            }
+
+            override fun onInitialized(success: Boolean, error: String?) {
+                val observer = pluginContext as? InitializationObserver ?: return
+                try {
+                    observer.onInitializationResult(success, error)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Initialization report ignored: ${e.message}")
+                }
             }
 
             override fun getSetting(key: String): String? {
@@ -138,10 +186,44 @@ class AidlPluginAdapter(
         }
     }
 
+    /**
+     * Contract 3+ bundles are called through `executePayload` always, not only for large params: the
+     * size of the RESULT is not known in advance, and a result above ~1 MiB would otherwise fail the
+     * whole transaction. The cost for small calls is one inline [HalPayload] and one [HalResponse]
+     * (a few extra ints in the parcel). Older bundles keep `execute(String, String)`.
+     */
     override suspend fun execute(method: String, params: String): CommandResult {
         return withContext(Dispatchers.IO) {
-            binder.execute(method, params)
+            if (contractVersion >= 3) executePayload(method, params) else binder.execute(method, params)
         }
+    }
+
+    private fun executePayload(method: String, params: String): CommandResult {
+        val payload = try {
+            HalPayload.of(params)
+        } catch (e: IOException) {
+            return CommandResult.internalError("Cannot send params to '$method': ${e.message}")
+        }
+        // The sender closes its copy of a streamed payload after the call: deterministic FD lifetime.
+        val response = payload.use { binder.executePayload(method, it) }
+            ?: return CommandResult.internalError("Plugin returned no response for '$method'")
+        return response.use { toCommandResult(it) }
+    }
+
+    private fun toCommandResult(response: HalResponse): CommandResult {
+        if (!response.ok) {
+            val type = response.errorType?.let { name -> CommandResult.ErrorType.entries.firstOrNull { it.name == name } }
+                ?: CommandResult.ErrorType.INTERNAL
+            return CommandResult.Failure(response.errorCode ?: "internal_error", response.errorMessage ?: "", type)
+        }
+        val body = try {
+            response.result?.readUtf8()
+        } catch (e: PayloadTooLargeException) {
+            return CommandResult.Failure(HalProtocol.ERROR_PAYLOAD_TOO_LARGE, e.message ?: "Result too large", CommandResult.ErrorType.INTERNAL)
+        } catch (e: IOException) {
+            return CommandResult.internalError("Cannot read result: ${e.message}")
+        }
+        return CommandResult.Success(body, response.provider)
     }
 
     override fun setEventCallback(callback: HalPluginEventCallback?) {
@@ -208,6 +290,30 @@ class AidlPluginAdapter(
             // The remote service is already gone.
         } catch (_: RuntimeException) {
             // Keep clear/dispose safe for old Binder implementations as well.
+        }
+    }
+
+    /**
+     * Contract 3+ providers confirm the release; an older one is not asked (it has no such transaction, and
+     * asking could only be misread), so the caller falls back to unbinding it first. A dead Binder confirms that the provider process is gone.
+     */
+    override fun releaseForHandover(timeoutMs: Long): HandoverResult {
+        if (contractVersion < 3) return HandoverResult.UNSUPPORTED
+        return try {
+            when (binder.releaseForHandover(timeoutMs)) {
+                HandoverCode.RELEASED -> HandoverResult.RELEASED
+                HandoverCode.TIMED_OUT -> HandoverResult.TIMED_OUT
+                HandoverCode.FAILED -> HandoverResult.FAILED
+                HandoverCode.RECLAIMED -> HandoverResult.RECLAIMED
+                else -> HandoverResult.UNSUPPORTED
+            }
+        } catch (e: android.os.DeadObjectException) {
+            HandoverResult.GONE
+        } catch (e: RemoteException) {
+            HandoverResult.FAILED
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "releaseForHandover() failed: ${e.message}")
+            HandoverResult.FAILED
         }
     }
 

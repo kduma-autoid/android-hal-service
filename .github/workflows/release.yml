@@ -74,14 +74,14 @@ jobs:
             NEW_CODE=$((CURRENT_CODE + 1))
           fi
 
-          echo "version=$NEW_VERSION" >> $GITHUB_OUTPUT
-          echo "code=$NEW_CODE" >> $GITHUB_OUTPUT
+          echo "version=$NEW_VERSION" >> "$GITHUB_OUTPUT"
+          echo "code=$NEW_CODE" >> "$GITHUB_OUTPUT"
           echo "New version: $NEW_VERSION ($NEW_CODE)"
 
       - name: Update NPM package versions
         run: |
           NEW_VERSION="${{ steps.version.outputs.version }}"
-          for PKG in clients/ts/packages/*/package.json; do
+          for PKG in clients/ts/packages/*/package.json clients/ts/examples/{expo,capacitor}/package.json; do
             node -e "
               const fs = require('fs');
               const pkg = JSON.parse(fs.readFileSync(process.argv[1]));
@@ -96,6 +96,10 @@ jobs:
           NEW_CODE="${{ steps.version.outputs.code }}"
           sed -i "s/^projectVersion=.*/projectVersion=$NEW_VERSION/" gradle.properties
           sed -i "s/^projectVersionCode=.*/projectVersionCode=$NEW_CODE/" gradle.properties
+
+          # Keep the app metadata and the checked-in Capacitor project in sync with the APKs.
+          sed -i -E "s/(\"version\": \")[0-9.]+/\1$NEW_VERSION/" clients/ts/examples/expo/app.json
+          sed -i -E "s/(dev\.duma\.android\.hal:[a-z-]+:)[0-9.]+/\1$NEW_VERSION/" clients/ts/examples/capacitor/android/app/build.gradle
 
       - name: Commit, tag and push
         run: |

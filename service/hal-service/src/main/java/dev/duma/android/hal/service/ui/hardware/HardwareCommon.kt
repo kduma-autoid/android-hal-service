@@ -51,6 +51,8 @@ data class HardwareCallbacks(
     val onOpenAppInfo: (packageName: String) -> Unit = {},
     val onProviderEnabled: (interfaceId: String, pluginId: String, enabled: Boolean) -> Unit = { _, _, _ -> },
     val onMove: (interfaceId: String, pluginId: String, delta: Int) -> Unit = { _, _, _ -> },
+    /** The user picked a row of "Implementation source". */
+    val onImplementation: (pluginId: String, choice: ImplementationChoice) -> Unit = { _, _ -> },
 )
 
 @Composable
@@ -58,6 +60,7 @@ fun sourceText(kind: SourceKind): String = stringResource(
     when (kind) {
         SourceKind.BuiltIn -> R.string.hw_source_builtin
         SourceKind.External -> R.string.hw_source_external
+        SourceKind.AppEmbedded -> R.string.hw_source_app_embedded
         SourceKind.Unknown -> R.string.hw_source_unknown
     },
 )

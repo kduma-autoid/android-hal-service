@@ -1,0 +1,321 @@
+{
+  "description": "Provider <service> generation contract shared by the TS tests and the Kotlin ProviderManifestGenerator test. For each case: generate(plugins, baseIndent) must equal expectedXml exactly, or fail with an error message containing expectedError. Plugins: {pluginId, label?, version? (default 0), build?: {versionCode, versionName?}}.",
+  "cases": [
+    {
+      "name": "plain",
+      "baseIndent": "        ",
+      "plugins": [
+        {
+          "pluginId": "demo.alpha"
+        }
+      ],
+      "expectedXml": "        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot0\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"demo.alpha\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"0\" />\n        </service>\n"
+    },
+    {
+      "name": "label and version",
+      "baseIndent": "        ",
+      "plugins": [
+        {
+          "pluginId": "demo.alpha",
+          "label": "Demo Alpha",
+          "version": 3
+        }
+      ],
+      "expectedXml": "        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot0\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"demo.alpha\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"3\" />\n            <meta-data android:name=\"plugin.label\" android:value=\"Demo Alpha\" />\n        </service>\n"
+    },
+    {
+      "name": "build metadata with versionName",
+      "baseIndent": "        ",
+      "plugins": [
+        {
+          "pluginId": "demo.alpha",
+          "version": 2,
+          "build": {
+            "versionCode": 42,
+            "versionName": "1.2.3"
+          }
+        }
+      ],
+      "expectedXml": "        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot0\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"demo.alpha\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"2\" />\n            <meta-data android:name=\"plugin.build.versionCode\" android:value=\"42\" />\n            <meta-data android:name=\"plugin.build.versionName\" android:value=\"1.2.3\" />\n        </service>\n"
+    },
+    {
+      "name": "build metadata versionCode only",
+      "baseIndent": "        ",
+      "plugins": [
+        {
+          "pluginId": "demo.alpha",
+          "build": {
+            "versionCode": 7
+          }
+        }
+      ],
+      "expectedXml": "        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot0\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"demo.alpha\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"0\" />\n            <meta-data android:name=\"plugin.build.versionCode\" android:value=\"7\" />\n        </service>\n"
+    },
+    {
+      "name": "versionName ending in .10 is passed through as text",
+      "baseIndent": "        ",
+      "plugins": [
+        {
+          "pluginId": "demo.alpha",
+          "build": {
+            "versionCode": 10,
+            "versionName": "1.10"
+          }
+        }
+      ],
+      "expectedXml": "        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot0\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"demo.alpha\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"0\" />\n            <meta-data android:name=\"plugin.build.versionCode\" android:value=\"10\" />\n            <meta-data android:name=\"plugin.build.versionName\" android:value=\"1.10\" />\n        </service>\n"
+    },
+    {
+      "name": "aapt2 leading at sign",
+      "baseIndent": "        ",
+      "plugins": [
+        {
+          "pluginId": "@x",
+          "label": "@x"
+        }
+      ],
+      "expectedXml": "        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot0\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"\\@x\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"0\" />\n            <meta-data android:name=\"plugin.label\" android:value=\"\\@x\" />\n        </service>\n"
+    },
+    {
+      "name": "aapt2 leading question mark",
+      "baseIndent": "        ",
+      "plugins": [
+        {
+          "pluginId": "?y",
+          "label": "?y"
+        }
+      ],
+      "expectedXml": "        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot0\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"\\?y\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"0\" />\n            <meta-data android:name=\"plugin.label\" android:value=\"\\?y\" />\n        </service>\n"
+    },
+    {
+      "name": "aapt2 leading hash",
+      "baseIndent": "        ",
+      "plugins": [
+        {
+          "pluginId": "#z",
+          "label": "#z"
+        }
+      ],
+      "expectedXml": "        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot0\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"\\#z\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"0\" />\n            <meta-data android:name=\"plugin.label\" android:value=\"\\#z\" />\n        </service>\n"
+    },
+    {
+      "name": "aapt2 backslash",
+      "baseIndent": "        ",
+      "plugins": [
+        {
+          "pluginId": "a\\b",
+          "label": "\\@x"
+        }
+      ],
+      "expectedXml": "        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot0\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"a\\\\b\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"0\" />\n            <meta-data android:name=\"plugin.label\" android:value=\"\\\\@x\" />\n        </service>\n"
+    },
+    {
+      "name": "xml specials",
+      "baseIndent": "        ",
+      "plugins": [
+        {
+          "pluginId": "a&b",
+          "label": "<A> \"q\" 's'"
+        }
+      ],
+      "expectedXml": "        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot0\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"a&amp;b\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"0\" />\n            <meta-data android:name=\"plugin.label\" android:value=\"&lt;A&gt; &quot;q&quot; &apos;s&apos;\" />\n        </service>\n"
+    },
+    {
+      "name": "blank label and blank versionName are omitted",
+      "baseIndent": "        ",
+      "plugins": [
+        {
+          "pluginId": "demo.alpha",
+          "label": "   ",
+          "build": {
+            "versionCode": 1,
+            "versionName": " "
+          }
+        }
+      ],
+      "expectedXml": "        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot0\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"demo.alpha\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"0\" />\n            <meta-data android:name=\"plugin.build.versionCode\" android:value=\"1\" />\n        </service>\n"
+    },
+    {
+      "name": "two plugins get consecutive slots",
+      "baseIndent": "    ",
+      "plugins": [
+        {
+          "pluginId": "a.one"
+        },
+        {
+          "pluginId": "b.two",
+          "label": "Two"
+        }
+      ],
+      "expectedXml": "    <service\n        android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot0\"\n        android:exported=\"true\">\n        <intent-filter>\n            <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n        </intent-filter>\n        <meta-data android:name=\"plugin.id\" android:value=\"a.one\" />\n        <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n        <meta-data android:name=\"plugin.version\" android:value=\"0\" />\n    </service>\n    <service\n        android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot1\"\n        android:exported=\"true\">\n        <intent-filter>\n            <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n        </intent-filter>\n        <meta-data android:name=\"plugin.id\" android:value=\"b.two\" />\n        <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n        <meta-data android:name=\"plugin.version\" android:value=\"0\" />\n        <meta-data android:name=\"plugin.label\" android:value=\"Two\" />\n    </service>\n"
+    },
+    {
+      "name": "no base indent",
+      "baseIndent": "",
+      "plugins": [
+        {
+          "pluginId": "demo.alpha"
+        }
+      ],
+      "expectedXml": "<service\n    android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot0\"\n    android:exported=\"true\">\n    <intent-filter>\n        <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n    </intent-filter>\n    <meta-data android:name=\"plugin.id\" android:value=\"demo.alpha\" />\n    <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n    <meta-data android:name=\"plugin.version\" android:value=\"0\" />\n</service>\n"
+    },
+    {
+      "name": "empty list",
+      "baseIndent": "        ",
+      "plugins": [],
+      "expectedXml": ""
+    },
+    {
+      "name": "16 plugins",
+      "baseIndent": "        ",
+      "plugins": [
+        {
+          "pluginId": "p00",
+          "version": 0
+        },
+        {
+          "pluginId": "p01",
+          "version": 1
+        },
+        {
+          "pluginId": "p02",
+          "version": 2
+        },
+        {
+          "pluginId": "p03",
+          "version": 3
+        },
+        {
+          "pluginId": "p04",
+          "version": 4
+        },
+        {
+          "pluginId": "p05",
+          "version": 5
+        },
+        {
+          "pluginId": "p06",
+          "version": 6
+        },
+        {
+          "pluginId": "p07",
+          "version": 7
+        },
+        {
+          "pluginId": "p08",
+          "version": 8
+        },
+        {
+          "pluginId": "p09",
+          "version": 9
+        },
+        {
+          "pluginId": "p10",
+          "version": 10
+        },
+        {
+          "pluginId": "p11",
+          "version": 11
+        },
+        {
+          "pluginId": "p12",
+          "version": 12
+        },
+        {
+          "pluginId": "p13",
+          "version": 13
+        },
+        {
+          "pluginId": "p14",
+          "version": 14
+        },
+        {
+          "pluginId": "p15",
+          "version": 15
+        }
+      ],
+      "expectedXml": "        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot0\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"p00\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"0\" />\n        </service>\n        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot1\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"p01\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"1\" />\n        </service>\n        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot2\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"p02\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"2\" />\n        </service>\n        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot3\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"p03\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"3\" />\n        </service>\n        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot4\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"p04\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"4\" />\n        </service>\n        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot5\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"p05\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"5\" />\n        </service>\n        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot6\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"p06\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"6\" />\n        </service>\n        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot7\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"p07\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"7\" />\n        </service>\n        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot8\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"p08\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"8\" />\n        </service>\n        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot9\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"p09\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"9\" />\n        </service>\n        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot10\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"p10\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"10\" />\n        </service>\n        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot11\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"p11\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"11\" />\n        </service>\n        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot12\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"p12\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"12\" />\n        </service>\n        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot13\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"p13\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"13\" />\n        </service>\n        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot14\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"p14\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"14\" />\n        </service>\n        <service\n            android:name=\"dev.duma.android.hal.client.provider.HalPluginSlot15\"\n            android:exported=\"true\">\n            <intent-filter>\n                <action android:name=\"dev.duma.android.hal.HARDWARE_PLUGIN\" />\n            </intent-filter>\n            <meta-data android:name=\"plugin.id\" android:value=\"p15\" />\n            <meta-data android:name=\"plugin.source\" android:value=\"app_embedded\" />\n            <meta-data android:name=\"plugin.version\" android:value=\"15\" />\n        </service>\n"
+    },
+    {
+      "name": "17 plugins is an error",
+      "baseIndent": "        ",
+      "plugins": [
+        {
+          "pluginId": "p00"
+        },
+        {
+          "pluginId": "p01"
+        },
+        {
+          "pluginId": "p02"
+        },
+        {
+          "pluginId": "p03"
+        },
+        {
+          "pluginId": "p04"
+        },
+        {
+          "pluginId": "p05"
+        },
+        {
+          "pluginId": "p06"
+        },
+        {
+          "pluginId": "p07"
+        },
+        {
+          "pluginId": "p08"
+        },
+        {
+          "pluginId": "p09"
+        },
+        {
+          "pluginId": "p10"
+        },
+        {
+          "pluginId": "p11"
+        },
+        {
+          "pluginId": "p12"
+        },
+        {
+          "pluginId": "p13"
+        },
+        {
+          "pluginId": "p14"
+        },
+        {
+          "pluginId": "p15"
+        },
+        {
+          "pluginId": "p16"
+        }
+      ],
+      "expectedError": "At most 16 plugins"
+    },
+    {
+      "name": "duplicate plugin id is an error",
+      "baseIndent": "        ",
+      "plugins": [
+        {
+          "pluginId": "x"
+        },
+        {
+          "pluginId": "x"
+        }
+      ],
+      "expectedError": "Plugin 'x' is declared twice"
+    },
+    {
+      "name": "blank plugin id is an error",
+      "baseIndent": "        ",
+      "plugins": [
+        {
+          "pluginId": "  "
+        }
+      ],
+      "expectedError": "pluginId must not be blank"
+    }
+  ]
+}

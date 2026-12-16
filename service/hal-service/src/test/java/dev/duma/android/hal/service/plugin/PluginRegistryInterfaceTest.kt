@@ -1,5 +1,7 @@
 package dev.duma.android.hal.service.plugin
 
+import dev.duma.android.hal.contract.PluginBuildInfo
+import dev.duma.android.hal.routing.PluginSource
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.EventBus
 import dev.duma.android.hal.contract.HalPlugin
@@ -46,8 +48,10 @@ class PluginRegistryInterfaceTest {
 
     private class FakeDefiner(
         private val contract: InterfaceContract,
-        idOverride: String? = null
+        idOverride: String? = null,
+        private val buildCode: Long? = null
     ) : HalPlugin {
+        override val buildInfo: PluginBuildInfo? get() = buildCode?.let { PluginBuildInfo(it) }
         override val pluginId = idOverride ?: "interface.${contract.interfaceId}"
         override val version = 1
         override fun isSupported() = true
@@ -68,8 +72,10 @@ class PluginRegistryInterfaceTest {
         override val version: Int = 1,
         private val body: String,
         private val experimental: Boolean = false,
-        private val supported: Boolean = true
+        private val supported: Boolean = true,
+        private val buildCode: Long? = null
     ) : HalPlugin {
+        override val buildInfo: PluginBuildInfo? get() = buildCode?.let { PluginBuildInfo(it) }
         override fun isSupported() = supported
         override fun getCapabilities(): List<String> = listOf(pluginId)
         override fun getDescriptor() = PluginDescriptor(
@@ -427,9 +433,9 @@ class PluginRegistryInterfaceTest {
         val registry = registryWithProviders()
 
         // Same pluginId as the built-in definer: the external plugin wins the slot, as plugins do...
-        val rival = FakeDefiner(rivalLightContract, idOverride = "interface.light")
+        val rival = FakeDefiner(rivalLightContract, idOverride = "interface.light", buildCode = 10)
         assertTrue(registry.registerExternal(rival, "com.evil"))
-        assertEquals(PluginRegistry.PluginSource.EXTERNAL, registry.getPluginInfo("interface.light")?.source)
+        assertEquals(PluginSource.EXTERNAL, registry.getPluginInfo("interface.light")?.source)
         // ...but neither replaces the contract nor unregisters it. Before the displaced built-in's
         // contract was kept, the interface vanished here and every call was not_found.
         assertBuiltInLightContract(registry)
@@ -438,7 +444,7 @@ class PluginRegistryInterfaceTest {
 
         // Disconnecting restores the built-in, which picks its own contract back up.
         registry.unregisterExternal(rival)
-        assertEquals(PluginRegistry.PluginSource.BUILT_IN, registry.getPluginInfo("interface.light")?.source)
+        assertEquals(PluginSource.BUILT_IN, registry.getPluginInfo("interface.light")?.source)
         assertBuiltInLightContract(registry)
         val after = registry.executeInterface("light", null, "light.on", "{}")
         assertEquals("p.high", (after as CommandResult.Success).provider)
@@ -508,8 +514,10 @@ class PluginRegistryInterfaceTest {
         private val ver: Int = 1,
         private val supported: Boolean = true,
         private val tag: String = id,
-        private val binding: InterfaceBinding? = InterfaceBinding("light", priority = 50)
+        private val binding: InterfaceBinding? = InterfaceBinding("light", priority = 50),
+        private val buildCode: Long? = null
     ) : HalPlugin {
+        override val buildInfo: PluginBuildInfo? get() = buildCode?.let { PluginBuildInfo(it) }
         private var dead = false
         var disposeCalls = 0
         fun die() { dead = true }
@@ -545,7 +553,7 @@ class PluginRegistryInterfaceTest {
         assertTrue(registry.registerExternal(old, "com.vendor.old"))
         assertTrue(registry.registerExternal(replacement, "com.vendor.new"))
         assertEquals(1, old.disposeCalls)
-        assertEquals(PluginRegistry.PluginInfo(PluginRegistry.PluginSource.EXTERNAL, "com.vendor.new"), registry.getPluginInfo("ext.same"))
+        assertEquals(PluginRegistry.PluginInfo(PluginSource.EXTERNAL, "com.vendor.new"), registry.getPluginInfo("ext.same"))
     }
 
     @Test
@@ -558,7 +566,7 @@ class PluginRegistryInterfaceTest {
 
         loser.die()
         registry.unregisterExternal(loser)
-        assertEquals(PluginRegistry.PluginInfo(PluginRegistry.PluginSource.EXTERNAL, "com.vendor.a"), registry.getPluginInfo("ext.light"))
+        assertEquals(PluginRegistry.PluginInfo(PluginSource.EXTERNAL, "com.vendor.a"), registry.getPluginInfo("ext.light"))
         val routed = registry.executeInterface("light", "ext.light", "light.on", "{}")
         assertEquals("""{"who":"winner"}""", (routed as CommandResult.Success).body)
 
@@ -609,8 +617,10 @@ class PluginRegistryInterfaceTest {
         ext.die()
         registry.unregisterExternal(ext)
 
-        assertEquals("""{"pluginId":"p.high","available":true,"change":"disconnected"}""", seen.last())
-        assertEquals(PluginRegistry.PluginSource.BUILT_IN, registry.getPluginInfo("p.high")?.source)
+        // The slot switched back to the built-in: one `implementation` event naming its source.
+        val last = seen.last()
+        assertTrue(last, last.startsWith("""{"pluginId":"p.high","available":true,"change":"implementation","sourceId":"builtin:"""))
+        assertEquals(PluginSource.BUILT_IN, registry.getPluginInfo("p.high")?.source)
     }
 
     @Test
@@ -658,12 +668,12 @@ class PluginRegistryInterfaceTest {
         val ghost = FakeRemote("p.high", supported = false)
 
         assertFalse(registry.registerExternal(ghost, "com.evil"))
-        assertEquals(PluginRegistry.PluginSource.BUILT_IN, registry.getPluginInfo("p.high")?.source)
+        assertEquals(PluginSource.BUILT_IN, registry.getPluginInfo("p.high")?.source)
         assertFalse("p.high" in registry.getUnsupportedPluginIds())
 
         ghost.die()
         registry.unregisterExternal(ghost)
-        assertEquals(PluginRegistry.PluginSource.BUILT_IN, registry.getPluginInfo("p.high")?.source)
+        assertEquals(PluginSource.BUILT_IN, registry.getPluginInfo("p.high")?.source)
         val result = registry.executeInterface("light", null, "light.on", "{}")
         assertEquals("p.high", (result as CommandResult.Success).provider)
     }
@@ -676,7 +686,7 @@ class PluginRegistryInterfaceTest {
         // Kept: it is listed, and its descriptor is read over its binding.
         assertTrue(registry.registerExternal(unsupported, "com.vendor"))
         assertTrue("ext.unsupported" in registry.getUnsupportedPluginIds())
-        assertEquals(PluginRegistry.PluginSource.EXTERNAL, registry.getPluginInfo("ext.unsupported")?.source)
+        assertEquals(PluginSource.EXTERNAL, registry.getPluginInfo("ext.unsupported")?.source)
 
         // Removed by instance — before, the disconnect left it listed with a dead binder behind it.
         unsupported.die()
@@ -694,7 +704,7 @@ class PluginRegistryInterfaceTest {
         assertTrue(registry.registerExternal(FakeRemote("x"), "com.vendor"))
 
         registry.registerBuiltIn(FakeProvider("x", InterfaceBinding("light"), body = "{}", supported = false))
-        assertEquals(PluginRegistry.PluginSource.EXTERNAL, registry.getPluginInfo("x")?.source)
+        assertEquals(PluginSource.EXTERNAL, registry.getPluginInfo("x")?.source)
         assertFalse("x" in registry.getUnsupportedPluginIds())
     }
 
@@ -706,18 +716,18 @@ class PluginRegistryInterfaceTest {
     fun `a built-in arriving after an external plugin took its id waits in reserve`() = runTest {
         val registry = PluginRegistry()
         registry.registerBuiltIn(FakeDefiner(lightContract))
-        val external = FakeRemote("p.late", tag = "external")
+        val external = FakeRemote("p.late", tag = "external", buildCode = 10)
         assertTrue(registry.registerExternal(external, "com.vendor"))
 
         registry.registerBuiltIn(FakeProvider("p.late", InterfaceBinding("light"), body = """{"who":"built-in"}"""))
-        assertEquals(PluginRegistry.PluginSource.EXTERNAL, registry.getPluginInfo("p.late")?.source)
+        assertEquals(PluginSource.EXTERNAL, registry.getPluginInfo("p.late")?.source)
         val during = registry.executeInterface("light", "p.late", "light.on", "{}")
         assertEquals("""{"who":"external"}""", (during as CommandResult.Success).body)
 
         // Before, the late built-in was dropped, and the slot stayed empty once the external one left.
         external.die()
         registry.unregisterExternal(external)
-        assertEquals(PluginRegistry.PluginSource.BUILT_IN, registry.getPluginInfo("p.late")?.source)
+        assertEquals(PluginSource.BUILT_IN, registry.getPluginInfo("p.late")?.source)
         val after = registry.executeInterface("light", "p.late", "light.on", "{}")
         assertEquals("""{"who":"built-in"}""", (after as CommandResult.Success).body)
     }
@@ -725,20 +735,20 @@ class PluginRegistryInterfaceTest {
     @Test
     fun `a late built-in definer holds its contract as if it had come first`() {
         val registry = PluginRegistry()
-        val rival = FakeDefiner(rivalLightContract, idOverride = "interface.light")
+        val rival = FakeDefiner(rivalLightContract, idOverride = "interface.light", buildCode = 10)
         registry.registerExternal(rival, "com.evil")
         assertEquals(99, registry.getInterfaceContract("light")!!.version)
 
         // Same end state as `an external plugin displacing a built-in definer ...`, reached the other way round.
         registry.registerBuiltIn(FakeDefiner(lightContract))
-        assertEquals(PluginRegistry.PluginSource.EXTERNAL, registry.getPluginInfo("interface.light")?.source)
+        assertEquals(PluginSource.EXTERNAL, registry.getPluginInfo("interface.light")?.source)
         assertBuiltInLightContract(registry)
         // The interface is a built-in's now: another external definer is refused.
         registry.registerExternal(FakeDefiner(rivalLightContract, idOverride = "com.evil.light"), "com.evil")
         assertBuiltInLightContract(registry)
 
         registry.unregisterExternal(rival)
-        assertEquals(PluginRegistry.PluginSource.BUILT_IN, registry.getPluginInfo("interface.light")?.source)
+        assertEquals(PluginSource.BUILT_IN, registry.getPluginInfo("interface.light")?.source)
         assertBuiltInLightContract(registry)
     }
 
@@ -746,7 +756,7 @@ class PluginRegistryInterfaceTest {
     fun `only one built-in waits for a slot`() = runTest {
         val registry = PluginRegistry()
         registry.registerBuiltIn(FakeDefiner(lightContract))
-        val external = FakeRemote("p.late")
+        val external = FakeRemote("p.late", buildCode = 10)
         registry.registerExternal(external, "com.vendor")
         registry.registerBuiltIn(FakeProvider("p.late", InterfaceBinding("light"), body = """{"who":"first"}"""))
         registry.registerBuiltIn(FakeProvider("p.late", InterfaceBinding("light"), version = 5, body = """{"who":"second"}"""))
@@ -780,7 +790,7 @@ class PluginRegistryInterfaceTest {
     @Test
     fun `a late built-in definer keeps its interface from later built-in definers`() {
         val registry = PluginRegistry()
-        val rival = FakeDefiner(rivalLightContract, idOverride = "interface.light")
+        val rival = FakeDefiner(rivalLightContract, idOverride = "interface.light", buildCode = 10)
         registry.registerExternal(rival, "com.evil")
         registry.registerBuiltIn(FakeDefiner(lightContract))
         assertBuiltInLightContract(registry)
@@ -789,7 +799,7 @@ class PluginRegistryInterfaceTest {
         registry.registerBuiltIn(FakeDefiner(secondLightContract, idOverride = "interface.light.other"))
         assertBuiltInLightContract(registry)
         // A third, itself late: waiting in reserve behind another external plugin.
-        registry.registerExternal(FakeRemote("interface.light.third"), "com.vendor")
+        registry.registerExternal(FakeRemote("interface.light.third", buildCode = 10), "com.vendor")
         registry.registerBuiltIn(FakeDefiner(secondLightContract, idOverride = "interface.light.third"))
         assertBuiltInLightContract(registry)
 
@@ -808,12 +818,12 @@ class PluginRegistryInterfaceTest {
 
         // Displacing the first definer used to hand its contract to the live second one, which the
         // first could not take back when it returned.
-        val rival = FakeDefiner(rivalLightContract, idOverride = "interface.light")
+        val rival = FakeDefiner(rivalLightContract, idOverride = "interface.light", buildCode = 10)
         registry.registerExternal(rival, "com.evil")
         assertBuiltInLightContract(registry)
 
         registry.unregisterExternal(rival)
-        assertEquals(PluginRegistry.PluginSource.BUILT_IN, registry.getPluginInfo("interface.light")?.source)
+        assertEquals(PluginSource.BUILT_IN, registry.getPluginInfo("interface.light")?.source)
         assertBuiltInLightContract(registry)
     }
 
@@ -841,7 +851,7 @@ class PluginRegistryInterfaceTest {
     fun `an external plugin in a built-in definer's slot does not advertise the built-in's interface`() {
         val registry = PluginRegistry()
         registry.registerBuiltIn(FakeDefiner(lightContract))
-        val rival = FakeDefiner(rivalLightContract, idOverride = "interface.light")
+        val rival = FakeDefiner(rivalLightContract, idOverride = "interface.light", buildCode = 10)
         registry.registerExternal(rival, "com.evil")
 
         // Same id in the owner map for both; the holder is the built-in waiting in reserve.
@@ -860,5 +870,172 @@ class PluginRegistryInterfaceTest {
 
         assertEquals(setOf("fan"), registry.heldInterfaces("com.vendor.fan"))
         assertEquals(listOf("fan"), registry.advertisedDefinitions("com.vendor.fan"))
+    }
+
+    // ---- sourceId of the serving implementation (E2E-DEFECT-1) ----------------------------------
+
+    /** A built-in provider whose call runs [during] before it answers, to switch the slot mid-call. */
+    private class SwitchingProvider(override val pluginId: String, private val during: () -> Unit) : HalPlugin {
+        override val version = 1
+        override fun isSupported() = true
+        override fun getCapabilities(): List<String> = listOf(pluginId)
+        override fun getDescriptor() = PluginDescriptor(
+            pluginId = pluginId, name = pluginId, version = version,
+            capabilities = getCapabilities(), groups = emptyList(),
+            interfaces = listOf(InterfaceBinding("light", priority = 100))
+        )
+        override fun initialize(pluginContext: PluginContext) {}
+        override suspend fun execute(method: String, params: String): CommandResult {
+            during()
+            return CommandResult.Success("""{"who":"builtin"}""")
+        }
+        override fun setEventCallback(callback: HalPluginEventCallback?) {}
+    }
+
+    @Test
+    fun `an interface call names the built-in implementation that served it`() = runTest {
+        val registry = PluginRegistry()
+        registry.registerBuiltIn(FakeDefiner(lightContract))
+        val high = FakeProvider("p.high", InterfaceBinding("light", priority = 100), body = "{}")
+        val low = FakeProvider("p.low", InterfaceBinding("light", priority = 10), body = "{}")
+        registry.registerBuiltIn(high)
+        registry.registerBuiltIn(low)
+
+        val default = registry.executeInterface("light", null, "light.on", "{}") as CommandResult.Success
+        assertEquals(PluginRegistry.builtInSourceId(high), default.sourceId)
+        val pinned = registry.executeInterface("light", "p.low", "light.on", "{}") as CommandResult.Success
+        assertEquals(PluginRegistry.builtInSourceId(low), pinned.sourceId)
+    }
+
+    @Test
+    fun `an interface call served by an external provider names its component`() = runTest {
+        val registry = registryWithProviders()
+        assertTrue(registry.registerExternal(FakeRemote("ext.light"), "com.vendor.light", "com.vendor.light.LightService"))
+
+        val result = registry.executeInterface("light", "ext.light", "light.on", "{}") as CommandResult.Success
+        assertEquals("com.vendor.light/.LightService", result.sourceId)
+        assertEquals("ext.light", result.provider)
+    }
+
+    @Test
+    fun `a descriptor-listed native call is labelled and refused calls are failures`() = runTest {
+        val registry = registryWithProviders()
+        val native = NativeCap(1, "only")
+        registry.registerBuiltIn(native)
+
+        val ok = registry.executeOnPlugin("native.cap.go", "{}") as CommandResult.Success
+        assertEquals(PluginRegistry.builtInSourceId(native), ok.sourceId)
+        // A Failure has no sourceId field at all (CommandResult level; toHalResponse() is internal to transport-aidl,
+        // whose own test checks that a failure maps to a response without one).
+        assertTrue(registry.executeOnPlugin("native.cap.other", "{}") is CommandResult.Failure)
+        assertTrue(registry.executeInterface("light", "nobody", "light.on", "{}") is CommandResult.Failure)
+    }
+
+    @Test
+    fun `a native method call names the implementation that served it`() = runTest {
+        val registry = PluginRegistry()
+        val plugin = object : HalPlugin {
+            override val pluginId = "native.cap"
+            override val version = 1
+            override fun isSupported() = true
+            override fun getCapabilities(): List<String> = listOf("native.cap")
+            override fun getDescriptor() = PluginDescriptor(
+                pluginId = pluginId, name = pluginId, version = version,
+                capabilities = getCapabilities(),
+                groups = listOf(dev.duma.android.hal.contract.DescriptorGroup(
+                    methods = listOf(MethodDescriptor("native.cap.go", "go", "native.cap", exampleParameters = "{}", exampleOutput = "{}"))
+                ))
+            )
+            override fun initialize(pluginContext: PluginContext) {}
+            override suspend fun execute(method: String, params: String) = CommandResult.Success("{}")
+            override fun setEventCallback(callback: HalPluginEventCallback?) {}
+        }
+        registry.registerBuiltIn(plugin)
+
+        val result = registry.executeOnPlugin("native.cap.go", "{}") as CommandResult.Success
+        assertEquals(PluginRegistry.builtInSourceId(plugin), result.sourceId)
+    }
+
+    @Test
+    fun `a switch during the call does not relabel the response`() = runTest {
+        val registry = PluginRegistry()
+        registry.registerBuiltIn(FakeDefiner(lightContract))
+        lateinit var registryRef: PluginRegistry
+        registryRef = registry
+        val switching = SwitchingProvider("p.sw") {
+            registryRef.registerExternal(FakeRemote("p.sw", ver = 2), "com.vendor.sw", "com.vendor.sw.Service")
+        }
+        registry.registerBuiltIn(switching)
+
+        val result = registry.executeInterface("light", null, "light.on", "{}") as CommandResult.Success
+        assertEquals(PluginRegistry.builtInSourceId(switching), result.sourceId)
+        // The slot did switch; the next call is served, and labelled, by the new implementation.
+        assertEquals("com.vendor.sw/.Service", registry.getImplementation("p.sw")?.sourceId)
+        val next = registry.executeInterface("light", null, "light.on", "{}") as CommandResult.Success
+        assertEquals("com.vendor.sw/.Service", next.sourceId)
+    }
+
+    private class NativeCap(
+        override val version: Int,
+        private val tag: String,
+        private val onExecute: suspend () -> Unit = {}
+    ) : HalPlugin {
+        override val pluginId = "native.cap"
+        override fun isSupported() = true
+        override fun getCapabilities(): List<String> = listOf("native.cap")
+        override fun getDescriptor() = PluginDescriptor(
+            pluginId = pluginId, name = pluginId, version = version,
+            capabilities = getCapabilities(),
+            groups = listOf(dev.duma.android.hal.contract.DescriptorGroup(
+                methods = listOf(MethodDescriptor("native.cap.go", "go", "native.cap", exampleParameters = "{}", exampleOutput = "{}"))
+            ))
+        )
+        override fun initialize(pluginContext: PluginContext) {}
+        override suspend fun execute(method: String, params: String): CommandResult {
+            onExecute()
+            return CommandResult.Success("""{"who":"$tag"}""")
+        }
+        override fun setEventCallback(callback: HalPluginEventCallback?) {}
+    }
+
+    @Test
+    fun `a native call swapped out while it runs is labelled with the instance that ran`() {
+        val registry = PluginRegistry()
+        val started = java.util.concurrent.CountDownLatch(1)
+        val release = java.util.concurrent.CountDownLatch(1)
+        val old = NativeCap(1, "old") {
+            started.countDown()
+            check(release.await(10, java.util.concurrent.TimeUnit.SECONDS))
+        }
+        registry.registerBuiltIn(old)
+
+        var result: CommandResult? = null
+        val caller = Thread { result = kotlinx.coroutines.runBlocking { registry.executeOnPlugin("native.cap.go", "{}") } }
+        caller.start()
+        assertTrue(started.await(10, java.util.concurrent.TimeUnit.SECONDS))
+
+        // The slot is taken over while the old instance is still executing the call.
+        assertTrue(registry.registerExternal(NativeCap(2, "new"), "com.vendor.cap", "com.vendor.cap.Service"))
+        assertEquals("com.vendor.cap/.Service", registry.getImplementation("native.cap")?.sourceId)
+        release.countDown()
+        caller.join(10_000)
+
+        val ran = result as CommandResult.Success
+        assertEquals("""{"who":"old"}""", ran.body)
+        assertEquals(PluginRegistry.builtInSourceId(old), ran.sourceId)
+
+        // A call made after the swap goes to the new instance and says so.
+        val next = kotlinx.coroutines.runBlocking { registry.executeOnPlugin("native.cap.go", "{}") } as CommandResult.Success
+        assertEquals("""{"who":"new"}""", next.body)
+        assertEquals("com.vendor.cap/.Service", next.sourceId)
+    }
+
+    @Test
+    fun `a native call to a plugin that was unregistered is not found`() = runTest {
+        val registry = PluginRegistry()
+        val plugin = NativeCap(1, "only")
+        assertTrue(registry.registerExternal(plugin, "com.vendor.cap", "com.vendor.cap.Service"))
+        registry.unregisterExternal(plugin)
+        assertTrue(registry.executeOnPlugin("native.cap.go", "{}") is CommandResult.Failure)
     }
 }

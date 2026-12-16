@@ -18,13 +18,24 @@ HTTP: `GET /api/health` (alias, bez Bearer)
 
 Status usługi. Wymaga tokenu.
 
+> Klienci SDK z pluginami osadzonymi (Kotlin `getStatus()`, JS przez most natywny) odpowiadają na to z katalogu
+> współdzielonego: do ciała HAL dokładają `"local"`, a bez HAL lub tokenu zwracają `{"mode":"offline",…}` bez
+> `uptime`/`transports` ([`android-client-sdk.md`](android-client-sdk.md), [`mobile-integrations.md`](mobile-integrations.md)).
+> Sam HAL nadal wymaga tokenu.
+
 ```
 → execute("system.status", "{}")
 ← {
     "uptime": 3600,
     "plugins": {
-      "sunmi.printer": {"version":1,"capabilities":["sunmi.printer"],"type":"built_in","connected":true},
-      "sunmi.scanner.inner": {"version":1,"capabilities":["sunmi.scanner.inner"],"type":"built_in","connected":true}
+      "sunmi.printer": {
+        "version":1,"capabilities":["sunmi.printer"],"source":"built_in",
+        "implementation": {"source":"built_in","sourceId":"builtin:dev.duma.android.hal.plugins.sunmi.printer.SunmiPrinterPlugin","buildVersionCode":20,"buildVersionName":"0.0.17"}
+      },
+      "vendor.thing": {
+        "version":1,"capabilities":["vendor.thing"],"source":"external","package":"com.vendor.bundle",
+        "implementation": {"source":"external","sourceId":"com.vendor.bundle/.PluginService","packageName":"com.vendor.bundle","buildVersionCode":21,"buildVersionName":"0.0.18"}
+      }
     },
     "transports": {
       "aidl": {"running":true,"toggleable":false},
@@ -37,12 +48,26 @@ Status usługi. Wymaga tokenu.
   }
 ```
 
+Obiekt `implementation` (w `system.status` i w każdym deskryptorze `system.describe`) opisuje **aktywną
+implementację** pluginu — to, która kopia go obsługuje (patrz [`plugin-sources.md`](plugin-sources.md)):
+
+| Pole | Znaczenie |
+|------|-----------|
+| `source` | `built_in`, `external` albo `app_embedded` |
+| `sourceId` | identyfikator implementacji: `builtin:<klasa>` albo `ComponentName.flattenToShortString()` |
+| `packageName` | pakiet aplikacji (brak dla `built_in`) |
+| `buildVersionCode`, `buildVersionName` | wydanie biblioteki pluginu; pola pomijane, gdy implementacja nie niesie metadanych |
+
 HTTP: `GET /api/status` (z Bearer)
 
 ## system.describe
 
 Opis dostępnego API — agreguje PluginDescriptor ze wszystkich pluginów.
 Wymaga tokenu. Klient widzi tylko metody/eventy do których ma uprawnienia.
+
+> Klienci SDK z pluginami osadzonymi (Kotlin `getDescribe()`, JS przez most natywny) odpowiadają na to z katalogu
+> współdzielonego: HAL scalony z pluginami aplikacji (`"mode":"online"`), a bez HAL lub tokenu sam katalog
+> lokalny (`"mode":"offline"`, `"remoteError"`). Sam HAL nadal wymaga tokenu.
 
 ```
 → execute("system.describe", "{}")
@@ -52,6 +77,7 @@ Wymaga tokenu. Klient widzi tylko metody/eventy do których ma uprawnienia.
         "pluginId": "sunmi.printer",
         "version": 1,
         "capabilities": ["sunmi.printer"],
+        "implementation": {"source":"built_in","sourceId":"builtin:dev.duma.android.hal.plugins.sunmi.printer.SunmiPrinterPlugin","buildVersionCode":20,"buildVersionName":"0.0.17"},
         "methods": [
           {"name":"sunmi.printer.print","description":"Print receipt","permission":"sunmi.printer"},
           {"name":"sunmi.printer.status","description":"Get status","permission":"sunmi.printer"}
@@ -113,8 +139,21 @@ odczytać ponownie (demo robi to w `useSystemChanges`).
 | `change` | Kiedy | `available` |
 |----------|-------|-------------|
 | `availability` | hot-plug: plugin wywołał `setPluginAvailable` ze zmienioną wartością | nowa wartość |
-| `connected` | podpiął się plugin zewnętrzny (bundle APK), także wypierając wbudowany o tym samym id | `true` (`false`, gdy plugin nie jest wspierany na urządzeniu) |
-| `disconnected` | plugin zewnętrzny zniknął (proces padł, aplikacja wyłączona/aktualizowana) | `true`, jeśli wrócił wbudowany plugin o tym id; inaczej `false` |
+| `connected` | pierwsza implementacja pluginu spoza HAL (bundle APK lub aplikacja) zaczęła go obsługiwać, a wcześniej nikt tego nie robił; także plugin niewspierany na urządzeniu, który właśnie się pojawił na liście | `true` (`false` dla niewspieranego) |
+| `disconnected` | ostatnia implementacja pluginu zniknęła (proces padł i nie ma zastępstwa, aplikacja wyłączona/usunięta) | `false` |
+| `implementation` | aktywna implementacja zmieniła się na inną (nowsze wydanie, preferencja użytkownika, awaria lub powrót poprzedniej); payload ma dodatkowe pole `sourceId` nowej implementacji | `true`, o ile plugin nie jest logicznie niedostępny |
+
+Zmiana semantyki: przełączenie między implementacjami (np. bundle wypiera wbudowany plugin albo po
+jego odejściu wbudowany wraca) to teraz zawsze `implementation`, a nie `connected` / `disconnected` —
+te dwa oznaczają wyłącznie pojawienie się pierwszej i zniknięcie ostatniej implementacji. Kandydat,
+który przegrał wybór albo jest dopiero sprawdzany, nie emituje niczego.
+
+Każda zmiana jest ogłaszana raz, względem tego, co klienci usłyszeli ostatnio. Aktualizacja aplikacji z
+aktywną implementacją (ten sam `sourceId`, inny build) to jedno `implementation` z tym samym
+`sourceId`. Aktualizacja, która niczego nie zmienia, nie emituje nic. Gdy aktywna implementacja
+znika, a inny kandydat jest właśnie wiązany lub sprawdzany, HAL czeka na jego wynik. Potem wysyła
+`implementation`, jeśli zastępca przejął plugin, albo `disconnected`, jeśli zastępstwa nie ma. W tym
+czasie wywołania pluginu mogą chwilowo kończyć się błędem `unavailable`.
 
 Rejestracja przy starcie serwisu nie emituje eventów — nie ma jeszcze klientów.
 

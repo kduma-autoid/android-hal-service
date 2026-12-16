@@ -32,7 +32,7 @@ class HalNotificationsTest {
 
     @Test fun `grant notification counts down, times out and can only review or deny`() {
         val deadline = System.currentTimeMillis() + 60_000
-        val n = HalNotifications.grantRequest(context, Intent(), GrantPreviewData.app, deadline)
+        val n = HalNotifications.grantRequest(context, Intent(), GrantPreviewData.app, deadline, requestId = 1L)
         assertEquals(listOf("Review", "Don't allow"), n.actions.map { it.title.toString() })
         assertEquals(deadline, n.`when`)
         assertTrue(n.extras.getBoolean("android.showChronometer"))

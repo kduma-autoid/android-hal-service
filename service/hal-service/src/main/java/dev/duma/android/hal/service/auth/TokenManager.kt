@@ -1,6 +1,8 @@
 package dev.duma.android.hal.service.auth
 
 import dev.duma.android.hal.transport.core.CallerContext
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import java.security.SecureRandom
 
 /**
@@ -8,7 +10,16 @@ import java.security.SecureRandom
  * revocation, and cleanup of expired tokens. Backed by Room via [TokenDao].
  * Thread-safe — Room handles concurrent access internally.
  */
-class TokenManager(private val dao: TokenDao) {
+class TokenManager(
+    private val dao: TokenDao,
+    /** Told about every revocation made through this manager; defaults to the process-wide hub. */
+    private val invalidations: TokenInvalidations = TokenInvalidations.shared
+) {
+
+    /** See [TokenInvalidations]; close the result to unregister. */
+    fun addInvalidationListener(listener: (token: String, reason: String) -> Unit): AutoCloseable =
+        invalidations.add(listener)
+
 
     private val secureRandom = SecureRandom()
 
@@ -55,6 +66,28 @@ class TokenManager(private val dao: TokenDao) {
         return entity
     }
 
+    /**
+     * "Find a valid grant, otherwise create one" as a single step. Without it two concurrent identical
+     * requests could both find nothing and both insert, leaving duplicate rows. The lock is per manager
+     * (the service has exactly one) and only guards token issuing, which is rare and quick.
+     *
+     * [duration] is used only when a token has to be created; an existing sufficient grant is returned as is.
+     */
+    suspend fun findOrCreateToken(
+        clientId: String,
+        permissions: List<String>,
+        grantedBy: String,
+        duration: String,
+        boundPackageName: String?,
+        boundCertHash: String?,
+        boundOrigin: String?
+    ): TokenEntity = issueLock.withLock {
+        findExistingToken(clientId, grantedBy, permissions, boundPackageName, boundCertHash, boundOrigin)
+            ?: createToken(clientId, permissions, grantedBy, duration, boundPackageName, boundCertHash, boundOrigin)
+    }
+
+    private val issueLock = Mutex()
+
     suspend fun validateToken(token: String, callerContext: CallerContext): TokenEntity? {
         val entity = dao.getByToken(token) ?: return null
 
@@ -79,10 +112,13 @@ class TokenManager(private val dao: TokenDao) {
 
     suspend fun revokeToken(token: String) {
         dao.deleteByToken(token)
+        invalidations.notify(token, TokenInvalidations.REASON_REVOKED)
     }
 
     suspend fun revokeAllForClient(clientId: String) {
-        dao.deleteByClientId(clientId)
+        // The deleted set comes from the same transaction as the delete, so exactly those are notified.
+        val tokens = dao.deleteAllOfClient(clientId)
+        tokens.forEach { invalidations.notify(it, TokenInvalidations.REASON_REVOKED) }
     }
 
     suspend fun findExistingToken(

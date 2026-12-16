@@ -15,7 +15,11 @@ class EventBus {
     data class EventEnvelope(
         val eventName: String,
         val jsonData: String,
-        val sourcePluginId: String
+        val sourcePluginId: String,
+        /** Component identity of the implementation that emitted it; null when unknown (see [emit]). */
+        val sourceId: String? = null,
+        /** Build of that implementation; 0 when unknown. */
+        val buildVersionCode: Long = 0L
     )
 
     data class PluginListener(
@@ -29,8 +33,18 @@ class EventBus {
 
     private val listeners = CopyOnWriteArrayList<PluginListener>()
 
-    fun emit(eventName: String, jsonData: String, sourcePluginId: String) {
-        val envelope = EventEnvelope(eventName, jsonData, sourcePluginId)
+    /**
+     * [sourceId] and [buildVersionCode] name the implementation that emitted the event (the active candidate of the
+     * emitting plugin when it was emitted), for transports that carry it (AIDL); the others ignore them.
+     */
+    fun emit(
+        eventName: String,
+        jsonData: String,
+        sourcePluginId: String,
+        sourceId: String? = null,
+        buildVersionCode: Long = 0L
+    ) {
+        val envelope = EventEnvelope(eventName, jsonData, sourcePluginId, sourceId, buildVersionCode)
 
         listeners.forEach { listener ->
             if (listener.listenerPluginId != sourcePluginId &&

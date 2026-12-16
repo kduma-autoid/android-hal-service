@@ -5,6 +5,7 @@ import androidx.room.Room
 import androidx.test.core.app.ApplicationProvider
 import dev.duma.android.hal.transport.core.CallerContext
 import kotlinx.coroutines.test.runTest
+import kotlinx.coroutines.async
 import org.junit.After
 import org.junit.Before
 import org.junit.Test
@@ -349,5 +350,118 @@ class TokenManagerTest {
             boundOrigin = null
         )
         assertNull(result)
+    }
+
+    // --- invalidation listeners (revocation must reach sessions that keep the token in memory) ---
+
+    private suspend fun mint(manager: TokenManager, clientId: String) = manager.createToken(
+        clientId = clientId, permissions = listOf("*"), grantedBy = "user", duration = "permanent",
+        boundPackageName = null, boundCertHash = null, boundOrigin = null
+    )
+
+    @Test
+    fun `revokeToken notifies listeners with token_revoked`() = runTest {
+        val hub = TokenInvalidations()
+        val m = TokenManager(db.tokenDao(), hub)
+        val seen = mutableListOf<Pair<String, String>>()
+        m.addInvalidationListener { t, r -> seen += t to r }
+        val token = mint(m, "app")
+
+        m.revokeToken(token.token)
+
+        assertEquals(listOf(token.token to "token_revoked"), seen)
+        assertNull(m.validateToken(token.token, CallerContext(transport = "aidl")))
+    }
+
+    @Test
+    fun `revokeAllForClient notifies once per deleted token and leaves other clients`() = runTest {
+        val hub = TokenInvalidations()
+        val m = TokenManager(db.tokenDao(), hub)
+        val seen = mutableListOf<String>()
+        m.addInvalidationListener { t, _ -> seen += t }
+        val a1 = mint(m, "a")
+        val a2 = mint(m, "a")
+        val b = mint(m, "b")
+
+        m.revokeAllForClient("a")
+
+        assertEquals(setOf(a1.token, a2.token), seen.toSet())
+        assertEquals(2, seen.size)
+        assertNotNull(m.validateToken(b.token, CallerContext(transport = "aidl")))
+    }
+
+    @Test
+    fun `closed and throwing listeners do not affect the others`() = runTest {
+        val hub = TokenInvalidations()
+        val m = TokenManager(db.tokenDao(), hub)
+        val seen = mutableListOf<String>()
+        m.addInvalidationListener { _, _ -> throw IllegalStateException("boom") }
+        val closed = m.addInvalidationListener { t, _ -> seen += "closed:$t" }
+        m.addInvalidationListener { t, _ -> seen += t }
+        closed.close()
+        val token = mint(m, "app")
+
+        m.revokeToken(token.token)
+
+        assertEquals(listOf(token.token), seen)
+    }
+
+    @Test
+    fun `dashboard revocation reaches the shared hub`() = runTest {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dao = TokenDatabase.get(context).tokenDao()
+        val entity = TokenManager(dao).createToken(
+            clientId = "app", permissions = listOf("*"), grantedBy = "user", duration = "permanent",
+            boundPackageName = null, boundCertHash = null, boundOrigin = null
+        )
+        val seen = mutableListOf<Pair<String, String>>()
+        val sub = TokenInvalidations.shared.add { t, r -> seen += t to r }
+        try {
+            val id = dao.getAll().single { it.token == entity.token }.id
+            dev.duma.android.hal.service.ui.access.AndroidAccessBackend(context).revoke(id)
+        } finally {
+            sub.close()
+        }
+        assertEquals(listOf(entity.token to "token_revoked"), seen)
+        assertNull(dao.getByToken(entity.token))
+    }
+
+    @Test
+    fun `deleteAllOfClient returns exactly the deleted tokens in one transaction`() = runTest {
+        val m = TokenManager(db.tokenDao(), TokenInvalidations())
+        val a1 = mint(m, "a")
+        val a2 = mint(m, "a")
+        val b = mint(m, "b")
+
+        val deleted = db.tokenDao().deleteAllOfClient("a")
+
+        assertEquals(setOf(a1.token, a2.token), deleted.toSet())
+        assertEquals(listOf(b.token), db.tokenDao().getAll().map { it.token })
+        assertTrue(db.tokenDao().deleteAllOfClient("a").isEmpty())
+    }
+
+    @Test
+    fun `concurrent findOrCreateToken for the same grant creates exactly one row`() = kotlinx.coroutines.runBlocking {
+        val m = TokenManager(db.tokenDao(), TokenInvalidations())
+        val tokens = (1..24).map {
+            async(kotlinx.coroutines.Dispatchers.Default) {
+                m.findOrCreateToken("app", listOf("printer"), "user", "day", "com.acme", "cert", null).token
+            }
+        }.map { it.await() }
+
+        assertEquals(1, tokens.toSet().size)
+        assertEquals(1, db.tokenDao().getAll().size)
+    }
+
+    @Test
+    fun `findOrCreateToken returns a sufficient existing grant and creates for another caller`() = runTest {
+        val m = TokenManager(db.tokenDao(), TokenInvalidations())
+        val wide = m.findOrCreateToken("app", listOf("*"), "user", "permanent", "com.acme", null, null)
+        val narrow = m.findOrCreateToken("app", listOf("printer"), "user", "day", "com.acme", null, null)
+        val other = m.findOrCreateToken("app", listOf("printer"), "user", "day", "com.other", null, null)
+
+        assertEquals(wide.token, narrow.token)
+        assertNotEquals(wide.token, other.token)
+        assertEquals(2, db.tokenDao().getAll().size)
     }
 }

@@ -126,6 +126,17 @@ Nasłuchuj eventy z INNYCH pluginów. Wspiera wildcardy:
 **Loop protection:** plugin NIE dostaje eventów które sam wyemitował.
 PluginContextImpl ma ownerPluginId — EventBus filtruje.
 
+### Kody błędów zarezerwowane dla HAL
+`unauthorized` (kod) i `CommandResult.ErrorType.UNAUTHORIZED` (typ) oznaczają dla klientów „HAL odrzucił token,
+zanim przekazał komendę pluginowi" — na ich widok SDK odnawia token i **wykonuje komendę ponownie**. Plugin nie
+może więc ich zwracać: komenda już się wykonała, a ponowienie powtórzyłoby jej skutek fizyczny. Jeśli plugin mimo to
+zwróci taki wynik, HAL (`PluginRegistry.executeOnPlugin`/`executeInterface`) i host pluginów osadzonych zamieniają go
+na `plugin_error` / `INTERNAL` z komunikatem `plugin returned 'unauthorized': <komunikat>` (pomocnik
+`CommandResult.asPluginResult()` w `hal-contract`). Do błędów uprawnień wewnątrz pluginu służy `forbidden`.
+Host zastrzega też kod `ownership_released` na wypadek utraty własności przed uruchomieniem komendy.
+Jeżeli plugin sam zwróci ten kod, również po wywołaniu zagnieżdżonym, HAL i host przekazują klientowi
+`plugin_error`. Klient nie ponowi wtedy operacji na innym urządzeniu.
+
 ### Ograniczenia
 - Out-of-process (AIDL) pluginy dostają `RemotePluginContext`: `execute`, capabilities,
   `setPluginAvailable` i `getBooleanSetting` idą przez `IPluginContext`; `emitEvent` / `onEvent` są no-op
@@ -172,6 +183,10 @@ interface IHardwarePlugin {
     String getSettingsJson();       // JSON List<PluginSetting>; starszy bundle → null = brak ustawień
     void onSettingChanged(String key, boolean value);
     String getKeyboardFilterRulesJson();  // dopisane na końcu; JSON List<KeyboardFilterRule>
+    String getMetadataJson();       // dopisane (kontrakt v2); JSON PluginMetadata
+    int getContractVersion();       // dopisane (kontrakt v2); PluginContract.CONTRACT_VERSION = 3
+    HalResponse executePayload(String method, in HalPayload params);  // dopisane (kontrakt v3)
+    int releaseForHandover(long timeoutMs);  // dopisane (kontrakt v3): 1 = zwolnione, 2 = timeout, 3 = błąd, 4 = odzyskanie, 0 = nieznane
 }
 ```
 
@@ -184,6 +199,8 @@ interface IPluginContext {
     // dopisane później; na starszym hal-service: no-op / null
     void setPluginAvailable(boolean available);
     String getSetting(String key);  // "true"/"false" albo null, gdy użytkownik nie zmieniał → default
+    // dopisane (kontrakt v3); starszy hal-service ignoruje nieznaną transakcję
+    void onInitialized(boolean success, String error);  // wynik jednego initialize, wiązany z jego generacją
 }
 ```
 
@@ -204,11 +221,178 @@ Opakowuje IHardwarePlugin (Binder) → HalPlugin:
 - getSettings() / onSettingChanged() — przez `getSettingsJson` / `onSettingChanged` (starszy bundle → brak ustawień)
 - getKeyboardFilterRules() parsuje getKeyboardFilterRulesJson(); stary bundle bez tej
   transakcji, `null` lub błędny JSON → pusta lista (rejestracja nie jest przerywana)
+- `buildInfo` czyta `getMetadataJson()` (`PluginMetadata.build`); stary bundle (wynik `null`, wyjątek
+  lub błędny JSON) → `null`. Odpowiedź jest cache'owana.
+- `contractVersion` czyta `getContractVersion()`; stary bundle → `0`, nigdy nie rzuca.
+- `releaseForHandover(timeoutMs)` implementuje `ConfirmedRelease`. Adapter rozpoznaje odpowiedzi
+  `RELEASED`, `TIMED_OUT`, `FAILED`, `RECLAIMED` oraz `UNSUPPORTED`. `DeadObjectException` oznacza
+  `GONE`. Pozostałe wyjątki wskazują na niepotwierdzone zwolnienie. `dispose()` adaptera jedynie
+  odłącza callback. [Zasady wyboru następcy](plugin-sources.md) opisują zachowanie po błędzie.
+- `initialize()` podaje bundle'owi `IPluginContext`, którego `onInitialized` adapter przekazuje do
+  `PluginContext` hosta, jeśli ten implementuje `InitializationObserver` (kontekst HAL tak robi; wyjątek
+  obserwatora jest połykany). Publiczny `PluginContext` pozostaje bez zmian.
+- `execute()` dla bundle z `contractVersion >= 3` zawsze idzie przez `executePayload` (nie tylko dla dużych
+  parametrów: rozmiaru *wyniku* nie znamy z góry, a wynik > ~1 MiB przekroczyłby bufor transakcji). Bundle
+  z kontraktem 0/2 dostaje dotychczasowe `execute(String, String)`.
 
 ## PluginServiceWrapper
 
 Opakowuje HalPlugin → IHardwarePlugin.Stub:
 Używany przez bundle APK (plugin-sunmi-*-bundle, plugin-msr605x-bundle, plugin-dymo-bundle). Żyje w hal-contract.
+
+Zarządzanie instancją pluginu jest delegowane do `PluginInstanceProvider` (hal-contract):
+
+| Tryb | Konstruktor | Kto zarządza pluginem |
+|---|---|---|
+| własny (standalone) | `PluginServiceWrapper(plugin, appContext)` — bez zmian dla bundle'i | wrapper: `initialize` na żądanie HAL (wątek główny), `dispose()` przy zniszczeniu Service |
+| hostowany (provider SDK) | `PluginServiceWrapper(HostedPluginInstance(access, pluginId), appContext)` | `EmbeddedPluginHost` aplikacji; HAL jest dzierżawcą `REMOTE` |
+
+`PluginInstanceProvider`: `plugin` (tylko metadane), `open(events)` (przy tworzeniu wrappera),
+`initialize(remoteContext)` (hak wołany po `initialize(IPluginContext)` od HAL), `execute`,
+`onSettingChanged`, `release()` (HAL odpiął się, wrapper może zostać zbindowany ponownie),
+`handOver(timeoutMs): Boolean` (kontrakt v3; domyślnie `true` = nie ma czego zwalniać) i `close()`
+(koniec wrappera).
+
+### Potwierdzone zwolnienie przy zmianie kopii (kontrakt v3)
+
+Zmiana implementacji nie może zainicjalizować następcy, dopóki poprzednia kopia nie oddała urządzenia
+(plan §5.4, §8). `dispose()` adaptera odłącza tylko callback, więc HAL woła na poprzedniej kopii
+`IHardwarePlugin.releaseForHandover(timeoutMs)` (poza wątkiem głównym i poza monitorem rejestru) i czeka na
+wynik. `PluginServiceWrapper.releaseForHandover` sprawdza wołającego (`callerPolicy`, jak każda transakcja),
+po czym woła `instance.handOver(timeoutMs)`. Zwraca `1` po zwolnieniu, `2` po przekroczeniu limitu,
+`3` przy błędzie i `4`, gdy host odzyskał instancję w trakcie zwalniania. HAL przeznacza domyślnie
+7 s na próbę, z czego 6,5 s dostaje provider.
+
+- **Standalone** blokuje nowe komendy, czeka na zakończenie rozpoczętych, a potem odłącza callback
+  i wywołuje `dispose()` na głównym wątku. Plugin powinien obsłużyć ponowienie po błędzie zwolnienia
+  oraz późniejszą inicjalizację po udanym zwolnieniu.
+- **Hostowany** zwalnia również lokalne dzierżawy. `releaseOwnershipAndAwait` kończy się sukcesem
+  dopiero po zakończeniu operacji i udanym `dispose()`. Przerwanie oczekiwania nie potwierdza zwolnienia.
+- Kontrakt < 3 (opublikowane 0.0.17) nie ma tej transakcji (odpowiada `0` = nieznane): HAL wtedy odpina taką
+  kopię (`unbindService`) **przed** inicjalizacją następcy. To tylko inicjuje zwolnienie, bez potwierdzenia.
+
+Tryb hostowany — cykl życia:
+1. `onBind` i **wszystkie** gettery metadanych (`getPluginId`, `getVersion`, `isSupported`,
+   `getDescriptorJson`, `getMetadataJson`, `getContractVersion`, …) nie biorą dzierżawy i nie
+   inicjalizują pluginu — rejestr kandydatów HAL tak właśnie inspekcjonuje kandydata i odpina przegranego.
+2. `initialize(IPluginContext)` (HAL wybrał tę implementację) od razu, na wątku Binder, tworzy dołączenie
+   (dzięki temu następne `execute` czeka na dzierżawę do 10 s zamiast dostać `unavailable`), a na wątku
+   głównym bierze dzierżawę `REMOTE`.
+   Jeśli plugin już działa (np. używa go UI aplikacji), nie jest inicjalizowany ponownie. Zdarzenia pluginu
+   trafiają do callbacków HAL, a zmiany dostępności (`setPluginAvailable`) do `IPluginContext` HAL.
+   Po tym, jak dzierżawa i obserwator są na miejscu, provider raportuje **raz na dołączenie**
+   `onInitialized(true, null)`; dołączenie zastąpione nowszym `initialize` milczy. Gdy dzierżawa się nie
+   udaje (`initialize()` pluginu rzuca → host zgłasza `init_failed`), provider wysyła
+   `onInitialized(false, powód)` **i dopiero potem** `setPluginAvailable(false)` (w tej kolejności, na jednym
+   wątku): HAL znający raport przechodzi na następną kopię i ignoruje drugie wywołanie, starszy HAL
+   ignoruje nieznaną transakcję i dostaje dotychczasowy sygnał dostępności. Wyjątek: kod `unavailable`
+   (plugin nieobsługiwany na urządzeniu) to „brak sprzętu” — tylko `setPluginAvailable(false)`, bez raportu
+   błędu.
+3. `onUnbind` (także gdy HAL umrze) → `release()`: zwalnia **tylko** dzierżawę `REMOTE` i obserwatora.
+   Dzierżawa `LOCAL` aplikacji utrzymuje instancję przy życiu; ostatnia zwolniona dzierżawa wywołuje `dispose`.
+4. Kolejny `initialize` po `release()` bierze świeżą dzierżawę. Dzierżawy są związane z generacją instancji:
+   po `releaseOwnership` stara dzierżawa `REMOTE` jest martwa; jeśli HAL mimo to woła `execute`, provider
+   bierze nową dzierżawę `REMOTE` (HAL wybrał tę kopię) zamiast zwracać `unavailable`.
+5. `onSettingChanged` od HAL trafia do `HostedPluginAccess.setBooleanSetting`: wartość jest zapisywana w
+   magazynie hosta (nie cofa się), a działający plugin jest powiadamiany na wątku głównym.
+6. Plugin SHARED nieobsługiwany na urządzeniu też się binduje (HAL czyta `isSupported() == false` i
+   listuje go jako nieobsługiwany); `initialize` kończy się wtedy `setPluginAvailable(false)` (bez raportu
+   błędu inicjalizacji).
+
+### Błąd inicjalizacji a brak sprzętu (kontrakt v3)
+
+`initialize(IPluginContext)` jest asynchroniczne (hostowany SHARED i bundle inicjalizują się na własnym
+wątku głównym), więc HAL nie widzi wyjątku pluginu. Dlatego wynik niesie osobna transakcja
+`IPluginContext.onInitialized(success, error)`. Zasada dla autora pluginu:
+
+- `initialize()` **rzuca** wyjątek → *błąd startu*. HAL oznacza kandydata `FAILED`
+  (`lastError = "initialization failed: <powód>"`, `bundleStates`: `Failed(StartFailed)`) i wybiera
+  następną kopię (plan §5.5), dokładnie jak przy wyjątku synchronicznym. Standalone `PluginServiceWrapper`
+  łapie `Throwable` z `initialize()` pluginu, raportuje błąd i nie wywraca wątku głównego bundla.
+- Brak sprzętu → plugin wywołuje `setPluginAvailable(false)` i **wraca normalnie**. To ukrywa logiczny
+  plugin i nie przełącza kopii (starsza wersja nie aktywuje się z powodu braku urządzenia).
+
+Po stronie HAL (`PluginContextImpl` → `PluginRegistry.onInitializationResult`) raport jest związany z
+instancją i generacją `initialize`: przy porażce HAL najpierw, synchronicznie, unieważnia token
+inicjalizacji (spóźnione `setPluginAvailable(false)` od tego kontekstu jest odrzucane, więc nie ma migotania
+`availability`), a potem na wątku głównym woła istniejące `onInitializationFailed`. Raport z wypartej
+generacji, spóźniony albo zdublowany jest ignorowany; sukces jest tylko logowany. Kandydat z kontraktem < 3
+nie raportuje i liczy się jako zainicjalizowany, gdy `IHardwarePlugin.initialize` wróci. **Brak raportu nie
+jest błędem** (nie ma timeoutu przełączającego kopię): wolny `initialize` nie może wprowadzić drugiej kopii
+na sprzęt. Spóźniony raport porażki jest honorowany, dopóki generacja jest bieżąca.
+
+Konsekwencje: `FAILED` jest *lepki* — trwa do zmiany pakietu (instalacja, aktualizacja, włączenie) albo
+ponowienia przez wybór kandydata w preferencjach, więc przejściowy błąd startu (np. brak uprawnienia)
+nie goi się sam. Klienci mogą na chwilę zobaczyć `implementation(nowa kopia)`, a po przełączeniu
+`implementation(starsza kopia)` — to oczekiwane, opisane w [`plugin-sources.md`](plugin-sources.md).
+
+### Kontrola wołającego (`callerPolicy`)
+
+`PluginServiceWrapper.callerPolicy: CallerPolicy?` (domyślnie `null` = bez kontroli, jak dotychczas w
+bundle'ach). Gdy ustawiona, **każda** transakcja `IHardwarePlugin` jest sprawdzana przez
+`CallerPolicy.isAllowed(Binder.getCallingUid())`; odmowa → `SecurityException` bez dotykania pluginu.
+Provider SDK włącza ją zawsze (własny uid + HAL, zob. [`embedded-plugins.md`](embedded-plugins.md)).
+Autor bundla może się zdecydować od razu po utworzeniu wrappera:
+
+```kotlin
+val wrapper = PluginServiceWrapper(plugin, applicationContext)
+wrapper.callerPolicy = PackageCallerPolicy(this, listOf(PackageCallerPolicy.HAL_SERVICE_PACKAGE))
+```
+(na API 30+ potrzebne `<queries><package android:name="dev.duma.android.hal.service"/></queries>`).
+`PackageCallerPolicy` akceptuje własny uid i uid podanych pakietów; uid rozwiązuje leniwie i odświeża
+przy nieznanym wołającym (maks. co 2 s).
+
+### Duże dane (kontrakt v3, `executePayload`)
+
+`HalResponse executePayload(String method, in HalPayload params)` — `HalPayload`/`HalResponse` z
+`:clients:android:hal-client-contract` (inline do 64 KiB, powyżej strumień przez pipe; zasady FD jak w
+[`protocol-aidl.md`](protocol-aidl.md)). Wrapper czyta parametry z limitem `DEFAULT_MAX_PAYLOAD_BYTES`
+(32 MiB) i zawsze zamyka przychodzący `HalPayload`; błąd odczytu → `protocol_error`, za duży →
+`payload_too_large` (odpowiedź, nie wyjątek). Wynik > 64 KiB wraca jako strumień. `null` w `params` = `{}`.
+Wynik `CommandResult.Failure` mapuje się na `HalResponse.failure(code, message, type.name)`.
+
+## Metadane wydania (build info)
+
+Każda biblioteka Android w `:plugins:` i `:clients:android:` dostaje przy budowaniu AAR wygenerowaną
+klasę Java `<namespace>.HalBuildInfo` (generuje ją skrypt główny `build.gradle.kts`):
+
+```java
+public final class HalBuildInfo {
+    public static final long VERSION_CODE;     // projectVersionCode
+    public static final String VERSION_NAME;   // projectVersion
+    public static final String ARTIFACT;       // nazwa projektu Gradle
+}
+```
+
+Wersja jest „wpieczona" w bibliotekę — aplikacja, która ją osadza, zachowuje oryginalną wersję AAR;
+wersja aplikacji nie wpływa na ranking implementacji.
+
+- `PluginBuildInfo(versionCode, versionName?, artifact?)` (hal-contract). `PluginBuildInfo.lookup(klasa)`
+  szuka `HalBuildInfo` w pakiecie klasy, potem w pakietach nadrzędnych (od najbardziej szczegółowego,
+  do minimum 2 segmentów), czyta pola refleksją, cache'uje wynik (także brak) i nigdy nie rzuca.
+  Dlatego klasy pluginu muszą leżeć w pakiecie (lub podpakiecie) `namespace` swojej biblioteki.
+- `HalPlugin.buildInfo` — domyślnie `PluginBuildInfo.lookup(javaClass)`; `null` dla pluginów bez metadanych.
+- `PluginMetadata(pluginId, version, build?)` z `toJson()` / `fromJson()` (tolerancyjny: nieznane klucze
+  ignorowane, błędny JSON → `null`):
+  `{"pluginId":"…","version":1,"build":{"versionCode":20,"versionName":"0.0.17"}}` (`artifact` opcjonalny).
+- Reguła `-keep class **.HalBuildInfo { *; }` jest w `consumer-rules.pro` hal-contract.
+- Starsze pluginy bez metadanych porównujemy według `HalPlugin.version`; implementacje z metadanymi mają
+  pierwszeństwo przed starszym formatem (zob. [`plugin-sources.md`](plugin-sources.md)).
+
+### Nowe transakcje AIDL (kontrakt v2)
+
+Dopisane na końcu `IHardwarePlugin` (kolejność = kody transakcji, nie zmieniać):
+- `getMetadataJson()` — `PluginMetadata` opakowanego pluginu (z `build`, jeśli dostępne).
+- `getContractVersion()` — `PluginContract.CONTRACT_VERSION` (obecnie `3`). Bundle zbudowany wcześniej
+  nie zna tych transakcji: odpowiedź jest pusta (`null` / `0`) albo wyjątek — host traktuje to jako
+  „brak metadanych" i „kontrakt 0".
+
+Wersje kontraktu: `1` — transakcje do `getKeyboardFilterRulesJson`; `2` — `getMetadataJson`,
+`getContractVersion`; `3` — `executePayload`, `IPluginContext.onInitialized` i `IHardwarePlugin.releaseForHandover` (wersja 3 jest jeszcze
+niewydana: jej nowe członki są dopisywane bez podnoszenia numeru; opublikowane paczki 0.0.17 zgłaszają `0`).
+Nowy bundle działa ze starym HAL (stary HAL woła
+`execute(String, String)`, które wrapper nadal implementuje), a stary bundle z nowym HAL (kontrakt < 3 →
+`execute(String, String)`).
 
 ## EventBus
 
@@ -254,15 +438,15 @@ onEvent → eventBus.addPluginListener(listenerPluginId = ownerPluginId)
 - findForMethod(method) → mapuje prefix na capability → plugin
 - allCapabilities(), getAllDescriptors()
 - Kolejność: vendor-specific → generic → external → initializeAll()
-- Konflikt `pluginId`: external wygrywa z built-in (wyparty built-in czeka w rezerwie i wraca, gdy
-  external się rozłączy); między dwoma tego samego źródła wygrywa wyższa `version`, przy równej —
-  pierwszy zarejestrowany.
-- Rezerwa nie zależy od kolejności: built-in, który przyjdzie **po** externalu o tym samym id, też
-  do niej trafia (nie jest inicjalizowany, dopóki nie wróci), a jego kontrakty od razu działają jak
-  kontrakty built-ina — stan końcowy jest ten sam, co przy built-inie zarejestrowanym pierwszy. Na
-  jeden slot czeka jeden built-in; kolejny o tym samym id jest pomijany.
-- Built-in zastąpiony nowszym built-inem nie trafia do rezerwy — nie czeka na żaden external, więc
-  jest zwalniany i znika razem ze swoimi kontraktami.
+- Konflikt `pluginId`: każdy plugin ma *slot* z wieloma kandydatami (implementacjami); aktywny jest jeden,
+  wybierany deterministycznie (preferencja użytkownika, najnowsze wydanie biblioteki, potem `BUILT_IN` >
+  `EXTERNAL` > `APP_EMBEDDED`, na końcu `sourceId`). Wybór nie zależy od kolejności rejestracji ani
+  zakończenia bindowania. Pełny opis: [`plugin-sources.md`](plugin-sources.md).
+- Wbudowany plugin wyparty przez implementację spoza HAL czeka w rezerwie i **trzyma swoje kontrakty**
+  (interfejsy zdefiniowane przez built-in pozostają nieredefiniowalne z zewnątrz, także dla
+  `APP_EMBEDDED`). Wyparty przez innego built-ina nie czeka — jest zwalniany razem z kontraktami.
+- Pominięty (nieaktywny) kandydat nie jest trzymany jako uruchomiona usługa: bundle jest bindowany do
+  odczytu metadanych, a przegrany — odpinany.
 - Rozłączenie (`onServiceDisconnected`) zdejmuje plugin po **instancji**, nie po `pluginId`: plugin,
   który przegrał konflikt, nie zdejmuje zwycięzcy. Nic przy tym nie woła pluginu — binder już nie
   żyje i każde wywołanie `AidlPluginAdapter` rzuciłoby `DeadObjectException`.

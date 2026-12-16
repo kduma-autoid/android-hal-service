@@ -1,0 +1,32 @@
+{
+  "methods": [
+    "createClient", "closeClient", "connect", "disconnect", "getConnectionState", "requestToken",
+    "setToken", "execute", "cancel", "subscribe", "unsubscribe", "authRequirement"
+  ],
+  "events": {
+    "event": "halEvent",
+    "connectionState": "halConnectionState",
+    "authState": "halAuthState",
+    "sessionInvalidated": "halSessionInvalidated",
+    "subscriptionState": "halSubscriptionState"
+  },
+  "payloads": {
+    "halEvent": { "required": ["clientId", "event", "data"], "optional": ["source"] },
+    "halConnectionState": { "required": ["clientId", "state"], "optional": ["reason", "error"] },
+    "halAuthState": { "required": ["clientId", "state"], "optional": ["token"] },
+    "halSessionInvalidated": { "required": ["clientId"], "optional": ["reason"] },
+    "halSubscriptionState": { "required": ["clientId", "pattern", "remote"], "optional": ["error"] }
+  },
+  "values": {
+    "connectionStates": ["disconnected", "connecting", "connected", "reconnecting", "unavailable"],
+    "authStates": ["unauthenticated", "authenticated", "rejected"],
+    "remoteSubscriptionStates": ["pending", "active", "denied", "unavailable"],
+    "authRequirements": ["none", "partial", "required"]
+  },
+  "objects": {
+    "createClientOptions": ["clientId", "commandTimeoutMs", "tokenTimeoutMs"],
+    "tokenRequest": ["clientId", "serviceKey", "requestedPermissions"],
+    "tokenResult": ["token", "permissions", "expiresAt"],
+    "executeResult": ["result", "provider", "sourceId", "local"]
+  }
+}

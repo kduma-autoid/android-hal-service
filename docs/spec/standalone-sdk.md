@@ -1,207 +1,63 @@
-# Standalone & SDK — bezpośrednie użycie pluginów bez HAL Service
+# Standalone — pluginy bez HAL Service
 
-**Status: PRZYSZŁA IMPLEMENTACJA — nie implementuj w obecnych etapach.**
+Użycie pluginów HAL bezpośrednio w aplikacji końcowej, bez HAL Service, jest **zaimplementowane**:
+zapewnia je host pluginów osadzonych (`hal-client-embedded`) oraz `HalClient` w trybie
+`HalMode.LOCAL_ONLY`. Dawny projekt (`StandalonePluginContext`, osobne „typed SDK” dla trybów standalone
+i remote) został zastąpiony tym rozwiązaniem i nie jest rozwijany.
 
-## Cel
+W trybie lokalnym:
 
-Umożliwić użycie vendor-specific plugin libs (np. plugin-sunmi-printer-lib)
-bezpośrednio w aplikacji końcowej, bez HAL Service. Dla prostych apek
-na jednym typie urządzenia, gdzie narzut service jest niepotrzebny.
+- plugin działa w procesie aplikacji; HAL Service nigdy nie jest bindowany (`connectionState` =
+  `UNAVAILABLE`), a polecenia i zdarzenia nie wymagają tokenu;
+- ten sam plugin (ta sama klasa `HalPlugin`) działa w trybie hybrydowym i zdalnym — zmienia się tylko
+  `HalMode`, nie kod wywołujący;
+- `PluginContext` pluginu dostarcza host (zob. [`embedded-plugins.md`](embedded-plugins.md)).
 
-## Warstwa 1: StandalonePluginContext (w hal-contract)
+## Minimalny przykład
 
-Minimalna implementacja PluginContext pozwalająca zainicjalizować plugin
-poza HAL Service. Vendor-specific pluginy nie używają PluginContext
-(nie delegują do innych pluginów), ale interfejs HalPlugin wymaga
-initialize(PluginContext) — potrzebny jest stub.
-
-```kotlin
-class StandalonePluginContext(
-    override val applicationContext: Context
-) : PluginContext {
-    // Lokalne callbacki na eventy (zastępuje EventBus)
-    private val eventCallbacks = mutableListOf<(String, String) -> Unit>()
-
-    override suspend fun execute(method: String, params: String): String {
-        throw UnsupportedOperationException(
-            "Inter-plugin calls not available in standalone mode"
-        )
-    }
-
-    override fun getAvailableCapabilities() = emptyList<String>()
-    override fun hasCapability(cap: String) = false
-
-    override fun emitEvent(name: String, data: String) {
-        eventCallbacks.forEach { it(name, data) }
-    }
-
-    override fun onEvent(pattern: String, callback: (String, String) -> Unit) {
-        eventCallbacks.add(callback)  // Uproszczone — brak wildcard matching
-    }
-
-    /** Rejestruj listener na eventy (uproszczone API dla standalone) */
-    fun addEventListener(callback: (eventName: String, jsonData: String) -> Unit) {
-        eventCallbacks.add(callback)
-    }
-}
-```
-
-### Użycie
+Zależności: `hal-client`, `hal-client-embedded` i artefakt pluginu
+([`android-client-sdk.md`](android-client-sdk.md#współrzędne-i-instalacja)).
 
 ```kotlin
-// W aplikacji końcowej — zero HAL Service, zero konfiguracji
-val printer = SunmiPrinterPlugin(context)
-printer.initialize(StandalonePluginContext(context))
-
-val result = printer.execute("sunmi.printer.print", """{"template":"receipt"}""")
-// → {"jobId":"job_123","status":"queued"}
-
-// Eventy (skaner)
-val scanner = SunmiScannerPlugin(context)
-val standaloneCtx = StandalonePluginContext(context)
-standaloneCtx.addEventListener { event, data ->
-    // event = "sunmi.scanner.barcode", data = {"data":"590..."}
-}
-scanner.initialize(standaloneCtx)
-scanner.execute("sunmi.scanner.trigger", "{}")
-```
-
-### Ograniczenia trybu standalone
-
-- Brak inter-plugin communication (execute() rzuca UnsupportedOperationException)
-- Brak warstwy interfejsów (routing `executeInterface` wymaga pełnego PluginRegistry)
-- Brak autoryzacji — aplikacja ma bezpośredni dostęp
-- Brak wildcard matching w onEvent (uproszczona implementacja)
-- Jedno urządzenie / jeden vendor na raz
-
-## Warstwa 2: Typed SDK (osobne moduły AAR)
-
-Typowana fasada nad JSON-owym API pluginu. Działa w dwóch trybach:
-bezpośrednio z pluginem (standalone) LUB przez HAL Service (remote).
-
-### Moduły
-
-```
-sunmi-printer-sdk/          ← typed API dla drukarki Sunmi
-  depends on: plugin-sunmi-printer-lib, hal-contract
-  optional: hal-client (dla trybu remote)
-
-sunmi-scanner-sdk/          ← typed API dla skanera Sunmi
-  depends on: plugin-sunmi-scanner-lib, hal-contract
-  optional: hal-client
-```
-
-### Interfejs (wspólny dla obu trybów)
-
-```kotlin
-// sunmi-printer-sdk
-
-data class PrintResult(val jobId: String, val status: String)
-data class PrinterStatus(val status: String, val paperLevel: String)
-
-interface PrinterApi {
-    suspend fun print(template: String, data: Map<String, Any> = emptyMap()): PrintResult
-    suspend fun getStatus(): PrinterStatus
-    fun onStateChanged(callback: (PrinterStatus) -> Unit)
-}
-```
-
-### Implementacja standalone (bezpośrednia)
-
-```kotlin
-class StandaloneSunmiPrinter(context: Context) : PrinterApi {
-    private val plugin = SunmiPrinterPlugin(context).also {
-        it.initialize(StandalonePluginContext(context))
-    }
-
-    override suspend fun print(template: String, data: Map<String, Any>): PrintResult {
-        val params = buildJsonObject { put("template", template) }.toString()
-        val json = plugin.execute("sunmi.printer.print", params)
-        return Json.decodeFromString<PrintResult>(json)
-    }
-
-    override suspend fun getStatus(): PrinterStatus {
-        val json = plugin.execute("sunmi.printer.status", "{}")
-        return Json.decodeFromString<PrinterStatus>(json)
-    }
-
-    override fun onStateChanged(callback: (PrinterStatus) -> Unit) {
-        // Rejestruj listener na plugin event callback
-    }
-}
-```
-
-### Implementacja remote (przez HAL Service)
-
-```kotlin
-class RemotePrinter(private val hal: HalClient) : PrinterApi {
-    override suspend fun print(template: String, data: Map<String, Any>): PrintResult {
-        // Używa generic "printer.print" — HAL Service routuje do właściwego vendora
-        val json = hal.execute("printer.print", buildParams(template, data))
-        return Json.decodeFromString<PrintResult>(json)
-    }
-
-    override suspend fun getStatus(): PrinterStatus {
-        val json = hal.execute("printer.status", "{}")
-        return Json.decodeFromString<PrinterStatus>(json)
-    }
-
-    override fun onStateChanged(callback: (PrinterStatus) -> Unit) {
-        hal.subscribe(listOf("printer.stateChanged"))
-        hal.on("printer.stateChanged") { data ->
-            callback(Json.decodeFromString<PrinterStatus>(data))
+class MyApp : Application() {
+    override fun onCreate() {
+        super.onCreate()
+        // Musi być tutaj, przed zbudowaniem klienta: klient odczytuje host raz, w build().
+        HalEmbeddedPlugins.install(this) {
+            register(factory = { DemoAlphaPlugin() })        // PRIVATE (domyślnie)
         }
     }
 }
+
+// W aktywności / ViewModelu:
+val client = HalClient.builder(context)
+    .clientId("my-app")
+    .mode(HalMode.LOCAL_ONLY)
+    .build()
+
+val result = client.execute("demo.echo", """{"text":"hi"}""")
+check(result.executedLocally)                 // bez HAL Service, bez tokenu
+
+client.events("demo.*").collect { ev -> println("${ev.name}: ${ev.data}") }
+client.close()
 ```
 
-### Użycie w aplikacji
+`build()` w `LOCAL_ONLY` bez zainstalowanego hosta rzuca `IllegalStateException`. Tryb `AUTO` z tym samym
+hostem pozwala dodatkowo korzystać z HAL Service, gdy jest zainstalowany (routing hybrydowy), a w razie
+jego braku pracuje lokalnie.
 
-```kotlin
-// Prosta apka na Sunmi — bezpośrednio, bez HAL Service
-val printer: PrinterApi = StandaloneSunmiPrinter(context)
-val result = printer.print("receipt")
-println(result.jobId)  // Typowane!
+## Ograniczenia
 
-// Duża apka multi-device — przez HAL Service
-val hal = HalClient("ws://localhost:8400").also {
-    it.requestToken(serviceKey = "eyJ...", clientId = "pos-app")
-    it.connectWs()
-}
-val printer: PrinterApi = RemotePrinter(hal)
-val result = printer.print("receipt")  // Ten sam interfejs!
+- Plugin korzysta z własnych uprawnień Androida aplikacji (USB, kamera itd.) — HAL Service ich nie
+  pośredniczy. Tylko jeden proces naraz powinien trzymać dany sprzęt; przy `SHARED` dba o to
+  koordynacja własności ([`android-client-sdk.md`](android-client-sdk.md#routing-hybrydowy)).
+- `HalClient.getDescribe()` i `getStatus()` odpowiadają z katalogu lokalnego (`"mode":"offline"` w
+  trybie hybrydowym; w `LOCAL_ONLY` bez `remoteError`).
+- Wywołania między pluginami (`PluginContext.execute` / `executeInterface`) działają w obrębie pluginów
+  zarejestrowanych w hoście aplikacji; pluginów spoza aplikacji w trybie `LOCAL_ONLY` nie ma.
 
-// Migracja: zmiana jednej linii, reszta kodu bez zmian
-```
+## Powiązane
 
-### Hierarchia SDK
-
-```
-PrinterApi (interface)
-├── StandaloneSunmiPrinter     ← bezpośrednio z pluginem
-├── StandaloneZebraPrinter     ← bezpośrednio z pluginem Zebra
-└── RemotePrinter              ← przez HAL Service (vendor-agnostic)
-```
-
-RemotePrinter używa generic "printer.print" — nie wie o vendorze.
-Standalone* wie o vendorze — używa "sunmi.printer.print" bezpośrednio.
-
-## Scenariusze użycia
-
-| Scenariusz | Warstwa | Moduły w build.gradle |
-|------------|---------|----------------------|
-| Prosta apka Sunmi, bez HAL | Plugin lib + StandalonePluginContext | plugin-sunmi-printer-lib |
-| Prosta apka Sunmi, typed | SDK standalone | sunmi-printer-sdk |
-| Multi-device z HAL Service | SDK remote | sunmi-printer-sdk + hal-client |
-| Debug / prototyp | Plugin lib bezpośrednio | plugin-sunmi-printer-lib |
-
-## Kolejność implementacji (przyszła)
-
-1. StandalonePluginContext w hal-contract (mała zmiana, warto zrobić wcześnie)
-2. SDK per vendor-capability gdy API pluginów się ustabilizuje
-3. RemotePrinter/RemoteScanner gdy hal-client (JS/Kotlin) będzie gotowy
-
-## Wpływ na istniejącą architekturę
-
-Żaden. StandalonePluginContext to dodatkowa klasa w hal-contract.
-SDK to osobne moduły AAR. Nic nie zmienia w HAL Service ani pluginach.
+- [`embedded-plugins.md`](embedded-plugins.md) — ekspozycja `PRIVATE` / `SHARED`, usługa providera, manifest.
+- [`android-client-sdk.md`](android-client-sdk.md) — pełne API klienta, tryby, błędy.
+- [`plugin-creation-guide.md`](plugin-creation-guide.md) — jak napisać plugin.

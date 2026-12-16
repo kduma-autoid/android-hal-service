@@ -1,0 +1,61 @@
+{
+  "name": "@kduma-autoid/hal-client-expo",
+  "version": "0.0.17",
+  "description": "HAL client for Expo: native bridge module (Android), web fallback and config plugin for embedded plugins.",
+  "main": "./dist/index.js",
+  "module": "./dist/index.mjs",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.mts",
+        "default": "./dist/index.mjs"
+      },
+      "require": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      }
+    },
+    "./app.plugin.js": "./app.plugin.js",
+    "./package.json": "./package.json"
+  },
+  "files": [
+    "dist",
+    "plugin/dist",
+    "app.plugin.js",
+    "android/build.gradle",
+    "android/src/main",
+    "expo-module.config.json",
+    "README.md"
+  ],
+  "keywords": [
+    "expo",
+    "react-native",
+    "hal",
+    "android",
+    "expo-module"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "clean": "rm -rf dist plugin/dist",
+    "test": "vitest run",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@kduma-autoid/hal-client": "workspace:*",
+    "@kduma-autoid/hal-client-common": "workspace:*",
+    "@kduma-autoid/hal-client-native-config": "workspace:*",
+    "@kduma-autoid/hal-client-transport-http": "workspace:*",
+    "@kduma-autoid/hal-client-transport-native": "workspace:*",
+    "@kduma-autoid/hal-client-transport-ws": "workspace:*"
+  },
+  "peerDependencies": {
+    "expo": ">=58.0.0",
+    "react-native": "*"
+  },
+  "devDependencies": {
+    "@kduma-autoid/hal-client-plugin-scale-facade": "workspace:*",
+    "@types/node": "^26.6.6",
+    "expo": "~58.1.3"
+  }
+}

@@ -1,0 +1,59 @@
+package dev.duma.android.hal.client.embedded
+
+import android.content.Context
+import dev.duma.android.hal.contract.CommandResult
+import dev.duma.android.hal.contract.PluginContext
+
+/**
+ * [PluginContext] of one plugin for one initialize generation. Once the plugin is disposed (or re-initialized
+ * with a newer generation) every mutating call becomes a no-op and execute calls fail with `unavailable`, so a
+ * plugin that kept a stale context around cannot affect the replacement instance.
+ */
+internal class EmbeddedPluginContext(
+    private val host: EmbeddedPluginHost,
+    private val entry: HostedEntry,
+    private val generation: Long,
+) : PluginContext {
+
+    override val applicationContext: Context get() = host.appContext
+
+    private fun isCurrent() = entry.activeGeneration == generation
+
+    override suspend fun execute(method: String, params: String): CommandResult {
+        if (!isCurrent()) return stale()
+        return host.dispatch(method, params, null, CallerRef(entry, generation)).result
+    }
+
+    override suspend fun executeInterface(
+        interfaceId: String,
+        providerPluginId: String?,
+        method: String,
+        params: String,
+    ): CommandResult {
+        if (!isCurrent()) return stale()
+        // Same path as execute(): the interface is implied by the method, but a caller naming an interface the
+        // method does not belong to is a caller error, as it would be to HAL.
+        val owner = host.interfaceOfMethod(method)
+        if (owner != null && owner != interfaceId) {
+            return CommandResult.badRequest("Method '$method' belongs to interface '$owner', not '$interfaceId'")
+        }
+        return host.dispatchInterface(interfaceId, providerPluginId, method, params, CallerRef(entry, generation)).result
+    }
+
+    override fun getAvailableCapabilities(): List<String> = host.availableCapabilities()
+
+    override fun hasCapability(capability: String): Boolean = capability in host.availableCapabilities()
+
+    override fun emitEvent(eventName: String, jsonData: String) = host.emitEvent(entry, generation, eventName, jsonData)
+
+    override fun onEvent(pattern: String, callback: (eventName: String, jsonData: String) -> Unit) =
+        host.addListener(entry, generation, pattern, callback)
+
+    override fun setPluginAvailable(available: Boolean) = host.setAvailabilityFrom(entry, generation, available)
+
+    override fun getBooleanSetting(key: String, default: Boolean): Boolean = host.booleanSetting(entry.pluginId, key, default)
+
+    override fun getInterfaceProviders(interfaceId: String): List<String> = host.interfaceProviderIds(interfaceId)
+
+    private fun stale() = CommandResult.unavailable("Plugin context of '${entry.pluginId}' is no longer active")
+}

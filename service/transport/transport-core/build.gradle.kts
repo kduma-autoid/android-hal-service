@@ -17,6 +17,10 @@ android {
         consumerProguardFiles("consumer-rules.pro")
     }
 
+    testOptions {
+        unitTests.isIncludeAndroidResources = true
+    }
+
     buildTypes {
         release {
             isMinifyEnabled = false
@@ -35,5 +39,12 @@ android {
 dependencies {
     api(project(":service:hal-contract"))
     implementation(libs.kotlinx.coroutines.core)
+    api(libs.kotlinx.serialization.json)
+    // @RequiresApi: lint then checks that every caller of an API-28-only helper guards it with SDK_INT.
+    implementation(libs.androidx.annotation)
+
     testImplementation(libs.junit)
+    testImplementation(libs.mockk)
+    testImplementation(libs.robolectric)
+    testImplementation(libs.androidx.test.core)
 }

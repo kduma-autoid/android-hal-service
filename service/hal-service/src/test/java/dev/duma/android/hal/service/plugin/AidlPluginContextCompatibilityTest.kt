@@ -48,6 +48,11 @@ class AidlPluginContextCompatibilityTest {
         override fun getSettingsJson() = "[]"
         override fun onSettingChanged(key: String, value: Boolean) = Unit
         override fun getKeyboardFilterRulesJson() = "[]"
+        override fun getMetadataJson(): String? = null
+        override fun getContractVersion() = 0
+        override fun releaseForHandover(timeoutMs: Long): Int = 0
+        override fun executePayload(method: String, params: dev.duma.android.hal.client.contract.HalPayload?): dev.duma.android.hal.client.contract.HalResponse =
+            throw UnsupportedOperationException("contract 0 bundle has no executePayload")
     }
 
     @Test
@@ -151,10 +156,14 @@ class AidlPluginContextCompatibilityTest {
         assertEquals(listOf("legacy.capability"), remote.getAvailableCapabilities())
         assertTrue(remote.hasCapability("test.ping"))
         remote.setPluginAvailable(true)
+        // The initialization report is appended after setPluginAvailable/getSetting: an old HAL does not know
+        // it, and the provider must go on to deliver setPluginAvailable(false) the way it always did.
+        remote.reportInitialized(false, "cannot open the device")
+        remote.setPluginAvailable(false)
 
-        // Generated AIDL transaction ids are allocated in declaration order. The new method is
+        // Generated AIDL transaction ids are allocated in declaration order. The new methods are
         // last, preserving execute/getAvailableCapabilities/hasCapability for old peers.
-        assertEquals(listOf(1, 2, 3, 4), oldBinder.transactionCodes)
+        assertEquals(listOf(1, 2, 3, 4, 6, 4), oldBinder.transactionCodes)
     }
 
     @Test
@@ -165,6 +174,7 @@ class AidlPluginContextCompatibilityTest {
             override fun hasCapability(capability: String) = throw RemoteException("dead")
             override fun setPluginAvailable(available: Boolean): Unit = throw RemoteException("dead")
             override fun getSetting(key: String): String? = throw RemoteException("dead")
+            override fun onInitialized(success: Boolean, error: String?): Unit = throw RemoteException("dead")
         }
         val remote = RemotePluginContext(deadHost, ApplicationProvider.getApplicationContext())
         remote.setPluginAvailable(true)

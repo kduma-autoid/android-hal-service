@@ -116,6 +116,8 @@ androidComponents {
 dependencies {
     // Project modules - core
     implementation(project(":service:hal-contract"))
+    // Candidate selection and provider ordering shared with the client SDK (plan sections 5 and 6).
+    implementation(project(":shared:hal-routing-core"))
     implementation(project(":service:transport:transport-core"))
     implementation(project(":service:transport:transport-ktor-core"))
 
@@ -227,6 +229,12 @@ dependencies {
     implementation(libs.nimbus.jose.jwt)
 
     // Test
+    // Smoke test: a real hosted PluginServiceWrapper from the provider SDK served as an APP_EMBEDDED candidate.
+    testImplementation(project(":clients:android:hal-client-provider"))
+    // End-to-end scenario (plan 18.4, src/test/.../e2e): the public client SDK and the demo plugins run in-process against
+    // HAL's own graph. The demo library is `developmentImplementation` only, so the stable test variants need it here.
+    testImplementation(project(":clients:android:hal-client"))
+    testImplementation(project(":plugins:generic:plugin-generic-demo-lib"))
     testImplementation(libs.junit)
     testImplementation(libs.junit.jupiter)
     testImplementation(libs.kotlinx.coroutines.test)

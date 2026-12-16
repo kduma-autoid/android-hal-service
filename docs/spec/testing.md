@@ -3,7 +3,7 @@
 ## Podejście
 
 Testy wplecione w etapy implementacji. Testujemy to, co jest trudne do
-zdebugowania ręcznie. Nie testujemy UI, Manifest, lifecycle serwera, AIDL binding.
+zdebugowania ręcznie. Nie testujemy UI, Manifest, lifecycle serwera ani AIDL na prawdziwym Binderze.
 
 Framework: JUnit 5 + kotlinx-coroutines-test + Mockk (lub Mockito-Kotlin).
 Testy lokalne (JVM), nie instrumentalne (Android) — szybsze, nie wymagają emulatora.
@@ -462,12 +462,74 @@ Providerzy sprzetowi (Sunmi) sa weryfikowani przez CI (oba flavory); test rejest
 o tym samym `pluginId` sprawdza binding i routing bez realnego SDK. Eventy interfejsu (`barcodeScanner.onScan`
 z `source`) i subskrypcje `@source` -- patrz sekcja transportow/EventBus.
 
+## Etap 6: SDK klienta, kontrakty i testy end-to-end
+
+Moduły `clients/android/*` i `shared/hal-routing-core` mają własne testy; dochodzą do nich fixture'y
+współdzielone z TypeScriptem i zestaw end-to-end po stronie usługi. Zachowują tę samą zasadę: JVM, bez
+emulatora, JUnit 5 + kotlin.test + mockk + `kotlinx-coroutines-test`.
+
+### Testy jednostkowe modułów klienta
+
+| Moduł | Co sprawdzają testy |
+|---|---|
+| `shared/hal-routing-core` | `ImplementationSelectorTest` (każdy wiersz tabeli rankingu z [`plugin-sources.md`](plugin-sources.md) i niezmienniczość względem kolejności wejścia), `ProviderResolverTest`, `SelectorsTest` (`method@provider`, wzorce zdarzeń) |
+| `hal-client-core` | silnik `HalEngine` na fałszywych `RemoteConnection`/`LocalPluginRuntime`: autoryzacja i odnowienia (jedno ponowienie po `unauthorized`), limity czasu, subskrypcje i ich stany, odtwarzanie po reconnect, błędy |
+| `hal-client-contract` | `HalPayload`/`HalResponse`: parcelowanie, próg inline/strumień, limity i limit czasu strumienia |
+| `hal-client-aidl` | `AidlRemoteConnectionTest`, `AidlRemoteSessionTest`, `EngineOverAidlTest` na `FakeHalService`: bind, handshake wersji, reconnect z opóźnieniem, śmierć procesu, anulowanie |
+| `hal-client-routing` | `HybridRouter`, `CatalogMerger`, `ProviderChangeDetector`, `OwnershipCoordinator`, integracja z silnikiem |
+| `hal-client-embedded` | host pluginów: dzierżawy, routing lokalny, zdarzenia i katalog, cykl życia, odporność na błędne użycie |
+| `hal-client-provider` | `HalSharedPluginServiceTest` (bind, kontrola wołającego), `ProviderManifestGeneratorTest`, `HalProviderDiagnosticsTest` |
+| `hal-client` | `HalClientTest` (Kotlin) i `HalClientJavaTest` (Java: `*Async`, `Cancellable`, `Subscription`, wykonawca callbacków) |
+| `hal-client-bridge` | `HalBridgeTest`, `BridgeErrorsTest`, `HalBridgeInitProviderTest`, `RealClientTest` (prawdziwy `HalClient` pod mostem) |
+
+Testy TypeScript nowych pakietów (`transport-native`, `native-config`, `expo`, `capacitor`) to vitest:
+`pnpm --dir clients/ts test`.
+
+### Fixture'y kontraktowe Kotlin ↔ TypeScript
+
+Dwa pliki JSON są jedynym źródłem prawdy dla granicy między światami; **testy sprawdzają obie strony tym
+samym plikiem, a fixture'a nie edytuje się, żeby test przeszedł**.
+
+| Fixture | Strona Kotlin | Strona TypeScript |
+|---|---|---|
+| `clients/ts/packages/transport-native/contract/bridge-contract.json` — metody, zdarzenia, payloady, dozwolone wartości stanów, klucze obiektów mostu | `BridgeContractTest` (`hal-client-bridge`) porównuje stałe `BridgeContract` oraz rzeczywiste payloady `HalBridge` | `bridge-contract.test.ts` (`transport-native`); plugin Capacitora (`HalClientPlugin.java`) jest sprawdzany względem niego testami pakietu `capacitor` |
+| `clients/ts/packages/native-config/contract/provider-manifest.json` — przypadki: wejście (lista pluginów, wcięcie) → dokładny `expectedXml` lub `expectedError` | `ProviderManifestContractTest` (`hal-client-provider`) uruchamia `ProviderManifestGenerator` na każdym przypadku; ścieżkę repozytorium daje właściwość `hal.repoRoot` | `provider.test.ts` (`native-config`) — generator TS musi dać ten sam tekst co Kotlin |
+
+Dzięki temu manifest generowany przez Expo/Capacitor jest bajt w bajt taki sam jak ten z Kotlina
+([`embedded-plugins.md`](embedded-plugins.md)), a rozjazd nazw metod lub pól mostu psuje oba zestawy
+naraz ([`mobile-integrations.md`](mobile-integrations.md)).
+
+### Harnessy Robolectric
+
+Klasy Androida, których nie da się zastąpić fałszywkami (`Context`, `PackageManager`, `Binder`, `Parcel`,
+`ContentProvider`, `Handler`), testujemy na Robolectricu zamiast na urządzeniu: runner JUnit 4
+(`@RunWith(RobolectricTestRunner::class)`, `@Config(sdk = [34])`) uruchamiany przez `junit-vintage-engine`
+na platformie JUnit 5. Używają go m.in. testy `hal-client-aidl`, `hal-client-contract`,
+`hal-client-embedded`, `hal-client-provider`, `hal-client-bridge` i `hal-client`.
+
+- `FakeHalService` / `FakeHalSession` (`hal-client-aidl`, testy) — usługa AIDL działająca w procesie:
+  rejestruje wywołania `IHalSession`, odpowiada przez `IHalCallback`, symuluje śmierć Bindera. Dzięki temu
+  bind, handshake i reconnect są testowane bez emulatora, wbrew dawnemu założeniu „AIDL wymaga testu
+  instrumentalnego”.
+- Ograniczenie: potoki Robolectrica (`createPipe`) są oparte na plikach tymczasowych, a nie na prawdziwych
+  potokach, więc czytnik wyprzedzający pisarza widzi EOF zamiast blokady; testy czekają na zakończenie
+  wątków zapisu (`awaitStreamWriters`). Parcelowanie strumieni dużych payloadów pokrywają testy modułu
+  kontraktu.
+- Testy `hal-client-embedded` (np. `RoutingTest`, `DemoAndInstallTest`) łączą host pluginów z `plugin-generic-demo-lib`
+  (pluginy `DemoAlphaPlugin`/`DemoBetaPlugin` bez sprzętu).
+
+### Testy end-to-end i lista kontrolna na urządzeniu
+
+Zestaw end-to-end po stronie usługi mieszka w
+`service/hal-service/src/test/java/dev/duma/android/hal/service/e2e/`. Ręczną listę kontrolną dla
+prawdziwego urządzenia opisuje [`e2e-device-checklist.md`](e2e-device-checklist.md).
+
 ## Co NIE testować
 
 - UI Compose (`MainActivity` i ekrany w `ui/`): logikę testuj w mapperach i ViewModelach, wygląd ręcznie
 - AndroidManifest configuration
 - Ktor server lifecycle (start/stop)
-- AIDL binding/unbinding (wymaga instrumented test)
+- AIDL binding/unbinding na prawdziwym Binderze (logikę klienta pokrywa Robolectric z `FakeHalService`; prawdziwe urządzenie: lista kontrolna powyżej)
 - BootReceiver
 - GrantPermissionActivity UI (testuj ręcznie)
 - Foreground notification

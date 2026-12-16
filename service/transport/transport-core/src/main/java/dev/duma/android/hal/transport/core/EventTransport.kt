@@ -20,4 +20,11 @@ interface EventTransport {
      * payload having to carry it.
      */
     fun pushEvent(eventName: String, jsonData: String, source: String)
+
+    /**
+     * Same, with the identity of the emitting implementation ([sourceId] and [buildVersionCode], null / 0 when
+     * unknown). Transports whose wire has no room for it keep this default and ignore it.
+     */
+    fun pushEvent(eventName: String, jsonData: String, source: String, sourceId: String?, buildVersionCode: Long) =
+        pushEvent(eventName, jsonData, source)
 }

@@ -13,3 +13,9 @@
 .externalNativeBuild
 .cxx
 local.properties
+
+# Python bytecode (scripts/registry*)
+__pycache__/
+
+# One-time registry migration work directory (downloads, manifests, state)
+migration-work/

@@ -8,7 +8,7 @@ enum class BundleBindState {
     Detected,
     /** `bindService` accepted, waiting for the service to answer. */
     Connecting,
-    /** Bound and kept by the registry. */
+    /** Bound and serving as the active implementation. */
     Connected,
     /** Was connected; its process died and Android will reconnect when it restarts. */
     Disconnected,
@@ -16,6 +16,11 @@ enum class BundleBindState {
     Failed,
     /** The app declares the plugin intent but no usable `plugin.id`; nothing was bound. */
     NoPlugin,
+    /**
+     * Inspected and healthy, but another implementation of the same plugin id is in use (or this one is
+     * unsupported here). Its metadata is kept; the service is not bound and keeps nothing running.
+     */
+    Standby,
 }
 
 enum class BundleErrorKind {
@@ -27,8 +32,10 @@ enum class BundleErrorKind {
     NullBinding,
     /** The binding died (app updated, disabled or force-stopped). */
     BindingDied,
-    /** Bound, but the registry kept nothing: id taken, no API, or unsupported under a taken id. */
+    /** Bound, but it offers nothing usable: its build left it no API. */
     NotKept,
+    /** Bound, but reading it or initializing it failed; see [BundleError.detail]. */
+    StartFailed,
 }
 
 data class BundleError(val kind: BundleErrorKind, val detail: String? = null, val atMillis: Long)
@@ -67,6 +74,12 @@ class BundleStateTracker(private val clock: () -> Long = System::currentTimeMill
         }
         (old ?: BundleRecord(component, pluginId, appLabel, versionName, state, clock()))
             .copy(pluginId = pluginId, appLabel = appLabel, versionName = versionName, state = state)
+    }
+
+    /** Inspected and released: another implementation is in use, or this one is unsupported here. */
+    fun standby(component: ComponentName) = transition(component) {
+        // A failure stays visible until the candidate is retried.
+        if (it.state == BundleBindState.Failed) it else it.copy(state = BundleBindState.Standby)
     }
 
     fun connecting(component: ComponentName) = transition(component) { it.copy(state = BundleBindState.Connecting) }

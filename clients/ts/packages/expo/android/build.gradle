@@ -1,0 +1,25 @@
+plugins {
+  id 'com.android.library'
+  id 'expo-module-gradle-plugin'
+}
+
+// The native SDK is released together with this package, so the npm version is the Maven version of
+// `hal-client-bridge` (the config plugin's `sdkVersion` option may pin a higher one in the app).
+def packageJson = new groovy.json.JsonSlurper().parse(file('../package.json'))
+
+group = 'dev.duma.android.hal.client.expo'
+version = packageJson.version
+
+android {
+  namespace 'dev.duma.android.hal.client.expo'
+  defaultConfig {
+    versionCode 1
+    versionName packageJson.version
+  }
+}
+
+// The Maven repository that serves the artifact is declared by the app's root build.gradle
+// (added by the `@kduma-autoid/hal-client-expo` config plugin during `expo prebuild`).
+dependencies {
+  implementation "dev.duma.android.hal:hal-client-bridge:${packageJson.version}"
+}

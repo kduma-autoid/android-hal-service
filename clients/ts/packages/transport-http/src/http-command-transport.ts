@@ -31,6 +31,13 @@ const DEFAULT_TIMEOUT = 30000;
 /** Longer than the service's 60 s permission dialog, so the client hears the answer (or `timeout`). */
 const DEFAULT_TOKEN_REQUEST_TIMEOUT = 75_000;
 
+/** Linear-time equivalent of `.replace(/\/+$/, '')` (that regex is quadratic on many inner slashes). */
+function stripTrailingSlashes(value: string): string {
+  let end = value.length;
+  while (end > 0 && value.charCodeAt(end - 1) === 47 /* '/' */) end--;
+  return end === value.length ? value : value.slice(0, end);
+}
+
 export class HttpCommandTransport implements ICommandTransport, IAuthTransport {
   private readonly baseUrl: string;
   private readonly httpAdapter: IHttpAdapter;
@@ -40,7 +47,7 @@ export class HttpCommandTransport implements ICommandTransport, IAuthTransport {
   private token: string | null = null;
 
   constructor(options: HttpCommandTransportOptions) {
-    this.baseUrl = options.baseUrl.replace(/\/+$/, '');
+    this.baseUrl = stripTrailingSlashes(options.baseUrl);
     this.httpAdapter = options.httpAdapter ?? new DefaultHttpAdapter();
     this.timeout = options.timeout ?? DEFAULT_TIMEOUT;
     this.tokenRequestTimeout = options.tokenRequestTimeout ?? DEFAULT_TOKEN_REQUEST_TIMEOUT;

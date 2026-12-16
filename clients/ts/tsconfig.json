@@ -4,6 +4,7 @@
     { "path": "packages/common" },
     { "path": "packages/transport-http" },
     { "path": "packages/transport-ws" },
+    { "path": "packages/transport-native" },
     { "path": "packages/hal-client" },
     { "path": "packages/token-store-browser" },
     { "path": "packages/sunmi-statuslight" },

@@ -1,0 +1,6 @@
+# Own pnpm root: the example is NOT part of the clients/ts workspace, so CI's
+# `pnpm install --frozen-lockfile` + `pnpm -r build/test` never download Capacitor's CLI/Android packages for it.
+# It consumes the (built) SDK package through `link:`.
+packages: []
+allowBuilds:
+  esbuild: true

@@ -1,5 +1,6 @@
 package dev.duma.android.hal.service.ui.hardware
 
+import dev.duma.android.hal.routing.SelectionReason
 import dev.duma.android.hal.service.plugin.BundleErrorKind
 import dev.duma.android.hal.service.ui.components.EventDocUi
 import dev.duma.android.hal.service.ui.components.MethodDocUi
@@ -27,7 +28,8 @@ sealed interface HardwareRef {
     }
 }
 
-enum class SourceKind { BuiltIn, External, Unknown }
+/** Where a plugin implementation lives: in HAL Service, in a bundle APK, or in an app that embeds the SDK. */
+enum class SourceKind { BuiltIn, External, AppEmbedded, Unknown }
 
 /**
  * One state per plugin, by precedence: NotSupported > NotConnected > ContractIgnored > Experimental
@@ -84,10 +86,11 @@ data class PluginSection(val group: PluginGroup, val items: List<PluginListItem>
 
 /**
  * State of an installed plugin bundle app, by precedence when an app has several services:
- * Failed > Disconnected > Connecting > NoPlugin > Detected > Connected. Problem services only decide
+ * Failed > Disconnected > Connecting > NoPlugin > Detected > Connected > Standby (inspected, another
+ * implementation of its plugin is in use; not a problem). Problem services only decide
  * it when every service has a problem; see [BundleAppUi.problemServices].
  */
-enum class BundleAppState { Failed, Disconnected, Connecting, NoPlugin, Detected, Connected }
+enum class BundleAppState { Failed, Disconnected, Connecting, NoPlugin, Detected, Connected, Standby }
 
 val BundleAppState.isProblem: Boolean
     get() = this == BundleAppState.Failed || this == BundleAppState.Disconnected || this == BundleAppState.NoPlugin
@@ -239,10 +242,63 @@ data class PluginDetailUi(
     val bundle: BundleAppUi? = null,
     /** The descriptor's short summary, shown under the header. */
     val description: String? = null,
+    /** Which implementation serves the plugin; null when there is nothing to choose or explain (one active candidate). */
+    val implementation: ImplementationUi? = null,
 ) {
     val interfaceCount get() = provides.size + defines.size
     val methodGroups get() = methods.map { it.doc.group }.filter { it.isNotEmpty() }.distinct()
     val eventGroups get() = events.map { it.doc.group }.filter { it.isNotEmpty() }.distinct()
+}
+
+// ------------------------------------------------------------------ implementation source
+
+/** What the user asked for: the newest implementation, or one pinned by its sourceId. */
+sealed interface ImplementationChoice {
+    data object Automatic : ImplementationChoice
+    data class Specific(val sourceId: String) : ImplementationChoice
+}
+
+/** Why a candidate is not serving, for the ones that cannot. [Ready] is a usable candidate (active or waiting). */
+enum class ImplementationState { Ready, Standby, Connecting, Inspecting, Failed, Unsupported, ContractIncompatible, NotConnected, Missing }
+
+/** One implementation of a plugin. [name] is null for the one built into HAL Service (the UI names it). */
+data class ImplementationCandidateUi(
+    val sourceId: String,
+    val name: String?,
+    val source: SourceKind,
+    /** Null for the built-in implementation. */
+    val packageName: String?,
+    /** `buildVersionName`, else the plugin's own version number; empty for a [ImplementationState.Missing] pin. */
+    val version: String,
+    val active: Boolean,
+    val state: ImplementationState,
+    /** The registry's last error text, kept for a failed candidate. */
+    val error: String? = null,
+)
+
+/**
+ * The "Implementation source" section: the user's [choice], the candidates (usable ones in selector order, then
+ * the ones that cannot serve) and why the active one was picked. [automaticName] is what Automatic resolves to
+ * now (null: nothing is usable; [automaticBuiltIn] is then irrelevant). [preferredUnavailable] means the pinned
+ * source cannot serve, so [candidates] hold the fallback and HAL returns to the pin when it can.
+ */
+data class ImplementationUi(
+    val choice: ImplementationChoice,
+    val candidates: List<ImplementationCandidateUi>,
+    val reason: SelectionReason,
+    val automaticName: String? = null,
+    val automaticBuiltIn: Boolean = false,
+    val preferredUnavailable: Boolean = false,
+    /** Name of the implementation serving instead of the unavailable preference; null when none serves. */
+    val activeName: String? = null,
+    val activeBuiltIn: Boolean = false,
+) {
+    /** Some candidate cannot serve right now: the user may still pin it, and the section says so. */
+    val hasIneligible: Boolean get() = candidates.any { it.state !in SERVING_STATES }
+
+    private companion object {
+        val SERVING_STATES = setOf(ImplementationState.Ready, ImplementationState.Standby, ImplementationState.Connecting)
+    }
 }
 
 // ------------------------------------------------------------------ interface detail

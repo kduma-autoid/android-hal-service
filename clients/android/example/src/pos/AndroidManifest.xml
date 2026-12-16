@@ -1,0 +1,46 @@
+<?xml version="1.0" encoding="utf-8"?>
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <application>
+        <!--
+            Provider slot (docs/spec/embedded-plugins.md): makes this app's SHARED demo.alpha visible to HAL Service as
+            an APP_EMBEDDED implementation. Declared by hand; Expo/Capacitor generate the same element. The
+            component name is the implementation's sourceId, so keep this plugin in this slot.
+            The build numbers come from Gradle (hal.example.alphaVersionCode / alphaNextVersionCode) and must match
+            what FlavorProfile reports.
+        -->
+        <service
+            android:name="dev.duma.android.hal.client.provider.HalPluginSlot0"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.duma.android.hal.HARDWARE_PLUGIN" />
+            </intent-filter>
+            <meta-data android:name="plugin.id" android:value="demo.alpha" />
+            <meta-data android:name="plugin.source" android:value="app_embedded" />
+            <meta-data android:name="plugin.version" android:value="1" />
+            <meta-data android:name="plugin.build.versionCode" android:value="${alphaVersionCode}" />
+            <meta-data android:name="plugin.build.versionName" android:value="${alphaVersionName}" />
+            <meta-data android:name="plugin.label" android:value="Demo Alpha (uppercase)" />
+        </service>
+
+        <!--
+            Second slot: the definer of the `demo` interface (DemoInterface, SHARED), so a HAL without built-in demo
+            copies still knows the contract. The pluginId -> slot mapping is only this declaration: onBind reads
+            plugin.id of its own <service>. Numbers come from build.gradle.kts (the demo library's own release).
+        -->
+        <service
+            android:name="dev.duma.android.hal.client.provider.HalPluginSlot1"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.duma.android.hal.HARDWARE_PLUGIN" />
+            </intent-filter>
+            <meta-data android:name="plugin.id" android:value="interface.demo" />
+            <meta-data android:name="plugin.source" android:value="app_embedded" />
+            <meta-data android:name="plugin.version" android:value="1" />
+            <meta-data android:name="plugin.build.versionCode" android:value="${definerVersionCode}" />
+            <meta-data android:name="plugin.build.versionName" android:value="${definerVersionName}" />
+            <meta-data android:name="plugin.label" android:value="Demo interface (definer)" />
+        </service>
+    </application>
+
+</manifest>

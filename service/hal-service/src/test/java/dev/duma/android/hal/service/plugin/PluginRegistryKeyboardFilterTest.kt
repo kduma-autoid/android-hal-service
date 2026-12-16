@@ -1,5 +1,6 @@
 package dev.duma.android.hal.service.plugin
 
+import dev.duma.android.hal.contract.PluginBuildInfo
 import android.view.KeyEvent
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.HalPlugin
@@ -30,7 +31,9 @@ class PluginRegistryKeyboardFilterTest {
         private val rules: () -> List<KeyboardFilterRule>,
         override val version: Int = 1,
         private val supported: Boolean = true,
+        private val buildCode: Long? = null,
     ) : HalPlugin {
+        override val buildInfo: PluginBuildInfo? get() = buildCode?.let { PluginBuildInfo(it) }
         /** Simulates an external plugin whose process died: every member is a failing binder call. */
         var dead = false
         override fun isSupported() = supported
@@ -92,7 +95,7 @@ class PluginRegistryKeyboardFilterTest {
         registry.registerBuiltIn(FakePlugin("sunmi.card", { listOf(msr) }))
 
         // The bundle's plugin under the same id takes over, with its own device list.
-        val external = FakePlugin("sunmi.card", { listOf(scanner) })
+        val external = FakePlugin("sunmi.card", { listOf(scanner) }, buildCode = 10)
         assertTrue(registry.registerExternal(external, "bundle"))
         assertEquals(setOf(scanner), registry.keyboardFilterRules)
 
