@@ -143,8 +143,10 @@ export interface NativeExecuteResult {
 export type NativeAuthTarget = 'method' | 'event';
 
 /**
- * `none`: purely local route, no token. `required`: needs a token. `partial` (events only): a hybrid
- * pattern whose local part needs no token while the remote part does.
+ * `none`: purely local route, no token. `required`: needs a token. `partial`: for an event pattern a hybrid
+ * whose local part needs no token while the remote part does; for a method (`system.describe` /
+ * `system.status` of an app with embedded plugins) one with a token-free answer that a token only enriches
+ * (the client maps it to `requiresAuth() === 'optional'`).
  */
 export type NativeAuthRequirement = 'none' | 'partial' | 'required';
 
@@ -206,8 +208,9 @@ export interface NativeHalBridge {
 
   /**
    * Whether the call needs a token, so JS does not demand one for local routes (embedded plugin).
-   * `target` says whether `name` is a command method or an event pattern. `partial` is only valid for
-   * events (hybrid subscriptions); commands are `none` or `required`.
+   * `target` says whether `name` is a command method or an event pattern. `partial` means a hybrid
+   * subscription for events; for commands it is only used for the shared device catalog methods, whose offline
+   * answer needs no token.
    */
   authRequirement(clientId: string, name: string, target: NativeAuthTarget): Promise<NativeAuthRequirement>;
 

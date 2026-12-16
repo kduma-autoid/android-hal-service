@@ -148,6 +148,20 @@ export class HalClient implements IHalClient {
     const needsAuth = (await transport.requiresAuth?.(method)) ?? true;
     checkAborted();
     if (!needsAuth) return transport.execute<T>(method, params, options);
+    if (needsAuth === 'optional') {
+      // Use a token if one can be had silently, never fail (or ask the user, or flag the token as expired)
+      // for lack of one: the call has a token-free answer, e.g. the offline catalog of the native bridge.
+      // Deliberately no `withAuthRetry`: a rejected token degrades the answer, the transport reports it.
+      if (this.tokenManager.canRenewAutomatically) {
+        try {
+          await this.tokenManager.ensureValidToken();
+        } catch {
+          checkAborted();
+        }
+        checkAborted();
+      }
+      return transport.execute<T>(method, params, options);
+    }
     await this.tokenManager.ensureValidToken();
     checkAborted();
     return this.withAuthRetry(() => transport.execute<T>(method, params, options), checkAborted);

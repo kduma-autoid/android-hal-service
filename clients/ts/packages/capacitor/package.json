@@ -68,6 +68,7 @@
   },
   "devDependencies": {
     "@capacitor/core": "^9.2.0",
+    "@kduma-autoid/hal-client-plugin-scale-facade": "workspace:*",
     "@types/node": "^26.6.6"
   }
 }

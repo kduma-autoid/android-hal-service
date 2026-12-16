@@ -124,6 +124,9 @@ importers:
       '@capacitor/core':
         specifier: ^9.2.0
         version: 9.2.0
+      '@kduma-autoid/hal-client-plugin-scale-facade':
+        specifier: workspace:*
+        version: link:../scale-facade
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.6
@@ -160,6 +163,9 @@ importers:
         specifier: '*'
         version: 0.89.0(@babel/core@7.29.19)(react@19.3.1)
     devDependencies:
+      '@kduma-autoid/hal-client-plugin-scale-facade':
+        specifier: workspace:*
+        version: link:../scale-facade
       '@types/node':
         specifier: ^26.6.6
         version: 26.6.6

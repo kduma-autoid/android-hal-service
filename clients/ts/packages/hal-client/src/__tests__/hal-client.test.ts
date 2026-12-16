@@ -10,6 +10,7 @@ import type {
   TokenRequest,
   TokenResult,
 } from '@kduma-autoid/hal-client-common';
+import { HalError } from '@kduma-autoid/hal-client-common';
 import { HalClient } from '../hal-client.js';
 
 function createMockAuthTransport(): IAuthTransport {
@@ -371,6 +372,94 @@ describe('HalClient requiresAuth', () => {
 
     const plain = new HalClient({ clientId: 'c' }).useCommandTransport(createMockCommandTransport());
     await expect(plain.execute('x')).rejects.toMatchObject({ code: 'unauthorized' });
+  });
+
+  describe("'optional' (use a token if it can be had silently, never fail for lack of one)", () => {
+    function optionalTransport(): ICommandTransport {
+      const transport = createMockCommandTransport();
+      transport.requiresAuth = vi.fn().mockResolvedValue('optional');
+      return transport;
+    }
+
+    it('renews silently first when it can, and then executes', async () => {
+      const auth = createMockAuthTransport();
+      const transport = optionalTransport();
+      const client = new HalClient({ clientId: 'c', serviceKey: 'k' }).useAuthTransport(auth).useCommandTransport(transport);
+
+      await expect(client.execute('system.describe', {})).resolves.toEqual({ result: 'ok' });
+      expect(auth.requestToken).toHaveBeenCalledTimes(1);
+      expect(transport.execute).toHaveBeenCalledTimes(1);
+      // a second call has a valid token: no second renewal
+      await client.execute('system.describe', {});
+      expect(auth.requestToken).toHaveBeenCalledTimes(1);
+    });
+
+    it('still executes when the silent renewal fails', async () => {
+      const auth = createMockAuthTransport();
+      vi.mocked(auth.requestToken).mockRejectedValue(new Error('HAL is not installed'));
+      const transport = optionalTransport();
+      const client = new HalClient({ clientId: 'c', serviceKey: 'k' }).useAuthTransport(auth).useCommandTransport(transport);
+
+      await expect(client.execute('system.describe', {})).resolves.toEqual({ result: 'ok' });
+      expect(auth.requestToken).toHaveBeenCalledTimes(1);
+      expect(transport.execute).toHaveBeenCalledTimes(1);
+    });
+
+    it('never asks for a token, nor flags it expired, when it cannot be renewed silently', async () => {
+      const auth = createMockAuthTransport();
+      const onTokenExpired = vi.fn();
+      const transport = optionalTransport();
+      const client = new HalClient({ clientId: 'c', onTokenExpired }).useAuthTransport(auth).useCommandTransport(transport);
+      const states: string[] = [];
+      client.onAuthStateChange((s) => states.push(s));
+
+      await expect(client.execute('system.describe', {})).resolves.toEqual({ result: 'ok' });
+      expect(auth.requestToken).not.toHaveBeenCalled();
+      expect(onTokenExpired).not.toHaveBeenCalled();
+      expect(client.authState).not.toBe('expired');
+      expect(states).not.toContain('expired');
+      expect(transport.execute).toHaveBeenCalledTimes(1);
+    });
+
+    it('does not retry (nor renew) when the service rejects the token: the answer degrades instead', async () => {
+      const auth = createMockAuthTransport();
+      const transport = optionalTransport();
+      vi.mocked(transport.execute).mockRejectedValue(new HalError('unauthorized', 'token rejected'));
+      const client = new HalClient({ clientId: 'c', serviceKey: 'k' }).useAuthTransport(auth).useCommandTransport(transport);
+
+      await expect(client.execute('system.describe', {})).rejects.toMatchObject({ code: 'unauthorized' });
+      expect(transport.execute).toHaveBeenCalledTimes(1);
+      expect(auth.requestToken).toHaveBeenCalledTimes(1); // the up-front renewal only
+    });
+
+    it('honours an abort that arrives while the silent renewal runs', async () => {
+      const auth = createMockAuthTransport();
+      const controller = new AbortController();
+      vi.mocked(auth.requestToken).mockImplementation(async () => {
+        controller.abort();
+        throw new Error('renewal failed');
+      });
+      const transport = optionalTransport();
+      const client = new HalClient({ clientId: 'c', serviceKey: 'k' }).useAuthTransport(auth).useCommandTransport(transport);
+
+      await expect(client.execute('system.describe', {}, { signal: controller.signal })).rejects.toMatchObject({ code: 'cancelled' });
+      expect(transport.execute).not.toHaveBeenCalled();
+    });
+
+    it("leaves 'none' and 'required' exactly as they were", async () => {
+      const auth = createMockAuthTransport();
+      const none = createMockCommandTransport();
+      none.requiresAuth = vi.fn().mockResolvedValue(false);
+      const noneClient = new HalClient({ clientId: 'c', serviceKey: 'k' }).useAuthTransport(auth).useCommandTransport(none);
+      await noneClient.execute('x');
+      expect(auth.requestToken).not.toHaveBeenCalled();
+
+      const required = createMockCommandTransport();
+      required.requiresAuth = vi.fn().mockResolvedValue(true);
+      const requiredClient = new HalClient({ clientId: 'c' }).useAuthTransport(createMockAuthTransport()).useCommandTransport(required);
+      await expect(requiredClient.execute('x')).rejects.toMatchObject({ code: 'unauthorized' });
+      expect(required.execute).not.toHaveBeenCalled();
+    });
   });
 
   it('applies the same check to event subscriptions when the event transport exposes it', async () => {

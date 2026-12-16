@@ -56,6 +56,11 @@ export class FakeNativeBridge implements NativeHalBridge {
   readonly localRoutes = new Set<string>();
   /** Event patterns that are hybrid: local part needs no token, remote part does (`partial`). */
   readonly partialRoutes = new Set<string>();
+  /**
+   * Methods with a token-free answer that a token only enriches (`system.describe` / `system.status` of an
+   * app with embedded plugins): `authRequirement` says `partial` for them.
+   */
+  readonly partialMethodRoutes = new Set<string>();
   tokenResult: NativeTokenResult = { token: 'native-token-1', permissions: ['*'], expiresAt: Date.now() + 3_600_000 };
   connectionState: NativeConnectionState = 'disconnected';
   /** Make the next call of `method` reject with `error`. */
@@ -226,6 +231,7 @@ export class FakeNativeBridge implements NativeHalBridge {
     this.maybeFail('authRequirement');
     if (this.localRoutes.has(name)) return 'none';
     if (target === 'event' && this.partialRoutes.has(name)) return 'partial';
+    if (target === 'method' && this.partialMethodRoutes.has(name)) return 'partial';
     return 'required';
   }
 

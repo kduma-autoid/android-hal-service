@@ -54,6 +54,7 @@
     "react-native": "*"
   },
   "devDependencies": {
+    "@kduma-autoid/hal-client-plugin-scale-facade": "workspace:*",
     "@types/node": "^26.6.6",
     "expo": "~58.1.3"
   }

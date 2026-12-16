@@ -47,12 +47,16 @@ export class NativeCommandTransport implements ICommandTransport {
     return this.session.getToken();
   }
 
-  /** Asks the bridge whether `method` needs a token (local routes do not). */
-  async requiresAuth(method: string): Promise<boolean> {
+  /**
+   * Asks the bridge whether `method` needs a token: `false` for local routes, `'optional'` for methods with
+   * a token-free answer (`system.describe` / `system.status` with embedded plugins: the offline catalog; a token
+   * gives the merged online one), else `true`. Events use `'partial'` for hybrid patterns, see the event transport.
+   */
+  async requiresAuth(method: string): Promise<boolean | 'optional'> {
     const id = await this.session.ready;
     try {
-      // Commands are either local (`none`) or need a token; `partial` only exists for events.
-      return (await this.session.bridge.authRequirement(id, method, 'method')) !== 'none';
+      const requirement = await this.session.bridge.authRequirement(id, method, 'method');
+      return requirement === 'none' ? false : requirement === 'partial' ? 'optional' : true;
     } catch (e) {
       throw mapNativeError(e);
     }

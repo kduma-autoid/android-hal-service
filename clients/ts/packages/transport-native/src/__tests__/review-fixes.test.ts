@@ -206,10 +206,10 @@ describe("hybrid subscriptions (item 10)", () => {
     expect(await events.requiresAuth('local.*')).toBe(false);
     expect(await events.requiresAuth('hybrid.*')).toBe('partial');
     expect(await events.requiresAuth('remote.*')).toBe(true);
-    // a partial answer for a command is not meaningful: treated as requiring auth
+    // a partial answer for a command means "a token only enriches the answer": the optional kind of auth
     bridge.partialRoutes.add('cmd');
     bridge.authRequirement = async () => 'partial';
-    expect(await commands.requiresAuth('cmd')).toBe(true);
+    expect(await commands.requiresAuth('cmd')).toBe('optional');
     bridge.authRequirement = async () => 'none';
     expect(await commands.requiresAuth('cmd')).toBe(false);
     events.dispose();
