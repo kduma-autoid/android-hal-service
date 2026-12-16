@@ -223,6 +223,42 @@ class EngineIntegrationTest {
     }
 
     @Test
+    fun `a wildcard subscription gets no own shared event HAL hides through the local leg`() = runTest {
+        val own = lplugin("own.dev", shared = true, sourceId = ourComponent, events = listOf("own.dev.scan", "own.dev.secret"))
+        val priv = lplugin("own.priv", events = listOf("own.dev.private"))
+        val runtime = FakeRuntime(lcat(own, priv))
+        // HAL lists only own.dev.scan for this session.
+        val session = FakeSession { describeOf(ourComponent) }
+        val engine = HalEngine(HalClientConfig("app", initialToken = "t"), FakeConnection(session), runtime, HybridRouter(), backgroundScope, clock = { testScheduler.currentTime })
+        val got = CopyOnWriteArrayList<String>()
+        backgroundScope.launch { engine.events("own.dev.*").collect { got += it.name } }
+        testScheduler.runCurrent()
+        assertTrue(engine.remoteCatalogJson.value!!.contains(ourComponent))
+
+        runtime.eventFlow.emit(HalEvent("own.dev.secret", "1", "own.dev"))
+        runtime.eventFlow.emit(HalEvent("own.dev.scan", "2", "own.dev"))
+        runtime.eventFlow.emit(HalEvent("own.dev.private", "3", "own.priv"))
+        testScheduler.runCurrent()
+        assertEquals(listOf("own.dev.scan", "own.dev.private"), got.toList())
+    }
+
+    @Test
+    fun `offline a wildcard subscription still gets every local event`() = runTest {
+        val own = lplugin("own.dev", shared = true, sourceId = ourComponent, events = listOf("own.dev.scan", "own.dev.secret"))
+        val runtime = FakeRuntime(lcat(own))
+        val engine = HalEngine(HalClientConfig("app"), FakeConnection(FakeSession { describeOf(ourComponent) }), runtime, HybridRouter(), backgroundScope, clock = { testScheduler.currentTime })
+        val got = CopyOnWriteArrayList<String>()
+        backgroundScope.launch { engine.events("own.dev.*").collect { got += it.name } }
+        testScheduler.runCurrent()
+        assertEquals(null, engine.remoteCatalogJson.value, "no HAL session: offline")
+
+        runtime.eventFlow.emit(HalEvent("own.dev.secret", "1", "own.dev"))
+        runtime.eventFlow.emit(HalEvent("own.dev.scan", "2", "own.dev"))
+        testScheduler.runCurrent()
+        assertEquals(listOf("own.dev.secret", "own.dev.scan"), got.toList())
+    }
+
+    @Test
     fun `HAL switches from our copy to another one and the new copy's first events are not lost while describe is slow`() = runTest {
         val w = switching(ourComponent)
         testScheduler.runCurrent()

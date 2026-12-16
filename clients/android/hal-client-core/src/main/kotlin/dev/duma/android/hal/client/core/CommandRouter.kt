@@ -49,6 +49,13 @@ interface CommandRouter {
     fun acceptRemoteEvent(event: HalEvent, state: RoutingState): Boolean = true
 
     /**
+     * Filter for events of the local leg: false drops [event], emitted by the local host, for every subscription
+     * (a local leg may be attached by a wildcard that also matches events this session must not see, e.g. an own
+     * SHARED event HAL does not list for the token). Default: everything the host emits is delivered.
+     */
+    fun acceptLocalEvent(event: HalEvent, state: RoutingState): Boolean = true
+
+    /**
      * The ids of this app's own local plugins that must let go of the hardware before [method] is sent to HAL:
      * the method's logical owner/provider, when HAL runs another copy of it while this app's copy still holds
      * the device (plan section 8). The engine awaits their release before the remote command starts. Default:

@@ -9,6 +9,7 @@ import dev.duma.android.hal.client.core.RoutingState
 import dev.duma.android.hal.routing.LocalRouteTable
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFalse
 import kotlin.test.assertNotSame
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
@@ -358,6 +359,21 @@ class HybridRouterTest {
         assertEquals(true, router.acceptRemoteEvent(HalEvent("usb.ev", "{}", "usb"), on))
         assertEquals(true, router.acceptRemoteEvent(HalEvent("usb.ev", "{}", null), on))
         assertEquals(true, router.acceptRemoteEvent(tick, offline(eventsLocal)))
+    }
+
+    @Test
+    fun `online the local leg of an own shared plugin carries only the events HAL lists, private and offline are unfiltered`() {
+        val cat = lcat(
+            lplugin("own.dev", shared = true, sourceId = "com.app/.S", events = listOf("own.dev.scan", "own.dev.secret")),
+            lplugin("acme.scan", events = listOf("acme.scan.read")),
+        )
+        val remote = describe(listOf(hplugin("own.dev", sourceId = "com.app/.S", source = "app_embedded", events = listOf("own.dev.scan"))))
+        val on = online(remote, cat)
+        assertTrue(router.acceptLocalEvent(HalEvent("own.dev.scan", "{}", "own.dev"), on))
+        assertFalse(router.acceptLocalEvent(HalEvent("own.dev.secret", "{}", "own.dev"), on))
+        assertTrue(router.acceptLocalEvent(HalEvent("acme.scan.read", "{}", "acme.scan"), on))
+        assertTrue(router.acceptLocalEvent(HalEvent("own.dev.secret", "{}", null), on))
+        assertTrue(router.acceptLocalEvent(HalEvent("own.dev.secret", "{}", "own.dev"), offline(cat)))
     }
 
     @Test

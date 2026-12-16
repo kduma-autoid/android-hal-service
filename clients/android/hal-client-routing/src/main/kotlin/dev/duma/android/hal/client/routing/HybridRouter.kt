@@ -151,6 +151,21 @@ class HybridRouter @JvmOverloads constructor(
     }
 
     /**
+     * Online, the local leg of an own SHARED plugin carries only the events HAL lists for this session
+     * ([RoutingContext.deliversLocally]): a wildcard subscription attaches the local leg when any matching event
+     * is deliverable, so the events it must not see (hidden by the token's permissions or experimental gating) are
+     * filtered here, per event. PRIVATE plugins are unfiltered, and offline (no HAL session) everything the host
+     * emits is delivered. An event without a source is accepted.
+     */
+    override fun acceptLocalEvent(event: HalEvent, state: RoutingState): Boolean {
+        val source = event.source ?: return true
+        val ctx = context(state)
+        if (!ctx.online) return true
+        val plugin = ctx.local.plugin(source) ?: return true
+        return !plugin.shared || ctx.deliversLocally(source, event.name)
+    }
+
+    /**
      * The own SHARED copy of the plugin that HAL is about to run for [method], when it must yield first: the
      * predicate of [OwnershipCoordinator.pluginsToRelease] but also for a copy whose release is already under
      * way (its instance may still be draining), applied to the method's logical owner (a native method's plugin;

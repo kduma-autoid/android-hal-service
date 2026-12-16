@@ -480,7 +480,9 @@ wykonania. Reguły, od góry, pierwsza pasująca wygrywa:
    interfejsu dla tej sesji; reszta przez HAL.
 5. `system.*` i metody nieznane — przez HAL.
 6. Zdarzenia: noga lokalna własnego pluginu `SHARED` niesie tylko zdarzenia, które HAL wymienia dla tej sesji
-   (zdarzenia pluginu i interfejsów, które udostępnia); pluginy `PRIVATE` nie są filtrowane. Zdarzenie HAL jest
+   (zdarzenia pluginu i interfejsów, które udostępnia); pluginy `PRIVATE` nie są filtrowane. Filtr działa na każde
+   zdarzenie nogi lokalnej (`CommandRouter.acceptLocalEvent`), więc także gdy wzorzec z wildcardem dołączył nogę
+   lokalną przez inne, widoczne zdarzenie; offline (bez sesji HAL) nic nie jest odfiltrowane. Zdarzenie HAL jest
    odrzucane jako duplikat tylko wtedy, gdy **(a)** wyemitowała je własna instancja `SHARED` tej aplikacji **i (b)**
    ta sama noga lokalna je dostarcza — zdarzenie ukryte przed nogą lokalną nigdy nie ginie jako „duplikat”.
    Warunek (a) rozstrzyga tożsamość, którą zdarzenie niesie samo (`HalEvent.sourceId` i `buildVersionCode`, z

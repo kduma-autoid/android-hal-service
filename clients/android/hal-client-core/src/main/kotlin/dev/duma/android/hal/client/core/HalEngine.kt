@@ -710,7 +710,7 @@ class HalEngine(
     private fun deliverable(pattern: String, inc: Incoming.Ev): Boolean {
         if (!EventPatterns.matchesSubscription(pattern, inc.event.name, inc.event.source ?: "")) return false
         val entry = entries[pattern] ?: return false
-        if (!inc.remote) return entry.legs.local
+        if (!inc.remote) return entry.legs.local && router.acceptLocalEvent(inc.event, routingState())
         if (!entry.legs.remote || current.value?.subscribed?.contains(pattern) != true) return false
         // The router's duplicate verdict is global (one per event), but only a subscription whose own local leg
         // delivers the event may rely on it; one without that leg would lose the event for good.
