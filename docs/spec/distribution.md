@@ -159,10 +159,14 @@ mógł odczytać ten fallback; uprawnienie usuwa się razem z nim.
 
 1. Ręcznie uruchamiany **Release** (`release.yml`) podbija wersję w `gradle.properties` i `package.json`, commit,
    tag `vX.Y.Z` i uruchamia **Build** na tagu (bez zmian).
-2. **Build** (`build.yml`), zadanie `publish-android`: testy, `assembleRelease`, APK/AAR do GitHub Release
-   (bez zmian), potem `./gradlew publishAllPublicationsToRegistryStagingRepository` — publikacje trafiają do lokalnego
-   repozytorium `build/registry-staging` — a następnie `scripts/registry/publish-maven.sh`, który dla każdej wersji
-   artefaktu wywołuje `sreg maven publish --from-dir … --coords g:a --version v`.
+2. W **Build** (`build.yml`) zadanie `build-android` uruchamia testy, `assembleRelease` oraz
+   `./gradlew publishAllPublicationsToRegistryStagingRepository`. Skrypt `scripts/ci/pack-release-aars.py`
+   porównuje SHA-256 bibliotek AAR z plikami grupy `dev.duma.android.hal` w `build/registry-staging`.
+   Zadanie `publish-android` dołącza do GitHub Release wszystkie instalowalne APK oraz jeden plik
+   `extra-libraries-<wersja>.zip` z bibliotekami spoza tej publikacji Maven, jeśli takie istnieją.
+   W buildach bez tagu artefakt CI `android-artifacts` nadal zawiera wszystkie APK i osobne pliki AAR.
+   Następnie przy wydaniu `scripts/registry/publish-maven.sh` dla każdej wersji artefaktu wywołuje
+   `sreg maven publish --from-dir … --coords g:a --version v`.
    Zadanie obejmuje biblioteki Android/JVM grupy `dev.duma.android.hal`; biblioteki producentów (`:vendor`)
    publikuje wyłącznie `publish-vendor-aars.yml` (patrz pkt 5).
 3. Zadanie `publish-npm`: instalacja, build, testy, potem `scripts/registry/publish-npm.sh`: `pnpm pack` każdego
