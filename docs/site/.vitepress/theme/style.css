@@ -104,15 +104,29 @@
 }
 
 /* Keep navigation available while the client app is loading or cannot start. */
-.hal-docs-ready .hal-static-menu,
-html:not(.hal-docs-ready) :is(.VPNavBarHamburger, .VPNavBarSearch, .VPLocalNav) {
+.hal-static-menu,
+html:not(.hal-docs-ready) :is(.VPNavBarHamburger, .VPNavBarSearch, .VPNavBarAppearance, .VPNavBarExtra, .VPLocalNav) {
   display: none;
 }
 
 .hal-static-menu > summary {
+  display: grid;
+  width: 40px;
+  height: 40px;
+  place-items: center;
   cursor: pointer;
-  font-size: 14px;
-  padding: 8px;
+  list-style: none;
+}
+
+.hal-static-menu > summary::-webkit-details-marker {
+  display: none;
+}
+
+.hal-static-menu > summary > span {
+  width: 16px;
+  height: 14px;
+  border-block: 1px solid currentColor;
+  background: linear-gradient(currentColor, currentColor) center / 100% 1px no-repeat;
 }
 
 .hal-static-menu > nav {
@@ -148,28 +162,8 @@ html:not(.hal-docs-ready) :is(.VPNavBarHamburger, .VPNavBarSearch, .VPLocalNav) 
 }
 
 @media (max-width: 767px) {
-  .hal-docs-ready .hal-static-menu {
+  html:not(.hal-docs-ready) .hal-static-menu {
     display: block;
-  }
-
-  .hal-docs-ready .VPNavBarAppearance {
-    display: flex;
-    align-items: center;
-  }
-
-  .hal-docs-ready .VPNavBarAppearance.appearance::before {
-    display: none;
-  }
-
-  .VPNavBar .VPNavBarHamburger,
-  .VPLocalNav .menu {
-    display: none;
-  }
-}
-
-@media (max-width: 359px) {
-  .VPNavBar .wrapper {
-    padding-left: 16px;
   }
 }
 

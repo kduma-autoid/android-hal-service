@@ -17,7 +17,7 @@ const version = __HAL_DOCS_VERSION__
   <DefaultTheme.Layout>
     <template #nav-bar-content-after>
       <details class="hal-static-menu">
-        <summary>Menu</summary>
+        <summary aria-label="Menu"><span aria-hidden="true" /></summary>
         <nav aria-label="Documentation">
           <section v-for="group in groups" :key="group.text">
             <p>{{ group.text }}</p>
