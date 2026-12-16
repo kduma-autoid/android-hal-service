@@ -48,6 +48,10 @@ internal class FakeBridgeClient : BridgeClient {
     @Volatile var eventsFailure: Throwable? = null
     @Volatile var eventsGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
     @Volatile var authenticateGate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
+
+    /** Like the engine: an event flow started before any token was adopted fails `unauthorized` ("No token"). */
+    @Volatile var eventsNeedToken = false
+    val noTokenFailures = AtomicInteger()
     var onExecute: suspend (String, String?) -> HalResult = { _, _ -> HalResult("""{"ok":true}""", "prov", "src", false) }
     val requirements = HashMap<Pair<String, AuthTarget>, AuthRequirement>()
     var defaultRequirement = AuthRequirement.REQUIRED
@@ -91,6 +95,10 @@ internal class FakeBridgeClient : BridgeClient {
 
     override fun events(pattern: String): Flow<HalEvent> = callbackFlow {
         startedCollectors.getOrPut(pattern) { AtomicInteger() }.incrementAndGet()
+        if (eventsNeedToken && auth.value != AuthState.AUTHENTICATED) {
+            noTokenFailures.incrementAndGet()
+            throw dev.duma.android.hal.client.core.HalUnauthorizedException("No token: call requestToken() or authenticate()")
+        }
         eventsGate?.await()
         eventsFailure?.let { throw it }
         val active = activeCollectors.getOrPut(pattern) { AtomicInteger() }

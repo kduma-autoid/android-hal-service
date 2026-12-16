@@ -615,6 +615,30 @@ class HalBridgeTest {
     }
 
     @Test
+    fun collectorThatBeatsTheAdoptionOfAPushedTokenAttachesOnceItIsHeldInsteadOfRejectingIt() {
+        val id = create()
+        val c = fake()
+        val gate = CompletableDeferred<Unit>()
+        c.authenticateGate = gate // the engine has not finished taking the token when the subscription attaches
+        c.eventsNeedToken = true
+        runBlocking { bridge.setToken(id, "tok-A") }
+        runBlocking { bridge.subscribe(id, listOf("e")) }
+        await(what = "attempt without a token") { c.noTokenFailures.get() >= 1 }
+        // "No token" is not the service refusing tok-A: JS is not told to renew and the token is kept.
+        assertTrue(rejectedEvents().isEmpty(), "token rejected before it was ever presented")
+        assertEquals(0, c.clearCount.get())
+        assertEquals(0, c.active("e"))
+
+        gate.complete(Unit)
+        await(what = "re-attached subscription") { c.active("e") == 1 }
+        await(what = "authenticated") { events("halAuthState").any { it.json["state"]!!.jsonPrimitive.content == "authenticated" } }
+        assertTrue(rejectedEvents().isEmpty())
+        assertEquals(0, c.clearCount.get())
+        runBlocking { c.deliver(HalEvent("e", "1", null), "e") }
+        await { events("halEvent").size == 1 }
+    }
+
+    @Test
     fun staleExpiredStateDoesNotRejectATokenBeingPushed() {
         val id = create()
         runBlocking { bridge.setToken(id, "tok-A") }

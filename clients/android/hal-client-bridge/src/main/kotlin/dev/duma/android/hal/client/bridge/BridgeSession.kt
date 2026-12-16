@@ -18,6 +18,8 @@ import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import java.util.concurrent.ConcurrentHashMap
@@ -48,7 +50,7 @@ internal class BridgeSession(
     private var closed = false
     private val closeFlag = AtomicBoolean(false)
 
-    /** Guards [token], [lastAuth], [subs], [lastSubState], [authJob], [recent]. */
+    /** Guards [token], [lastAuth], [subs], [lastSubState], [authJob], [recent], [tokenGen]. */
     private val lock = Any()
 
     /** The token JS pushed (null when none, rejected or invalidated). Never logged. */
@@ -56,6 +58,14 @@ internal class BridgeSession(
     private var token: String? = null
     private var lastAuth: String? = null
     private var authJob: Job? = null
+
+    /**
+     * Counts [setToken] calls. [adoptedGen] catches up with it once the client's engine has taken that call's token
+     * (the verdict of its `authenticate`, whatever it is) or the call was a clear. Until then the engine may still
+     * lack the token JS pushed: [setToken] hands it over asynchronously.
+     */
+    private var tokenGen = 0
+    private val adoptedGen = MutableStateFlow(0)
 
     @Volatile
     private var permanentlyDisconnected = false
@@ -285,10 +295,11 @@ internal class BridgeSession(
     fun requiresRemote(): Boolean = permanentlyDisconnected
 
     fun setToken(newToken: String?) {
-        synchronized(lock) {
+        val gen = synchronized(lock) {
             authJob?.cancel()
             if (newToken != null) lastAuth = null
             token = newToken
+            (++tokenGen).also { if (newToken == null) adoptedGen.value = it }
         }
         if (newToken == null) {
             client.clearToken()
@@ -297,23 +308,32 @@ internal class BridgeSession(
         }
         // Adopting validates the token on the session (binding the service on demand), which can take as long as
         // the link needs; JS must not wait for it, the verdict arrives as halAuthState.
-        val j = scope.launch(start = CoroutineStart.LAZY) { authenticate(newToken) }
+        val j = scope.launch(start = CoroutineStart.LAZY) { authenticate(newToken, gen) }
         synchronized(lock) { authJob = j }
         j.start()
         restartCollectors()
     }
 
-    private suspend fun authenticate(t: String) {
+    private suspend fun authenticate(t: String, gen: Int) {
         try {
             client.authenticate(t)
+            markAdopted(gen) // before the verdict is announced: whoever sees it may rely on the engine holding the token
             if (token == t) emitAuth("authenticated", t)
         } catch (e: CancellationException) {
             throw e
         } catch (e: HalUnauthorizedException) {
+            markAdopted(gen)
             onRejected(t)
         } catch (_: Throwable) {
             // Service unreachable: the token is kept and validated with the next session.
+        } finally {
+            markAdopted(gen)
         }
+    }
+
+    /** The engine has taken the token of push [gen]; a no-op when a newer push owns the counter by now. */
+    private fun markAdopted(gen: Int) {
+        synchronized(lock) { if (gen == tokenGen) adoptedGen.value = gen }
     }
 
     /**
@@ -412,7 +432,6 @@ internal class BridgeSession(
      * subscribe()/restart does not launch a second collector.
      */
     private fun launchCollector(pattern: String) {
-        val startedWith = token
         val reservation = Job()
         val reserved = synchronized(lock) {
             val sub = subs[pattern]
@@ -425,12 +444,30 @@ internal class BridgeSession(
         }
         if (!reserved) return
         val j = scope.launch(start = CoroutineStart.UNDISPATCHED) {
-            try {
-                client.events(pattern).collect(::onHalEvent)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: Throwable) {
-                onCollectorFailed(pattern, BridgeErrors.map(e), startedWith)
+            while (true) {
+                // What the engine was told when this attempt began: a verdict about [startedWith] means something
+                // only if the engine already held it ([adopted]).
+                val (startedWith, startedGen, adopted) = synchronized(lock) {
+                    Triple(token, tokenGen, adoptedGen.value >= tokenGen)
+                }
+                try {
+                    client.events(pattern).collect(::onHalEvent)
+                    return@launch
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Throwable) {
+                    val failure = BridgeErrors.map(e)
+                    if (failure.code == "unauthorized" && !adopted) {
+                        // The attempt reached the engine before it had taken the token JS had just pushed (setToken
+                        // hands it over asynchronously), so the engine had no token to offer, not a rejected one.
+                        // Wait until the push has been handled and attach again; judging [startedWith] now would
+                        // reject a token that was never presented and leave the subscription dead.
+                        adoptedGen.first { it >= startedGen }
+                        continue
+                    }
+                    onCollectorFailed(pattern, failure, startedWith)
+                    return@launch
+                }
             }
         }
         val kept = synchronized(lock) {

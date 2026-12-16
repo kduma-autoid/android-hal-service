@@ -102,6 +102,10 @@ Subskrypcja wyłącznie zdalna, której połączenie z HAL się nie udało, koń
 raportuje `halSubscriptionState` z `remote` = `unavailable`; wzorzec nadal jest *chciany* i kolektor startuje ponownie,
 gdy łącze wróci lub JS ponownie przekaże token.
 
+`setToken` wraca od razu, a silnik natywny przejmuje token asynchronicznie. Kolektor subskrypcji, który wystartował
+przed tym przejęciem, kończy się błędem `unauthorized` ("brak tokenu"), co nie jest odrzuceniem tokenu przez HAL: most
+nie wysyła wtedy `rejected`, nie kasuje tokenu i podłącza kolektor ponownie, gdy silnik już go ma.
+
 `halSessionInvalidated` oznacza utratę sesji Binder (most nie trzyma już przekazanego tokenu).
 Subskrypcje **nie** giną: silnik natywny jest właścicielem subskrypcji i odtwarza je po ponownym
 przekazaniu ważnego tokenu — JS nie subskrybuje od nowa. Wzorzec hybrydowy ma część lokalną (startuje od razu)

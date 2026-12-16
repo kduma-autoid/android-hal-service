@@ -223,8 +223,9 @@ class RealClientTest {
         val b = remoteBridge(conn)
         val id = runBlocking { b.createClient("{\"clientId\":\"app\"}") }
         runBlocking { b.setToken(id, "tok-A"); b.subscribe(id, listOf("printer.status")) }
-        await(what = "first remote subscribe") { conn.session.subscribed.size >= 1 }
-        val subscribedBefore = conn.session.subscribed.size
+        // The engine also subscribes its own catalog triggers on every session; only the app's pattern counts here.
+        fun attached() = conn.session.subscribed.count { it == "printer.status" }
+        await(what = "first remote subscribe") { attached() >= 1 }
 
         // the engine attaches to the session's invalidations asynchronously after connecting
         await(what = "engine subscribed to invalidations") { conn.session.inv.subscriptionCount.value > 0 }
@@ -235,8 +236,7 @@ class RealClientTest {
         assertEquals("token_revoked", e["reason"]!!.jsonPrimitive.content)
 
         runBlocking { b.setToken(id, "tok-B") } // JS pushes a renewed token; it never resubscribes
-        await(what = "re-subscribe after re-push") { conn.session.subscribed.size > subscribedBefore }
-        assertTrue("printer.status" in conn.session.subscribed)
+        await(what = "re-subscribe after re-push") { attached() >= 2 }
         await { conn.eventFlow.tryEmit(HalEvent("printer.status", "1", "printer")); emitter.named("halEvent").isNotEmpty() }
         b.closeAll()
     }
