@@ -10,7 +10,7 @@ Zasady bezpieczeństwa:
   ani w rejestrze (wersje w rejestrze są niezmienne; `sreg` dostaje tylko `publish`).
 - Wersja, która w rejestrze już istnieje z **inną** zawartością (inny sha256), jest raportowana jako
   `conflict` i pomijana. Nigdy nie jest „naprawiana" automatycznie.
-- Każdy krok można powtórzyć. Stan trzyma katalog roboczy (`migration-work/`): `inventory.json`,
+- Każdy krok można powtórzyć. Stan trzyma katalog roboczy (`--workdir`, domyślnie `migration-work/`, w `.gitignore`): `inventory.json`,
   `downloads.json`, `manifest.json`, `plan.json`, `state.json`, `verify.json`, `report.md`.
 - Tylko Python 3 (biblioteka standardowa). Brak zależności do zainstalowania.
 
@@ -37,17 +37,22 @@ Zasady bezpieczeństwa:
 Nazwy pól mogą się nieznacznie różnić w panelu; znaczenie jest takie jak poniżej (źródło: dokumentacja
 Serverless Registry, `docs/api.md`, `docs/cli-auth.md`).
 
-### A. Poświadczenie do migracji (statyczne, tymczasowe)
+### A. Logowanie do migracji (zalecane: przeglądarka, bez statycznego klucza)
 
-1. *Credentials -> New credential*: nazwa `migration-hal`, role **read** i **publish**.
-2. Uprawnienia (grants) dla pakietów:
-   - `maven` / `dev.duma.android.hal:*` (wszystkie wersje)
-   - `maven` / `dev.duma.android.hal.vendor:*`
-   - `npm` / `@kduma-autoid/*`
-3. *Secrets -> Add a secret* typu **key** (domyślny). Skopiuj token w formacie `projekt:sekret`.
-4. Po zakończeniu migracji i weryfikacji usuń to poświadczenie.
+Migrację uruchamia właściciel interaktywnie; nie trzeba tworzyć sekretu typu key.
 
-Odczyt (`read`) jest potrzebny, żeby narzędzie porównywało sumy kontrolne z tym, co już jest w rejestrze.
+1. Poświadczenie `ci-hal-service` (sekcja B: role **read** i **publish**, grants `maven` `dev.duma.android.hal:*`,
+   `maven` `dev.duma.android.hal.vendor:*`, `npm` `@kduma-autoid/*`) albo inne poświadczenie z obiema rolami
+   i tymi trzema grantami.
+2. *Secrets -> Add a secret* typu **login** (hasło, opcjonalnie kod jednorazowy) — dodaj go do `ci-hal-service`.
+3. `sreg login` (token do odczytu, 1 h; z zaznaczonym „extended validity" 24 h) oraz
+   `sreg login --publish <eco>:<pakiet>@<wersja> ...` (token publikacji, 15 minut, tylko dla wymienionych wersji;
+   rejestr zatwierdza go, gdy grants obejmują każdą z nich) otwierają stronę rejestru do zatwierdzenia.
+   Tokeny trzymamy wyłącznie w pamięci procesu: narzędzie nigdy nie zapisuje ich na dysku ani w logach.
+4. Po migracji usuń sekret `login` (lub całe poświadczenie, jeśli było tymczasowe).
+
+Alternatywa: statyczny klucz (sekret typu key w poświadczeniu z rolami read i publish, `export REGISTRY_TOKEN='projekt:sekret'`).
+Tryb statyczny działa jak dotąd; po zakończeniu usuń klucz.
 
 ### B. Poświadczenie CI z GitHub Actions (OIDC, bez sekretu w repozytorium)
 
@@ -84,13 +89,19 @@ Dopiero po tym ma sens test publiczny (`verify-registry.yml` z `public=true`).
 
 ## Procedura krok po kroku
 
-Wszystko z katalogu głównego repozytorium. Zmienne środowiskowe (to samo czytają `sreg` i narzędzie):
+Wszystko z katalogu głównego repozytorium. Katalog roboczy trzymaj **poza** repozytorium (`~/hal-migration-work`);
+domyślny `migration-work/` jest w `.gitignore`. Opcja `--workdir` stoi **po** podpolecenia. Zmienne środowiskowe
+(to samo czytają `sreg` i narzędzie):
 
 ```bash
 export REGISTRY_URL=https://registry.caston.pl
-export REGISTRY_TOKEN='migration-hal:SEKRET'      # poświadczenie A
-alias mig='python3 -I scripts/registry-migration/migrate.py'
+mig() { python3 -I scripts/registry-migration/migrate.py "$1" --workdir ~/hal-migration-work "${@:2}"; }
+eval "$(sreg login)"     # token do odczytu w $REGISTRY_TOKEN (zaznacz „extended validity": 24 h zamiast 1 h)
 ```
+
+Drugi wariant bez `eval`: pomiń tę linię i dodawaj `--login` — narzędzie samo poprosi o token do odczytu
+(raz na proces, tylko w pamięci). Wariant ze statycznym kluczem: `export REGISTRY_TOKEN='projekt:sekret'`
+i import bez `--login`.
 
 1. **Inwentaryzacja** (porównaj z planem §16.1: Maven 8 paczek / 46 wersji, npm 17 / 154; nowsze paczki mogą ją przekraczać):
    ```bash
@@ -113,24 +124,39 @@ alias mig='python3 -I scripts/registry-migration/migrate.py'
    mig import --dry-run               # lista poleceń sreg, bez ich uruchamiania
    mig import --sreg-dry-run          # opcjonalnie: rejestr waliduje deklaracje (sreg --dry-run), nic nie zapisuje
    ```
+   Z `--login`: `--dry-run` nie prosi o token publikacji (tylko o token do odczytu, jeśli nie ma `$REGISTRY_TOKEN`)
+   i wypisuje, jakie partie `sreg login --publish` wykonałby import; `--sreg-dry-run` wymaga tokenów publikacji
+   (`sreg` waliduje deklarację w rejestrze), więc prosi o te same zatwierdzenia co prawdziwy import.
 5. **Import**. Maven: jedno wywołanie `sreg maven publish` na wersję artefaktu (drzewo Maven-2 bez plików sum
    kontrolnych). npm: tarballe rosnąco wg semver, z oryginalnym dist-tagiem jako `--tag`. Przerwanie (Ctrl+C,
-   awaria sieci) jest bezpieczne — uruchom ponownie to samo polecenie:
+   awaria sieci) jest bezpieczne — uruchom ponownie to samo polecenie.
+
+   Z logowaniem (zalecane): narzędzie porównuje hashe, zbiera wersje o statusie `new` i dzieli je na partie po
+   `--login-batch` (domyślnie 20 = domyślny limit rejestru; Worker właściciela dopuszcza 100). Przed każdą partią
+   wypisuje, ile wersji obejmuje, i uruchamia `sreg login --publish maven:<grupa>:<artefakt>@<wersja> ...`
+   (npm: `npm:@kduma-autoid/<nazwa>@<wersja>`): zatwierdź w przeglądarce (link wypisuje `sreg`). Token (15 minut)
+   dostają wyłącznie wywołania `sreg ... publish` tej partii. Jeśli publikacja zakończy się błędem autoryzacji
+   (np. token wygasł w trakcie), narzędzie raz na partię prosi o nowy token dla pozostałych wersji i kontynuuje.
+   ~200 wersji przy `--login-batch 100` to 2-3 zatwierdzenia:
    ```bash
-   mig import
+   mig import --login --login-batch 100
    ```
+   Ze statycznym kluczem: `mig import`. Świeżo opublikowana wersja bywa widoczna z opóźnieniem do ok. minuty
+   (propagacja): kontrola „sreg zakończył się, ale wersji nie ma w rejestrze" oraz `verify` czekają do
+   `--settle-timeout` (domyślnie 180 s) i dopiero potem uznają wersję za brakującą. Niezgodność zawartości
+   (sha256, integrity) jest błędem od razu.
 6. **Weryfikacja źródło <-> rejestr** (sha256 każdego pliku Maven, wszystkie wersje w `maven-metadata.xml`,
    `dist.integrity` i dist-tagi npm; `--deep` pobiera także każdy tarball z rejestru):
    ```bash
-   mig verify --deep
+   mig verify --deep      # przy --login dodaj --login, gdy nie ma $REGISTRY_TOKEN
    ```
 7. **Raport kompletności** (Markdown, po polsku): `migration-work/report.md`.
    ```bash
    mig report
    ```
 8. Gdy `verify` kończy się kodem 0 i raport nie ma pozycji w „Wymagają uwagi": ustaw publiczny dostęp (sekcja D),
-   uruchom w GitHub Actions workflow **Verify Registry** (z `public=true`), a dopiero potem przełącz wydania
-   (zob. `docs/spec/distribution.md`, „Przełączenie"). Usuń poświadczenie A.
+   uruchom w GitHub Actions workflow **Verify Registry** z gałęzi `main` (z `public=true`), a dopiero potem przełącz wydania
+   (zob. `docs/spec/distribution.md`, „Przełączenie"). Usuń sekret `login` / klucz z sekcji A.
 
 ## Błąd sumy kontrolnej źródła
 

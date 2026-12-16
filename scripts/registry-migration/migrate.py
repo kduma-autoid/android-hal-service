@@ -20,6 +20,16 @@ Sub-commands (each is resumable and idempotent; work dir default ./migration-wor
 
 Environment: REGISTRY_URL (default https://registry.caston.pl) and REGISTRY_TOKEN (project:secret, a
 credential with READ + publish grants; sreg reads the same variables).
+
+Authentication, two ways:
+  static   REGISTRY_TOKEN / --token with read + publish roles (the original mode, unchanged).
+  login    --login (no static key; the credential needs a `login` secret).  Reads use REGISTRY_TOKEN when set
+           (e.g. after `eval "$(sreg login)"`), otherwise one pull token from `sreg login` per process.  `import`
+           publishes in batches of --login-batch versions: before each batch it runs
+           `sreg login --publish <eco>:<package>@<version> ...` (browser approval, 15 min token) and gives that
+           token to the sreg publish calls only; an expired token is renewed once per batch.  `import --dry-run`
+           asks for no publish token (a pull token only, for the comparison); `--sreg-dry-run` needs the publish tokens too.  Tokens live in memory only.
+Just-published versions can take ~1 minute to appear: `import` and `verify` wait up to --settle-timeout.
 """
 from __future__ import annotations
 
@@ -186,18 +196,49 @@ def parse_json_stream(text: str, flatten: bool) -> list | dict:
     return docs[0] if docs else {}
 
 
+LOGIN_EXPORT_RE = re.compile(r"""^\s*export\s+REGISTRY_TOKEN=(?:'([^']*)'|"([^"]*)"|(\S+))\s*$""")
+# sreg's wording for a refused / expired token is not documented precisely: match the usual signs.
+AUTH_ERROR_RE = re.compile(r"\b(401|403)\b|unauthori[sz]ed|forbidden|expired|invalid token|token .*(rejected|refused)", re.I)
+
+
+def parse_login_output(stdout: str) -> str:
+    """Token from the one stdout line of `sreg login`: `export REGISTRY_TOKEN='...'` (docs/cli-auth.md, `--login`).
+    This is the only place that knows the output format."""
+    for line in stdout.splitlines():
+        m = LOGIN_EXPORT_RE.match(line)
+        if m:
+            token = next(g for g in m.groups() if g is not None)
+            if token:
+                return token
+    raise MigrationError("`sreg login` printed no `export REGISTRY_TOKEN=...` line")
+
+
 class Sreg:
     """Runs the `sreg` CLI; returns (exit code, combined output)."""
 
     def __init__(self, binary: str = "sreg", registry: str = DEFAULT_REGISTRY, token: str | None = None, run=subprocess.run):
         self.binary, self.registry, self.token, self._run = binary, registry, token, run
 
-    def run(self, args: list[str]) -> tuple[int, str]:
+    def run(self, args: list[str], token: str | None = None) -> tuple[int, str]:
+        """`token` (a login publish token) replaces the static one for this subprocess only."""
         env = dict(os.environ, REGISTRY_URL=self.registry)
-        if self.token:
-            env["REGISTRY_TOKEN"] = self.token
+        if token or self.token:
+            env["REGISTRY_TOKEN"] = token or self.token
         proc = self._run([self.binary, *args], capture_output=True, text=True, env=env)
         return proc.returncode, (proc.stdout or "") + (proc.stderr or "")
+
+    def login(self, publish: list[str] | None = None) -> str:
+        """`sreg login [--publish <eco>:<package>@<version>]...`: browser approval, returns the token (memory only).
+        stderr (the approval link) is left attached to the terminal; stdout carries just the export line."""
+        args = ["login"]
+        for spec in publish or []:
+            args += ["--publish", spec]
+        env = dict(os.environ, REGISTRY_URL=self.registry)
+        env.pop("REGISTRY_TOKEN", None)
+        proc = self._run([self.binary, *args], stdout=subprocess.PIPE, text=True, env=env)
+        if proc.returncode != 0:
+            raise MigrationError(f"`sreg login` failed (exit {proc.returncode}): refused, expired or timed out")
+        return parse_login_output(proc.stdout or "")
 
 
 # ------------------------------------------------------------------------------------ helpers
@@ -291,6 +332,10 @@ class Config:
     token: str | None = None
     extra_classifiers: list[str] = field(default_factory=list)
     log: object = print
+    login: bool = False          # no static token: read with a `sreg login` pull token, publish with batch tokens
+    login_batch: int = 20        # versions per `sreg login --publish` approval (registry default 20)
+    settle_timeout: float = 180  # seconds to wait for a new version to become visible (registry propagation)
+    settle_interval: float = 15
 
     @property
     def maven_source(self) -> str:
@@ -308,10 +353,44 @@ class Config:
         return self.workdir.joinpath(*parts)
 
 
+@dataclass
+class _Work:
+    """One version to publish: `build()` makes the sreg arguments (staging files when needed)."""
+    key: str
+    spec: str                      # `<eco>:<package>@<version>` as `sreg login --publish` wants it
+    build: object
+    recheck: object
+    cleanup: object = None
+
+    def finish(self) -> None:
+        if self.cleanup:
+            self.cleanup()
+
+
+class _BatchToken:
+    """Publish token of one batch (15 minutes); renewed at most once, for the versions not yet published."""
+
+    def __init__(self, mig: "Migrator", specs: list[str]):
+        self.mig, self.specs, self.pos, self.renewals = mig, specs, 0, 0
+        self.token = mig._remember(mig.sreg.login(specs))
+
+    def renew_allowed(self) -> bool:
+        return self.renewals < 1
+
+    def renew(self) -> None:
+        self.renewals += 1
+        remaining = self.specs[self.pos:]
+        self.mig.log(f"login: new publish token for the remaining {len(remaining)} version(s); approve it in the browser")
+        self.token = self.mig._remember(self.mig.sreg.login(remaining))
+
+
 class Migrator:
-    def __init__(self, cfg: Config, gh: Gh, http: Http, sreg: Sreg):
+    def __init__(self, cfg: Config, gh: Gh, http: Http, sreg: Sreg, sleep=time.sleep, monotonic=time.monotonic):
         self.cfg, self.gh, self.http, self.sreg = cfg, gh, http, sreg
         self.log = cfg.log
+        self.sleep, self.monotonic = sleep, monotonic
+        self._pull: str | None = None      # login pull token, memory only
+        self._secrets: set[str] = set()    # every token seen, scrubbed from anything we log or store
         self._src_headers: dict | None = None
         self._packuments: dict[str, dict | None] = {}
 
@@ -603,13 +682,33 @@ class Migrator:
         return m
 
     # ------------------------------------------------------------------ target access
+    def _remember(self, token: str) -> str:
+        self._secrets.add(token)
+        return token
+
+    def _clean(self, text: str) -> str:
+        for secret in self._secrets | ({self.cfg.token} if self.cfg.token else set()):
+            text = text.replace(secret, "***")
+        return text
+
+    def _read_token(self, renew: bool = False) -> str:
+        if self.cfg.token:
+            return self.cfg.token
+        if self.cfg.login:
+            if self._pull is None or renew:
+                self.log("login: a pull token is needed; approve it in the browser (the link is printed by sreg)")
+                self._pull = self._remember(self.sreg.login())
+            return self._pull
+        raise MigrationError("no credential: set REGISTRY_TOKEN / --token (project:secret, read grants), or use --login")
+
     def _target_headers(self) -> dict:
-        if not self.cfg.token:
-            raise MigrationError("REGISTRY_TOKEN (project:secret, with read grants) is required to compare with the registry")
-        return {"Authorization": f"Bearer {self.cfg.token}"}
+        return {"Authorization": f"Bearer {self._read_token()}"}
 
     def _target_get(self, url: str) -> tuple[int, bytes]:
         status, body = self.http.get(url, self._target_headers())
+        if status == 401 and not self.cfg.token and self.cfg.login:  # the 1 h pull token expired: sign in once more
+            self._read_token(renew=True)
+            status, body = self.http.get(url, self._target_headers())
         if status in (401, 403):
             raise MigrationError(f"registry refused the credential (HTTP {status}) for {url}: it needs a READ grant")
         return status, body
@@ -718,34 +817,25 @@ class Migrator:
         state = self._state()
         done_states = ("published", "identical")
         stats: dict[str, int] = {}
+        preview = dry_run or sreg_dry_run
 
         def bump(k):
             stats[k] = stats.get(k, 0) + 1
 
-        # Maven: one sreg call per artifact version, from a freshly built Maven-2 tree without checksum files.
+        # Pass 1: hash comparison with the registry; everything that is not "new" is settled here.
+        work: list[_Work] = []
         for u in m["maven"]:
             key = u["key"]
-            if state["units"].get(key, {}).get("status") in done_states and not (dry_run or sreg_dry_run):
+            if state["units"].get(key, {}).get("status") in done_states and not preview:
                 bump("already-done")
                 continue
             status, details = self.classify_maven(u)
             if status != "new":
-                self._finish_nonnew(state, key, status, details, dry_run or sreg_dry_run, bump)
+                self._finish_nonnew(state, key, status, details, preview, bump)
                 continue
-            stage = self.cfg.path("stage", "maven", key.replace(":", "_"))
-            if stage.exists():
-                shutil.rmtree(stage)
-            vdir = stage / group_path(u["group"]) / u["artifact"] / u["version"]
-            vdir.mkdir(parents=True)
-            for f in u["files"]:
-                if f["name"].endswith(CHECKSUM_SUFFIXES) or f["name"].startswith("maven-metadata"):
-                    continue
-                shutil.copy2(self.cfg.path(f["path"]), vdir / f["name"])
-            args = ["maven", "publish", "--from-dir", str(stage), "--coords", f"{u['group']}:{u['artifact']}",
-                    "--version", u["version"]]
-            self._publish(state, key, args, dry_run, sreg_dry_run, skip_existing, bump,
-                          recheck=lambda u=u: self.classify_maven(u))
-            shutil.rmtree(stage, ignore_errors=True)
+            work.append(_Work(key, f"maven:{u['group']}:{u['artifact']}@{u['version']}",
+                              lambda u=u: self._maven_args(u), lambda u=u: self.classify_maven(u),
+                              cleanup=lambda u=u: shutil.rmtree(self.cfg.path("stage", "maven", u["key"].replace(":", "_")), ignore_errors=True)))
 
         # npm: ascending semver per package, original dist-tag as --tag.
         by_pkg: dict[str, list[dict]] = {}
@@ -755,25 +845,60 @@ class Migrator:
             tags = m["npm_dist_tags"].get(name, {})
             for u in sorted(by_pkg[name], key=lambda x: semver_key(x["version"])):
                 key = u["key"]
-                if state["units"].get(key, {}).get("status") in done_states and not (dry_run or sreg_dry_run):
+                if state["units"].get(key, {}).get("status") in done_states and not preview:
                     bump("already-done")
                     continue
                 status, details = self.classify_npm(u)
                 if status != "new":
-                    self._finish_nonnew(state, key, status, details, dry_run or sreg_dry_run, bump)
+                    self._finish_nonnew(state, key, status, details, preview, bump)
                     continue
                 tag, _ = choose_tag(u["version"], tags)
                 if tag is not None and not TAG_RE.match(tag):
-                    self._finish_nonnew(state, key, "unsupported", [f"dist-tag {tag!r} not accepted"], dry_run or sreg_dry_run, bump)
+                    self._finish_nonnew(state, key, "unsupported", [f"dist-tag {tag!r} not accepted"], preview, bump)
                     continue
-                args = ["npm", "publish", "--archive", str(self.cfg.path(u["file"]["path"]))]
-                if tag:
-                    args += ["--tag", tag]
-                self._publish(state, key, args, dry_run, sreg_dry_run, skip_existing, bump,
-                              recheck=lambda u=u: self.classify_npm(u))
-                self._packuments.pop(name, None)  # the registry packument changed
+                work.append(_Work(key, f"npm:{u['name']}@{u['version']}",
+                                  lambda u=u, tag=tag: self._npm_args(u, tag), lambda u=u: self.classify_npm(u)))
+
+        # Pass 2: publish. Static token: one stream. Login: batches, one browser-approved publish token each.
+        if self.cfg.login:
+            size = max(1, self.cfg.login_batch)
+            batches = [work[i:i + size] for i in range(0, len(work), size)]
+        else:
+            batches = [work] if work else []
+        for number, batch in enumerate(batches, 1):
+            provider = None
+            if self.cfg.login:
+                specs = [w.spec for w in batch]
+                if dry_run:
+                    self.log(f"  DRY-RUN batch {number}/{len(batches)}: sreg login " + " ".join(f"--publish {x}" for x in specs))
+                else:
+                    self.log(f"import: batch {number}/{len(batches)}: {len(batch)} version(s) need a publish token; "
+                             "approve it in the browser (the link is printed by sreg), valid for 15 minutes")
+                    provider = _BatchToken(self, specs)
+            for index, w in enumerate(batch):
+                if provider:
+                    provider.pos = index
+                self._publish(state, w, skip_existing, sreg_dry_run, dry_run, bump, provider)
         self.log("import: " + ", ".join(f"{k}={v}" for k, v in sorted(stats.items())))
         return stats
+
+    def _maven_args(self, u: dict) -> list[str]:
+        """Builds a fresh Maven-2 tree without checksum files for one artifact version."""
+        stage = self.cfg.path("stage", "maven", u["key"].replace(":", "_"))
+        if stage.exists():
+            shutil.rmtree(stage)
+        vdir = stage / group_path(u["group"]) / u["artifact"] / u["version"]
+        vdir.mkdir(parents=True)
+        for f in u["files"]:
+            if f["name"].endswith(CHECKSUM_SUFFIXES) or f["name"].startswith("maven-metadata"):
+                continue
+            shutil.copy2(self.cfg.path(f["path"]), vdir / f["name"])
+        return ["maven", "publish", "--from-dir", str(stage), "--coords", f"{u['group']}:{u['artifact']}",
+                "--version", u["version"]]
+
+    def _npm_args(self, u: dict, tag: str | None) -> list[str]:
+        args = ["npm", "publish", "--archive", str(self.cfg.path(u["file"]["path"]))]
+        return args + ["--tag", tag] if tag else args
 
     def _finish_nonnew(self, state, key, status, details, preview, bump) -> None:
         if status == "identical":
@@ -797,7 +922,25 @@ class Migrator:
                 self._record(state, key, "unsupported", "; ".join(details))
             bump("unsupported")
 
-    def _publish(self, state, key, args, dry_run, sreg_dry_run, skip_existing, bump, recheck) -> None:
+    def _sreg_run(self, args, token: str | None) -> tuple[int, str]:
+        return self.sreg.run(args) if token is None else self.sreg.run(args, token=token)
+
+    def _wait_visible(self, recheck):
+        """Registry propagation: a version just published may take about a minute to show up. Polls `recheck`
+        (bounded by settle_timeout) while it still says `new`; any other answer returns at once."""
+        deadline = self.monotonic() + self.cfg.settle_timeout
+        while True:
+            self._packuments.clear()
+            status, details = recheck()
+            if status != "new" or self.monotonic() >= deadline:
+                return status, details
+            self.log(f"    not visible in the registry yet, waiting {self.cfg.settle_interval:g}s "
+                     f"(propagation, up to {self.cfg.settle_timeout:g}s)")
+            self.sleep(self.cfg.settle_interval)
+
+    def _publish(self, state, w, skip_existing, sreg_dry_run, dry_run, bump, provider=None) -> None:
+        key = w.key
+        args = w.build()
         if skip_existing:
             args = args + ["--skip-existing"]
         if sreg_dry_run:
@@ -805,8 +948,18 @@ class Migrator:
         if dry_run:
             self.log(f"  DRY-RUN sreg {' '.join(args)}")
             bump("would-publish")
+            w.finish()
             return
-        rc, out = self.sreg.run(args)
+        try:
+            rc, out = self._sreg_run(args, provider.token if provider else None)
+            if provider and rc not in (0, 2) and AUTH_ERROR_RE.search(out) and provider.renew_allowed():
+                self.log(f"    publish token no longer accepted ({key}); requesting a new one for the rest of the batch")
+                provider.renew()
+                rc, out = self._sreg_run(args, provider.token)
+        finally:
+            w.finish()
+            self._packuments.clear()  # cached packuments predate this publish attempt
+        out = self._clean(out)
         if sreg_dry_run:
             self.log(f"  sreg dry-run {'ok' if rc == 0 else 'FAILED'}: {key}" + ("" if rc == 0 else f": {out.strip()[-300:]}"))
             bump("sreg-dry-run-ok" if rc == 0 else "failed")
@@ -817,8 +970,7 @@ class Migrator:
             bump("published")
             return
         if rc in (0, 2):  # exists: never trust, compare content
-            self._packuments.clear()  # the cached packuments predate this publish attempt
-            status, details = recheck()
+            status, details = self._wait_visible(w.recheck)
             if status == "new":
                 self._record(state, key, "failed", f"sreg exited {rc} but the version is not in the registry: {out.strip()[-400:]}")
                 self.log(f"  FAILED {key} (sreg exit {rc}, version not found afterwards): {out.strip()[-300:]}")
@@ -839,12 +991,34 @@ class Migrator:
 
     # ------------------------------------------------------------------ verify
     def verify(self, deep: bool = False) -> dict:
+        """Compares manifest and registry. Problems that only say "not visible" (404, version missing) may be
+        registry propagation after an import, so the check is repeated for up to settle_timeout; a content
+        difference (sha256, integrity, tarball) is final at once."""
+        deadline = self.monotonic() + self.cfg.settle_timeout
+        while True:
+            self._packuments.clear()
+            results, transient = self._verify_once(deep)
+            if not results["problems"] or not all(transient) or self.monotonic() >= deadline:
+                break
+            self.log(f"  {len(results['problems'])} item(s) not visible yet, checking again in {self.cfg.settle_interval:g}s "
+                     f"(propagation, up to {self.cfg.settle_timeout:g}s)")
+            self.sleep(self.cfg.settle_interval)
+        for note in results.pop("notes", []):
+            self.log(note)
+        for msg in results["problems"]:
+            self.log(f"  MISMATCH {msg}")
+        write_json(self.cfg.path("verify.json"), results)
+        self.log(f"verify: {results['ok']} unit(s) identical, {len(results['problems'])} problem(s)")
+        return results
+
+    def _verify_once(self, deep: bool) -> tuple[dict, list[bool]]:
         m = self.load_manifest()
         results: dict = {"created": now(), "problems": [], "ok": 0}
+        transient: list[bool] = []
 
-        def problem(msg):
+        def problem(msg, maybe_propagation=False):
             results["problems"].append(msg)
-            self.log(f"  MISMATCH {msg}")
+            transient.append(maybe_propagation)
 
         for u in m["maven"]:
             if u.get("integrity_failed"):
@@ -856,7 +1030,7 @@ class Migrator:
             for f in u["files"]:
                 remote = self.remote_maven_sha(u["group"], u["artifact"], u["version"], f["name"])
                 if remote is None:
-                    problem(f"{u['key']}: {f['name']} missing in the registry")
+                    problem(f"{u['key']}: {f['name']} missing in the registry", True)
                     unit_ok = False
                 elif remote != f["sha256"]:
                     problem(f"{u['key']}: {f['name']} sha256 differs")
@@ -870,11 +1044,11 @@ class Migrator:
         for (group, artifact), versions in sorted(maven_versions.items()):
             status, body = self._target_get(f"{self.cfg.registry.rstrip('/')}/maven/{group_path(group)}/{artifact}/maven-metadata.xml")
             if status != 200:
-                problem(f"maven:{group}:{artifact}: maven-metadata.xml not available (HTTP {status})")
+                problem(f"maven:{group}:{artifact}: maven-metadata.xml not available (HTTP {status})", status == 404)
                 continue
             listed = {el.text for el in ET.fromstring(body).iter("version")}
             for v in sorted(versions - listed, key=semver_key):
-                problem(f"maven:{group}:{artifact}: version {v} not listed in maven-metadata.xml (yanked or missing)")
+                problem(f"maven:{group}:{artifact}: version {v} not listed in maven-metadata.xml (yanked or missing)", True)
         by_pkg: dict[str, list[dict]] = {}
         for u in m["npm"]:
             by_pkg.setdefault(u["name"], []).append(u)
@@ -882,7 +1056,7 @@ class Migrator:
             self._packuments.pop(name, None)
             doc = self.remote_packument(name)
             if doc is None:
-                problem(f"npm:{name}: package missing in the registry")
+                problem(f"npm:{name}: package missing in the registry", True)
                 continue
             for u in units:
                 if u.get("integrity_failed"):
@@ -892,7 +1066,7 @@ class Migrator:
                     continue
                 entry = doc.get("versions", {}).get(u["version"])
                 if entry is None:
-                    problem(f"{u['key']}: version missing in the registry")
+                    problem(f"{u['key']}: version missing in the registry", True)
                     continue
                 if entry.get("dist", {}).get("integrity") != u["integrity"]:
                     problem(f"{u['key']}: dist.integrity differs")
@@ -907,12 +1081,10 @@ class Migrator:
             remote_tags = doc.get("dist-tags", {})
             for tag, version in sorted(source_tags.items()):
                 if remote_tags.get(tag) != version:
-                    problem(f"npm:{name}: dist-tag {tag} is {remote_tags.get(tag)!r} in the registry, {version!r} in the source")
+                    problem(f"npm:{name}: dist-tag {tag} is {remote_tags.get(tag)!r} in the registry, {version!r} in the source", True)
             for tag in sorted(set(remote_tags) - set(source_tags)):
-                self.log(f"  note: npm:{name}: extra dist-tag {tag} -> {remote_tags[tag]} (derived by the registry)")
-        write_json(self.cfg.path("verify.json"), results)
-        self.log(f"verify: {results['ok']} unit(s) identical, {len(results['problems'])} problem(s)")
-        return results
+                results.setdefault("notes", []).append(f"  note: npm:{name}: extra dist-tag {tag} -> {remote_tags[tag]} (derived by the registry)")
+        return results, transient
 
     # ------------------------------------------------------------------ report
     def report(self) -> str:
@@ -983,6 +1155,11 @@ def build_parser() -> argparse.ArgumentParser:
     common.add_argument("--registry", default=os.environ.get("REGISTRY_URL") or DEFAULT_REGISTRY)
     common.add_argument("--token", default=os.environ.get("REGISTRY_TOKEN"), help="project:secret (default $REGISTRY_TOKEN)")
     common.add_argument("--sreg", default="sreg", help="sreg binary")
+    common.add_argument("--login", action="store_true",
+                        help="no static key: read with a pull token from `sreg login` (unless --token/REGISTRY_TOKEN is set) and "
+                             "publish with browser-approved publish tokens (`sreg login --publish ...`, see --login-batch)")
+    common.add_argument("--settle-timeout", type=float, default=180,
+                        help="seconds to wait for just-published versions to become visible (registry propagation, default 180)")
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     sub = p.add_subparsers(dest="command", required=True)
     for name in ("inventory", "manifest", "plan", "report"):
@@ -992,6 +1169,9 @@ def build_parser() -> argparse.ArgumentParser:
     i = sub.add_parser("import", parents=[common])
     i.add_argument("--dry-run", action="store_true", help="print the sreg commands; do not run sreg")
     i.add_argument("--sreg-dry-run", action="store_true", help="run `sreg --dry-run` (registry validates, nothing stored)")
+    i.add_argument("--login-batch", type=int, default=20,
+                   help="versions per publish-token approval with --login (registry default 20; a Worker with "
+                        "MAX_PUBLISH_SCOPES=100 allows 100)")
     i.add_argument("--skip-existing", action="store_true", help="pass --skip-existing to sreg (after the hash comparison)")
     v = sub.add_parser("verify", parents=[common])
     v.add_argument("--deep", action="store_true", help="also download every target npm tarball and compare it")
@@ -1001,10 +1181,11 @@ def build_parser() -> argparse.ArgumentParser:
 def main(argv=None, gh=None, http=None, sreg=None, log=print) -> int:
     args = build_parser().parse_args(argv)
     cfg = Config(workdir=args.workdir, org=args.org, repo=args.repo, owner_type=args.owner_type,
-                 registry=args.registry, token=args.token, log=log,
+                 registry=args.registry, token=args.token or None, log=log,
+                 login=args.login, login_batch=getattr(args, "login_batch", 20), settle_timeout=args.settle_timeout,
                  extra_classifiers=getattr(args, "classifier", []))
     cfg.workdir.mkdir(parents=True, exist_ok=True)
-    mig = Migrator(cfg, gh or Gh(), http or Http(), sreg or Sreg(args.sreg, args.registry, args.token))
+    mig = Migrator(cfg, gh or Gh(), http or Http(), sreg or Sreg(args.sreg, args.registry, args.token or None))
     try:
         if args.command == "inventory":
             mig.inventory()

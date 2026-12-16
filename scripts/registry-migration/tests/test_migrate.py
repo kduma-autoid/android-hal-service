@@ -56,6 +56,10 @@ class FakeWorld:
         self.maven_meta: dict[str, set] = {}           # "g/path/a" -> versions
         self.requests: list[tuple[str, dict]] = []
         self.deny_target = False
+        self.clock = None            # FakeClock: with `lag`, a publish becomes visible `lag` seconds later
+        self.lag = 0
+        self.visible_at = 0.0
+        self.expired_tokens: set = set()  # pull tokens answered with 401
 
     # -- HTTP
     def get(self, url, headers=None):
@@ -63,6 +67,10 @@ class FakeWorld:
         if url.startswith(REG):
             if self.deny_target:
                 return 403, b""
+            if (headers or {}).get("Authorization", "")[7:] in self.expired_tokens:
+                return 401, b""
+            if self.clock and self.clock.t < self.visible_at:
+                return 404, b""
             return self._target(url[len(REG):])
         return (200, self.source[url]) if url in self.source else (404, b"")
 
@@ -98,9 +106,21 @@ class FakeWorld:
 class FakeSreg:
     def __init__(self, world, fail_keys=()):
         self.world, self.calls, self.fail_keys = world, [], fail_keys
+        self.rejected_tokens: set = set()
+        self.tokens, self.logins = [], []  # token per run() call; arguments of every login()
+        self.login_tokens = iter(f"tok-{n}" for n in range(1000))
 
-    def run(self, args):
+    def login(self, publish=None):
+        self.logins.append(list(publish) if publish is not None else None)
+        return next(self.login_tokens)
+
+    def run(self, args, token=None):
         self.calls.append(args)
+        self.tokens.append(token)
+        if self.world.clock and self.world.lag:
+            self.world.visible_at = self.world.clock.t + self.world.lag
+        if token in self.rejected_tokens:
+            return 1, f"error: HTTP 401 unauthorized (token {token} expired)"
         if args[:2] == ["maven", "publish"]:
             d = Path(args[args.index("--from-dir") + 1])
             coords, version = args[args.index("--coords") + 1], args[args.index("--version") + 1]
@@ -170,6 +190,18 @@ def build_world():
     return w, gh
 
 
+class FakeClock:
+    def __init__(self):
+        self.t, self.sleeps = 0.0, []
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.t += seconds
+
+    def now(self):
+        return self.t
+
+
 class Base(unittest.TestCase):
     def setUp(self):
         self.tmp = tempfile.TemporaryDirectory()
@@ -178,7 +210,8 @@ class Base(unittest.TestCase):
         self.logs: list[str] = []
         self.sreg = FakeSreg(self.world)
         self.cfg = mg.Config(workdir=Path(self.tmp.name), registry=REG, token="proj:secret", log=self.logs.append)
-        self.m = mg.Migrator(self.cfg, self.gh, self.world, self.sreg)
+        self.clock = FakeClock()
+        self.m = mg.Migrator(self.cfg, self.gh, self.world, self.sreg, sleep=self.clock.sleep, monotonic=self.clock.now)
 
     def prepare(self):
         self.m.inventory()
@@ -272,7 +305,7 @@ class PipelineTest(Base):
         self.prepare()
         real = self.sreg.run
 
-        def racing(args):
+        def racing(args, token=None):
             if args[0] == "maven" and "0.0.16" in args:
                 # somebody published different content between our check and our publish
                 self.world.registry_maven["dev/duma/android/hal/hal-contract/0.0.16/hal-contract-0.0.16.pom"] = "cd" * 32
@@ -402,7 +435,7 @@ class StalePackumentTest(Base):
         self.prepare()
         real = self.sreg.run
 
-        def racing(args):
+        def racing(args, token=None):
             if args[0] == "npm" and "0.0.16" in args[args.index("--archive") + 1]:
                 real(args)           # registers the content (as another run would have) ...
                 return 2, "version already published"  # ... but this call reports "exists"
@@ -445,6 +478,227 @@ class CliTest(Base):
         self.m.manifest()
         self.assertEqual(mg.main(["plan", "--workdir", self.tmp.name, "--registry", REG, "--token", ""], gh=self.gh, http=self.world,
                                  sreg=self.sreg, log=self.logs.append), 2)
+
+
+class LoginBase(Base):
+    def setUp(self):
+        super().setUp()
+        self.cfg.token = None
+        self.cfg.login = True
+        self.prepare()
+
+    def publish_calls(self):
+        return [(c, t) for c, t in zip(self.sreg.calls, self.sreg.tokens)]
+
+
+class LoginImportTest(LoginBase):
+    def test_reads_use_one_pull_token_and_publishes_use_batch_tokens(self):
+        self.cfg.login_batch = 4
+        stats = self.m.import_()
+        self.assertEqual(stats["published"], 6)
+        self.assertEqual(self.sreg.logins[0], None)  # the pull token: no --publish
+        self.assertEqual(sum(1 for x in self.sreg.logins if x is None), 1)
+        batches = [x for x in self.sreg.logins if x is not None]
+        self.assertEqual([len(b) for b in batches], [4, 2])
+        self.assertEqual(self.sreg.tokens[:4], ["tok-1"] * 4)
+        self.assertEqual(self.sreg.tokens[4:], ["tok-2"] * 2)
+        reads = {h["Authorization"] for url, h in self.world.requests if url.startswith(REG)}
+        self.assertEqual(reads, {"Bearer tok-0"})
+
+    def test_publish_arguments_for_maven_and_npm(self):
+        self.cfg.login_batch = 100
+        self.m.import_()
+        (batch,) = [x for x in self.sreg.logins if x is not None]
+        self.assertIn("maven:dev.duma.android.hal:hal-contract@0.0.16", batch)
+        self.assertIn("maven:dev.duma.android.hal.vendor:sunmi-customer-api@1.3.48", batch)
+        self.assertIn("npm:@kduma-autoid/hal-client@0.1.0-beta.1", batch)
+        self.assertEqual(len(batch), 6)
+
+    def test_static_token_for_reads_is_used_without_pull_login(self):
+        self.cfg.token = "proj:secret"
+        self.m.import_()
+        self.assertTrue(all(x is not None for x in self.sreg.logins))
+        reads = {h["Authorization"] for url, h in self.world.requests if url.startswith(REG)}
+        self.assertEqual(reads, {"Bearer proj:secret"})
+        self.assertNotIn("proj:secret", self.sreg.tokens)
+
+    def test_dry_run_never_logs_in(self):
+        self.cfg.token = "proj:secret"
+        stats = self.m.import_(dry_run=True)
+        self.assertEqual(stats, {"would-publish": 6})
+        self.assertEqual(self.sreg.logins, [])
+        self.assertTrue(any("sreg login --publish maven:" in line for line in self.logs))
+
+    def test_sreg_dry_run_uses_publish_tokens(self):
+        stats = self.m.import_(sreg_dry_run=True)
+        self.assertEqual(stats["sreg-dry-run-ok"], 6)
+        self.assertTrue(all(t and t.startswith("tok-") and t != "tok-0" for t in self.sreg.tokens))
+        self.assertTrue(all("--dry-run" in c for c in self.sreg.calls))
+
+    def test_expired_publish_token_is_renewed_once_for_the_rest_of_the_batch(self):
+        self.cfg.login_batch = 100
+        self.sreg.rejected_tokens = {"tok-1"}
+        stats = self.m.import_()
+        self.assertEqual(stats["published"], 6)
+        batches = [x for x in self.sreg.logins if x is not None]
+        self.assertEqual(len(batches), 2)
+        self.assertEqual(len(batches[0]), 6)
+        self.assertEqual(batches[1], batches[0])  # failed on the very first unit: all six still pending
+        self.assertEqual(set(self.sreg.tokens[1:]), {"tok-2"})
+
+    def test_renewal_covers_only_remaining_units(self):
+        self.cfg.login_batch = 100
+        real = self.sreg.run
+        seen = {"n": 0}
+
+        def expiring(args, token=None):
+            seen["n"] += 1
+            if seen["n"] == 3 and token == "tok-1":
+                return 1, "401 token expired"
+            return real(args, token=token)
+
+        self.sreg.run = expiring
+        stats = self.m.import_()
+        self.assertEqual(stats["published"], 6)
+        first, second = [x for x in self.sreg.logins if x is not None]
+        self.assertEqual(second, first[2:])
+
+    def test_renewal_is_bounded(self):
+        self.cfg.login_batch = 100
+        self.sreg.run = lambda args, token=None: (1, "401 unauthorized")
+        stats = self.m.import_()
+        self.assertEqual(stats["failed"], 6)
+        self.assertEqual(len([x for x in self.sreg.logins if x is not None]), 2)
+
+    def test_non_auth_failure_does_not_relogin(self):
+        self.sreg.fail_keys = ("dev.duma.android.hal.vendor:sunmi-customer-api",)
+        stats = self.m.import_()
+        self.assertEqual(stats["failed"], 1)
+        self.assertEqual(len([x for x in self.sreg.logins if x is not None]), 1)
+
+    def test_pull_token_expiry_triggers_one_new_login(self):
+        self.world.expired_tokens = {"tok-0"}
+        self.m._read_token()
+        self.m._target_get(f"{REG}/maven/x.sha256")
+        self.assertEqual(sum(1 for x in self.sreg.logins if x is None), 2)
+
+    def test_tokens_never_appear_in_logs_or_state(self):
+        self.sreg.rejected_tokens = {"tok-1"}
+        real = self.sreg.run
+        self.sreg.run = lambda args, token=None: (1, f"boom {token}") if token == "tok-2" else real(args, token=token)
+        self.m.import_()
+        self.m.verify()
+        blob = "\n".join(self.logs) + (Path(self.tmp.name) / "state.json").read_text()
+        for tok in ("tok-0", "tok-1", "tok-2"):
+            self.assertNotIn(tok, blob)
+        for path in Path(self.tmp.name).rglob("*.json"):
+            self.assertNotIn("tok-", path.read_text())
+
+
+class PropagationTest(Base):
+    def setUp(self):
+        super().setUp()
+        self.world.clock = self.clock
+        self.world.lag = 45
+        self.prepare()
+
+    def test_import_waits_until_a_version_is_visible(self):
+        real = self.sreg.run
+
+        def lagging(args, token=None):  # published, but the answer says "exists" while the registry still hides it
+            real(args)
+            return (2, "version already published") if args[0] == "npm" else (0, "published")
+
+        self.sreg.run = lagging
+        stats = self.m.import_()
+        self.assertEqual(stats.get("failed", 0), 0)
+        self.assertEqual(stats["identical"], 3)
+        self.assertTrue(self.clock.t >= 45)
+
+    def test_import_gives_up_after_the_bound(self):
+        self.sreg.run = lambda args, token=None: (2, "version already published") if args[0] == "npm" else (0, "ok")
+        stats = self.m.import_()
+        self.assertEqual(stats["failed"], 3)
+        self.assertEqual(self.clock.t, 3 * 180)
+
+    def test_post_publish_check_polls_then_succeeds(self):
+        answers = iter([("new", []), ("new", []), ("identical", [])])
+        status, _ = self.m._wait_visible(lambda: next(answers))
+        self.assertEqual(status, "identical")
+        self.assertEqual(self.clock.sleeps, [15, 15])
+        self.assertTrue(any("not visible in the registry yet" in line for line in self.logs))
+
+    def test_wait_is_bounded(self):
+        status, _ = self.m._wait_visible(lambda: ("new", []))
+        self.assertEqual(status, "new")
+        self.assertEqual(self.clock.t, 180)
+
+    def test_conflict_is_returned_at_once(self):
+        status, _ = self.m._wait_visible(lambda: ("conflict", ["x"]))
+        self.assertEqual(status, "conflict")
+        self.assertEqual(self.clock.sleeps, [])
+
+    def test_verify_waits_for_propagation(self):
+        self.world.lag = 0
+        self.m.import_()
+        self.world.lag, self.world.visible_at = 45, self.clock.t + 45
+        self.assertEqual(self.m.verify()["problems"], [])
+        self.assertGreaterEqual(self.clock.t, 45)
+
+    def test_verify_content_mismatch_does_not_wait(self):
+        self.world.lag = 0
+        self.m.import_()
+        self.world.registry_maven["dev/duma/android/hal/hal-contract/0.0.17/hal-contract-0.0.17.aar"] = "00" * 32
+        problems = self.m.verify()["problems"]
+        self.assertTrue(any("sha256 differs" in p for p in problems))
+        self.assertEqual(self.clock.sleeps, [])
+
+    def test_verify_missing_is_reported_after_the_bound(self):
+        self.world.lag = 0
+        self.m.import_()
+        del self.world.registry_npm["@kduma-autoid/hal-client"]["versions"]["0.0.16"]
+        self.assertTrue(any("0.0.16" in p for p in self.m.verify()["problems"]))
+        self.assertEqual(self.clock.t, 180)
+
+
+class LoginCliTest(LoginBase):
+    def test_main_with_login_flags(self):
+        argv = ["--workdir", self.tmp.name, "--registry", REG, "--token", "", "--login"]
+        run = lambda *a: mg.main([a[0], *argv, *a[1:]], gh=self.gh, http=self.world, sreg=self.sreg, log=self.logs.append)  # noqa: E731
+        self.assertEqual(run("import", "--dry-run", "--login-batch", "2"), 0)
+        self.assertEqual(sum("DRY-RUN batch" in line for line in self.logs), 3)
+        self.assertEqual(self.sreg.logins, [None])  # only the pull token for the comparison, no publish token
+        self.assertEqual(run("import", "--login-batch", "100"), 0)
+        self.assertEqual(run("verify"), 0)
+
+
+class SregLoginTest(unittest.TestCase):
+    def test_parse_login_output(self):
+        self.assertEqual(mg.parse_login_output("export REGISTRY_TOKEN='abc:def'\n"), "abc:def")
+        with self.assertRaises(mg.MigrationError):
+            mg.parse_login_output("nothing useful\n")
+
+    def test_login_command_line_and_environment(self):
+        seen = {}
+
+        def fake_run(cmd, **kw):
+            seen.update(cmd=cmd, kw=kw)
+            return type("P", (), {"returncode": 0, "stdout": "export REGISTRY_TOKEN='t0k'\n", "stderr": ""})()
+
+        s = mg.Sreg("sreg", REG, "static:tok", run=fake_run)
+        self.assertEqual(s.login(["maven:g:a@1", "npm:@s/n@2"]), "t0k")
+        self.assertEqual(seen["cmd"], ["sreg", "login", "--publish", "maven:g:a@1", "--publish", "npm:@s/n@2"])
+        self.assertNotIn("REGISTRY_TOKEN", seen["kw"]["env"])
+        self.assertNotIn("stderr", seen["kw"])  # the approval link stays visible on the terminal
+        self.assertEqual(seen["kw"]["env"]["REGISTRY_URL"], REG)
+
+    def test_run_token_override(self):
+        envs = []
+        fake = lambda cmd, **kw: (envs.append(kw["env"]), type("P", (), {"returncode": 0, "stdout": "", "stderr": ""})())[1]  # noqa: E731
+        s = mg.Sreg("sreg", REG, "static:tok", run=fake)
+        s.run(["x"])
+        s.run(["x"], token="batch")
+        self.assertEqual([e["REGISTRY_TOKEN"] for e in envs], ["static:tok", "batch"])
 
 
 class HelpersTest(unittest.TestCase):
