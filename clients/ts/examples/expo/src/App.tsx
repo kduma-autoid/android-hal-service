@@ -22,7 +22,7 @@ export default function App() {
 
   const hal = useHalClient(settings, (text) => setErrors((old) => [text, ...old].slice(0, 5)));
   // The native bridge answers describe from this app's own plugins without a token; HTTP needs one.
-  const catalog = useCatalog(hal.client, hal.auth === 'authenticated', hal.connection, Platform.OS !== 'web');
+  const catalog = useCatalog(hal.client, hal.auth === 'authenticated', hal.connection, Platform.OS === 'android');
 
   const mode = Platform.OS === 'web' ? 'Web (HTTP + WebSocket)' : 'Android (native bridge)';
 

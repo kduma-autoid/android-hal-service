@@ -508,7 +508,10 @@ class RealClientTest {
         val id = runBlocking { b.createClient("{\"clientId\":\"app\"}") }
         val result = call(b, id, "system.describe", "{}")["result"]!!.jsonObject
         assertEquals("offline", result["mode"]!!.jsonPrimitive.content)
-        Thread.sleep(150)
+        // The rejection (if any) is emitted before execute() returns, and emissions are ordered: a later event on
+        // the same auth-state path proves nothing was emitted ahead of it.
+        runBlocking { b.setToken(id, "tok-B") }
+        await { "authenticated" in states() }
         assertTrue("rejected" !in states(), "no token was used, so none can be rejected: ${states()}")
         b.closeAll()
     }

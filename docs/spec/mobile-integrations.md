@@ -72,11 +72,14 @@ czyli to samo co typowane `getDescribe()` / `getStatus()` po stronie Kotlina:
   `uptime`, `plugins` ani `transports` (w TS: `isOfflineStatus(status)`). Koperta `execute` ma `"local":true`.
 
 Po stronie TS most mapuje `partial` na `ICommandTransport.requiresAuth(...) === 'optional'` ("użyj lub odnów
-token, jeśli da się to zrobić po cichu, nigdy nie zawodź z braku tokenu"). `HalClient.execute` dla `'optional'`:
-gdy `TokenManager` potrafi odnawiać token sam (`serviceKey` lub `autoRequestToken`), próbuje to zrobić przed
-wywołaniem i ignoruje porażkę; w przeciwnym razie nie wywołuje `requestToken` ani `onTokenExpired`, nie ustawia
-stanu `expired` i nie ponawia wywołania. Dzięki temu fasady (`ScaleClient.detect`, `PrinterClient`…) działają
-offline i bez dialogu zgody. Kształt ciał offline pilnuje fixture
+token, jeśli klient potrafi to zrobić sam, nigdy nie zawodź z braku tokenu"). `HalClient.execute` dla `'optional'`:
+gdy `TokenManager` potrafi odnawiać token sam (`canRenewAutomatically`: `serviceKey` lub `autoRequestToken`),
+próbuje to zrobić przed wywołaniem; przy `autoRequestToken` i braku tokenu może to pokazać dialog zgody HAL już
+przy pierwszym wywołaniu katalogu. Nieudane lub odrzucone odnowienie nigdy nie kończy wywołania błędem:
+wywołanie przebiega wtedy bez tokenu (offline). W przeciwnym razie klient nie wywołuje `requestToken` ani
+`onTokenExpired`, a we wszystkich przypadkach nie ustawia stanu `expired` i nie ponawia wywołania. Dzięki temu
+fasady (`ScaleClient.detect`, `PrinterClient`…) działają offline, a bez `autoRequestToken` i klucza serwisowego
+także bez dialogu zgody. Kształt ciał offline pilnuje fixture
 `clients/ts/packages/transport-native/contract/offline-describe.json`: `RealClientTest` (Kotlin) porównuje z nim
 rzeczywiste wyjście mostu, a testy TS karmią nim prawdziwe fabryki `createExpoHalClient` /
 `createCapacitorHalClient`. Web (HTTP/WebSocket) nie ma katalogu lokalnego: tam `system.describe` i

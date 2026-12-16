@@ -233,7 +233,9 @@ katalog, o ile aplikacja ma host lokalny. Parametry `system.describe` most czyta
 (`withSuper`, `withExperimental`: wartości JSON-owe `true`/`false` albo napisy `"true"`/`"false"`; brak
 parametrów, pusty tekst, nie-obiekt, niepoprawny JSON i inne klucze są ignorowane, czyli obie flagi =
 `false`). `authRequirement(...)` dla tych dwóch metod zwraca w moście `PARTIAL` ("token używany, jeśli jest;
-nigdy wymagany"): klient JS nie wywołuje dialogu zgody i nie traktuje braku tokenu jako błędu. Po
+nigdy wymagany"): klient JS odnawia token tylko wtedy, gdy potrafi to zrobić sam (`serviceKey` lub
+`autoRequestToken`; przy `autoRequestToken` i braku tokenu może to pokazać dialog zgody HAL przy pierwszym
+wywołaniu katalogu), a nieudane lub odrzucone odnowienie i brak tokenu nie są błędem (wywołanie idzie offline). Po
 `disconnect(permanent = true)` te metody dalej działają, ale tylko na widoku lokalnym (`"mode":"offline"`,
 bez `remoteError`) i nigdy nie łączą się z HAL ponownie. Gdy HAL odrzuci token (`HalUnauthorizedException`),
 odpowiedź degraduje się do `"mode":"offline"` z `remoteError.code = "unauthorized"`, a most zgłasza
