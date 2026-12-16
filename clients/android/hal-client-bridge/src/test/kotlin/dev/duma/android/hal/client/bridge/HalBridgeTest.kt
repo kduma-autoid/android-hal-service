@@ -667,6 +667,40 @@ class HalBridgeTest {
     }
 
     @Test
+    fun commandPushedRightAfterATokenWaitsForItsAdoptionInsteadOfRejectingIt() {
+        val id = create()
+        val c = fake()
+        val gate = CompletableDeferred<Unit>()
+        c.authenticateGate = gate // the engine has not taken the token yet when the command arrives
+        c.executeNeedsToken = true
+        runBlocking { bridge.setToken(id, "tok-A") }
+        await { c.authenticated.size == 1 }
+        val call = CompletableDeferred<String>()
+        Thread { call.complete(runBlocking { bridge.execute(id, "r1", "m", null) }) }.start()
+        // Hold the adoption back until the command has reached the engine (the old behaviour) or waits for it.
+        await(what = "command waiting for adoption") { c.executed.isNotEmpty() || bridge.callsAwaitingAdoption(id) == 1 }
+        assertTrue(c.executed.isEmpty(), "the command ran before the engine held the token")
+        gate.complete(Unit)
+        assertTrue(runBlocking { call.await() }.contains("result"))
+        assertEquals(listOf("m"), c.executed.map { it.first })
+        assertTrue(rejectedEvents().isEmpty())
+        assertEquals(0, c.clearCount.get())
+        assertEquals("tok-A", c.engineToken)
+    }
+
+    @Test
+    fun commandThatNeverSawTheEngineHoldTheTokenDoesNotBlameIt() {
+        val id = create(extra = ""","commandTimeoutMs":1000""")
+        val c = fake()
+        c.authenticateGate = CompletableDeferred() // adoption never completes within the wait
+        c.executeNeedsToken = true
+        runBlocking { bridge.setToken(id, "tok-A") }
+        assertEquals("unauthorized", errorOf { bridge.execute(id, "r1", "m", null) }.code)
+        assertTrue(rejectedEvents().isEmpty(), "a token the engine never received was reported as rejected")
+        assertEquals(0, c.clearCount.get())
+    }
+
+    @Test
     fun staleExpiredStateDoesNotRejectATokenBeingPushed() {
         val id = create()
         runBlocking { bridge.setToken(id, "tok-A") }

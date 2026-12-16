@@ -23,6 +23,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withTimeoutOrNull
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -68,6 +69,9 @@ internal class BridgeSession(
      */
     private var tokenGen = 0
     private val adoptedGen = MutableStateFlow(0)
+
+    /** Calls currently waiting in [execute] for the engine to adopt the token just pushed (observable for tests). */
+    internal val adoptionWaits = java.util.concurrent.atomic.AtomicInteger()
 
     @Volatile
     private var permanentlyDisconnected = false
@@ -353,7 +357,24 @@ internal class BridgeSession(
         val catalog = method in BridgeContract.CATALOG_METHODS && client.hasLocalRuntime
         // Read on the calling thread, like requireRemoteAllowed: the coroutine runs on the session scope's dispatcher.
         val queryRemote = !permanentlyDisconnected
+        // The token this call is made with: a rejection only concerns it, not a token pushed meanwhile, and only if
+        // the engine already held it when the call began ([setToken] hands it over asynchronously).
+        val (usedToken, usedGen, alreadyAdopted) = synchronized(lock) { Triple(token, tokenGen, adoptedGen.value >= tokenGen) }
+        // Whether the engine is known to have held [usedToken] for this call (written by the call before it returns).
+        var presented = alreadyAdopted
         val d = scope.async(start = CoroutineStart.LAZY) {
+            if (usedToken != null && !alreadyAdopted) {
+                // A just-pushed token: let the engine take it first, else the call would fail with "No token" and
+                // be taken for a refusal. Bounded; the wait is part of the call, so cancel/close end it.
+                adoptionWaits.incrementAndGet()
+                try {
+                    presented = withTimeoutOrNull(spec.commandTimeoutMs ?: DEFAULT_ADOPTION_WAIT_MS) {
+                        adoptedGen.first { it >= usedGen }
+                    } != null
+                } finally {
+                    adoptionWaits.decrementAndGet()
+                }
+            }
             if (catalog) client.catalog(method, paramsJson, queryRemote = queryRemote) else CatalogOutcome(client.execute(method, paramsJson), null)
         }
         synchronized(requestLock) {
@@ -366,20 +387,18 @@ internal class BridgeSession(
                 throw BridgeErrors.invalid("requestId '$requestId' is already in flight")
             }
         }
-        // The token this call is made with: a rejection only concerns it, not a token pushed meanwhile.
-        val usedToken = token
         try {
             if (!catalog) requireRemoteAllowed(method, AuthTarget.METHOD)
             d.start()
             val outcome = try {
                 awaitTracked(d)
             } catch (e: HalUnauthorizedException) {
-                usedToken?.let { onRejected(it) }
+                if (presented) usedToken?.let { onRejected(it) }
                 throw e
             }
             val result = outcome.result
             // The catalog swallows an unauthorized HAL (offline body); JS still has to learn its token is bad.
-            if (outcome.remoteFailure is HalUnauthorizedException) usedToken?.let { onRejected(it) }
+            if (presented && outcome.remoteFailure is HalUnauthorizedException) usedToken?.let { onRejected(it) }
             return JsonObjectText()
                 .raw("result", result.body)
                 .string("provider", result.provider)
@@ -528,6 +547,9 @@ internal class BridgeSession(
     private companion object {
         const val RECENT_EVENTS = 64
         const val MAX_TOMBSTONES = 256
+
+        /** How long a call waits for the engine to adopt a just-pushed token when the client has no command timeout. */
+        const val DEFAULT_ADOPTION_WAIT_MS = 30_000L
 
         fun connectionName(s: ConnectionState) = when (s) {
             ConnectionState.CONNECTING -> "connecting"

@@ -135,6 +135,13 @@ gdy łącze wróci lub JS ponownie przekaże token.
 przed tym przejęciem, kończy się błędem `unauthorized` ("brak tokenu"), co nie jest odrzuceniem tokenu przez HAL: most
 nie wysyła wtedy `rejected`, nie kasuje tokenu i podłącza kolektor ponownie, gdy silnik już go ma.
 
+To samo dotyczy poleceń (`execute`, `system.describe`/`system.status`): wywołanie, które zaczyna się, zanim silnik przejął
+świeżo przekazany token, najpierw czeka na to przejęcie (czekanie jest częścią wywołania, więc `cancel` i `closeClient`
+je przerywają; limit to `commandTimeoutMs` klienta, domyślnie 30 s), a dopiero potem jest wykonywane. Gdy limit minie,
+polecenie rusza mimo to, ale jego ewentualne `unauthorized` nie jest przypisywane tokenowi, którego silnik nie dostał:
+most nie wysyła `rejected` i go nie kasuje. Werdykt o tokenie wydaje się tylko wtedy, gdy silnik go miał w chwili
+rozpoczęcia wywołania.
+
 `halSessionInvalidated` oznacza utratę sesji Binder (most nie trzyma już przekazanego tokenu).
 Subskrypcje **nie** giną: silnik natywny jest właścicielem subskrypcji i odtwarza je po ponownym
 przekazaniu ważnego tokenu — JS nie subskrybuje od nowa. Wzorzec hybrydowy ma część lokalną (startuje od razu)

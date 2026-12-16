@@ -229,6 +229,9 @@ class HalBridge internal constructor(
         throw BridgeErrors.map(e)
     }
 
+    /** Calls of [clientId] waiting for the engine to adopt a just-pushed token (tests). */
+    internal fun callsAwaitingAdoption(clientId: String): Int = sessions[clientId]?.adoptionWaits?.get() ?: 0
+
     private fun session(clientId: String): BridgeSession =
         sessions[clientId] ?: throw BridgeErrors.invalid("Unknown bridge client '$clientId'")
 

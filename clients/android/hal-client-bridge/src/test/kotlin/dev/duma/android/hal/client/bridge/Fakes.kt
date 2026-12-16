@@ -100,8 +100,14 @@ internal class FakeBridgeClient : BridgeClient {
         auth.value = AuthState.UNAUTHENTICATED
     }
 
+    /** Like the engine: a command made while it holds no token fails `unauthorized` ("No token"). */
+    @Volatile var executeNeedsToken = false
+
     override suspend fun execute(method: String, paramsJson: String?): HalResult {
         executed += method to paramsJson
+        if (executeNeedsToken && engineToken == null) {
+            throw dev.duma.android.hal.client.core.HalUnauthorizedException("No token: call requestToken() or authenticate()")
+        }
         return onExecute(method, paramsJson)
     }
 
