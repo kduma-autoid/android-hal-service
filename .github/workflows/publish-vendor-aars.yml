@@ -15,9 +15,6 @@ jobs:
     permissions:
       contents: read
       id-token: write   # GitHub OIDC token for `sreg --oidc`
-    env:
-      # Job level so the `if:` conditions below can see it (a step's own `env:` is not visible to its `if:`).
-      REGISTRY_READ_TOKEN: ${{ secrets.REGISTRY_READ_TOKEN }}
 
     steps:
       - name: Checkout repository
@@ -48,12 +45,9 @@ jobs:
         env:
           REGISTRY_OIDC_PROJECT: ${{ vars.REGISTRY_OIDC_PROJECT }}
 
+      # Reads with the job's GitHub OIDC token (the `refs/heads/main` + this workflow gh entry has read + publish);
+      # waits for registry propagation.
       - name: Verify vendor AARs
-        if: env.REGISTRY_READ_TOKEN != ''
-        run: python3 scripts/registry/verify_registry.py maven --staging build/registry-staging --group dev.duma.android.hal.vendor
+        run: python3 scripts/registry/verify_registry.py maven --auth oidc --staging build/registry-staging --group dev.duma.android.hal.vendor
         env:
-          REGISTRY_TOKEN: ${{ secrets.REGISTRY_READ_TOKEN }}
-
-      - name: Warn that publication was not verified
-        if: env.REGISTRY_READ_TOKEN == ''
-        run: 'echo "::warning::REGISTRY_READ_TOKEN is not set: the vendor AARs were NOT verified against the registry."'
+          REGISTRY_OIDC_PROJECT: ${{ vars.REGISTRY_OIDC_PROJECT }}

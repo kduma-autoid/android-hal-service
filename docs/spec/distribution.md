@@ -140,9 +140,16 @@ mógł odczytać ten fallback; uprawnienie usuwa się razem z nim.
    i wersji każdego publicznego pakietu npm — niepodbity tag kończy workflow błędem, a nie „pominięciem istniejących".
    Wydanie z tagu publikuje tylko grupę `dev.duma.android.hal` (`publish-maven.sh --group …`, dopasowanie dokładne);
    biblioteki vendor publikuje wyłącznie `publish-vendor-aars.yml`.
-6. Weryfikacja po publikacji (gdy ustawiono sekret `REGISTRY_READ_TOKEN`; bez niego workflow wypisuje `::warning::`,
-   że publikacja nie została zweryfikowana): `scripts/registry/verify_registry.py`
-   porównuje sha256 każdego wysłanego pliku z rejestrem, przegląda POM-y i zależności (patrz sekcja 7).
+6. Weryfikacja po publikacji (zawsze, na każdym buildzie tagu; bez sekretu odczytu): `scripts/registry/verify_registry.py --auth oidc`
+   czyta rejestr **tokenem GitHub OIDC** zadania (`_:gh.<jwt>`, audience = `REGISTRY_URL` bez końcowego `/`, tak samo jak
+   w `sreg --oidc`), porównuje sha256 każdego wysłanego pliku z rejestrem, przegląda POM-y i zależności (patrz sekcja 7).
+   Token ID żyje kilka minut: skrypt pobiera go leniwie, odnawia po ok. 4 minutach i raz po odpowiedzi 401 oraz nigdy
+   go nie wypisuje (w Actions dodatkowo `::add-mask::`). Rejestr może pokazywać świeżo opublikowane wersje z opóźnieniem
+   do ok. 1 minuty (propagacja KV; przy dostępie tranzytywnym dodatkowo do 60 s), dlatego weryfikacja **czeka i ponawia**
+   (`--settle-timeout`, domyślnie 180 s, co `--poll-interval` 15 s), dopóki jedynymi problemami są „jeszcze niewidoczne"
+   (404, brak wersji w metadanych/packumencie, niedostępna zależność). Niezgodność zawartości (sha256, `integrity`)
+   wersji, która jest widoczna, kończy weryfikację błędem od razu. Dla narzędzi z własnym HTTP (Gradle)
+   `verify_registry.py token` wypisuje świeży token `_:gh.<jwt>`; `verify-gradle-resolution.sh` pobiera go tuż przed Gradle.
 7. **Publish Vendor AARs** (`publish-vendor-aars.yml`, ręczny) publikuje biblioteki producentów tą samą ścieżką.
 8. Zmiany poza tagiem: PR i `main` budują i **stage'ują** publikacje oraz pakują npm w trybie `--dry-run`, żeby
    błędy publikacji wychodziły przed dniem wydania.
@@ -153,12 +160,21 @@ mógł odczytać ten fallback; uprawnienie usuwa się razem z nim.
 |---|---|---|
 | `REGISTRY_URL` | zmienna | adres rejestru; musi być identyczny z `PUBLIC_URL` workera (audience OIDC); domyślnie `https://registry.caston.pl` |
 | `REGISTRY_OIDC_PROJECT` | zmienna, opcjonalna | nazwa projektu, gdy rejestr nie ustali go z repozytorium |
-| `REGISTRY_READ_TOKEN` | sekret | token `projekt:sekret` z rolą *read* — weryfikacja po publikacji i workflow `Verify Registry` |
 | `SIGNING_STORE_PASSWORD`, `SIGNING_KEY_PASSWORD` | sekrety | bez zmian (podpis APK) |
 
-Po stronie rejestru: poświadczenie z rolą *publish* i sekret typu *GitHub Actions* dla repozytorium
-`kduma-autoid/android-hal-service` (ref `refs/tags/v*`, a dla workflow vendor również `refs/heads/main`). Szczegóły:
-`scripts/registry-migration/README.md`.
+Brak statycznego poświadczenia odczytu i sekretu `REGISTRY_READ_TOKEN`: CI czyta rejestr tokenem OIDC.
+
+Po stronie rejestru: poświadczenie `ci-hal-service` (role *read* i *publish*; grants: `maven` `dev.duma.android.hal:*`,
+`maven` `dev.duma.android.hal.vendor:*`, `npm` `@kduma-autoid/*`) z trzema wpisami *GitHub Actions* dla
+`kduma-autoid/android-hal-service`:
+
+| Ref | Workflow | Zakres |
+|---|---|---|
+| `refs/tags/v*` | `.github/workflows/build.yml` | read + publish (wydanie: publikacja i weryfikacja) |
+| `refs/heads/main` | `.github/workflows/publish-vendor-aars.yml` | read + publish |
+| `refs/heads/main` | `.github/workflows/verify-registry.yml` | read (workflow trzeba uruchamiać z `main`) |
+
+Szczegóły: `scripts/registry-migration/README.md`.
 
 ### Skrypty
 
@@ -168,7 +184,7 @@ Po stronie rejestru: poświadczenie z rolą *publish* i sekret typu *GitHub Acti
 | `scripts/registry/publish-maven.sh` | `sreg maven publish` dla każdej wersji artefaktu z `build/registry-staging`; `--dry-run`, `--sreg-dry-run`, `--skip-existing`, `--group` (dokładna grupa), `--auth oidc\|token` |
 | `scripts/registry/check-release-version.sh` | tag wydania = `projectVersion` = wersje publicznych pakietów npm |
 | `scripts/registry/publish-npm.sh` | `pnpm pack` + `sreg npm publish --archive`; te same opcje, plus `--tag` |
-| `scripts/registry/verify_registry.py` | weryfikacja przed przełączeniem (Maven + npm, prywatna i publiczna) |
+| `scripts/registry/verify_registry.py` | weryfikacja przed przełączeniem i po publikacji (Maven + npm, prywatna przez OIDC lub token, publiczna anonimowo); `--auth`, `--settle-timeout`, podpolecenie `token` |
 | `scripts/registry/verify-gradle-resolution.sh` | czysty projekt Gradle z samymi repozytoriami Google, Maven Central i rejestrem |
 | `scripts/registry-migration/migrate.py` | jednorazowa migracja historii (sekcja 5) |
 

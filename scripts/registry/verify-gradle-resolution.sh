@@ -6,8 +6,10 @@
 #
 # Usage: scripts/registry/verify-gradle-resolution.sh [--repo-url URL] [--version V] [--staging DIR]
 #   --repo-url URL   Maven repository to resolve from (default: $REGISTRY_URL/maven with credentials from
-#                    $REGISTRY_TOKEN = project:secret; a file:// URL needs no credentials - used to test the
-#                    script against build/registry-staging)
+#                    $REGISTRY_TOKEN = project:secret, or - when it is unset inside a GitHub Actions job with
+#                    `id-token: write` - a fresh `_:gh.<jwt>` token from the OIDC token (verify_registry.py token),
+#                    requested right before Gradle starts because ID tokens live only minutes; a file:// URL
+#                    needs no credentials - used to test the script against build/registry-staging)
 #   --version V      version of the HAL libraries (default: projectVersion from gradle.properties)
 #   --staging DIR    take the artifact list from a staging repository instead of the repo layout
 # Uses the repository's Gradle wrapper (-p <tmp dir>), so no other Gradle installation is required;
@@ -23,7 +25,7 @@ while [[ $# -gt 0 ]]; do
     --repo-url) repo_url="${2:?--repo-url needs a URL}"; shift 2 ;;
     --version) version_args=(--version "${2:?--version needs a value}"); shift 2 ;;
     --staging) staging_args=(--staging "${2:?--staging needs a directory}"); shift 2 ;;
-    -h|--help) sed -n "2,15p" "$0"; exit 0 ;;
+    -h|--help) sed -n "2,18p" "$0"; exit 0 ;;
     *) echo "verify-gradle-resolution: unknown argument: $1" >&2; exit 64 ;;
   esac
 done
@@ -39,8 +41,15 @@ trap 'rm -rf "${tmp}"' EXIT
 
 creds=""
 if [[ "${repo_url}" != file:* ]]; then
+  if [[ -z "${REGISTRY_TOKEN:-}" && -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]]; then
+    # Audience = the registry URL (without a trailing slash), as for `sreg --oidc`. Never echoed; masked in the log.
+    REGISTRY_TOKEN="$(python3 -I "${root}/scripts/registry/verify_registry.py" token --auth oidc \
+      --registry "${REGISTRY_URL:-https://registry.caston.pl}")"
+    echo "::add-mask::${REGISTRY_TOKEN}"
+    export REGISTRY_TOKEN
+  fi
   if [[ -z "${REGISTRY_TOKEN:-}" || "${REGISTRY_TOKEN}" != *:* ]]; then
-    echo "verify-gradle-resolution: REGISTRY_TOKEN (project:secret) is required for ${repo_url}" >&2
+    echo "verify-gradle-resolution: REGISTRY_TOKEN (project:secret, or the GitHub OIDC environment) is required for ${repo_url}" >&2
     exit 1
   fi
   creds='credentials { username = providers.environmentVariable("REGISTRY_TOKEN").get().substringBefore(":"); password = providers.environmentVariable("REGISTRY_TOKEN").get().substringAfter(":") }'

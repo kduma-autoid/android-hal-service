@@ -49,25 +49,30 @@ Serverless Registry, `docs/api.md`, `docs/cli-auth.md`).
 
 Odczyt (`read`) jest potrzebny, żeby narzędzie porównywało sumy kontrolne z tym, co już jest w rejestrze.
 
-### B. Poświadczenie publikacji z GitHub Actions (OIDC, bez sekretu w repozytorium)
+### B. Poświadczenie CI z GitHub Actions (OIDC, bez sekretu w repozytorium)
 
-1. *New credential*: nazwa np. `ci-hal-service`, rola **publish**, te same grants co wyżej. Pierwszy sekret: „None".
-2. *Secrets -> Add a secret -> GitHub Actions*:
-   - Repository: `kduma-autoid/android-hal-service` (użyj „Look up" albo wpisz `repository_id` i
-     `repository_owner_id` ręcznie), zostaw `pin_on_first_use`.
-   - Dodaj **dwa** sekrety (workflow publikują z różnych refów), albo jeden bez ograniczenia ref:
-     - Ref `refs/tags/v*` — publikacja wydań (`build.yml` uruchamiany na tagu przez `release.yml`);
-     - Ref `refs/heads/main` — ręczny workflow `Publish Vendor AARs`.
+1. *New credential*: `ci-hal-service`, role **read** i **publish**, te same grants co wyżej. Pierwszy sekret: „None".
+2. *Secrets -> Add a secret -> GitHub Actions*: Repository `kduma-autoid/android-hal-service` (użyj „Look up" albo
+   wpisz `repository_id` i `repository_owner_id` ręcznie), zostaw `pin_on_first_use`. Dodaj **trzy** wpisy:
+
+   | Ref | Workflow | Zakres |
+   |---|---|---|
+   | `refs/tags/v*` | `.github/workflows/build.yml` | read + publish |
+   | `refs/heads/main` | `.github/workflows/publish-vendor-aars.yml` | read + publish |
+   | `refs/heads/main` | `.github/workflows/verify-registry.yml` | read |
+
+   Wpis dla `verify-registry.yml` wymaga uruchamiania workflow z gałęzi `main`.
 3. Adres w workflow musi być **identyczny** z `PUBLIC_URL` workera (audience tokenu OIDC):
    `https://registry.caston.pl`, bez końcowego `/`. Inny adres ustaw jako zmienną repozytorium `REGISTRY_URL`.
 4. Jeśli rejestr nie potrafi sam ustalić projektu z claimu `repository` (błąd „ambiguous"), ustaw zmienną
    repozytorium `REGISTRY_OIDC_PROJECT=ci-hal-service`.
 
-### C. Poświadczenie odczytu dla CI (weryfikacja po publikacji)
+### C. Brak poświadczenia odczytu: CI czyta przez OIDC
 
-1. *New credential*: `ci-hal-service-read`, rola **read**, te same grants. Sekret typu key.
-2. W GitHub (Settings -> Secrets and variables -> Actions) dodaj sekret `REGISTRY_READ_TOKEN` = `projekt:sekret`.
-   Używają go: krok „Verify" w `build.yml` oraz workflow `Verify Registry`.
+Nie tworzysz statycznego poświadczenia odczytu ani sekretu `REGISTRY_READ_TOKEN`. Weryfikacja po publikacji
+(`build.yml`, `publish-vendor-aars.yml`) i workflow `Verify Registry` czytają rejestr tokenem GitHub OIDC
+(`_:gh.<jwt>`) z wpisów z sekcji B (zakres *read* lub *read + publish*). Świeżo opublikowane wersje mogą być widoczne
+z opóźnieniem do ok. minuty (propagacja KV), więc weryfikacja czeka do 3 minut, zanim uzna wersję za brakującą.
 
 ### D. Publiczny dostęp (`hal-registry.duma.dev`)
 

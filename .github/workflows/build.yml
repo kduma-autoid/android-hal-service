@@ -25,9 +25,6 @@ jobs:
     permissions:
       contents: read
       id-token: write   # GitHub OIDC token for `sreg --oidc` (no long-lived publish secret)
-    env:
-      # Job level so the `if:` conditions below can see it (a step's own `env:` is not visible to its `if:`).
-      REGISTRY_READ_TOKEN: ${{ secrets.REGISTRY_READ_TOKEN }}
 
     steps:
       - name: Checkout repository
@@ -83,15 +80,13 @@ jobs:
         env:
           REGISTRY_OIDC_PROJECT: ${{ vars.REGISTRY_OIDC_PROJECT }}
 
+      # Reads with the job's GitHub OIDC token (the `refs/tags/v*` gh entry has read + publish): no stored read
+      # secret. Waits up to 3 minutes for the new versions to become visible (registry propagation, ~1 min).
       - name: Verify published npm packages
-        if: startsWith(github.ref, 'refs/tags/') && env.REGISTRY_READ_TOKEN != ''
-        run: python3 scripts/registry/verify_registry.py npm --pack-dir clients/ts/.registry-pack
+        if: startsWith(github.ref, 'refs/tags/')
+        run: python3 scripts/registry/verify_registry.py npm --auth oidc --pack-dir clients/ts/.registry-pack
         env:
-          REGISTRY_TOKEN: ${{ secrets.REGISTRY_READ_TOKEN }}
-
-      - name: Warn that publication was not verified
-        if: startsWith(github.ref, 'refs/tags/') && env.REGISTRY_READ_TOKEN == ''
-        run: 'echo "::warning::REGISTRY_READ_TOKEN is not set: the npm publication was NOT verified against the registry."'
+          REGISTRY_OIDC_PROJECT: ${{ vars.REGISTRY_OIDC_PROJECT }}
 
   publish-pages:
     name: Build and publish example to GitHub Pages
@@ -160,8 +155,6 @@ jobs:
       contents: write   # create the GitHub Release and upload APK/AAR assets
       id-token: write   # GitHub OIDC token for `sreg --oidc`
       packages: read    # GitHub Packages fallback in settings.gradle.kts; remove together with it
-    env:
-      REGISTRY_READ_TOKEN: ${{ secrets.REGISTRY_READ_TOKEN }}
 
     steps:
       - name: Checkout repository
@@ -296,12 +289,9 @@ jobs:
         env:
           REGISTRY_OIDC_PROJECT: ${{ vars.REGISTRY_OIDC_PROJECT }}
 
+      # Reads with the job's GitHub OIDC token (no stored read secret); waits for registry propagation.
       - name: Verify published Android packages
-        if: startsWith(github.ref, 'refs/tags/') && env.REGISTRY_READ_TOKEN != ''
-        run: python3 scripts/registry/verify_registry.py maven --staging build/registry-staging --group dev.duma.android.hal
+        if: startsWith(github.ref, 'refs/tags/')
+        run: python3 scripts/registry/verify_registry.py maven --auth oidc --staging build/registry-staging --group dev.duma.android.hal
         env:
-          REGISTRY_TOKEN: ${{ secrets.REGISTRY_READ_TOKEN }}
-
-      - name: Warn that publication was not verified
-        if: startsWith(github.ref, 'refs/tags/') && env.REGISTRY_READ_TOKEN == ''
-        run: 'echo "::warning::REGISTRY_READ_TOKEN is not set: the Android publication was NOT verified against the registry."'
+          REGISTRY_OIDC_PROJECT: ${{ vars.REGISTRY_OIDC_PROJECT }}

@@ -15,15 +15,17 @@ on:
         required: false
         type: string
   workflow_call:
-    secrets:
-      REGISTRY_READ_TOKEN:
-        required: true
 
 env:
   REGISTRY_URL: ${{ vars.REGISTRY_URL || 'https://registry.caston.pl' }}
 
+# Private checks read with the run's GitHub OIDC token (no stored read secret). The registry credential's gh entry for
+# this workflow is bound to `refs/heads/main` + `.github/workflows/verify-registry.yml` (scope read), so dispatch
+# it from `main`; from another branch the registry answers 401. If another workflow calls this one with `uses:`,
+# the OIDC claims are those of the CALLER run (its ref and workflow), which that workflow's own gh entry must cover.
 permissions:
   contents: read
+  id-token: write   # GitHub OIDC token for the registry reads
 
 jobs:
   verify-registry:
@@ -38,9 +40,9 @@ jobs:
         run: |
           args=()
           if [[ -n "${VERSION}" ]]; then args+=(--version "${VERSION}"); fi
-          python3 scripts/registry/verify_registry.py all "${args[@]}"
+          python3 scripts/registry/verify_registry.py all --auth oidc "${args[@]}"
         env:
-          REGISTRY_TOKEN: ${{ secrets.REGISTRY_READ_TOKEN }}
+          REGISTRY_OIDC_PROJECT: ${{ vars.REGISTRY_OIDC_PROJECT }}
           VERSION: ${{ inputs.version }}
 
       # Throwaway Gradle resolution with ONLY google + mavenCentral + the registry (no GitHub Packages):
@@ -55,9 +57,10 @@ jobs:
         uses: gradle/actions/setup-gradle@v6
 
       - name: Resolve the SDK in a clean Gradle project
+        # Fetches a fresh OIDC read token right before Gradle starts (ID tokens live only minutes).
         run: scripts/registry/verify-gradle-resolution.sh
         env:
-          REGISTRY_TOKEN: ${{ secrets.REGISTRY_READ_TOKEN }}
+          REGISTRY_OIDC_PROJECT: ${{ vars.REGISTRY_OIDC_PROJECT }}
 
       # Clean Expo and Capacitor consumers (npm, not pnpm) installing from the PUBLIC npm registry: no credentials.
       - name: Set up Node.js

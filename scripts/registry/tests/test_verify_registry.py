@@ -1,5 +1,7 @@
 import base64
+import contextlib
 import hashlib
+import io
 import json
 import sys
 import tempfile
@@ -138,6 +140,247 @@ class NpmTest(unittest.TestCase):
         http = FakeHttp(self.files)
         self.run_check([("@kduma-autoid/a", "1.0.0")], http=http)
         self.assertTrue(http.calls and all(auth is False for _, auth in http.calls))
+
+
+JWT = "eyJhbGciOi.PAYLOAD.SIGNATURE"
+ACTIONS_ENV = {"ACTIONS_ID_TOKEN_REQUEST_URL": "https://actions.test/token?api-version=2.0",
+               "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "req-secret", "GITHUB_ACTIONS": "true"}
+
+
+class FakeClock:
+    def __init__(self):
+        self.t, self.sleeps = 0.0, []
+
+    def now(self):
+        return self.t
+
+    def sleep(self, seconds):
+        self.sleeps.append(seconds)
+        self.t += seconds
+
+
+class OidcTest(unittest.TestCase):
+    def setUp(self):
+        stack = contextlib.ExitStack()
+        stack.enter_context(contextlib.redirect_stderr(io.StringIO()))  # ::add-mask:: lines
+        self.addCleanup(stack.close)
+
+    def make(self, env=None, **kw):
+        self.fetched, self.clock = [], FakeClock()
+        counter = iter(range(100))
+
+        def fetch(url, headers):
+            self.fetched.append((url, headers))
+            return json.dumps({"value": f"{JWT}{next(counter)}"}).encode()
+
+        return vr.OidcToken("https://registry.test/", env=dict(ACTIONS_ENV, **(env or {})), fetch=fetch, clock=self.clock.now, **kw)
+
+    def test_request_and_token_format(self):
+        o = self.make()
+        self.assertEqual(o.token(), f"_:gh.{JWT}0")
+        url, headers = self.fetched[0]
+        self.assertEqual(url, "https://actions.test/token?api-version=2.0&audience=https%3A%2F%2Fregistry.test")  # no trailing slash
+        self.assertEqual(headers, {"Authorization": "bearer req-secret"})
+
+    def test_project_prefix(self):
+        self.assertTrue(self.make(project="ci-hal").token().startswith("ci-hal:gh."))
+
+    def test_refresh_after_four_minutes_only(self):
+        o = self.make()
+        first = o.token()
+        self.clock.t = 239
+        self.assertEqual(o.token(), first)
+        self.clock.t = 241
+        self.assertNotEqual(o.token(), first)
+        self.assertEqual(len(self.fetched), 2)
+
+    def test_jwt_is_masked_on_stderr_not_stdout(self):
+        out, err = io.StringIO(), io.StringIO()
+        with contextlib.redirect_stdout(out), contextlib.redirect_stderr(err):
+            self.make().token()
+        self.assertEqual(out.getvalue(), "")
+        self.assertIn(f"::add-mask::{JWT}0", err.getvalue())
+
+    def test_available(self):
+        self.assertTrue(vr.OidcToken.available(ACTIONS_ENV))
+        self.assertFalse(vr.OidcToken.available({"ACTIONS_ID_TOKEN_REQUEST_URL": "x"}))
+
+
+class HttpOidcTest(unittest.TestCase):
+    def test_401_refreshes_once_and_retries(self):
+        o = OidcStub()
+        h = vr.Http(oidc=o)
+        sent = []
+
+        def send(url, headers):
+            sent.append(headers.get("Authorization"))
+            return (401, b"") if headers["Authorization"] == "Bearer t1" else (200, b"ok")
+
+        h._send = send
+        self.assertEqual(h.get("https://r/x"), (200, b"ok"))
+        self.assertEqual(sent, ["Bearer t1", "Bearer t2"])
+
+    def test_second_401_is_returned_not_looped(self):
+        h = vr.Http(oidc=OidcStub())
+        h._send = lambda url, headers: (401, b"")
+        self.assertEqual(h.get("https://r/x")[0], 401)
+
+    def test_anonymous_requests_never_ask_for_a_token(self):
+        o = OidcStub()
+        h = vr.Http(oidc=o)
+        h._send = lambda url, headers: (200, b"") if "Authorization" not in headers else (500, b"")
+        self.assertEqual(h.get("https://ext/x", auth=False)[0], 200)
+        self.assertEqual(o.issued, 0)
+
+
+class OidcStub:
+    def __init__(self):
+        self.issued = 0
+
+    def token(self):
+        if not self.issued:
+            self.issued = 1
+        return f"t{self.issued}"
+
+    def refresh(self):
+        self.issued += 1
+        return f"t{self.issued}"
+
+
+class MainAuthTest(unittest.TestCase):
+    def run_main(self, argv, env, files=None, http=None):
+        lines, err = [], io.StringIO()
+        with contextlib.redirect_stderr(err):
+            rc = vr.main(argv, http=http or FakeHttp(files or {}), log=lines.append, env=env,
+                         sleep=lambda s: None)
+        return rc, lines, err.getvalue()
+
+    def parse(self, *argv, token=None):
+        a = vr.build_parser().parse_args(["maven", *argv])
+        a.token = token
+        return a
+
+    def test_auto_selection(self):
+        self.assertEqual(vr.select_auth(self.parse(token="p:s"), ACTIONS_ENV), "token")
+        self.assertEqual(vr.select_auth(self.parse(), ACTIONS_ENV), "oidc")
+        self.assertIsNone(vr.select_auth(self.parse(), {}))
+        self.assertEqual(vr.select_auth(self.parse("--auth", "oidc", token="p:s"), ACTIONS_ENV), "oidc")
+        self.assertEqual(vr.select_auth(self.parse("--auth", "token", token="p:s"), ACTIONS_ENV), "token")
+        self.assertIsNone(vr.select_auth(self.parse("--auth", "token"), ACTIONS_ENV))
+        self.assertIsNone(vr.select_auth(self.parse("--auth", "oidc", token="p:s"), {}))
+
+    def test_no_credentials_is_usage_error(self):
+        rc, _, err = self.run_main(["maven", "--token", "", "--staging", "/nonexistent"], {})
+        self.assertEqual(rc, 2)
+        self.assertIn("no credentials", err)
+
+    def test_token_subcommand_prints_only_the_token(self):
+        oidc_fetch = lambda url, headers: json.dumps({"value": JWT}).encode()  # noqa: E731
+        orig = vr.OidcToken._fetch_http
+        vr.OidcToken._fetch_http = lambda self, url, headers: oidc_fetch(url, headers)
+        try:
+            rc, lines, err = self.run_main(["token", "--auth", "oidc", "--registry", "https://registry.test/"], ACTIONS_ENV)
+        finally:
+            vr.OidcToken._fetch_http = orig
+        self.assertEqual((rc, lines), (0, [f"_:gh.{JWT}"]))
+        self.assertIn("::add-mask::", err)
+
+
+class SettleTest(unittest.TestCase):
+    """Whole-run behaviour with a registry that shows the packages late (propagation) or with other content."""
+
+    def setUp(self):
+        self.clock = FakeClock()
+        self.tmp = tempfile.TemporaryDirectory()
+        self.addCleanup(self.tmp.cleanup)
+        vdir = Path(self.tmp.name) / "dev/duma/android/hal/routing/1.0.0"
+        vdir.mkdir(parents=True)
+        (vdir / "routing-1.0.0.pom").write_bytes(POM_ROUTING)
+        (vdir / "routing-1.0.0.jar").write_bytes(b"payload")
+        self.files = {
+            f"{M}/routing/1.0.0/routing-1.0.0.pom": POM_ROUTING,
+            f"{M}/routing/1.0.0/routing-1.0.0.pom.sha256": hashlib.sha256(POM_ROUTING).hexdigest().encode(),
+            f"{M}/routing/1.0.0/routing-1.0.0.jar.sha256": hashlib.sha256(b"payload").hexdigest().encode(),
+        }
+
+    def run_main(self, http, *extra):
+        lines = []
+        rc = vr.main(["maven", "--token", "p:s", "--registry", "https://r", "--staging", self.tmp.name, *extra],
+                     http=http, log=lines.append, sleep=self.clock.sleep, monotonic=self.clock.now, env={})
+        return rc, lines
+
+    def lagging(self, visible_after_polls):
+        files, polls = self.files, {"n": 0}
+
+        class H:
+            calls = 0
+
+            def get(inner, url, auth=True):
+                if url.endswith("routing-1.0.0.pom"):
+                    polls["n"] += 1
+                if polls["n"] <= visible_after_polls:
+                    return 404, b""
+                return (200, files[url]) if url in files else (404, b"")
+        return H()
+
+    def test_waits_until_visible(self):
+        rc, lines = self.run_main(self.lagging(3))
+        self.assertEqual(rc, 0, lines)
+        self.assertEqual(self.clock.sleeps, [15, 15, 15])
+        self.assertEqual(sum("waiting 15s" in line for line in lines), 3)
+        self.assertFalse(any(line.startswith("FAIL") for line in lines))  # intermediate failures are not printed
+
+    def test_timeout_fails_with_the_problem_listed(self):
+        rc, lines = self.run_main(self.lagging(10**6))
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.clock.t, 180)
+        self.assertTrue(any(line.startswith("FAIL") and "404" in line for line in lines))
+
+    def test_settle_timeout_zero_does_not_wait(self):
+        rc, _ = self.run_main(self.lagging(10**6), "--settle-timeout", "0")
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.clock.sleeps, [])
+
+    def test_sha_mismatch_fails_immediately(self):
+        self.files[f"{M}/routing/1.0.0/routing-1.0.0.jar.sha256"] = b"00" * 32
+        rc, lines = self.run_main(self.lagging(0))
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.clock.sleeps, [])
+        self.assertTrue(any("sha256 mismatch" in line for line in lines))
+
+    def test_mismatch_mixed_with_missing_does_not_wait(self):
+        self.files[f"{M}/routing/1.0.0/routing-1.0.0.jar.sha256"] = b"00" * 32
+        del self.files[f"{M}/routing/1.0.0/routing-1.0.0.pom.sha256"]
+        rc, _ = self.run_main(self.lagging(0))
+        self.assertEqual(rc, 1)
+        self.assertEqual(self.clock.sleeps, [])
+
+    def test_npm_version_missing_is_waited_for_and_integrity_mismatch_is_not(self):
+        data = b"tarball"
+        integrity = "sha256-" + base64.b64encode(hashlib.sha256(data).digest()).decode()
+        ws = Path(self.tmp.name) / "ws" / "packages" / "a"
+        ws.mkdir(parents=True)
+        (ws / "package.json").write_text(json.dumps({"name": "@kduma-autoid/a", "version": "1.0.0"}))
+        state = {"polls": 0, "integrity": integrity}
+
+        class H:
+            def get(inner, url, auth=True):
+                if url == "https://r/npm/@kduma-autoid/a":
+                    state["polls"] += 1
+                    versions = {} if state["polls"] <= 2 else {"1.0.0": {"dist": {"tarball": "https://r/t.tgz", "integrity": state["integrity"]}}}
+                    return 200, json.dumps({"versions": versions}).encode()
+                return (200, data) if url == "https://r/t.tgz" else (404, b"")
+
+        def run():
+            self.clock = FakeClock()
+            return vr.main(["npm", "--token", "p:s", "--registry", "https://r", "--workspace", str(Path(self.tmp.name) / "ws")],
+                           http=H(), log=lambda *_: None, sleep=self.clock.sleep, monotonic=self.clock.now, env={})
+
+        self.assertEqual(run(), 0)
+        self.assertEqual(self.clock.sleeps, [15, 15])
+        state["integrity"], state["polls"] = "sha256-AAAA", 5
+        self.assertEqual(run(), 1)
+        self.assertEqual(self.clock.sleeps, [])
 
 
 class GroupFilterTest(unittest.TestCase):
