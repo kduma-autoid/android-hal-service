@@ -318,10 +318,10 @@ jobs:
             fi
           done
 
-      - name: Collect AARs
+      - name: Collect AARs for non-release CI artifacts
+        if: "!startsWith(github.ref, 'refs/tags/')"
         run: |
           VERSION="${{ steps.version.outputs.label }}"
-          mkdir -p /tmp/aars
           find . -name '*-release.aar' -path '*/build/outputs/aar/*' | while read -r aar; do
             base=$(basename "$aar" -release.aar)
             # Flavour goes after the version (like the APKs); stable drops its suffix entirely.
@@ -337,10 +337,16 @@ jobs:
       # Gradle only stages the publications in build/registry-staging; the registry accepts uploads through
       # sreg alone. Staging runs on every build so a broken publication (POM, javadoc, metadata) shows up in PRs.
       - name: Stage Maven publications
-        run: ./gradlew publishAllPublicationsToRegistryStagingRepository
+        run: scripts/ci/stage-maven.sh
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_ACTOR: ${{ github.actor }}
+
+      - name: Test registry scripts
+        run: python3 -I -m unittest discover -s scripts/registry/tests
+
+      - name: Check Maven publications against the project list
+        run: python3 -I scripts/registry/verify_registry.py check-staging --staging build/registry-staging
 
       - name: Resolve both Android variants before publishing
         run: |
@@ -374,7 +380,7 @@ jobs:
     name: Sign examples and publish Android packages
     needs: [build-android, mobile-example]
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     permissions:
       contents: write
       id-token: write
@@ -407,13 +413,14 @@ jobs:
           name: android-artifacts
           path: /tmp/android-artifacts/*
 
-      - name: Upload android-artifacts to GitHub Release
+      - name: Check per-application generic packages (offline)
+        env:
+          LABEL: ${{ needs.build-android.outputs.label }}
+        run: python3 -I scripts/registry/publish_apks.py --dry-run "$LABEL" /tmp/android-artifacts
+
+      - name: Upload signed APKs to GitHub Release
         if: startsWith(github.ref, 'refs/tags/')
-        run: |
-          gh release view "${{ github.ref_name }}" \
-            || gh release create "${{ github.ref_name }}" --title "${{ github.ref_name }}" --generate-notes
-          gh release upload "${{ github.ref_name }}" /tmp/android-artifacts/*.apk --clobber
-          gh release upload "${{ github.ref_name }}" /tmp/android-artifacts/*.aar --clobber
+        run: scripts/ci/upload-release-apks.sh /tmp/android-artifacts
         env:
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
 
@@ -426,6 +433,12 @@ jobs:
       - name: Install sreg
         if: startsWith(github.ref, 'refs/tags/')
         run: scripts/registry/install-sreg.sh
+
+      - name: Publish and verify a generic package per application
+        if: startsWith(github.ref, 'refs/tags/')
+        run: python3 -I scripts/registry/publish_apks.py "${GITHUB_REF_NAME#v}" /tmp/android-artifacts
+        env:
+          REGISTRY_OIDC_PROJECT: ${{ vars.REGISTRY_OIDC_PROJECT }}
 
       # No continue-on-error: a failed publication fails the workflow (the GitHub Release above is already
       # created, so the APKs stay available). --skip-existing keeps re-runs idempotent (e.g. unchanged vendor AARs).

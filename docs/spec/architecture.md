@@ -48,7 +48,7 @@ Integracje: [`mobile-integrations.md`](mobile-integrations.md).
 - `plugins/generic/plugin-generic-lib` — AAR, pluginy abstrakcji (printer, scanner)
 
 ### plugins/sunmi/ — pluginy Sunmi
-- `plugins/sunmi/plugin-sunmi-printer-lib` — AAR, plugin drukarki Sunmi (stub)
+- `plugins/sunmi/printerx/plugin-sunmi-printer-lib` — drukarka Sunmi PrinterX
 - `plugins/sunmi/plugin-sunmi-scanner-lib` — AAR, plugin skanera Sunmi (stub)
 - `plugins/sunmi/plugin-sunmi-bundle` — APK, standalone wrapper bundlujący sunmi pluginy
 
@@ -64,9 +64,8 @@ transport-http               ← transport-core + transport-ktor-core + ktor-con
 transport-intent             ← transport-core + appcompat
 transport-broadcast          ← transport-core
 plugin-generic-lib           ← hal-contract
-plugin-sunmi-printer-lib     ← hal-contract + core-ktx
 plugin-sunmi-scanner-lib     ← hal-contract + core-ktx
-plugin-sunmi-bundle          ← hal-contract + plugin-sunmi-printer-lib + plugin-sunmi-scanner-lib
+plugin-sunmi-bundle          ← hal-contract + plugin-sunmi-scanner-lib + pluginy PrinterX i innych urządzeń
 hal-client-contract          ← brak (AIDL v2, HalPayload)
 hal-routing-core             ← kotlinx-serialization-json
 hal-client-core              ← hal-routing-core + coroutines + serialization
@@ -163,10 +162,6 @@ plugins/{vendor}/plugin-xxx-bundle/     ← APK wrapper bundlujący wiele plugin
 
 Bundle APK ma osobny Service per plugin:
 ```xml
-<service android:name=".SunmiPrinterService" android:exported="true">
-    <intent-filter><action android:name="dev.duma.android.hal.HARDWARE_PLUGIN" /></intent-filter>
-    <meta-data android:name="plugin.id" android:value="sunmi.printer" />
-</service>
 <service android:name=".SunmiScannerService" android:exported="true">
     <intent-filter><action android:name="dev.duma.android.hal.HARDWARE_PLUGIN" /></intent-filter>
     <meta-data android:name="plugin.id" android:value="sunmi.scanner" />
@@ -177,14 +172,14 @@ Bundle APK ma osobny Service per plugin:
 
 ```
 A: Wkompiluj wszystko (sunmi flavor)
-   hal-service ← plugin-sunmi-printer-lib + plugin-sunmi-scanner-lib
+   hal-service ← pluginy PrinterX + plugin-sunmi-scanner-lib
 
 B: Zewnętrzny bundle APK (generic flavor)
    hal-service (bez vendor pluginów)
    plugin-sunmi-bundle.apk ← oba plugin libs
 
 C: Mix — drukarka wkompilowana, skaner jako APK
-   hal-service ← plugin-sunmi-printer-lib
+   hal-service ← pluginy PrinterX
    plugin-sunmi-scanner.apk ← plugin-sunmi-scanner-lib
 ```
 

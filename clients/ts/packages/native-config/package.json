@@ -1,6 +1,6 @@
 {
   "name": "@kduma-autoid/hal-client-native-config",
-  "version": "0.0.18",
+  "version": "0.0.19",
   "description": "Build-time tooling shared by the HAL Expo config plugin and Capacitor sync hook (Node only).",
   "type": "module",
   "main": "./dist/index.cjs",

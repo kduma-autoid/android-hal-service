@@ -115,7 +115,6 @@ include(":plugins:zxingcpp:plugin-zxingcpp-scanner-camera-lib")
 include(":plugins:zxingcpp:plugin-zxingcpp-bundle")
 
 include(":plugins:sunmi:plugin-sunmi-bundle")
-include(":plugins:sunmi:plugin-sunmi-printer-lib")
 include(":plugins:sunmi:plugin-sunmi-scanner-lib")
 include(":plugins:sunmi:plugin-sunmi-scanner-ss2222-lib")
 

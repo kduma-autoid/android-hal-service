@@ -65,7 +65,7 @@ Bez autoryzacji.
 ```
 GET /api/status
 Authorization: Bearer abc123...
-→ 200 {"plugins":{"sunmi.printer":{"capabilities":["sunmi.printer"],"connected":true},...}}
+→ 200 {"plugins":{"sunmi.printerx.printer":{"capabilities":["sunmi.printerx.printer"],"connected":true},...}}
 ```
 
 ### GET /api/describe — wymaga Bearer
@@ -76,8 +76,8 @@ Authorization: Bearer abc123...
 → 200 {
     "plugins": [
       {
-        "pluginId": "sunmi.printer",
-        "methods": [{"name":"sunmi.printer.print","description":"...","permission":"sunmi.printer"}],
+        "pluginId": "sunmi.printerx.printer",
+        "methods": [{"name":"sunmi.printerx.printer.line.printText","description":"...","permission":"sunmi.printerx.printer"}],
         "events": []
       },
       ...
