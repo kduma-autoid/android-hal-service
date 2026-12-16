@@ -74,9 +74,19 @@ class OwnershipCoordinator(
             return ctx.local.plugins.filter { shouldRelease(ctx, it) }.map { it.pluginId }
         }
 
-        /** The one release predicate: a SHARED local plugin, not released yet, no REMOTE lease, HAL lists it and runs another copy. */
+        /** The release predicate: a SHARED local plugin, not released yet, no REMOTE lease, HAL lists it and runs another copy. */
         internal fun shouldRelease(ctx: RoutingContext, plugin: LocalPlugin): Boolean =
-            plugin.shared && !plugin.entry.ownershipReleased && !plugin.entry.remoteLeased &&
+            shouldYield(ctx, plugin) && !plugin.entry.ownershipReleased
+
+        /**
+         * [shouldRelease] without the "not released yet" condition, for the gate before a remote command. The
+         * catalog flags a plugin released as soon as the release starts, i.e. before its instance is disposed (an
+         * execution may still be draining), and it has no field for "still active". The gate therefore has to ask
+         * again: the host's release is idempotent, returns at once when the copy is gone, and otherwise waits for
+         * the dispose that is already under way.
+         */
+        internal fun shouldYield(ctx: RoutingContext, plugin: LocalPlugin): Boolean =
+            plugin.shared && !plugin.entry.remoteLeased &&
                 ctx.remote?.plugin(plugin.pluginId) != null && ctx.ours(plugin.pluginId) == null
     }
 }

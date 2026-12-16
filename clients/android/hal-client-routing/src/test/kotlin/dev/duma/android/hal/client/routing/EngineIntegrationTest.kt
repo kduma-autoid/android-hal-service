@@ -14,6 +14,7 @@ import dev.duma.android.hal.client.core.LocalPluginRuntime
 import dev.duma.android.hal.client.core.RemoteConnection
 import dev.duma.android.hal.client.core.RemoteSession
 import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -278,5 +279,38 @@ class EngineIntegrationTest {
         w.hardwareScan("3", emittedBy = ourComponent, localToo = true)
         testScheduler.runCurrent()
         assertEquals(listOf("1", "2", "3"), w.got.map { it.data })
+    }
+
+    @Test
+    fun `a remote command waits for a release that already started and has not disposed the copy yet`() = runTest {
+        // The catalog flags the copy released as soon as the release begins, before the instance is disposed
+        // (an execution is still draining). The gate must still wait for it.
+        val own = lplugin("own.dev", shared = true, sourceId = "com.app/.S", methods = listOf("own.dev.run"), released = true)
+        val dispose = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val log = CopyOnWriteArrayList<String>()
+        val base = FakeRuntime(lcat(own))
+        val runtime = object : LocalPluginRuntime by base {
+            override suspend fun releaseOwnershipUnlessRemoteLeased(pluginId: String): Boolean {
+                log += "release-start:$pluginId"
+                dispose.await()
+                log += "disposed:$pluginId"
+                return true
+            }
+        }
+        val session = FakeSession { describe(listOf(hplugin("own.dev", sourceId = "com.other/.S", source = "app_embedded"))) }
+        val engine = HalEngine(HalClientConfig("app", initialToken = "t"), FakeConnection(session), runtime, HybridRouter(), backgroundScope, clock = { testScheduler.currentTime })
+        engine.execute("system.status", null) // connect and learn HAL's catalog
+        testScheduler.runCurrent()
+
+        val call = async { engine.execute("own.dev.run", null) }
+        testScheduler.runCurrent()
+        assertEquals(listOf("release-start:own.dev"), log.toList(), "the gate asked although the catalog already says released")
+        assertTrue("own.dev.run" !in session.executed, "no remote command while the copy is still draining")
+        assertTrue(!call.isCompleted)
+
+        dispose.complete(Unit)
+        assertEquals(false, call.await().executedLocally)
+        assertEquals(listOf("release-start:own.dev", "disposed:own.dev"), log.toList())
+        assertTrue("own.dev.run" in session.executed)
     }
 }

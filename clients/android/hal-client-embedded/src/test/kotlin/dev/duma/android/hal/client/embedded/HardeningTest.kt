@@ -6,6 +6,7 @@ import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.InterfaceBinding
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
@@ -381,5 +382,70 @@ class HardeningTest {
         h.execute("u.p.go", null, null)
         assertFalse(h.releaseOwnershipUnlessRemoteLeased("u.p"))
         assertEquals(0, p.disposeCount)
+    }
+
+    @Test
+    fun `a release that another path started and that is still draining is waited for, not skipped`() {
+        val main = ExecutorMainThread()
+        try {
+            val p = simple("f.a")
+            val started = CompletableDeferred<Unit>()
+            val gate = CompletableDeferred<Unit>()
+            p.handler = { _, _, _ -> started.complete(Unit); gate.await(); CommandResult.Success("{}") }
+            val h = host(reg(p, PluginExposure.SHARED), mainThread = main)
+            runBlocking {
+                val job = launch(Dispatchers.Default) { runCatching { h.execute("f.a.go", null, null) } }
+                started.await()
+                // Fire-and-forget release (HAL hand-over, ...): the flag flips now, dispose comes later.
+                h.releaseOwnership("f.a")
+                assertTrue(h.catalog.value.plugins.single().ownershipReleased)
+                assertEquals(0, p.disposeCount, "the catalog says released while the instance still holds the device")
+
+                val returned = java.util.concurrent.atomic.AtomicBoolean(false)
+                val again = launch(Dispatchers.Default) { assertTrue(h.releaseOwnershipUnlessRemoteLeased("f.a")); returned.set(true) }
+                val until = System.currentTimeMillis() + 300
+                while (System.currentTimeMillis() < until) { main.drain(); kotlinx.coroutines.delay(20) }
+                assertFalse(returned.get(), "the second release must wait for the dispose that is under way")
+                gate.complete(Unit)
+                again.join()
+                assertEquals(1, p.disposeCount, "it returned only after dispose ran")
+                job.join()
+
+                // Settled: a further release is a cheap no-op (nothing republished, no waiter left behind).
+                val before = h.catalog.value
+                assertTrue(h.releaseOwnershipUnlessRemoteLeased("f.a"))
+                main.drain()
+                assertTrue(before === h.catalog.value, "nothing was republished")
+                assertEquals(0, h.pendingDisposeWaiters("f.a"))
+            }
+        } finally {
+            main.shutdown()
+        }
+    }
+
+    @Test
+    fun `a caller cancelled while waiting for the dispose leaves no waiter behind`() {
+        val main = ExecutorMainThread()
+        try {
+            val p = simple("f.a")
+            val started = CompletableDeferred<Unit>()
+            val gate = CompletableDeferred<Unit>()
+            p.handler = { _, _, _ -> started.complete(Unit); gate.await(); CommandResult.Success("{}") }
+            val h = host(reg(p, PluginExposure.SHARED), mainThread = main)
+            runBlocking {
+                val job = launch(Dispatchers.Default) { runCatching { h.execute("f.a.go", null, null) } }
+                started.await()
+                val waiter = launch(Dispatchers.Default) { h.releaseOwnershipAndAwait("f.a") }
+                val until = System.currentTimeMillis() + 200
+                while (System.currentTimeMillis() < until) { main.drain(); kotlinx.coroutines.delay(20) }
+                assertEquals(1, h.pendingDisposeWaiters("f.a"))
+                waiter.cancelAndJoin()
+                assertEquals(0, h.pendingDisposeWaiters("f.a"))
+                gate.complete(Unit)
+                job.join()
+            }
+        } finally {
+            main.shutdown()
+        }
     }
 }

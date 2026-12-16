@@ -74,5 +74,5 @@ interface HostedPluginAccess {
      * Best effort for the app's own use: the app's next router-driven local `execute` reclaims the plugin
      * while its catalog is still stale (it may not know yet that HAL switched copies).
      */
-    suspend fun releaseOwnershipAndAwait(pluginId: String)
+    suspend fun releaseOwnershipAndAwait(pluginId: String) {}
 }

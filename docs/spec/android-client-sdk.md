@@ -498,7 +498,10 @@ wykonań w toku), a koordynator zwalnia pluginy po kolei, nie równolegle. Regu�
 hosta (`releaseOwnershipUnlessRemoteLeased`), bo lease może powstać, gdy zwolnienie wcześniejszego pluginu
 jeszcze trwa. Dodatkowo `HalEngine` przed *pierwszą* próbą polecenia kierowanego do HAL wywołuje
 `CommandRouter.localOwnersToRelease` (dla `HybridRouter`: logiczny właściciel metody, jeśli HAL uruchamia
-jego inną kopię, a nasza trzyma sprzęt) i czeka na zwolnienie, w granicach `commandTimeoutMs`. Błąd lub
+jego inną kopię, a nasza go nie oddała albo oddaje) i czeka na zwolnienie, w granicach `commandTimeoutMs`.
+Flaga `ownershipReleased` w katalogu wstaje, gdy zwolnienie się *zaczyna* (przed `dispose`, wykonania w toku jeszcze
+dochodzą), dlatego bramka pyta o kopię także wtedy: zwolnienie hosta jest idempotentne, wraca od razu, gdy instancji
+już nie ma, a w przeciwnym razie czeka na trwające `dispose`. Błąd lub
 timeout zwolnienia jest tylko logowany: polecenie i tak idzie do HAL. Gwarancja jest wąska:
 **żadne polecenie zdalne nie startuje, dopóki lokalna kopia tej aplikacji nadal trzyma urządzenie**.
 

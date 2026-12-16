@@ -547,17 +547,32 @@ class EmbeddedPluginHost internal constructor(
         val disposed = CompletableDeferred<Unit>()
         var waiting = false
         val released = withContext(NonCancellable) {
+            // Already released and already disposed: nothing to publish, reconcile or wait for (the gate in front
+            // of every remote command calls this, so the settled case has to be cheap).
+            if (synchronized(lock) { entry.released && entry.activeGeneration == 0L }) return@withContext true
             if (!markReleased(entry, unlessRemoteLeased)) return@withContext false
-            // Registered before the reconcile that disposes, so the completion cannot be missed.
+            // Registered before the reconcile that disposes, so the completion cannot be missed. A release that
+            // another path started (and that is still draining or disposing) is waited for just the same:
+            // `released` flips before the instance is disposed.
             waiting = synchronized(lock) {
                 (entry.activeGeneration != 0L).also { if (it) entry.disposeWaiters += disposed }
             }
             onMain { reconcileAll() }
             true
         }
-        if (waiting) disposed.await()
+        if (waiting) {
+            try {
+                disposed.await()
+            } finally {
+                // A cancelled caller (or a reclaim that ended the release) must not leave its waiter behind.
+                synchronized(lock) { entry.disposeWaiters.remove(disposed) }
+            }
+        }
         return released
     }
+
+    /** Test seam: how many releases are waiting for [pluginId] to be disposed. */
+    internal fun pendingDisposeWaiters(pluginId: String): Int = synchronized(lock) { entries[pluginId]?.disposeWaiters?.size ?: 0 }
 
     /**
      * Kills every lease on [entry] and flags it released; false (nothing done) for PRIVATE plugins, and, with
@@ -569,11 +584,13 @@ class EmbeddedPluginHost internal constructor(
             return false
         }
         val wasActive: Boolean
+        val wasReleased: Boolean
         synchronized(lock) {
             if (unlessRemoteLeased && entry.leases.any { it.kind == LeaseKind.REMOTE && !it.killed }) {
                 Log.i(TAG, "releaseOwnership(${entry.pluginId}) skipped: HAL holds a REMOTE lease on this copy")
                 return false
             }
+            wasReleased = entry.released
             entry.released = true
             wasActive = entry.activeGeneration != 0L
             for (l in entry.leases.toList()) dropLeaseLocked(l)
@@ -583,8 +600,11 @@ class EmbeddedPluginHost internal constructor(
                 o.dependencies.entries.removeIf { (_, l) -> (l.entry === entry).also { if (it) l.killed = true } }
             }
         }
-        publishCatalog()
-        if (wasActive) notifyObservers(entry, false)
+        // A repeated release (the gate asks again while one is draining) changes nothing to publish or announce.
+        if (!wasReleased) {
+            publishCatalog()
+            if (wasActive) notifyObservers(entry, false)
+        }
         return true
     }
 

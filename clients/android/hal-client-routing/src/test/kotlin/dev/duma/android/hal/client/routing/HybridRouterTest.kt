@@ -585,11 +585,19 @@ class HybridRouterTest {
     }
 
     @Test
-    fun `an already released copy, a REMOTE lease and a PRIVATE plugin are not released again`() {
+    fun `a REMOTE lease and a PRIVATE plugin are not released`() {
         val other = describe(listOf(hplugin("own.dev", sourceId = "com.other/.S", source = "app_embedded")))
-        assertEquals(emptyList(), router.localOwnersToRelease("own.dev.run", online(other, lcat(lplugin("own.dev", shared = true, sourceId = "com.app/.S", released = true)))))
         assertEquals(emptyList(), router.localOwnersToRelease("own.dev.run", online(other, lcat(lplugin("own.dev", shared = true, sourceId = "com.app/.S", remoteLeased = true)))))
         assertEquals(emptyList(), router.localOwnersToRelease("own.dev.run", online(other, lcat(lplugin("own.dev")))))
+    }
+
+    @Test
+    fun `a copy whose release already started is still named, because its instance may be draining`() {
+        val other = describe(listOf(hplugin("own.dev", sourceId = "com.other/.S", source = "app_embedded")))
+        val releasing = lcat(lplugin("own.dev", shared = true, sourceId = "com.app/.S", released = true))
+        assertEquals(listOf("own.dev"), router.localOwnersToRelease("own.dev.run", online(other, releasing)))
+        // the periodic coordinator keeps its own rule: a released copy is not asked again
+        assertEquals(emptyList(), OwnershipCoordinator.pluginsToRelease(other, releasing))
     }
 
     @Test
