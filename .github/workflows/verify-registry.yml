@@ -58,9 +58,13 @@ jobs:
 
       - name: Resolve the SDK in a clean Gradle project
         # Fetches a fresh OIDC read token right before Gradle starts (ID tokens live only minutes).
-        run: scripts/registry/verify-gradle-resolution.sh
+        run: |
+          args=()
+          if [[ -n "$VERSION" ]]; then args+=(--version "$VERSION"); fi
+          scripts/registry/verify-gradle-resolution.sh "${args[@]}"
         env:
           REGISTRY_OIDC_PROJECT: ${{ vars.REGISTRY_OIDC_PROJECT }}
+          VERSION: ${{ inputs.version }}
 
       # Clean Expo and Capacitor consumers (npm, not pnpm) installing from the PUBLIC npm registry: no credentials.
       - name: Set up Node.js

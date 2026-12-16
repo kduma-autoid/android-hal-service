@@ -9,7 +9,7 @@
 #                    $REGISTRY_TOKEN = project:secret, or - when it is unset inside a GitHub Actions job with
 #                    `id-token: write` - a fresh `_:gh.<jwt>` token from the OIDC token (verify_registry.py token),
 #                    requested right before Gradle starts because ID tokens live only minutes; a file:// URL
-#                    needs no credentials - used to test the script against build/registry-staging)
+#                    and https://hal-registry.duma.dev/maven use no credentials)
 #   --version V      version of the HAL libraries (default: projectVersion from gradle.properties)
 #   --staging DIR    take the artifact list from a staging repository instead of the repo layout
 # Uses the repository's Gradle wrapper (-p <tmp dir>), so no other Gradle installation is required;
@@ -45,7 +45,7 @@ read -ra gradle_cmd <<<"${GRADLE_CMD:-${root}/gradlew --no-daemon --console=plai
 "${gradle_cmd[@]}" -p "${tmp}" --version >/dev/null
 
 creds=""
-if [[ "${repo_url}" != file:* ]]; then
+if [[ "${repo_url}" != file:* && "${repo_url%/}" != https://hal-registry.duma.dev/maven ]]; then
   if [[ -z "${REGISTRY_TOKEN:-}" && -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]]; then
     # Audience = the registry URL (without a trailing slash), as for `sreg --oidc`. Never echoed; masked in the log.
     REGISTRY_TOKEN="$(python3 -I "${root}/scripts/registry/verify_registry.py" token --auth oidc \
@@ -76,27 +76,53 @@ repositories {
     }
 }
 
-// Runtime classpath of the libraries; the AAR/JAR files themselves are fetched (no artifactType filter).
 val probe = configurations.create("probe") {
     isCanBeConsumed = false
-    attributes {
-        attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
-        attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
-    }
+    isCanBeResolved = false
 }
 
 dependencies {
 GRADLE
   for c in "${coords[@]}"; do echo "    \"probe\"(\"${c}\")"; done
   cat <<'GRADLE'
+    // Vendor publications are raw, unclassified AARs with POMs and no Gradle module
+    // metadata. Request the actual files rather than probing AAR vs JAR with HEAD.
+    components {
+        all {
+            if (id.group == "dev.duma.android.hal.vendor") {
+                val aar = "${id.name}-${id.version}.aar"
+                allVariants {
+                    withFiles {
+                        removeAllFiles()
+                        addFile(aar)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// A plain Gradle project has no Android plugin to select a product flavor. Resolve each
+// runtime independently so that both published AARs (e.g. SS2222) must be downloadable.
+val runtimes = listOf("stable", "development").associateWith { stability ->
+    configurations.create("${stability}Runtime") {
+        isCanBeConsumed = false
+        extendsFrom(probe)
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage.JAVA_RUNTIME))
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category.LIBRARY))
+            attribute(Attribute.of("com.android.build.api.attributes.ProductFlavor:stability", String::class.java), stability)
+        }
+    }.incoming.artifacts
 }
 
 tasks.register("resolveAll") {
-    val artifacts = probe.incoming.artifacts
     doLast {
-        val files = artifacts.artifacts.map { it.id.componentIdentifier.displayName + " -> " + it.file.name }
-        files.sorted().forEach { println(it) }
-        println("resolved ${files.size} artifacts")
+        for ((stability, artifacts) in runtimes) {
+            val files = artifacts.artifacts.map { it.id.componentIdentifier.displayName + " -> " + it.file.name }
+            files.sorted().forEach { println(it) }
+            println("$stability resolved ${files.size} artifacts")
+        }
     }
 }
 GRADLE
