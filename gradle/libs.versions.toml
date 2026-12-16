@@ -20,6 +20,7 @@ mockk = "1.13.10"
 robolectric = "4.16.1"
 roborazzi = "1.79.0"
 androidxTestCore = "1.6.1"
+androidxAnnotation = "1.9.1"
 composeBom = "2026.06.01"
 materialKolor = "4.1.1"
 activityCompose = "1.12.4"
@@ -32,6 +33,7 @@ zxingCpp = "3.1.1"
 [libraries]
 mlkit-barcode-scanning = { group = "com.google.mlkit", name = "barcode-scanning", version.ref = "mlkitBarcodeScanning" }
 zxing-cpp = { group = "io.github.zxing-cpp", name = "android", version.ref = "zxingCpp" }
+androidx-annotation = { group = "androidx.annotation", name = "annotation", version.ref = "androidxAnnotation" }
 androidx-core-ktx = { group = "androidx.core", name = "core-ktx", version.ref = "coreKtx" }
 junit = { group = "junit", name = "junit", version.ref = "junit" }
 androidx-junit = { group = "androidx.test.ext", name = "junit", version.ref = "junitVersion" }

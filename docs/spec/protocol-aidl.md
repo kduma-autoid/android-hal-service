@@ -63,6 +63,11 @@ nadpisywał token pierwszego.
   `getPackagesForUid` (pierwszy pakiet) → `packageName` oraz SHA-256 pierwszego certyfikatu podpisu
   (`certHash`, wielkie litery oddzielone dwukropkami). Trafia do `CallerContext(transport = "aidl")` przy
   każdym wywołaniu handlera — wiązanie tokenów działa jak dotąd.
+  Podpis zależy od poziomu API: poniżej API 28 usługa prosi o `GET_SIGNATURES` i bierze pierwszy element
+  `PackageInfo.signatures`; od API 28 prosi o `GET_SIGNING_CERTIFICATES` i bierze pierwszy element
+  `signingInfo.apkContentsSigners`. Dla aplikacji podpisanej jednym certyfikatem oba wyniki są identyczne,
+  więc `certHash` (i związany z nim token) nie zmienia się po aktualizacji systemu. Gdy podpisu nie da się
+  ustalić, `certHash` jest `null` (usługa nie przerywa `openSession`).
 - **Właściciel sesji.** Każda metoda `IHalSession` sprawdza, czy `Binder.getCallingUid()` równa się uid
   właściciela sesji. Wywołania z innego uid są ignorowane (z wpisem w logu) — referencja do sesji, która
   wyciekła do innej aplikacji, nic nie daje.

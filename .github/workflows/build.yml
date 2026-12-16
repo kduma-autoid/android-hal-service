@@ -189,6 +189,29 @@ jobs:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GITHUB_ACTOR: ${{ github.actor }}
 
+      # minSdk is 24, so an API that only exists on newer levels must be guarded. Lint's NewApi check
+      # (an error by default) catches an unguarded one, which otherwise crashes the HAL on old devices.
+      - name: Lint Android library modules
+        run: >
+          ./gradlew
+          :clients:android:hal-client-aidl:lintDebug
+          :clients:android:hal-client-bridge:lintDebug
+          :clients:android:hal-client-contract:lintDebug
+          :clients:android:hal-client-embedded:lintDebug
+          :clients:android:hal-client-provider:lintDebug
+          :clients:android:hal-client:lintDebug
+          :service:hal-contract:lintDebug
+          :service:transport:transport-aidl:lintDebug
+          :service:transport:transport-broadcast:lintDebug
+          :service:transport:transport-core:lintDebug
+          :service:transport:transport-http:lintDebug
+          :service:transport:transport-intent:lintDebug
+          :service:transport:transport-ktor-core:lintDebug
+          :service:transport:transport-ws:lintDebug
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          GITHUB_ACTOR: ${{ github.actor }}
+
       - name: Build Android packages
         run: ./gradlew assembleRelease
         env:

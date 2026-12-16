@@ -43,6 +43,8 @@ dependencies {
     implementation(project(":service:transport:transport-core"))
     implementation(project(":service:hal-contract"))
     implementation(libs.kotlinx.coroutines.core)
+    // @RequiresApi: lint then checks that every caller of an API-28-only helper guards it with SDK_INT.
+    implementation(libs.androidx.annotation)
 
     testImplementation(libs.junit)
     testImplementation(libs.junit.jupiter)
