@@ -32,7 +32,16 @@ data class RemotePlugin(
     val implementation: RemoteImplementation?,
     /** The entry exactly as HAL sent it; the merger forwards it, adding only its own annotations. */
     val raw: JsonObject,
-)
+) {
+    /**
+     * [methods] as a set, built from the same flat + `groups[]` merge. HAL's list is what this session may see
+     * (token permissions, super and experimental gating), so membership here is "HAL lists it for me".
+     */
+    val methodSet: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { methods.toSet() }
+
+    /** [events] as a set; same filtered view as [methodSet]. */
+    val eventSet: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { events.toSet() }
+}
 
 data class RemoteProvider(
     val pluginId: String,
@@ -56,7 +65,13 @@ data class RemoteInterface(
     /** In the order HAL reports them (best first, `isDefault` marks the first usable one). */
     val providers: List<RemoteProvider>,
     val raw: JsonObject,
-)
+) {
+    /** The methods HAL lists for this session (a filtered view of the contract), as a set. */
+    val methodSet: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { methods.toSet() }
+
+    /** The events HAL lists for this session, as a set. */
+    val eventSet: Set<String> by lazy(LazyThreadSafetyMode.PUBLICATION) { events.toSet() }
+}
 
 /**
  * Immutable, parsed `system.describe` body of HAL Service. The parser ignores unknown fields and

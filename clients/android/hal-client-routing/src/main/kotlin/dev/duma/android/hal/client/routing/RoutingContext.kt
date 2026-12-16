@@ -137,9 +137,41 @@ internal class RoutingContext(val remote: RemoteCatalog?, val local: LocalIndex)
         return lp
     }
 
-    /** Local plugins whose events the host delivers: all offline; online PRIVATE ones and SHARED ones HAL runs from here. */
-    val localEmitters: List<LocalPlugin> by lazy {
-        if (remote == null) local.plugins else local.plugins.filter { !it.shared || ours(it.pluginId) != null }
+    /** The events the host delivers for one local plugin; see [localEmitters]. */
+    class Emitter(val pluginId: String, val events: Set<String>)
+
+    /**
+     * Local plugins whose events the host delivers, with the events it delivers for each. Offline: all of them.
+     * Online: PRIVATE plugins with everything they declare, and SHARED plugins HAL runs from here ([ours]) with
+     * only the events HAL lists for this session, like methods. An own SHARED event HAL hides (token permission,
+     * experimental gating) must not reach the app through the local leg either, and [acceptRemoteEvent][HybridRouter.acceptRemoteEvent]
+     * uses this same set, so an event the local leg does not deliver is never dropped as a duplicate.
+     */
+    val localEmitters: List<Emitter> by lazy {
+        if (remote == null) local.plugins.map { Emitter(it.pluginId, it.events) }
+        else local.plugins.mapNotNull { p ->
+            when {
+                !p.shared -> Emitter(p.pluginId, p.events)
+                ours(p.pluginId) != null -> Emitter(p.pluginId, p.events.intersect(listedEvents(p.pluginId)))
+                else -> null
+            }
+        }
+    }
+
+    private val emittersById: Map<String, Emitter> by lazy { localEmitters.associateBy { it.pluginId } }
+
+    /** Whether the host itself delivers an event [name] of [pluginId] (the local leg), as opposed to HAL alone. */
+    fun deliversLocally(pluginId: String, name: String): Boolean = emittersById[pluginId]?.events?.contains(name) == true
+
+    /**
+     * Events HAL lists for the plugin: its own `events` plus the events of the interfaces it provides or defines
+     * (`providesInterfaces` / `definesInterfaces` already name only the interfaces this session sees).
+     */
+    private fun listedEvents(pluginId: String): Set<String> {
+        val rp = remote?.plugin(pluginId) ?: return emptySet()
+        val out = HashSet(rp.eventSet)
+        (rp.providesInterfaces + rp.definesInterfaces).forEach { id -> remote.interfaceById(id)?.let { out += it.eventSet } }
+        return out
     }
 
     private fun LocalPlugin.candidate(interfaceId: String, standard: Boolean): ProviderCandidate {

@@ -436,11 +436,25 @@ wykonania. Reguły, od góry, pierwsza pasująca wygrywa:
 2. Offline (brak połączenia, autoryzacji lub katalogu HAL) i lokalny katalog obsługuje metodę — lokalnie;
    równolegle klient próbuje podnieść HAL w tle (poza stanem `UNAVAILABLE`).
 3. Online, metoda natywna pluginu, którego aktywną implementacją HAL jest **własny komponent `SHARED`**
-   tej aplikacji — lokalnie; w przeciwnym razie przez HAL.
+   tej aplikacji **i którą HAL wymienia w katalogu dla tej sesji** — lokalnie; w przeciwnym razie przez HAL.
 4. Online, metoda interfejsu — kolejność providerów HAL plus własne providery `PRIVATE` (po HAL),
-   rozstrzygane `ProviderResolver`em (`method@provider`, cechy); provider prywatny lub taki, którego
-   aktywną implementacją jest własny komponent — lokalnie, reszta przez HAL.
+   rozstrzygane `ProviderResolver`em (`method@provider`, cechy); provider prywatny (HAL go nie zna) — lokalnie;
+   provider, którego aktywną implementacją jest własny komponent — lokalnie tylko gdy HAL wymienia tę metodę
+   interfejsu dla tej sesji; reszta przez HAL.
 5. `system.*` i metody nieznane — przez HAL.
+6. Zdarzenia: noga lokalna własnego pluginu `SHARED` niesie tylko zdarzenia, które HAL wymienia dla tej sesji
+   (zdarzenia pluginu i interfejsów, które udostępnia); pluginy `PRIVATE` nie są filtrowane. Zdarzenie HAL jest
+   odrzucane jako duplikat tylko wtedy, gdy ta sama noga lokalna je dostarcza — zdarzenie ukryte przed nogą
+   lokalną nigdy nie ginie jako „duplikat”.
+
+Lokalny runtime nie ma warstwy uprawnień (token, `super`, `experimental`), więc o tym, czy sesja może wywołać
+metodę, decyduje wyłącznie HAL: **metoda, której katalog HAL (`system.describe` bez `withSuper` i
+`withExperimental`) nie wymienia dla tej sesji, nigdy nie jest wykonywana lokalnie „na skróty”** — także gdy jej
+właścicielem jest własny plugin `SHARED`, a nazwa pasuje do jego capability (metoda ukryta uprawnieniami,
+`superRequired`, `experimental` albo literówka). Router niczego nie odrzuca sam: trasa idzie przez HAL, który
+odpowiada własnym błędem (`forbidden`, `unsupported_method`, …) jak każdemu innemu klientowi. Kosztem jest jedno
+wywołanie Binder dla własnych metod `super`/`experimental`. Polecenie przypięte do providera prywatnego
+(`printer.cut@app.printer`) zostaje lokalne. Offline nic nie jest filtrowane — decyduje lokalny deskryptor.
 
 Własny plugin `SHARED` wyłączony lub nieznany w HAL nigdy nie jest wykonywany lokalnie „na skróty”: HAL
 odpowie, że jest niedostępny. Interfejs o kontrakcie niezgodnym z HAL idzie wyłącznie do HAL i jest

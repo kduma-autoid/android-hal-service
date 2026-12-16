@@ -43,9 +43,6 @@ internal class LocalPlugin(
     val pluginId: String get() = entry.pluginId
     val shared: Boolean get() = entry.shared
     val providedInterfaces: List<String> get() = entry.interfaces.map { it.interfaceId }
-
-    /** Whether this plugin can emit an event named [name] (declared, or part of an interface it serves). */
-    fun canEmit(name: String): Boolean = name in events
 }
 
 /**

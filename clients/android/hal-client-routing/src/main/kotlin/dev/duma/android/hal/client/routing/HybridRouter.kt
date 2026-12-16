@@ -23,14 +23,21 @@ import dev.duma.android.hal.routing.ProviderResolution
  * | 1 | [privateRoutes] matches the bare method name (exact, then longest prefix) | `Local(pluginId)`, even online |
  * | 2 | Not (CONNECTED and AUTHENTICATED and a parsable remote catalog): the local catalog serves the method (native owner, or interface provider by [ProviderResolver][dev.duma.android.hal.routing.ProviderResolver] honouring `method@provider` and feature gating) | `Local(provider, connectRemote = true)`; `connectRemote = false` while the connection is UNAVAILABLE (HAL not installed) |
  * | 3 | Same, but nothing local can serve it | `Remote` (the engine connects and HAL answers); while UNAVAILABLE and the method is known locally: `Local` so the caller gets the precise local error |
- * | 4 | Online, native method owned by a plugin of HAL's catalog | owner's `implementation.sourceId` is one of this app's own SHARED components: `Local(owner)`; otherwise `Remote` |
+ * | 4 | Online, native method owned by a plugin of HAL's catalog | owner's `implementation.sourceId` is one of this app's own SHARED components AND HAL lists the method for this session ([RemotePlugin.methodSet]): `Local(owner)`; otherwise `Remote` (HAL answers, also for a method it hides or does not know) |
  * | 5 | Online, native method no HAL plugin owns, but a local PRIVATE plugin does | `Local(plugin)` |
- * | 6 | Online, interface method | HAL's provider order plus this app's PRIVATE providers as app-only candidates (after HAL's), resolved by `ProviderResolver`: private provider -> `Local`; HAL provider whose active implementation is our own component -> `Local`; any other HAL provider, or nothing usable -> `Remote` |
+ * | 6 | Online, interface method | HAL's provider order plus this app's PRIVATE providers as app-only candidates (after HAL's), resolved by `ProviderResolver`: private provider -> `Local` (HAL is not involved); HAL provider whose active implementation is our own component AND HAL lists the method for this session ([RemoteInterface.methodSet]) -> `Local`; any other HAL provider, an unlisted method, or nothing usable -> `Remote` |
  * | 7 | Anything else (`system.*`, unknown methods) | `Remote` |
  *
  * Rows 4 and 6 never run an own SHARED plugin locally when HAL did not select exactly that component: a
  * plugin that HAL lists as disabled, or does not list at all, yields `Remote` so HAL answers "unavailable"
- * (plan table "Własny współdzielony plugin wyłączony w HAL"). A private plugin whose id HAL also knows loses
+ * (plan table "Własny współdzielony plugin wyłączony w HAL"). Nor do they run a method HAL does not list for
+ * this session (token permission, `superRequired`, experimental gating, or a name nobody declares): the local
+ * runtime has no permission layer, so HAL must answer with its own error (plan §8 and §12). The router never
+ * rejects by itself; being listed in HAL's filtered describe is the whole gate.
+ *
+ * Events follow the same rule ([eventLegs], [acceptRemoteEvent]): for an own SHARED plugin the local leg
+ * carries only the events HAL lists for this session, and a remote event is dropped as a duplicate only when
+ * that local leg delivers it. Private plugins are not filtered. A private plugin whose id HAL also knows loses
  * to HAL (use [privateRoutes] to force it). An interface whose contract is incompatible with HAL's is routed
  * to HAL only (see [CatalogMerger]).
  *
@@ -80,7 +87,11 @@ class HybridRouter @JvmOverloads constructor(
             return when (val r = view.resolve(sel.providerId, sel.name)) {
                 is ProviderResolution.Resolved -> {
                     val id = r.provider.pluginId
-                    if (id in view.localOnlyIds || ctx.ours(id) != null) Route.Local(id) else Route.Remote
+                    // A private provider exists only here. A HAL-known provider runs locally only when HAL itself lists
+                    // the method for this session: otherwise HAL answers (forbidden, experimental, ...) like for anyone.
+                    if (id in view.localOnlyIds) Route.Local(id)
+                    else if (ctx.ours(id) != null && sel.name in (view.remote?.methodSet ?: emptySet())) Route.Local(id)
+                    else Route.Remote
                 }
                 // HAL does not know the interface at all and a private plugin serves it: the local error is the real one.
                 is ProviderResolution.Unavailable ->
@@ -88,7 +99,11 @@ class HybridRouter @JvmOverloads constructor(
             }
         }
         val owner = remote.nativeOwner(sel.name)
-        if (owner != null) return if (ctx.ours(owner.pluginId) != null) Route.Local(owner.pluginId) else Route.Remote
+        if (owner != null) {
+            // Ownership by capability prefix does not prove the session may call the method: HAL's describe hides
+            // methods the token lacks, and undeclared names resolve to the owner too. Not listed -> HAL decides.
+            return if (ctx.ours(owner.pluginId) != null && sel.name in owner.methodSet) Route.Local(owner.pluginId) else Route.Remote
+        }
         val privateOwner = ctx.local.nativeOwner(sel.name)
         if (privateOwner != null && !privateOwner.shared) return Route.Local(privateOwner.pluginId)
         return Route.Remote
@@ -116,8 +131,9 @@ class HybridRouter @JvmOverloads constructor(
         val source = event.source ?: return true
         val ctx = context(state)
         if (!ctx.online) return true
-        val own = ctx.ours(source) ?: return true
-        return !own.canEmit(event.name)
+        if (ctx.ours(source) == null) return true
+        // Same set the local leg delivers from ([RoutingContext.localEmitters]): an event it does not deliver is never a duplicate.
+        return !ctx.deliversLocally(source, event.name)
     }
 
     internal fun context(state: RoutingState): RoutingContext {

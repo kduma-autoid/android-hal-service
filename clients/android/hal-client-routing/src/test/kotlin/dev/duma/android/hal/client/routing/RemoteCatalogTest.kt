@@ -61,4 +61,23 @@ class RemoteCatalogTest {
         assertNull(c.nativeOwner("ab.c"))
         assertNull(c.nativeOwner("a"))
     }
+
+    @Test
+    fun `method and event sets merge the flat and grouped forms like the lists`() {
+        val json = """{"plugins":[{"pluginId":"a","version":1,"capabilities":["a"],
+            "methods":[{"name":"a.flat"}],"events":[{"name":"a.flatEv"}],
+            "groups":[{"methods":[{"name":"a.grouped"},{"name":"a.flat"}],"events":[{"name":"a.groupedEv"}]},{"methods":[{"name":"a.second"}]}]}],
+            "interfaces":[{"interfaceId":"i","version":1,"methods":[{"name":"i.m"}],"events":[{"name":"i.e"}],"providers":[]}]}"""
+        val c = RemoteCatalog.parse(json)!!
+        val p = c.plugin("a")!!
+        assertEquals(setOf("a.flat", "a.grouped", "a.second"), p.methodSet)
+        assertEquals(p.methods.toSet(), p.methodSet)
+        assertEquals(setOf("a.flatEv", "a.groupedEv"), p.eventSet)
+        val i = c.interfaceById("i")!!
+        assertEquals(setOf("i.m"), i.methodSet)
+        assertEquals(setOf("i.e"), i.eventSet)
+        // ownership by capability prefix does not make an undeclared name a member
+        assertEquals("a", c.nativeOwner("a.typo")?.pluginId)
+        assertEquals(false, "a.typo" in c.nativeOwner("a.typo")!!.methodSet)
+    }
 }
