@@ -13,12 +13,15 @@ import dev.duma.android.hal.client.core.LocalCatalog
 import dev.duma.android.hal.client.core.LocalPluginRuntime
 import dev.duma.android.hal.client.core.RemoteConnection
 import dev.duma.android.hal.client.core.RemoteSession
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.runTest
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -27,12 +30,15 @@ import kotlin.test.assertTrue
 // Minimal fakes (copied in spirit from hal-client-core's tests, which this module must not depend on).
 private class FakeSession(val describeJson: () -> String) : RemoteSession {
     val executed = CopyOnWriteArrayList<String>()
+    /** While set, `system.describe` does not answer until it is completed (a slow describe round trip). */
+    @Volatile var describeGate: CompletableDeferred<Unit>? = null
     /** Methods HAL refuses (it applies its own permission layer, which the local runtime does not have). */
     val refused = HashMap<String, Throwable>()
     override suspend fun requestToken(requestJson: String) = """{"token":"t","permissions":["*"],"expires_at":null}"""
     override suspend fun authenticate(token: String) = """{"authenticated":true,"expires_at":null}"""
     override suspend fun execute(method: String, paramsJson: String?): HalResult {
         executed += method
+        if (method == "system.describe") describeGate?.await()
         refused[method]?.let { throw it }
         return if (method == "system.describe") HalResult(describeJson(), null, null, false) else HalResult("""{"remote":true}""", "own.dev", "com.other/.S", false)
     }
@@ -45,7 +51,8 @@ private class FakeSession(val describeJson: () -> String) : RemoteSession {
 private class FakeConnection(private val session: FakeSession) : RemoteConnection {
     private val _state = MutableStateFlow(ConnectionState.DISCONNECTED)
     override val state: StateFlow<ConnectionState> get() = _state
-    override val events: Flow<HalEvent> = MutableSharedFlow()
+    val eventFlow = MutableSharedFlow<HalEvent>(extraBufferCapacity = 64)
+    override val events: Flow<HalEvent> get() = eventFlow
     private val _sessions = MutableStateFlow<RemoteSession?>(null)
     override val sessions: StateFlow<RemoteSession?> get() = _sessions
     var connects = 0
@@ -62,7 +69,8 @@ private class FakeConnection(private val session: FakeSession) : RemoteConnectio
 private class FakeRuntime(cat: LocalCatalog) : LocalPluginRuntime {
     val flow = MutableStateFlow(cat)
     override val catalog: StateFlow<LocalCatalog> get() = flow
-    override val events: Flow<HalEvent> = MutableSharedFlow()
+    val eventFlow = MutableSharedFlow<HalEvent>(extraBufferCapacity = 64)
+    override val events: Flow<HalEvent> get() = eventFlow
     val calls = CopyOnWriteArrayList<String>()
     val released = CopyOnWriteArrayList<String>()
     override suspend fun execute(method: String, paramsJson: String?, providerId: String?): HalResult {
@@ -170,5 +178,105 @@ class EngineIntegrationTest {
         assertFailsWith<HalForbiddenException> { engine.execute("own.dev.reset", null) }
         assertEquals(emptyList(), runtime.calls.toList())
         assertTrue("own.dev.reset" in session.executed)
+    }
+
+    // ------------------------------------------------------------------ events across an implementation switch (plan section 11)
+
+    private val ourComponent = "com.app/.S"
+    private val otherComponent = "com.other/.S"
+
+    private fun describeOf(sourceId: String) =
+        describe(listOf(hplugin("own.dev", sourceId = sourceId, source = "app_embedded", events = listOf("own.dev.scan"))))
+
+    private fun pluginsChanged(sourceId: String) =
+        HalEvent("system.plugins.changed", """{"pluginId":"own.dev","change":"implementation","sourceId":"$sourceId"}""", "system")
+
+    private class Switching(
+        val engine: HalEngine,
+        val runtime: FakeRuntime,
+        val conn: FakeConnection,
+        val session: FakeSession,
+        val got: MutableList<HalEvent>,
+        private val active: AtomicReference<String>,
+    ) {
+        /** HAL now runs [sourceId]; the next describe says so. */
+        fun switchTo(sourceId: String) = active.set(sourceId)
+
+        /** One physical event: the host emits it locally, HAL forwards it with the identity of the instance that emitted it. */
+        suspend fun hardwareScan(code: String, emittedBy: String, localToo: Boolean) {
+            if (localToo) runtime.eventFlow.emit(HalEvent("own.dev.scan", code, "own.dev"))
+            conn.eventFlow.emit(HalEvent("own.dev.scan", code, "own.dev", emittedBy))
+        }
+    }
+
+    private fun kotlinx.coroutines.test.TestScope.switching(initial: String): Switching {
+        val own = lplugin("own.dev", shared = true, sourceId = ourComponent, events = listOf("own.dev.scan"))
+        val runtime = FakeRuntime(lcat(own))
+        val active = AtomicReference(initial)
+        val session = FakeSession { describeOf(active.get()) }
+        val conn = FakeConnection(session)
+        val engine = HalEngine(HalClientConfig("app", initialToken = "t"), conn, runtime, HybridRouter(), backgroundScope, clock = { testScheduler.currentTime })
+        val got = CopyOnWriteArrayList<HalEvent>()
+        backgroundScope.launch { engine.events("own.dev.scan").collect { got += it } }
+        return Switching(engine, runtime, conn, session, got, active)
+    }
+
+    @Test
+    fun `HAL switches from our copy to another one and the new copy's first events are not lost while describe is slow`() = runTest {
+        val w = switching(ourComponent)
+        testScheduler.runCurrent()
+        assertTrue(w.engine.remoteCatalogJson.value!!.contains(ourComponent), "the catalog names our copy")
+        // Steady state: our copy emits; the local leg delivers it, HAL's forwarded copy is the duplicate.
+        w.hardwareScan("1", emittedBy = ourComponent, localToo = true)
+        testScheduler.runCurrent()
+        assertEquals(listOf("1"), w.got.map { it.data })
+
+        // HAL switches to another copy; the describe that says so is slow.
+        w.switchTo(otherComponent)
+        w.session.describeGate = CompletableDeferred()
+        w.conn.eventFlow.emit(pluginsChanged(otherComponent))
+        testScheduler.runCurrent()
+        assertTrue(w.engine.remoteCatalogJson.value!!.contains(ourComponent), "describe has not answered: the catalog is stale")
+        w.hardwareScan("2", emittedBy = otherComponent, localToo = false)
+        testScheduler.runCurrent()
+        assertEquals(listOf("1", "2"), w.got.map { it.data }, "exactly one delivery of the new copy's scan, catalog or not")
+
+        // Describe arrives: the same identity-only decision, one delivery per emitted event, identical events stay two.
+        w.session.describeGate!!.complete(Unit)
+        testScheduler.runCurrent()
+        assertTrue(w.engine.remoteCatalogJson.value!!.contains(otherComponent))
+        w.hardwareScan("2", emittedBy = otherComponent, localToo = false)
+        w.hardwareScan("3", emittedBy = otherComponent, localToo = false)
+        testScheduler.runCurrent()
+        assertEquals(listOf("1", "2", "2", "3"), w.got.map { it.data })
+    }
+
+    @Test
+    fun `HAL switches from another copy to ours and no event is doubled or lost across the switch`() = runTest {
+        val w = switching(otherComponent)
+        testScheduler.runCurrent()
+        assertTrue(w.engine.remoteCatalogJson.value!!.contains(otherComponent))
+        // Steady state: only HAL's copy; the host has no local leg for a plugin HAL runs elsewhere.
+        w.hardwareScan("1", emittedBy = otherComponent, localToo = false)
+        testScheduler.runCurrent()
+        assertEquals(listOf("1"), w.got.map { it.data })
+
+        // HAL switches to our copy; describe is slow. Our instance emits (locally and through HAL).
+        w.switchTo(ourComponent)
+        w.session.describeGate = CompletableDeferred()
+        w.conn.eventFlow.emit(pluginsChanged(ourComponent))
+        testScheduler.runCurrent()
+        assertTrue(w.engine.remoteCatalogJson.value!!.contains(otherComponent), "the catalog is stale")
+        w.hardwareScan("2", emittedBy = ourComponent, localToo = true)
+        testScheduler.runCurrent()
+        assertEquals(listOf("1", "2"), w.got.map { it.data }, "one delivery (HAL's), the local leg is not attached yet")
+
+        // Describe arrives: the local leg takes over, HAL's forwarded copy is the duplicate.
+        w.session.describeGate!!.complete(Unit)
+        testScheduler.runCurrent()
+        assertTrue(w.engine.remoteCatalogJson.value!!.contains(ourComponent))
+        w.hardwareScan("3", emittedBy = ourComponent, localToo = true)
+        testScheduler.runCurrent()
+        assertEquals(listOf("1", "2", "3"), w.got.map { it.data })
     }
 }

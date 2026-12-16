@@ -80,7 +80,13 @@ internal object Pump {
 }
 
 /** An event as a client sees it. */
-internal data class SeenEvent(val name: String, val data: String, val source: String?)
+internal data class SeenEvent(
+    val name: String,
+    val data: String,
+    val source: String?,
+    val sourceId: String? = null,
+    val buildVersionCode: Long = 0L
+)
 
 /**
  * "The second application": talks IHalService directly (no SDK), as an app that only knows the AIDL contract would.
@@ -104,9 +110,9 @@ internal class RawAidlClient(private val binder: IBinder, val clientId: String =
             results[requestId]?.complete(r) ?: r.close()
         }
 
-        override fun onEvent(name: String?, data: HalPayload?, source: String?) {
+        override fun onEvent(name: String?, data: HalPayload?, source: String?, sourceId: String?, buildVersionCode: Long) {
             val text = try { data?.readUtf8() } finally { data?.close() }
-            if (name != null) events += SeenEvent(name, text ?: "null", source)
+            if (name != null) events += SeenEvent(name, text ?: "null", source, sourceId, buildVersionCode)
         }
 
         override fun onSessionInvalidated(reason: String?) {

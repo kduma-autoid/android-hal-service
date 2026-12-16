@@ -42,7 +42,10 @@ interface CommandRouter {
     fun route(method: String, state: RoutingState): Route
     fun eventLegs(pattern: String, state: RoutingState): EventLegs
 
-    /** Dedup hook: false drops a remote event the local host has already delivered. */
+    /**
+     * Dedup hook: false marks a remote event as already delivered by the local host. The engine drops it only
+     * for subscriptions that have a local leg themselves; a subscription without one still receives it.
+     */
     fun acceptRemoteEvent(event: HalEvent, state: RoutingState): Boolean = true
 }
 

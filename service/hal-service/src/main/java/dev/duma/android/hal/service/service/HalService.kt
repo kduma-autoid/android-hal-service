@@ -394,7 +394,10 @@ class HalService : Service() {
         // 15. Bridge: EventBus.events -> TransportRegistry.pushEvent
         scope.launch {
             eventBus.events.collect { envelope ->
-                transportRegistry.pushEvent(envelope.eventName, envelope.jsonData, envelope.sourcePluginId)
+                transportRegistry.pushEvent(
+                    envelope.eventName, envelope.jsonData, envelope.sourcePluginId,
+                    envelope.sourceId, envelope.buildVersionCode
+                )
             }
         }
 

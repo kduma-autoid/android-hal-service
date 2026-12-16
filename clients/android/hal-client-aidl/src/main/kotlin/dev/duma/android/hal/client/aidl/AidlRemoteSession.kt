@@ -80,7 +80,7 @@ internal class AidlRemoteSession(
     private val payloadTimeoutMs: Long = HalProtocol.DEFAULT_STREAM_TIMEOUT_MS,
 ) : RemoteSession {
 
-    private class EventItem(val name: String, val data: HalPayload, val source: String?)
+    private class EventItem(val name: String, val data: HalPayload, val source: String?, val sourceId: String?, val buildVersionCode: Long)
 
     private val nextId = AtomicLong(1)
     private val pending = ConcurrentHashMap<Long, CompletableDeferred<HalResponse>>()
@@ -103,7 +103,7 @@ internal class AidlRemoteSession(
             if (waiter == null || !waiter.complete(response)) response.close()
         }
 
-        override fun onEvent(name: String?, data: HalPayload?, source: String?) {
+        override fun onEvent(name: String?, data: HalPayload?, source: String?, sourceId: String?, buildVersionCode: Long) {
             val payload = data ?: HalPayload.EMPTY
             if (name == null || dead.get()) {
                 payload.close()
@@ -111,7 +111,7 @@ internal class AidlRemoteSession(
             }
             // DROP_OLDEST: never blocks; a closed queue (dead session) closes the payload via onUndeliveredElement.
             // A failed send (queue closed by terminate()) does not invoke onUndeliveredElement: close it here.
-            if (eventQueue.trySend(EventItem(name, payload, source)).isFailure) payload.close()
+            if (eventQueue.trySend(EventItem(name, payload, source, sourceId, buildVersionCode)).isFailure) payload.close()
         }
 
         override fun onSessionInvalidated(reason: String?) {
@@ -292,7 +292,9 @@ internal class AidlRemoteSession(
                 Log.w(TAG, "Dropping event ${item.name}: payload already consumed", e)
                 return
             }
-            if (!dead.get()) eventSink(HalEvent(item.name, data, item.source))
+            if (!dead.get()) eventSink(
+                HalEvent(item.name, data, item.source, item.sourceId, item.buildVersionCode.takeIf { it > 0 })
+            )
         } finally {
             item.data.close()
         }

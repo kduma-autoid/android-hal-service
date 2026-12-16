@@ -525,6 +525,27 @@ class AidlRemoteConnectionTest {
     }
 
     @Test
+    fun `events carry the identity of the emitting implementation, unknown stays null`() = runTest {
+        install()
+        val conn = connection()
+        val got = ArrayList<dev.duma.android.hal.client.core.HalEvent>()
+        backgroundScope.launch(kotlinx.coroutines.test.UnconfinedTestDispatcher(testScheduler)) { conn.events.collect { got += it } }
+        runCurrent()
+        connected(conn)
+        service.last.event("scanner.onScan", "{}", "sunmi", "com.app/.Slot1", 42L)
+        service.last.event("scanner.onScan", "{}", "sunmi", "builtin:Sunmi", 0L) // a built-in without build info
+        service.last.event("scanner.onScan", "{}", "sunmi") // legacy / no plugin emitter
+        settle(); Thread.sleep(200); settle()
+        assertEquals(3, got.size)
+        assertEquals("com.app/.Slot1", got[0].sourceId)
+        assertEquals(42L, got[0].buildVersionCode)
+        assertEquals("builtin:Sunmi", got[1].sourceId)
+        assertNull(got[1].buildVersionCode)
+        assertNull(got[2].sourceId)
+        assertNull(got[2].buildVersionCode)
+    }
+
+    @Test
     fun `token invalidations reach the session flow and a service ended session reconnects`() = runTest {
         install()
         val conn = connection()

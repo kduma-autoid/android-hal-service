@@ -310,7 +310,7 @@ internal class E2EWorld(val app: Application) {
         // 15. Bridge: EventBus.events -> TransportRegistry.pushEvent (on Main, like the service).
         halScope = CoroutineScope(SupervisorJob() + Dispatchers.Main)
         halScope.launch {
-            eventBus.events.collect { transportRegistry.pushEvent(it.eventName, it.jsonData, it.sourcePluginId) }
+            eventBus.events.collect { transportRegistry.pushEvent(it.eventName, it.jsonData, it.sourcePluginId, it.sourceId, it.buildVersionCode) }
         }
         // 16. The bindable transport's binder is what `onBind` returns.
         aidl = transportRegistry.getCommandTransports().filterIsInstance<AidlTransport>().single()

@@ -30,12 +30,23 @@ interface IHalSession {                              // wszystkie metody oneway
 
 oneway interface IHalCallback {
     void onResult(long requestId, in HalResponse response);
-    void onEvent(String name, in HalPayload data, String source);
+    void onEvent(String name, in HalPayload data, String source, String sourceId, long buildVersionCode);
     void onSessionInvalidated(String reason);
 }
 ```
 
 `source` w `onEvent` to `pluginId` nadawcy zdarzenia — w nagłówku wywołania, nie w `data`.
+
+`sourceId` i `buildVersionCode` w `onEvent` identyfikują **implementację, która zdarzenie wyemitowała**: komponent
+aktywnego kandydata slotu i jego build (te same wartości co `implementation.sourceId` i
+`implementation.buildVersionCode` w `system.describe`). Usługa odczytuje je w chwili emisji, z rekordu **aktualnego**
+kandydata, w tej samej sekcji krytycznej co sprawdzenie generacji kontekstu; zdarzenie wypchnięte z wypartej
+generacji jest odrzucane, a nie oznaczane nową tożsamością. `sourceId = null` i `buildVersionCode = 0` oznaczają
+„nieznane”: zdarzenie, które nie pochodzi z pluginu (np. `system.plugins.changed`), albo źródło bez informacji o
+buildzie (wbudowany plugin: `sourceId` to `builtin:<klasa>`, build `0`). Klient używa tej tożsamości do
+deduplikacji zdarzeń ([`android-client-sdk.md`](android-client-sdk.md), „Routing hybrydowy”); transporty bez
+miejsca na nią w protokole (HTTP, WebSocket, broadcast) ją pomijają. To zmiana interfejsu v2 przed jego
+publikacją — v2 zastępuje v1 w całości, więc nie ma osobnej negocjacji.
 
 `HalResponse`: `ok`, `result` (`HalPayload?`), `errorCode`, `errorMessage`, `errorType` (nazwa
 `CommandResult.ErrorType`, np. `UNAUTHORIZED`), `provider` (plugin, który obsłużył metodę interfejsu),
@@ -109,7 +120,7 @@ Gwarancje odpowiedzi:
   `"x.*@sunmi.*"`), bez opakowania w JSON. Usługa najpierw pyta handler (kontrola uprawnień), dopiero po
   sukcesie zapisuje subskrypcje; odmowa nie zmienia stanu. `unsubscribe` usuwa wpisy.
 - Zdarzenie jest dostarczane tylko sesjom, które mają token **nadal ważny i niewygasły** oraz pasującą
-  subskrypcję (`EventBus.matchesSubscription`). Dostarczenie to `onEvent(name, HalPayload, source)` (oneway).
+  subskrypcję (`EventBus.matchesSubscription`). Dostarczenie to `onEvent(name, HalPayload, source, sourceId, buildVersionCode)` (oneway).
 - Zdarzenia nie są wysyłane z wątku głównego ani w jego wątku: każda sesja ma własną, ograniczoną kolejkę
   (256) i własnego konsumenta. Wolny klient nie wstrzymuje innych sesji ani innych transportów; gdy klient
   przestaje konsumować, **najstarsze** zdarzenia są odrzucane (wpis w logu). Kolejność zdarzeń w obrębie

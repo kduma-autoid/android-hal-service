@@ -8,8 +8,10 @@ import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.HalPluginEventCallback
 import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
+import dev.duma.android.hal.contract.PluginBuildInfo
 import dev.duma.android.hal.contract.PluginDescriptor
 import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.flow.filter
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.launch
@@ -30,8 +32,10 @@ class PluginInitializationGenerationTest {
 
     private class LifecyclePlugin(
         override val pluginId: String,
-        override val version: Int = 1
+        override val version: Int = 1,
+        private val build: Long? = null
     ) : HalPlugin {
+        override val buildInfo: PluginBuildInfo? get() = build?.let { PluginBuildInfo(it) }
         val contexts = mutableListOf<PluginContext>()
         val callbacks = mutableListOf<HalPluginEventCallback?>()
 
@@ -111,6 +115,61 @@ class PluginInitializationGenerationTest {
         replacement.contexts.single().emitEvent("test.current", "{}")
         events.join()
         assertEquals("test.current", received.single().eventName)
+    }
+
+    @Test
+    fun `an event carries the sourceId and build of the active implementation that emitted it`() = runTest {
+        val registry = PluginRegistry()
+        val bus = EventBus()
+        val builtIn = LifecyclePlugin("test.identity")
+        registry.registerBuiltIn(builtIn)
+        initialize(registry, bus)
+        val received = mutableListOf<EventBus.EventEnvelope>()
+        // The registry announces the takeover on the same bus as `system.plugins.changed` (no plugin emitted it: no identity).
+        val collector = launch(UnconfinedTestDispatcher(testScheduler)) {
+            bus.events.filter { it.sourcePluginId == "test.identity" }.take(4).toList(received)
+        }
+
+        // A built-in reports its own slot sourceId and no build (0 on the wire).
+        builtIn.callbacks.last()!!.onEvent("test.from.callback", "{}")
+        builtIn.contexts.last().emitEvent("test.from.context", "{}")
+        val builtInId = registry.getImplementation("test.identity")!!.sourceId
+        assertEquals(listOf(builtInId, builtInId), received.map { it.sourceId })
+        assertEquals(listOf(0L, 0L), received.map { it.buildVersionCode })
+
+        // An external copy takes over: its events carry ITS sourceId and build, through both emit paths.
+        val external = LifecyclePlugin("test.identity", version = 2, build = 7)
+        assertTrue(registry.registerExternal(external, "vendor.test"))
+        val externalId = registry.getImplementation("test.identity")!!.sourceId
+        assertTrue(externalId != builtInId)
+        external.callbacks.last()!!.onEvent("test.from.callback", "{}")
+        external.contexts.last().emitEvent("test.from.context", "{}")
+        collector.join()
+        assertEquals(listOf(builtInId, builtInId, externalId, externalId), received.map { it.sourceId })
+        assertEquals(listOf(0L, 0L, 7L, 7L), received.map { it.buildVersionCode })
+    }
+
+    @Test
+    fun `an event of a displaced generation is rejected rather than stamped with the new identity`() = runTest {
+        val registry = PluginRegistry()
+        val bus = EventBus()
+        val old = LifecyclePlugin("test.displaced", build = 1)
+        registry.registerBuiltIn(old)
+        initialize(registry, bus)
+        val replacement = LifecyclePlugin("test.displaced", version = 2, build = 2)
+        assertTrue(registry.registerExternal(replacement, "vendor.test"))
+        val received = mutableListOf<EventBus.EventEnvelope>()
+        val collector = launch(UnconfinedTestDispatcher(testScheduler)) { bus.events.take(1).toList(received) }
+
+        old.callbacks.first()!!.onEvent("test.stale", "{}")
+        old.contexts.single().emitEvent("test.stale", "{}")
+        assertTrue(collector.isActive)
+
+        replacement.callbacks.last()!!.onEvent("test.current", "{}")
+        collector.join()
+        assertEquals("test.current", received.single().eventName)
+        assertEquals(registry.getImplementation("test.displaced")!!.sourceId, received.single().sourceId)
+        assertEquals(2L, received.single().buildVersionCode)
     }
 
     @Test

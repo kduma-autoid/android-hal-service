@@ -1073,6 +1073,24 @@ class PluginRegistry {
         isContextCurrentLocked(pluginId, ownerPlugin, initializeGeneration)
     }
 
+    /** The implementation an event was emitted by: the active candidate's [sourceId] and build (0 when unknown). */
+    internal class EmitterIdentity(val sourceId: String?, val buildVersionCode: Long)
+
+    /**
+     * The identity to stamp on an event emitted through the context ([ownerPlugin], [initializeGeneration]), or null
+     * when that context is no longer current (the event must then be dropped). The currency check and the read of the
+     * active record share one critical section, so the identity is the one of the implementation that is still live.
+     */
+    internal fun currentEmitterIdentity(
+        pluginId: String,
+        ownerPlugin: HalPlugin?,
+        initializeGeneration: Long?
+    ): EmitterIdentity? = synchronized(availabilityLock) {
+        if (!isContextCurrentLocked(pluginId, ownerPlugin, initializeGeneration)) return null
+        val meta = activeRecord(pluginId)?.meta
+        EmitterIdentity(meta?.sourceId, meta?.buildVersionCode ?: 0L)
+    }
+
     private fun isContextCurrentLocked(
         pluginId: String,
         ownerPlugin: HalPlugin?,
@@ -1588,8 +1606,8 @@ class PluginRegistry {
         )
         plugin.setEventCallback(object : HalPluginEventCallback {
             override fun onEvent(eventName: String, jsonData: String) {
-                if (isContextCurrent(pluginId, plugin, generation)) {
-                    eventBus.emit(eventName, jsonData, pluginId)
+                currentEmitterIdentity(pluginId, plugin, generation)?.let {
+                    eventBus.emit(eventName, jsonData, pluginId, it.sourceId, it.buildVersionCode)
                 }
             }
             override fun onError(deviceType: String, code: Int, message: String) {

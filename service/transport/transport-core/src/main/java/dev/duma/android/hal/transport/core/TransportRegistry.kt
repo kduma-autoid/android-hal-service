@@ -31,9 +31,15 @@ class TransportRegistry {
 
     fun getEventTransports(): List<EventTransport> = eventTransports.toList()
 
-    fun pushEvent(eventName: String, jsonData: String, source: String) {
+    fun pushEvent(
+        eventName: String,
+        jsonData: String,
+        source: String,
+        sourceId: String? = null,
+        buildVersionCode: Long = 0L
+    ) {
         eventTransports
             .filter { it.isEnabled }
-            .forEach { it.pushEvent(eventName, jsonData, source) }
+            .forEach { it.pushEvent(eventName, jsonData, source, sourceId, buildVersionCode) }
     }
 }

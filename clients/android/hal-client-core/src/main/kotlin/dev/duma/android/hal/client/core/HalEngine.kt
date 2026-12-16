@@ -126,7 +126,11 @@ class HalEngine(
     // --- events ---
 
     private sealed interface Incoming {
-        class Ev(val event: HalEvent, val remote: Boolean) : Incoming
+        /**
+         * [localDuplicate]: a remote event the router judged already delivered through the local leg. It is kept
+         * for a subscription that has no local leg ([deliverable]).
+         */
+        class Ev(val event: HalEvent, val remote: Boolean, val localDuplicate: Boolean = false) : Incoming
         object Closed : Incoming
     }
 
@@ -681,7 +685,11 @@ class HalEngine(
     private fun deliverable(pattern: String, inc: Incoming.Ev): Boolean {
         if (!EventPatterns.matchesSubscription(pattern, inc.event.name, inc.event.source ?: "")) return false
         val entry = entries[pattern] ?: return false
-        return if (inc.remote) entry.legs.remote && current.value?.subscribed?.contains(pattern) == true else entry.legs.local
+        if (!inc.remote) return entry.legs.local
+        if (!entry.legs.remote || current.value?.subscribed?.contains(pattern) != true) return false
+        // The router's duplicate verdict is global (one per event), but only a subscription whose own local leg
+        // delivers the event may rely on it; one without that leg would lose the event for good.
+        return !(inc.localDuplicate && entry.legs.local)
     }
 
     private fun resetDenials() {
@@ -871,8 +879,8 @@ class HalEngine(
 
     private fun onRemoteEvent(ev: HalEvent) {
         if (ev.name == "system.plugins.changed" || ev.name == "system.interfaces.changed") catalogKick.trySend(Unit)
-        if (!router.acceptRemoteEvent(ev, routingState())) return
-        hub.tryEmit(Incoming.Ev(ev, remote = true))
+        val duplicate = !router.acceptRemoteEvent(ev, routingState())
+        hub.tryEmit(Incoming.Ev(ev, remote = true, localDuplicate = duplicate))
     }
 
     // ---------------------------------------------------------------- start

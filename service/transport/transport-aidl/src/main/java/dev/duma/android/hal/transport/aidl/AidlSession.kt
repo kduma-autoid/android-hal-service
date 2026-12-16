@@ -89,7 +89,7 @@ internal class AidlSession(
         class Unsubscribe(override val request: Request, override val seq: Long, val events: List<String>) : Control
     }
 
-    private class EventItem(val name: String, val json: String, val source: String)
+    private class EventItem(val name: String, val json: String, val source: String, val sourceId: String?, val buildVersionCode: Long)
 
     private val scope = CoroutineScope(SupervisorJob() + env.dispatcher)
     private val closed = AtomicBoolean(false)
@@ -466,12 +466,12 @@ internal class AidlSession(
      * eligibility from in-memory state and enqueues. Payload creation and the oneway call happen on the
      * session's consumer, so a slow or dead client cannot stall other sessions or the main thread.
      */
-    fun offerEvent(name: String, json: String, source: String) {
+    fun offerEvent(name: String, json: String, source: String, sourceId: String? = null, buildVersionCode: Long = 0L) {
         if (closed.get()) return
         val state = auth ?: return
         if (isExpired(state)) { expire(state.token); return }
         if (!subscribedTo(name, source)) return
-        eventQueue.trySend(EventItem(name, json, source)) // DROP_OLDEST: never fails while open
+        eventQueue.trySend(EventItem(name, json, source, sourceId, buildVersionCode)) // DROP_OLDEST: never fails while open
     }
 
     private fun noteDroppedEvent(item: EventItem) {
@@ -518,7 +518,7 @@ internal class AidlSession(
         var payload: HalPayload? = null
         try {
             payload = HalPayload.of(item.json)
-            callback.onEvent(item.name, payload, item.source)
+            callback.onEvent(item.name, payload, item.source, item.sourceId, item.buildVersionCode)
         } catch (e: IOException) {
             Log.w(TAG, "Dropping event ${item.name}: cannot create payload (${e.message})")
         } catch (e: TransactionTooLargeException) {

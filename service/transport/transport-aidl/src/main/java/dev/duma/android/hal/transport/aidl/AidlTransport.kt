@@ -114,8 +114,11 @@ class AidlTransport internal constructor(private val env: AidlEnvironment) :
     }
 
     /** Called on the main thread by the event bridge; must stay cheap (see [AidlSession.offerEvent]). */
-    override fun pushEvent(eventName: String, jsonData: String, source: String) {
-        for (session in sessions) session.offerEvent(eventName, jsonData, source)
+    override fun pushEvent(eventName: String, jsonData: String, source: String) =
+        pushEvent(eventName, jsonData, source, null, 0L)
+
+    override fun pushEvent(eventName: String, jsonData: String, source: String, sourceId: String?, buildVersionCode: Long) {
+        for (session in sessions) session.offerEvent(eventName, jsonData, source, sourceId, buildVersionCode)
     }
 
     internal val sessionCount: Int get() = sessions.size

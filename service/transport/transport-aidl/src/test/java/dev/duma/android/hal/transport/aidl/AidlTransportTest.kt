@@ -61,6 +61,24 @@ class AidlTransportTest {
     }
 
     @Test
+    fun `onEvent delivers the identity of the emitting implementation, or null and 0 when unknown`() {
+        val h = Harness()
+        val (a, cb) = h.authenticated("tok")
+        a.subscribeAndWait(cb, 2, "scanner.*")
+
+        h.transport.pushEvent("scanner.scan", "{}", "p1", "com.vendor/.Slot1", 42L)
+        val known = cb.event()
+        assertEquals("p1", known.source)
+        assertEquals("com.vendor/.Slot1", known.sourceId)
+        assertEquals(42L, known.buildVersionCode)
+
+        h.transport.pushEvent("scanner.scan", "{}", "p1") // a caller that has no identity to give
+        val unknown = cb.event()
+        assertEquals(null, unknown.sourceId)
+        assertEquals(0L, unknown.buildVersionCode)
+    }
+
+    @Test
     fun `authenticate relays the validation body and a failure clears the token`() {
         val h = Harness()
         h.handler.tokens["good"] = 4242L
@@ -578,9 +596,9 @@ class AidlTransportTest {
         // checked instead of reading both: Robolectric's pipe shadow cannot serve two readers at once.)
         class Capturing : FakeCallback() {
             val payloads = java.util.concurrent.LinkedBlockingQueue<HalPayload>()
-            override fun onEvent(name: String, data: HalPayload, source: String) {
+            override fun onEvent(name: String, data: HalPayload, source: String, sourceId: String?, buildVersionCode: Long) {
                 payloads.add(data)
-                events.add(EventRecord(name, null, source))
+                events.add(EventRecord(name, null, source, sourceId, buildVersionCode))
             }
         }
         val h = Harness()
@@ -628,9 +646,9 @@ class AidlTransportTest {
         val h = Harness(eventQueueCapacity = 8)
         val release = CountDownLatch(1)
         val slow = object : FakeCallback() {
-            override fun onEvent(name: String, data: HalPayload, source: String) {
+            override fun onEvent(name: String, data: HalPayload, source: String, sourceId: String?, buildVersionCode: Long) {
                 release.await(10, TimeUnit.SECONDS)
-                super.onEvent(name, data, source)
+                super.onEvent(name, data, source, sourceId, buildVersionCode)
             }
         }
         val (a, cbA) = h.authenticated("slow", slow)

@@ -12,8 +12,21 @@ data class HalResult(
     val executedLocally: Boolean,
 )
 
-/** An event with its emitter ([source], usually a plugin id) kept outside the JSON [data]. */
-data class HalEvent(val name: String, val data: String, val source: String?)
+/**
+ * An event with its emitter ([source], usually a plugin id) kept outside the JSON [data].
+ *
+ * [sourceId] and [buildVersionCode] identify the implementation that emitted it, when HAL says so (the component
+ * of the active candidate and its build, as in the catalog's `implementation`). null means unknown: a local event,
+ * or HAL did not name an implementation. Routers use them to tell an event of this app's own component from the
+ * event of another copy of the same plugin.
+ */
+data class HalEvent @JvmOverloads constructor(
+    val name: String,
+    val data: String,
+    val source: String?,
+    val sourceId: String? = null,
+    val buildVersionCode: Long? = null,
+)
 
 /** A HAL token. [expiresAt] is epoch milliseconds, null for a permanent token. */
 data class TokenInfo(val token: String, val permissions: List<String>, val expiresAt: Long?)

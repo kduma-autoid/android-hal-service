@@ -69,7 +69,7 @@ class AidlRemoteSessionTest {
         val (session, fake) = newSession()
         session.markLost("gone")
         val payload = HalPayload.of(big())
-        fake.callback.onEvent("e", payload, null)
+        fake.callback.onEvent("e", payload, null, null, 0L)
         assertClosed(payload)
     }
 
@@ -78,7 +78,7 @@ class AidlRemoteSessionTest {
         val events = ArrayList<HalEvent>()
         val (session, fake) = newSession(events)
         val payloads = List(3) { HalPayload.of(big()) }
-        payloads.forEach { fake.callback.onEvent("e", it, null) } // consumer has not run yet (test dispatcher)
+        payloads.forEach { fake.callback.onEvent("e", it, null, null, 0L) } // consumer has not run yet (test dispatcher)
         session.markLost("gone")
         runCurrent()
         assertTrue(events.isEmpty())

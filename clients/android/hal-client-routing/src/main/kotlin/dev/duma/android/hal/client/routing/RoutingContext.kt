@@ -137,6 +137,17 @@ internal class RoutingContext(val remote: RemoteCatalog?, val local: LocalIndex)
         return lp
     }
 
+    /**
+     * Whether the implementation named by an event ([sourceId], and [buildVersionCode] when both sides know it) is
+     * this app's own SHARED instance of [pluginId]. Reads the local catalog only, never the remote one.
+     */
+    fun isOwnCopy(pluginId: String, sourceId: String, buildVersionCode: Long?): Boolean {
+        val lp = local.plugin(pluginId) ?: return false
+        if (!lp.shared || lp.entry.sourceId != sourceId) return false
+        val b = lp.entry.buildVersionCode
+        return buildVersionCode == null || b == null || buildVersionCode == b
+    }
+
     /** The events the host delivers for one local plugin; see [localEmitters]. */
     class Emitter(val pluginId: String, val events: Set<String>)
 

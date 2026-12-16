@@ -154,6 +154,29 @@ class EventsEngineTest {
     }
 
     @Test
+    fun `a duplicate verdict only applies to a subscription whose own local leg delivers the event`() = runTest {
+        val conn = FakeRemoteConnection()
+        val local = FakeLocalRuntime()
+        // The verdict is global (one per event), the legs are per pattern: only "a.*" has a local leg.
+        val router = TestRouter(
+            legsFn = { pattern, _ -> EventLegs(local = pattern == "a.*", remote = true) },
+            accept = { _, _ -> false },
+        )
+        val e = newEngine(conn, authed, local, router)
+        val withLocal = ArrayList<HalEvent>()
+        val remoteOnly = ArrayList<HalEvent>()
+        val j1 = collect(e, "a.*", withLocal)
+        val j2 = collect(e, "a.x", remoteOnly)
+        runCurrent()
+        conn.eventFlow.emit(HalEvent("a.x", "r", "mine"))
+        runCurrent()
+        assertEquals(emptyList(), withLocal.map { it.data }, "the local leg delivers it, so the remote copy is the duplicate")
+        assertEquals(listOf("r"), remoteOnly.map { it.data }, "no local leg here: the remote event is the only delivery")
+        j1.cancel()
+        j2.cancel()
+    }
+
+    @Test
     fun `permission denial fails a remote-only flow but only degrades a hybrid one`() = runTest {
         val conn = FakeRemoteConnection()
         conn.configure = { s -> s.onSubscribe = { throw HalForbiddenException("No permission to subscribe: ${it.first()}") } }

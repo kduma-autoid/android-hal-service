@@ -58,10 +58,10 @@ class FakeHalSession(val callback: IHalCallback) : IHalSession.Stub() {
         callback.onResult(id, response)
     }
 
-    fun event(name: String, json: String, source: String? = "plug") {
+    fun event(name: String, json: String, source: String? = "plug", sourceId: String? = null, buildVersionCode: Long = 0L) {
         val payload = HalPayload.of(json)
         awaitStreamWriters()
-        callback.onEvent(name, payload, source)
+        callback.onEvent(name, payload, source, sourceId, buildVersionCode)
     }
 
     /** Read before the call returns: the sender closes its descriptor right after (a real Binder dups it). */

@@ -19,7 +19,13 @@ import java.util.concurrent.TimeUnit
 /** A reply as the client saw it, with the body already read (the service closes payloads after the call). */
 data class Reply(val requestId: Long, val ok: Boolean, val body: String?, val code: String?, val provider: String?, val message: String? = null, val sourceId: String? = null)
 
-data class EventRecord(val name: String, val data: String?, val source: String)
+data class EventRecord(
+    val name: String,
+    val data: String?,
+    val source: String,
+    val sourceId: String? = null,
+    val buildVersionCode: Long = 0L
+)
 
 /** What Binder does to a parcelable crossing processes: write, then create a copy (descriptors are dup'd). */
 fun <T : android.os.Parcelable> viaParcel(value: T, creator: android.os.Parcelable.Creator<T>): T {
@@ -60,11 +66,11 @@ open class FakeCallback : IHalCallback.Stub() {
         replies.add(r)
     }
 
-    override fun onEvent(name: String, data: HalPayload, source: String) {
+    override fun onEvent(name: String, data: HalPayload, source: String, sourceId: String?, buildVersionCode: Long) {
         settle(data)
         val copy = viaParcel(data, HalPayload.CREATOR)
         data.close() // see onResult
-        events.add(EventRecord(name, copy.readUtf8(), source))
+        events.add(EventRecord(name, copy.readUtf8(), source, sourceId, buildVersionCode))
     }
 
     override fun onSessionInvalidated(reason: String) {

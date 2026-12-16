@@ -369,6 +369,69 @@ class HybridRouterTest {
         assertTrue(router.acceptRemoteEvent(e.copy(), on))
     }
 
+    // ------------------------------------------------------------------ dedup by the emitter's own identity (plan section 11)
+
+    private val ownTick = lcat(lplugin("own.dev", shared = true, sourceId = "com.app/.S", build = 5, events = listOf("own.dev.tick")))
+
+    /** HAL's catalog naming [sourceId] as the active implementation, possibly a stale one. */
+    private fun catalogNaming(sourceId: String, build: Long? = 5) =
+        describe(listOf(hplugin("own.dev", sourceId = sourceId, build = build, source = "app_embedded", events = listOf("own.dev.tick"))))
+
+    private fun tickFrom(sourceId: String?, build: Long? = null) = HalEvent("own.dev.tick", "{}", "own.dev", sourceId, build)
+
+    @Test
+    fun `an event that names our own copy and that the local leg delivers is a duplicate`() {
+        val st = online(catalogNaming("com.app/.S"), ownTick)
+        assertEquals(EventLegs(true, true), router.eventLegs("own.dev.tick", st))
+        assertEquals(false, router.acceptRemoteEvent(tickFrom("com.app/.S", 5), st))
+        // The build is optional on the wire: an event that does not know it still names our component.
+        assertEquals(false, router.acceptRemoteEvent(tickFrom("com.app/.S"), st))
+    }
+
+    @Test
+    fun `an event of another copy is accepted while the cached catalog is still stale`() {
+        // HAL has just switched from our copy to com.other/.S, but the describe that says so is still on its way.
+        val stale = online(catalogNaming("com.app/.S"), ownTick)
+        assertEquals(true, router.acceptRemoteEvent(tickFrom("com.other/.S", 7), stale))
+        assertEquals(true, router.acceptRemoteEvent(tickFrom("com.other/.S"), stale))
+        // Same component, other build = another implementation generation.
+        assertEquals(true, router.acceptRemoteEvent(tickFrom("com.app/.S", 4), stale))
+        assertEquals(true, router.acceptRemoteEvent(tickFrom("com.app/.S", 6), stale))
+    }
+
+    @Test
+    fun `an event without identity falls back to the catalog rule`() {
+        assertEquals(false, router.acceptRemoteEvent(tickFrom(null), online(catalogNaming("com.app/.S"), ownTick)))
+        assertEquals(true, router.acceptRemoteEvent(tickFrom(null), online(catalogNaming("com.other/.S"), ownTick)))
+        assertEquals(true, router.acceptRemoteEvent(tickFrom(null), online(catalogNaming("com.app/.S", build = 4), ownTick)))
+    }
+
+    @Test
+    fun `an event of our copy is accepted when the local leg does not deliver it`() {
+        // The reverse direction: HAL has just switched to our copy, the catalog still names the other one, so the
+        // local leg is not attached yet. The event is the only one and must reach the app.
+        val stale = online(catalogNaming("com.other/.S"), ownTick)
+        assertEquals(EventLegs(false, true), router.eventLegs("own.dev.tick", stale))
+        assertEquals(true, router.acceptRemoteEvent(tickFrom("com.app/.S", 5), stale))
+        // An event HAL hides from this session is not on the local leg either, so it is never a duplicate.
+        val hidden = online(describe(listOf(hplugin("own.dev", sourceId = "com.app/.S", build = 5, source = "app_embedded", events = listOf("other.event")))), ownTick)
+        assertEquals(true, router.acceptRemoteEvent(tickFrom("com.app/.S", 5), hidden))
+    }
+
+    @Test
+    fun `the emitter identity only counts for a shared plugin of this app`() {
+        val private = lcat(lplugin("own.dev", sourceId = "com.app/.S", events = listOf("own.dev.tick")))
+        assertEquals(true, router.acceptRemoteEvent(tickFrom("com.app/.S"), online(catalogNaming("com.app/.S"), private)))
+        assertEquals(true, router.acceptRemoteEvent(HalEvent("x.y", "{}", "unknown.plugin", "com.app/.S", 1), online(catalogNaming("com.app/.S"), ownTick)))
+    }
+
+    @Test
+    fun `two identical hardware events of the other copy stay two events`() {
+        val stale = online(catalogNaming("com.app/.S"), ownTick)
+        val scan = HalEvent("own.dev.tick", """{"code":"1"}""", "own.dev", "com.other/.S", 7)
+        assertEquals(listOf(true, true), listOf(scan, scan.copy()).map { router.acceptRemoteEvent(it, stale) })
+    }
+
     @Test
     fun `dedup follows the implementation generation`() {
         val local = lcat(lplugin("own.dev", shared = true, sourceId = "com.app/.S", build = 5, events = listOf("own.dev.tick")))

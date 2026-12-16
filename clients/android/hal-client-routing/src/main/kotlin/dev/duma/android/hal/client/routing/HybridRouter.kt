@@ -37,9 +37,10 @@ import dev.duma.android.hal.routing.ProviderResolution
  *
  * Events follow the same rule ([eventLegs], [acceptRemoteEvent]): for an own SHARED plugin the local leg
  * carries only the events HAL lists for this session, and a remote event is dropped as a duplicate only when
- * that local leg delivers it. Private plugins are not filtered. A private plugin whose id HAL also knows loses
- * to HAL (use [privateRoutes] to force it). An interface whose contract is incompatible with HAL's is routed
- * to HAL only (see [CatalogMerger]).
+ * that local leg delivers it and the event was emitted by this app's own instance (identity carried by the event
+ * itself, the catalog only for an event without one). Private plugins are not filtered. A private plugin whose
+ * id HAL also knows loses to HAL (use [privateRoutes] to force it). An interface whose contract is incompatible
+ * with HAL's is routed to HAL only (see [CatalogMerger]).
  *
  * Pure and thread-safe: the parsed context is cached per (remote catalog string, local catalog) pair, so a
  * decision costs a few hash lookups.
@@ -122,17 +123,30 @@ class HybridRouter @JvmOverloads constructor(
     }
 
     /**
-     * Drops a remote event the host has already delivered: its `source` plugin runs from this app's own
-     * component in HAL and that plugin declares the event (so the local leg of every matching pattern exists).
+     * Whether a remote event is worth delivering; false means the host has already delivered it through the
+     * local leg (a duplicate). An event is such a duplicate only when BOTH hold:
+     *
+     * 1. it was emitted by this app's own SHARED instance of the `source` plugin. When the event names its
+     *    emitter ([HalEvent.sourceId], plus [HalEvent.buildVersionCode] when both sides know the build), that
+     *    identity is compared with the local entry's and the cached remote catalog is NOT read, so a catalog that
+     *    is stale after a `system.plugins.changed` cannot make another copy's event look like ours. Only an event
+     *    without identity (legacy HAL, or a source that reports none) falls back to the catalog's active
+     *    implementation of `source`;
+     * 2. the local leg really delivers that event ([RoutingContext.deliversLocally], the set the subscriptions'
+     *    local legs are built from), so an event the local leg does not carry is never dropped.
+     *
      * The decision uses identity only (source plugin + implementation generation), never event content, so two
-     * identical hardware events stay two events. The engine passes no pattern, hence the per-event check.
+     * identical hardware events stay two events. When unsure it accepts: a rare duplicate beats a lost scan. The
+     * engine passes no pattern, hence the per-event check; it also keeps the event for any subscription that has
+     * no local leg of its own.
      */
     override fun acceptRemoteEvent(event: HalEvent, state: RoutingState): Boolean {
         val source = event.source ?: return true
         val ctx = context(state)
         if (!ctx.online) return true
-        if (ctx.ours(source) == null) return true
-        // Same set the local leg delivers from ([RoutingContext.localEmitters]): an event it does not deliver is never a duplicate.
+        val sid = event.sourceId
+        val ownCopy = if (sid != null) ctx.isOwnCopy(source, sid, event.buildVersionCode) else ctx.ours(source) != null
+        if (!ownCopy) return true
         return !ctx.deliversLocally(source, event.name)
     }
 

@@ -237,7 +237,9 @@ scope.launch {
 
 `events(pattern): Flow<HalEvent>` jest zimny: zebranie subskrybuje, anulowanie ostatniego kolektora
 wypisuje. Wzorzec: `nazwa`, `prefiks.*`, `*`, opcjonalnie `@source` (`event@sunmi.scanner.inner`).
-`HalEvent(name, data, source)` — `source` (nadawca, zwykle id pluginu) jest poza JSON-em `data`.
+`HalEvent(name, data, source, sourceId, buildVersionCode)` — `source` (nadawca, zwykle id pluginu) jest poza JSON-em
+`data`; `sourceId` i `buildVersionCode` (opcjonalne, `null` = nieznane) wskazują implementację, która zdarzenie
+wyemitowała, i służą deduplikacji (patrz „Routing hybrydowy”).
 Flow kończy się błędem tylko wtedy, gdy żadna noga nie może dostarczać (HAL odmówił, a nie ma nogi
 lokalnej) i normalnie po `close()`. Stan każdej subskrypcji widać w `subscriptionStates`.
 
@@ -461,8 +463,17 @@ wykonania. Reguły, od góry, pierwsza pasująca wygrywa:
 5. `system.*` i metody nieznane — przez HAL.
 6. Zdarzenia: noga lokalna własnego pluginu `SHARED` niesie tylko zdarzenia, które HAL wymienia dla tej sesji
    (zdarzenia pluginu i interfejsów, które udostępnia); pluginy `PRIVATE` nie są filtrowane. Zdarzenie HAL jest
-   odrzucane jako duplikat tylko wtedy, gdy ta sama noga lokalna je dostarcza — zdarzenie ukryte przed nogą
-   lokalną nigdy nie ginie jako „duplikat”.
+   odrzucane jako duplikat tylko wtedy, gdy **(a)** wyemitowała je własna instancja `SHARED` tej aplikacji **i (b)**
+   ta sama noga lokalna je dostarcza — zdarzenie ukryte przed nogą lokalną nigdy nie ginie jako „duplikat”.
+   Warunek (a) rozstrzyga tożsamość, którą zdarzenie niesie samo (`HalEvent.sourceId` i `buildVersionCode`, z
+   `onEvent` — [`protocol-aidl.md`](protocol-aidl.md)): zdarzenie jest „nasze”, gdy `sourceId` równa się komponentowi
+   lokalnego wpisu (a gdy znany jest build po obu stronach, także `buildVersionCode`). Katalog HAL nie jest wtedy
+   czytany, więc po `system.plugins.changed` pierwsze zdarzenia nowej kopii (także skany) nie giną, zanim wróci
+   odświeżony `system.describe`. Zdarzenie bez tożsamości (starszy HAL, źródło bez informacji) wraca do reguły
+   katalogowej: aktywna implementacja `source` w ostatnim katalogu. Kto ma wątpliwość, przyjmuje zdarzenie — rzadki
+   duplikat jest lepszy niż zgubiony skan. Decyzja dotyczy tożsamości, nie treści, więc dwa identyczne zdarzenia
+   sprzętowe pozostają dwoma zdarzeniami. Werdykt „duplikat” obowiązuje tylko subskrypcje, które same mają nogę
+   lokalną; subskrypcja bez nogi lokalnej dostaje zdarzenie zdalne zawsze.
 
 Lokalny runtime nie ma warstwy uprawnień (token, `super`, `experimental`), więc o tym, czy sesja może wywołać
 metodę, decyduje wyłącznie HAL: **metoda, której katalog HAL (`system.describe` bez `withSuper` i

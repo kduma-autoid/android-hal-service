@@ -40,8 +40,8 @@ class PluginContextImpl(
     }
 
     override fun emitEvent(eventName: String, jsonData: String) {
-        if (!isCurrent()) return
-        eventBus.emit(eventName, jsonData, sourcePluginId = ownerPluginId)
+        val identity = registry.currentEmitterIdentity(ownerPluginId, ownerPlugin, initializeGeneration) ?: return
+        eventBus.emit(eventName, jsonData, ownerPluginId, identity.sourceId, identity.buildVersionCode)
     }
 
     override fun onEvent(pattern: String, callback: (eventName: String, jsonData: String) -> Unit) {
