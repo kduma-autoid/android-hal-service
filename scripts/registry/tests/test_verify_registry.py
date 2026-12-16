@@ -67,6 +67,29 @@ class MavenTest(unittest.TestCase):
         self.assertTrue(self.run_check(files, CORE))
         self.assertEqual(self.run_check(files, CORE, external=False), [])
 
+    def external_flags(self, status):
+        files = maven_files()
+        key = "https://dl.google.com/dl/android/maven2/org/x/ext/2/ext-2.pom"
+        del files[key]
+        errors = []
+
+        class H(FakeHttp):
+            def get(inner, url, auth=True):
+                if "/org/x/ext/" in url:
+                    return status, b""
+                return FakeHttp.get(inner, url, auth)
+
+        v = vr.Verifier(H(files), "https://r/maven", "https://r/npm", True, errors, lambda *_: None, True)
+        v.check_maven(CORE, None)
+        return [f for e, f in zip(errors, v.transient) if "external" in e]
+
+    def test_external_network_error_5xx_and_rate_limit_are_transient(self):
+        for status in (0, 500, 503, 429):
+            self.assertEqual(self.external_flags(status), [True], status)
+
+    def test_external_404_is_a_hard_failure(self):
+        self.assertEqual(self.external_flags(404), [False])
+
     def test_staging_hash_compare(self):
         with tempfile.TemporaryDirectory() as tmp:
             vdir = Path(tmp) / "dev/duma/android/hal/core/1.0.0"
@@ -159,6 +182,30 @@ class FakeClock:
         self.t += seconds
 
 
+class OidcDiagnosisTest(unittest.TestCase):
+    def test_diagnosis_shows_claims_but_never_the_token_or_signature(self):
+        def b64(d):
+            return base64.urlsafe_b64encode(json.dumps(d).encode()).rstrip(b"=").decode()
+
+        claims = {"repository": "o/r", "ref": "refs/heads/main", "workflow_ref": "o/r/.github/workflows/verify-registry.yml@refs/heads/main",
+                  "aud": "https://registry.test", "event_name": "push", "sub": "SECRETISH", "actor": "someone"}
+        jwt = f"{b64({'alg': 'RS256'})}.{b64(claims)}.SIGNATURE"
+        env = {"ACTIONS_ID_TOKEN_REQUEST_URL": "https://a/t", "ACTIONS_ID_TOKEN_REQUEST_TOKEN": "req"}
+        o = vr.OidcToken("https://registry.test", "proj", env=env, fetch=lambda u, h: json.dumps({"value": jwt}).encode())
+        with contextlib.redirect_stderr(io.StringIO()):
+            o.refresh()
+        text = o.diagnose()
+        for needle in ("o/r", "refs/heads/main", "verify-registry.yml", "https://registry.test", "push", "'proj'"):
+            self.assertIn(needle, text)
+        for secret in ("SIGNATURE", jwt, "SECRETISH", "someone", "req"):
+            self.assertNotIn(secret, text)
+
+    def test_no_token_yet_gives_unknown_claims(self):
+        o = vr.OidcToken("https://registry.test", env={})
+        self.assertEqual(o.claims(), {})
+        self.assertIn("repository=?", o.diagnose())
+
+
 class OidcTest(unittest.TestCase):
     def setUp(self):
         stack = contextlib.ExitStack()
@@ -225,6 +272,14 @@ class HttpOidcTest(unittest.TestCase):
         h._send = lambda url, headers: (401, b"")
         self.assertEqual(h.get("https://r/x")[0], 401)
 
+    def test_persistent_401_prints_diagnosis_once(self):
+        msgs = []
+        h = vr.Http(oidc=OidcStub(), diag=msgs.append)
+        h._send = lambda url, headers: (401, b"")
+        h.get("https://r/x")
+        h.get("https://r/y")
+        self.assertEqual(msgs, ["diagnosis"])
+
     def test_anonymous_requests_never_ask_for_a_token(self):
         o = OidcStub()
         h = vr.Http(oidc=o)
@@ -245,6 +300,9 @@ class OidcStub:
     def refresh(self):
         self.issued += 1
         return f"t{self.issued}"
+
+    def diagnose(self):
+        return "diagnosis"
 
 
 class MainAuthTest(unittest.TestCase):

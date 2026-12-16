@@ -71,6 +71,9 @@ def mask(value: str, env=os.environ) -> None:
         print(f"::add-mask::{value}", file=sys.stderr, flush=True)
 
 
+OIDC_DIAG_CLAIMS = ("repository", "ref", "workflow_ref", "aud", "event_name")
+
+
 class OidcToken:
     """`<project or _>:gh.<jwt>` read token from the GitHub Actions OIDC endpoint.
 
@@ -115,6 +118,25 @@ class OidcToken:
         mask(self._token, self.env)
         return self._token
 
+    def claims(self) -> dict:
+        """Non-secret claims of the current JWT (payload only; the token and its signature are never returned)."""
+        if not self._token or ":gh." not in self._token:
+            return {}
+        try:
+            payload = self._token.split(":gh.", 1)[1].split(".")[1]
+            data = json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))
+        except (IndexError, ValueError):
+            return {}
+        return {k: data[k] for k in OIDC_DIAG_CLAIMS if k in data}
+
+    def diagnose(self) -> str:
+        c = self.claims()
+        shown = ", ".join(f"{k}={c.get(k, '?')}" for k in OIDC_DIAG_CLAIMS)
+        return (f"registry answered 401 even with a fresh OIDC token; project={self.project!r}; token claims: {shown}. "
+                "A `gh` entry of the credential must match these: repository, ref (or tag) and workflow_ref "
+                "(e.g. main/verify-registry.yml with read, tags v*/build.yml with read+publish), and the "
+                "audience must equal the registry URL without a trailing slash.")
+
     def token(self) -> str:
         if self._token is None or self._clock() - self._at > OIDC_MAX_AGE:
             return self.refresh()
@@ -127,9 +149,11 @@ class Http:
     Credentials: a static `token`, or an `oidc` provider (OidcToken-like: token(), refresh()) whose token is
     renewed once when the registry answers 401."""
 
-    def __init__(self, token: str | None = None, timeout: int = 60, oidc=None):
+    def __init__(self, token: str | None = None, timeout: int = 60, oidc=None, diag=None):
         self.token = token
         self.oidc = oidc
+        self.diag = diag or (lambda m: print(f"verify_registry: {m}", file=sys.stderr))
+        self._diagnosed = False
         self.timeout = timeout
         self._opener = urllib.request.build_opener(_StripAuthOnRedirect)
 
@@ -153,6 +177,9 @@ class Http:
         if status == 401 and auth and self.oidc:
             headers["Authorization"] = f"Bearer {self.oidc.refresh()}"
             status, body = self._send(url, headers)
+            if status == 401 and not self._diagnosed:
+                self._diagnosed = True
+                self.diag(self.oidc.diagnose())
         return status, body
 
 
@@ -286,10 +313,16 @@ class Verifier:
         if key in self._external_cache:
             return
         path = f"{gav_path(group, artifact, version)}/{artifact}-{version}.pom"
-        ok = any(self.http.get(f"{repo}/{path}", False)[0] == 200 for repo in EXTERNAL_REPOS)
-        self._external_cache[key] = ok
-        if not ok:
-            self.fail(f"{owner}: external dependency {group}:{artifact}:{version} not found on Google Maven / Maven Central")
+        statuses = [self.http.get(f"{repo}/{path}", False)[0] for repo in EXTERNAL_REPOS]
+        if 200 in statuses:
+            self._external_cache[key] = True
+            return
+        # A network failure (0), a 5xx or a rate limit says nothing about the artifact: retry within the settle window.
+        flaky = any(st == 0 or st == 429 or st >= 500 for st in statuses)
+        if not flaky:
+            self._external_cache[key] = False
+        self.fail(f"{owner}: external dependency {group}:{artifact}:{version} not found on Google Maven / Maven Central "
+                  f"(HTTP {', '.join(map(str, statuses))})", flaky)
 
     # -- npm
     def check_npm(self, packages, pack_dir: Path | None) -> None:
