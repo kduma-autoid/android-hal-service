@@ -51,9 +51,9 @@ jobs:
           distribution: temurin
           java-version: '21'
       - name: Set up Gradle
-        uses: gradle/actions/setup-gradle@v5
+        uses: gradle/actions/setup-gradle@v6
       - name: Install Android platform for Dokka
-        run: sdkmanager 'platforms;android-36'
+        run: "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" 'platforms;android-36'
       - name: Install site dependencies
         run: npm ci --no-audit --no-fund
         working-directory: docs/site
