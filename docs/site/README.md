@@ -1,21 +1,21 @@
-# Dokumentacja deweloperska HAL Service
+# HAL Service developer documentation
 
-Treść znajduje się w `content/`, konfiguracja nawigacji i motywu w `.vitepress/`. Strona deweloperska używa VitePress i języka polskiego. Komendy sprzętowe weryfikuj w kontraktach interfejsów oraz w kodzie providerów używanych przez opisywane wydanie.
+English-language guides live in `content/`. VitePress navigation and theme files live in `.vitepress/`. Verify hardware commands against the interface contracts and the providers shipped in the documented release.
 
-## Podgląd
+## Local editing
 
-W katalogu głównym repozytorium uruchom:
+From the repository root, run the following commands.
 
 ```sh
 npm --prefix docs/site ci
 npm --prefix docs/site run dev
 ```
 
-VitePress poda lokalny adres z bazą `/docs/`. Podgląd edycyjny obejmuje przewodniki. Wygenerowane referencje oraz archiwa są dostępne po pełnym buildzie i złożeniu drzewa Pages.
+VitePress prints the local URL under `/docs/`. The dev server previews the guides. Generated references and release archives are available after a full build and local assembly of the Pages tree.
 
-## Pełny build
+## Full build
 
-Wymagania to Node 22, pnpm 9, Java 21, `rsync`, Android SDK z platformą `android-36` i ustawioną zmienną `ANDROID_HOME` lub `ANDROID_SDK_ROOT`. Potrzebna jest pełna historia Git i tagi wydań.
+The build uses Node 22, pnpm 9, Java 21, `rsync`, and the Android SDK platform `android-36`. Configure `ANDROID_HOME` or `ANDROID_SDK_ROOT` and use a checkout with the full Git history and release tags.
 
 ```sh
 git fetch origin --tags
@@ -23,7 +23,7 @@ npm --prefix docs/site ci
 docs/site/scripts/build-pages.sh "$PWD/.context/tmp/hal-docs-payload"
 ```
 
-Katalog `site/` w wyniku to aktualna strona, a `versions/` zawiera archiwa gotowe do umieszczenia pod `/docs/versions/`. Do testu lokalnego zmontuj katalog serwera:
+The resulting `site/` directory holds the current documentation. The `versions/` directory holds archives for `/docs/versions/`. To preview both locally, assemble the server root as follows.
 
 ```sh
 payload="$PWD/.context/tmp/hal-docs-payload"
@@ -37,14 +37,14 @@ find "$preview/docs/versions" -mindepth 2 -maxdepth 2 -name index.html -printf '
 npx --yes http-server "$preview" -p 4173 -c-1 --ext html
 ```
 
-Otwórz `http://localhost:4173/docs/`. Przy testowaniu archiwum otwórz także `/docs/versions/v0.0.18/sprzet/drukarki`, odśwież stronę i kliknij logo.
+Open `http://localhost:4173/docs/`. To check an archive deep link, open `/docs/versions/v0.0.18/hardware/printers`, reload the page, and click the logo.
 
-## Wydania i Pages
+## Releases and Pages
 
-Workflow **Developer documentation** buduje stronę na PR-ach i po zmianach dokumentacji w `main`. Buduje ją też po opublikowaniu tagu lub po zakończonym sukcesem workflow **Release**. Ten ostatni przypadek obsługuje tagi wypchnięte przez `GITHUB_TOKEN`.
+The **Developer documentation** workflow builds on pull requests, documentation changes on `main`, tag pushes, and successful **Release** workflow runs. The last trigger handles tags pushed by `GITHUB_TOKEN`.
 
-Bieżące przewodniki są z gałęzi `main`, a ich referencje z najnowszego stabilnego tagu osiągalnego z `main`. Dla archiwów od v0.0.18 workflow generuje TypeDoc i Dokka z kodu właściwego tagu i buduje przewodniki z tego samego tagu. Pierwszy tag poprzedza stronę, więc jego przewodniki pochodzą z gałęzi dokumentacji przy pierwszej publikacji. Raz opublikowana migawka zostaje w swoim katalogu. Przy zmianie API uaktualnij przewodniki i przykłady przed utworzeniem odpowiedniego tagu.
+The current site combines guides from `main` with API references from the latest stable tag reachable from `main`. Starting with v0.0.18, the workflow builds each archive from the guides and sources at the corresponding tag. The first tag predates the site, so the first publication supplies the guides for that archive. Published archives stay at their original paths. Update guides and examples before tagging a release that changes the API.
 
-GitHub Pages korzysta z gałęzi `gh-pages`. Publikacja dokumentacji wymienia bieżące pliki pod `docs/`, dodaje brakujące migawki i odbudowuje indeks wersji. Demo działa pod `https://hal.duma.dev/`, a dokumentacja pod `https://hal.duma.dev/docs/`. Skrypt ponawia push, jeśli w trakcie inny workflow zaktualizował gałąź. Istniejący job publikujący demo zachowuje podkatalogi przez `keep_files: true`.
+GitHub Pages serves the `gh-pages` branch. The documentation publisher replaces the current site under `docs/`, adds missing archives, and updates the version index. The demo is at `https://hal.duma.dev/` and the documentation is at `https://hal.duma.dev/docs/`. The script retries its push if another workflow updates the branch. The existing demo publisher preserves subdirectories with `keep_files: true`.
 
-Przed automatyczną publikacją administrator repozytorium musi dodać sekret Actions `DOCS_PAGES_TOKEN` zawierający fine-grained PAT z dostępem **Contents: Read and write** wyłącznie do tego repozytorium. Token powinien należeć do uprawnionego użytkownika z potwierdzonym adresem e-mail. Push z domyślnego `GITHUB_TOKEN` nie inicjuje branchowego buildu GitHub Pages. [Konfiguracja publikacji GitHub Pages](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)
+Before enabling automated publishing, a repository administrator must add the Actions secret `DOCS_PAGES_TOKEN`. Use a fine-grained PAT with **Contents: Read and write** access to this repository only, owned by an authorized user with a verified email address. Pushes made with the default `GITHUB_TOKEN` do not trigger branch-based GitHub Pages builds. [GitHub Pages publishing source](https://docs.github.com/en/pages/getting-started-with-github-pages/configuring-a-publishing-source-for-your-github-pages-site)

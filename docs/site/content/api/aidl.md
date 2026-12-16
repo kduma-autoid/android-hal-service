@@ -1,13 +1,13 @@
 # AIDL
 
-HAL Service wystawia kontrakt kliencki AIDL v2. SDK Android obsługuje wiązanie, sesję i odtwarzanie stanu. Dla własnej integracji źródłem deklaracji jest moduł `hal-client-contract`.
+HAL Service exposes an AIDL v2 client contract. The Android SDK handles binding, sessions, and state restoration. For a custom client, use the declarations in the `hal-client-contract` module.
 
-| Interfejs | Rola |
+| Interface | Purpose |
 | --- | --- |
-| `IHalService` | Udostępnia `getProtocolVersion()` i otwiera sesję przez `openSession(callback)`. |
-| `IHalSession` | Przyjmuje polecenia, autoryzację, subskrypcje, anulowanie i zamknięcie. |
-| `IHalCallback` | Dostarcza wyniki według identyfikatora żądania, zdarzenia i unieważnienie sesji. |
+| `IHalService` | Exposes `getProtocolVersion()` and opens a session through `openSession(callback)`. |
+| `IHalSession` | Accepts commands, authentication, subscriptions, cancellation, and close requests. |
+| `IHalCallback` | Delivers results by request ID, events, and session invalidation. |
 
-Wersja protokołu zwracana przez usługę to `2`. `HalPayload` przenosi JSON, w tym przez deskryptor pliku dla dużych danych. `HalResponse` opisuje wynik, błąd i metadane wykonawcy. Każda sesja ma własną autoryzację i subskrypcje. Kotlin i Java korzystają z `HalClient`, który zarządza tym cyklem.
+The service returns protocol version `2`. `HalPayload` carries JSON and can use a file descriptor for large payloads. `HalResponse` contains a result or error and can include provider metadata. Each session has its own authentication and subscriptions. On Kotlin and Java, `HalClient` manages this lifecycle.
 
-[Pliki AIDL](https://github.com/kduma-autoid/android-hal-service/tree/v0.0.18/clients/android/hal-client-contract/src/main/aidl) · [Specyfikacja AIDL v2](https://github.com/kduma-autoid/android-hal-service/blob/v0.0.18/docs/spec/protocol-aidl.md)
+[AIDL source files](https://github.com/kduma-autoid/android-hal-service/tree/v0.0.18/clients/android/hal-client-contract/src/main/aidl) · [AIDL v2 specification (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v0.0.18/docs/spec/protocol-aidl.md)

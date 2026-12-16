@@ -1,8 +1,8 @@
-# Pierwsza komenda
+# First command
 
-Wywołaj `system.describe`, aby odczytać komendy, zdarzenia i interfejsy dostępne na konkretnym urządzeniu. Każdy poniższy przykład prosi o uprawnienia `printer` i `barcodeScanner`. Zaakceptuj prośbę na urządzeniu, jeśli wyświetli się dialog.
+Call `system.describe` to discover the commands, events, and interfaces available on a device. Each example requests the `printer` and `barcodeScanner` permissions. Approve the request on the Android device if prompted.
 
-Poniższe fragmenty konfigurują klienta, którego użyjesz też w przykładach [skanowania](/start/zdarzenie) i [drukowania](/sprzet/drukarki). W Kotlinie uruchom wywołania w korutynie, a w Javie użyj callbacków. `context` to kontekst Androida, np. kontekst aplikacji.
+You can reuse this client in the [scanning](/getting-started/first-event) and [printing](/hardware/printers) examples. Run the Kotlin calls in a coroutine and use callbacks in Java. `context` is an Android context, such as the application context.
 
 ::: code-group
 
@@ -76,7 +76,7 @@ client.requestTokenAsync(
 ```
 
 ```sh [HTTP]
-# Wymaga jq.
+# Requires jq.
 BASE_URL=http://localhost:8400
 TOKEN=$(curl --fail-with-body -sS "$BASE_URL/api/token" \
   -H 'Content-Type: application/json' \
@@ -89,12 +89,12 @@ curl --fail-with-body "$BASE_URL/api/describe" \
 
 ```jsonl [WebSocket]
 {"id":"1","type":"requestToken","clientId":"my-pos","requestedPermissions":["printer","barcodeScanner"]}
-{"id":"2","type":"authenticate","token":"<token od serwera>"}
+{"id":"2","type":"authenticate","token":"<token returned by the server>"}
 {"id":"3","type":"command","method":"system.describe","params":{}}
 ```
 
 :::
 
-Dla surowego WebSocket połącz się z `ws://localhost:8400/ws` i wysyłaj ramki po kolei, czekając na odpowiedź do każdego `id`. Token znajdziesz w `result.token` odpowiedzi na `requestToken`. Zależnie od urządzenia i konfiguracji katalog może zawierać różne pluginy i providery.
+For a direct WebSocket connection, connect to `ws://localhost:8400/ws` and send the frames in order, waiting for each matching `id` before you continue. Read the token from `result.token` in the response to `requestToken`. The catalog varies with the device and its configured plugins and providers.
 
-Na końcu cyklu życia zamknij klienta przez `dispose()` w TypeScript lub `close()` na Androidzie. Zobacz też [autoryzację](/poradniki/autoryzacja).
+When you finish using the client, call `dispose()` in TypeScript or `close()` on Android. See [Authentication](/guides/authentication) for token lifecycle details.

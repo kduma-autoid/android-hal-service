@@ -1,8 +1,8 @@
-# Przykład Web
+# Web example
 
-Uruchom [demo webowe](https://hal.duma.dev/) i wskaż adres HAL Service osiągalny z przeglądarki. Demo pozwala przejrzeć katalog i zasubskrybować zdarzenia.
+Open the [web demo](https://hal.duma.dev/) and enter a HAL Service address that your browser can reach. You can browse the catalog and subscribe to events.
 
-We własnej aplikacji po [instalacji pakietu](/start/instalacja) uruchom funkcję pod przyciskiem „Połącz”. Zwróconą funkcję sprzątającą wywołaj przy rozłączeniu lub usunięciu widoku.
+After [installing the package](/getting-started/installation), call this function from your app’s Connect button. Call the returned cleanup function when the user disconnects or the view closes.
 
 ```ts
 import { createWebHalClient } from '@kduma-autoid/hal-client/web';
@@ -32,4 +32,4 @@ export async function listenForScans(baseUrl: string): Promise<() => Promise<voi
 }
 ```
 
-[Źródło dema](https://github.com/kduma-autoid/android-hal-service/tree/v0.0.18/clients/ts/example)
+[Demo source](https://github.com/kduma-autoid/android-hal-service/tree/v0.0.18/clients/ts/example)

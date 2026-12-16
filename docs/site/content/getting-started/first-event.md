@@ -1,6 +1,6 @@
-# Pierwsze zdarzenie
+# First event
 
-Zasubskrybuj `barcodeScanner.onScan` przed uruchomieniem skanowania. Użyj klienta po [pobraniu tokenu](/start/komenda) i sprawdź w katalogu, czy dostępny jest interfejs `barcodeScanner`. Odczyt pochodzi z wybranego providera skanera, np. skanera wbudowanego, USB lub kamery.
+Subscribe to `barcodeScanner.onScan` before you start scanning. [Request a token](/getting-started/first-command) and check the catalog for the `barcodeScanner` interface. Scans can come from a built-in scanner, a USB scanner, or a camera.
 
 ::: code-group
 
@@ -9,7 +9,7 @@ const stop = await client.on('barcodeScanner.onScan', (name, data, meta) => {
   console.log(name, data, meta?.source);
 });
 
-// Po zakończeniu nasłuchu:
+// When you finish listening
 await stop();
 ```
 
@@ -18,7 +18,7 @@ const stop = await client.on('barcodeScanner.onScan', (name, data, meta) => {
   console.log(name, data, meta?.source);
 });
 
-// Przy odmontowaniu ekranu:
+// When the screen unmounts
 await stop();
 ```
 
@@ -27,7 +27,7 @@ const stop = await client.on('barcodeScanner.onScan', (name, data, meta) => {
   console.log(name, data, meta?.source);
 });
 
-// Przy zamknięciu widoku:
+// When the view closes
 await stop();
 ```
 
@@ -38,7 +38,7 @@ val scans = scope.launch {
     }
 }
 
-// Po zakończeniu nasłuchu:
+// When you finish listening
 scans.cancel()
 ```
 
@@ -49,7 +49,7 @@ var scans = client.on(
     error -> System.err.println(error.getMessage())
 );
 
-// Po zakończeniu nasłuchu:
+// When you finish listening
 scans.close();
 ```
 
@@ -61,6 +61,6 @@ scans.close();
 
 :::
 
-W przykładzie Kotlin `scope` jest zakresem korutyn właściciela subskrypcji, np. `lifecycleScope`. Komentarze o sprzątaniu oznaczają osobny etap po zakończeniu skanowania. W surowym WebSocket do zakończenia nasłuchu służy ramka `unsubscribe` z tym samym wzorcem.
+In the Kotlin example, `scope` belongs to the subscription owner. You can use `lifecycleScope` for a screen. Run the cleanup after you finish scanning. With a direct WebSocket connection, send an `unsubscribe` frame with the same event pattern.
 
-Przez sam HTTP możesz wysłać komendę skanowania. Do odbioru wyniku użyj WebSocket lub natywnego klienta Binder. [Porównaj transporty](/poradniki/transport).
+You can start a scan over HTTP. Use WebSocket or the native Binder client to receive the result. [Compare transports](/guides/transport-selection).

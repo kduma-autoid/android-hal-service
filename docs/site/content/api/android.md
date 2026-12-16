@@ -1,7 +1,7 @@
-# Referencja Kotlin / Java
+# Kotlin / Java reference
 
-Dokka dokumentuje klasy i modele Android SDK. Zacznij od `HalClient` i `HalClientBuilder`. Metody z sufiksem `Async` na `HalClient` służą klientom Java. Dokumentacja źródłowa pokazuje deklaracje Kotlin także dla metod wywoływanych z Javy.
+Dokka documents the Android SDK classes and models. Start with `HalClient` and `HalClientBuilder`. Java callers use methods with the `Async` suffix on `HalClient`. The generated reference shows their Kotlin declarations.
 
-<ReferenceLink target="android">Otwórz Dokka</ReferenceLink>
+<ReferenceLink target="android">Open Dokka</ReferenceLink>
 
-[Konfiguracja Kotlin](/sdks/kotlin) · [Konfiguracja Java](/sdks/java) · [Wybór wersji](/wersje)
+[Kotlin setup](/sdks/kotlin) · [Java setup](/sdks/java) · [Documentation versions](/releases)

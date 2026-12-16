@@ -1,10 +1,10 @@
-# Drukarki
+# Printers
 
-Interfejs `printer` opisuje kilka sposobów drukowania. Sprawdź w `system.describe`, jakie cechy zgłasza provider wybrany dla urządzenia. Dostępne cechy mogą obejmować `escpos`, `tspl`, `zpl`, `image` i `cut`. Komendy surowe przyjmują bajty danego języka zakodowane w base64.
+The `printer` interface supports several ways to print. Check `system.describe` for the features advertised by the device’s provider. Possible features include `escpos`, `tspl`, `zpl`, `image`, and `cut`. Raw commands accept base64-encoded bytes in the corresponding printer language.
 
 ## `printer.printEscPos` {#printer-printescpos}
 
-Użyj providera z włączoną cechą `escpos` i tokenu z uprawnieniem `printer`. Poniższe zakładki korzystają z klienta lub sesji utworzonej w [pierwszej komendzie](/start/komenda). `SEFMIFNlcnZpY2UK` to tekst „HAL Service” zakończony znakiem nowej linii.
+Use a provider that supports `escpos` and a token with the `printer` permission. These examples reuse the client or session from [First command](/getting-started/first-command). `SEFMIFNlcnZpY2UK` encodes the text “HAL Service” followed by a newline.
 
 ::: code-group
 
@@ -53,6 +53,6 @@ curl --fail-with-body -i "$BASE_URL/api/execute" \
 
 :::
 
-W SDK provider przychodzi jako metadane. Dla HTTP znajdziesz go w nagłówku `X-Hal-Provider`, a dla WebSocket w polu `provider` obok `result`. Po przekroczeniu limitu czasu ustal stan wydruku przed ponowieniem. Komenda mogła dotrzeć do sprzętu przed utratą odpowiedzi.
+The SDK exposes the provider as metadata. In HTTP, read the `X-Hal-Provider` header. In WebSocket, read the `provider` field alongside `result`. After a timeout, check whether the printer already received the command before retrying.
 
-Jeśli aplikacja ma wybrać konkretną drukarkę, użyj [sufiksu providera](/poradniki/providerzy). W TypeScript dostępna jest również fasada `@kduma-autoid/hal-client-plugin-sunmi-printer-facade`.
+To select a specific printer, use a [provider suffix](/guides/provider-selection). TypeScript also offers the `@kduma-autoid/hal-client-plugin-sunmi-printer-facade` package.

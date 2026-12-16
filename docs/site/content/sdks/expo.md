@@ -1,10 +1,10 @@
 # Expo
 
-`@kduma-autoid/hal-client-expo` wymaga Expo SDK 58 lub nowszego. Na Androidzie fabryka `createExpoHalClient` działa przez moduł natywny i Binder. W Expo Web korzysta z HTTP dla tokenu i komend oraz z WebSocket dla zdarzeń. iOS zwraca `not_supported`.
+`@kduma-autoid/hal-client-expo` requires Expo SDK 58 or later. On Android, `createExpoHalClient` connects through a native module and Binder. Expo Web uses HTTP for tokens and commands and WebSocket for events. On iOS, the factory throws an error with code `not_supported`.
 
-## Zbuduj aplikację Android
+## Build the Android app
 
-Po [instalacji pakietu](/start/instalacja) dodaj plugin do konfiguracji Expo. Jeśli masz już listę `plugins`, dopisz do niej wpis HAL.
+After [installing the package](/getting-started/installation), add the config plugin to your Expo configuration. If you already have a `plugins` array, append the HAL entry.
 
 ```json
 {
@@ -19,8 +19,8 @@ npx expo prebuild --platform android
 npx expo run:android
 ```
 
-Użyj buildu deweloperskiego lub produkcyjnego zawierającego moduł natywny. W Expo Go na Androidzie fabryka zgłasza `native_module_missing`. Po zmianie konfiguracji pluginów ponów prebuild i zbuduj aplikację.
+Use a development or production build that includes the native module. In Expo Go on Android, the factory throws `native_module_missing`. Run prebuild and rebuild the app whenever the plugin configuration changes.
 
-W kodzie współdzielonym `baseUrl` określa adres usługi dla web. Na Androidzie klient dociera do usługi przez Binder. [Pierwsza komenda](/start/komenda) pokazuje konfigurację obu platform.
+In shared code, set `baseUrl` for the web build. On Android the client reaches HAL Service through Binder. [First command](/getting-started/first-command) shows the shared setup.
 
-[Przykład Expo](/przyklady/expo) · [Konfiguracja pluginów osadzonych](/poradniki/pluginy-osadzone)
+[Expo example](/examples/expo) · [Embedded plugin configuration](/guides/embedded-plugins)

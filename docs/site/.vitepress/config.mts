@@ -8,9 +8,9 @@ const group = (text: string, folder: string, pages: [string, string][]) => ({
 })
 
 export default defineConfig({
-  lang: 'pl',
+  lang: 'en',
   title: 'HAL Service',
-  description: 'Dokumentacja deweloperska HAL Service dla integratorów.',
+  description: 'Developer documentation for integrating HAL Service.',
   base,
   srcDir: 'content',
   cleanUrls: true,
@@ -21,71 +21,42 @@ export default defineConfig({
   themeConfig: {
     logo: '/hal-mark.svg',
     nav: [
-      { text: 'Pierwsze kroki', link: '/start/', activeMatch: '^/start/' },
-      { text: 'SDK', link: '/sdks/typescript', activeMatch: '^/sdks/' },
+      { text: 'Getting started', link: '/getting-started/', activeMatch: '^/getting-started/' },
+      { text: 'SDKs', link: '/sdks/typescript', activeMatch: '^/sdks/' },
       { text: 'API', link: '/api/', activeMatch: '^/api/' },
-      { text: 'Wersje', link: '/wersje' },
+      { text: 'Versions', link: '/releases' },
       { text: 'Demo', link: 'https://hal.duma.dev/' },
     ],
     sidebar: [
-      group('Pierwsze kroki', 'start', [
-        ['Wprowadzenie', ''], ['Instalacja', 'instalacja'], ['Pierwsza komenda', 'komenda'],
-        ['Pierwsze zdarzenie', 'zdarzenie'],
+      group('Getting started', 'getting-started', [
+        ['Introduction', ''], ['Installation', 'installation'], ['First command', 'first-command'],
+        ['First event', 'first-event'],
       ]),
-      group('SDK', 'sdks', [
+      group('SDKs', 'sdks', [
         ['JavaScript / TypeScript', 'typescript'], ['Expo', 'expo'], ['Capacitor', 'capacitor'],
         ['Android Kotlin', 'kotlin'], ['Android Java', 'java'],
       ]),
-      group('Poradniki', 'poradniki', [
-        ['Autoryzacja', 'autoryzacja'], ['Komendy i zdarzenia', 'komendy-zdarzenia'],
-        ['Wybór transportu', 'transport'], ['Ponowne połączenie', 'reconnect'],
-        ['Pluginy osadzone', 'pluginy-osadzone'], ['Tryb hybrydowy', 'hybryda'],
-        ['Wybór providera', 'providerzy'],
+      group('Guides', 'guides', [
+        ['Authentication', 'authentication'], ['Commands and events', 'commands-and-events'],
+        ['Transport selection', 'transport-selection'], ['Reconnection', 'reconnection'],
+        ['Embedded plugins', 'embedded-plugins'], ['Hybrid mode', 'hybrid-mode'],
+        ['Provider selection', 'provider-selection'],
       ]),
-      group('Sprzęt', 'sprzet', [
-        ['Skanery kodów', 'skanery'], ['Drukarki', 'drukarki'], ['Wagi', 'wagi'], ['NFC', 'nfc'],
-        ['Pozostałe urządzenia', 'pozostale'],
+      group('Hardware', 'hardware', [
+        ['Barcode scanners', 'barcode-scanners'], ['Printers', 'printers'], ['Scales', 'scales'],
+        ['NFC', 'nfc'], ['Other devices', 'other-devices'],
       ]),
-      group('Referencja API', 'api', [
-        ['Indeks', ''], ['TypeScript', 'typescript'], ['Kotlin / Java', 'android'], ['HTTP', 'http'],
-        ['WebSocket', 'websocket'], ['AIDL', 'aidl'], ['Intent i Broadcast', 'intent-broadcast'],
+      group('API reference', 'api', [
+        ['Overview', ''], ['TypeScript', 'typescript'], ['Kotlin / Java', 'android'], ['HTTP', 'http'],
+        ['WebSocket', 'websocket'], ['AIDL', 'aidl'], ['Intent and Broadcast', 'intent-broadcast'],
       ]),
-      group('Przykłady', 'przyklady', [
+      group('Examples', 'examples', [
         ['Web', 'web'], ['Expo', 'expo'], ['Capacitor', 'capacitor'],
         ['Kotlin', 'kotlin'], ['Java', 'java'],
       ]),
     ],
     socialLinks: [{ icon: 'github', link: 'https://github.com/kduma-autoid/android-hal-service' }],
-    search: {
-      provider: 'local',
-      options: {
-        translations: {
-          button: { buttonText: 'Szukaj', buttonAriaLabel: 'Szukaj w dokumentacji' },
-          modal: {
-            displayDetails: 'Pokaż szczegóły',
-            resetButtonTitle: 'Wyczyść wyszukiwanie',
-            backButtonTitle: 'Zamknij wyszukiwanie',
-            noResultsText: 'Brak wyników dla',
-            footer: {
-              selectText: 'wybierz',
-              selectKeyAriaLabel: 'Enter',
-              navigateText: 'nawiguj',
-              navigateUpKeyAriaLabel: 'Strzałka w górę',
-              navigateDownKeyAriaLabel: 'Strzałka w dół',
-              closeText: 'zamknij',
-              closeKeyAriaLabel: 'Escape',
-            },
-          },
-        },
-      },
-    },
-    outline: { label: 'Na tej stronie' },
-    docFooter: { prev: 'Poprzednia strona', next: 'Następna strona' },
-    sidebarMenuLabel: 'Menu',
-    returnToTopLabel: 'Wróć na górę',
-    darkModeSwitchLabel: 'Motyw',
-    lightModeSwitchTitle: 'Przełącz na jasny motyw',
-    darkModeSwitchTitle: 'Przełącz na ciemny motyw',
-    footer: { message: 'Dokumentacja deweloperska HAL Service', copyright: 'Kduma AutoID' },
+    search: { provider: 'local' },
+    footer: { message: 'HAL Service developer documentation', copyright: 'Kduma AutoID' },
   },
 })

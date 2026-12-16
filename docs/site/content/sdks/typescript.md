@@ -1,18 +1,18 @@
 # JavaScript / TypeScript
 
-Zainstaluj `@kduma-autoid/hal-client` z [rejestru HAL](/start/instalacja). Biblioteka udostępnia różne fabryki przez podścieżki pakietu.
+Install `@kduma-autoid/hal-client` from the [HAL registry](/getting-started/installation). The package exposes a factory for each transport combination.
 
-| Import | Fabryka | Kanały |
+| Import | Factory | Transport |
 | --- | --- | --- |
-| `@kduma-autoid/hal-client/web` | `createWebHalClient` | HTTP dla tokenu i komend, WebSocket dla zdarzeń |
-| `@kduma-autoid/hal-client/http` | `createHttpHalClient` | HTTP dla tokenu i komend |
-| `@kduma-autoid/hal-client/ws` | `createWsHalClient` | WebSocket dla tokenu, komend i zdarzeń |
+| `@kduma-autoid/hal-client/web` | `createWebHalClient` | HTTP for tokens and commands, WebSocket for events |
+| `@kduma-autoid/hal-client/http` | `createHttpHalClient` | HTTP for tokens and commands |
+| `@kduma-autoid/hal-client/ws` | `createWsHalClient` | WebSocket for tokens, commands, and events |
 
-`baseUrl` wskazuje usługę, np. `http://localhost:8400`. Podaj go bez końcowego ukośnika i bez `/api` lub `/ws`. Klient sam dodaje ścieżki i zamienia schemat HTTP(S) na WS(S), gdy otwiera gniazdo. W Node.js potrzebujesz dostępnych globalnie `fetch` i `WebSocket` dla używanych kanałów.
+Set `baseUrl` to the service address, such as `http://localhost:8400`. Omit the trailing slash and the `/api` or `/ws` suffix. The client adds the endpoint paths and maps HTTP(S) to WS(S) when it opens a socket. In Node.js, the transports you use require global `fetch` or `WebSocket` APIs.
 
-## Klient tylko WebSocket
+## WebSocket-only client
 
-W wydaniu 0.0.18 klient WebSocket wymaga jawnego połączenia przed prośbą o token.
+In 0.0.18, connect the WebSocket-only client before requesting a token.
 
 ```ts
 import { createWsHalClient } from '@kduma-autoid/hal-client/ws';
@@ -32,6 +32,6 @@ try {
 }
 ```
 
-W wariancie `/web` żądanie tokenu idzie przez HTTP. Gniazdo zdarzeń otwiera pierwsze `on()` lub jawne `connect()`. Przy wariancie `/http` przejdź od razu do `requestToken()`.
+The `/web` factory requests tokens over HTTP and opens the event socket on the first `on()` subscription or an explicit `connect()` call. With `/http`, start with `requestToken()`.
 
-[Przykład Web](/przyklady/web) · [Referencja TypeScript](/api/typescript)
+[Web example](/examples/web) · [TypeScript reference](/api/typescript)

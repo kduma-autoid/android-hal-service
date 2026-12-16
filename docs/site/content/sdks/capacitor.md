@@ -1,10 +1,10 @@
 # Capacitor
 
-`@kduma-autoid/hal-client-capacitor` współpracuje z Capacitor 9. Android wymaga API 26 lub nowszego i Javy 21. Fabryka `createCapacitorHalClient` korzysta z natywnego pluginu na Androidzie i z HTTP + WebSocket w przeglądarce. iOS zwraca `not_supported`.
+`@kduma-autoid/hal-client-capacitor` works with Capacitor 9. Android requires API level 26 or later and Java 21. `createCapacitorHalClient` uses a native plugin on Android and HTTP plus WebSocket in the browser. On iOS, the factory throws an error with code `not_supported`.
 
-## Zsynchronizuj projekt Android
+## Sync the Android project
 
-Po [instalacji pakietu](/start/instalacja) dodaj skrypt do istniejącej sekcji `scripts` w `package.json`. Hook dopisuje repozytorium Maven i zależności Androida oraz generuje konfigurację pluginów osadzonych, jeśli ich używasz.
+After [installing the package](/getting-started/installation), add the hook to your existing `scripts` in `package.json`. It adds the Maven repository and Android dependencies. If you use embedded plugins, it generates their configuration as well.
 
 ```json
 {
@@ -14,13 +14,13 @@ Po [instalacji pakietu](/start/instalacja) dodaj skrypt do istniejącej sekcji `
 }
 ```
 
-Dodaj platformę przez `npx cap add android`, jeśli projekt jeszcze jej nie zawiera. Po zbudowaniu aplikacji webowej do katalogu `webDir` wykonaj:
+If the project still needs the Android platform, run `npx cap add android`. Build the web app into `webDir`, then run the following commands.
 
 ```sh
 npx cap sync android
 npx cap open android
 ```
 
-W kodzie korzystaj z fabryki `createCapacitorHalClient`, która wybiera implementację dla platformy. `baseUrl` służy wersji webowej. W aplikacji Android wywołania trafiają przez most natywny.
+Use `createCapacitorHalClient` to select the implementation for the current platform. The web build uses `baseUrl`. The Android app sends calls through the native bridge.
 
-[Przykład Capacitora](/przyklady/capacitor) · [Konfiguracja pluginów osadzonych](/poradniki/pluginy-osadzone)
+[Capacitor example](/examples/capacitor) · [Embedded plugin configuration](/guides/embedded-plugins)

@@ -1,7 +1,7 @@
-# Referencja TypeScript
+# TypeScript reference
 
-TypeDoc indeksuje publiczne eksporty klienta, integracji Expo i Capacitora, transportów oraz pakietów pluginów. Przy fabrykach klienta szukaj eksportów `/web`, `/http` i `/ws`.
+TypeDoc indexes the public exports of the client, Expo and Capacitor integrations, transports, and plugin packages. Look for the `/web`, `/http`, and `/ws` exports for the client factories.
 
-<ReferenceLink target="typescript">Otwórz TypeDoc</ReferenceLink>
+<ReferenceLink target="typescript">Open TypeDoc</ReferenceLink>
 
-[Konfiguracja klienta TypeScript](/sdks/typescript) · [Wybór wersji](/wersje)
+[Configure the TypeScript client](/sdks/typescript) · [Documentation versions](/releases)

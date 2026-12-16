@@ -1,15 +1,15 @@
 # WebSocket
 
-Połącz się z `ws://localhost:8400/ws` albo z odpowiednim adresem WSS. Wiadomości mają postać tekstowego JSON. `id` klienta wiąże odpowiedź `response` lub `error` z żądaniem. Zdarzenia przychodzą niezależnie.
+Connect to `ws://localhost:8400/ws` or its WSS equivalent. Send messages as JSON text. The client chooses an `id` to match each `response` or `error` to its request. Events arrive independently.
 
-| Typ ramki klienta | Pola obok `id` i `type` |
+| Client frame type | Fields alongside `id` and `type` |
 | --- | --- |
-| `requestToken` | `clientId`, opcjonalnie `requestedPermissions` i `serviceKey` |
+| `requestToken` | `clientId`, optional `requestedPermissions` and `serviceKey` |
 | `authenticate` | `token` |
-| `command` | `method`, opcjonalnie `params` |
-| `subscribe`, `unsubscribe` | `events` jako tablica wzorców |
+| `command` | `method`, optional `params` |
+| `subscribe`, `unsubscribe` | `events`, an array of patterns |
 
-## Odpowiedź i zdarzenie
+## Responses and events
 
 ```jsonl
 {"id":"3","type":"response","provider":"sunmi.printerx.printer","result":{}}
@@ -17,6 +17,6 @@ Połącz się z `ws://localhost:8400/ws` albo z odpowiednim adresem WSS. Wiadomo
 {"type":"event","event":"barcodeScanner.onScan","source":"sunmi.scanner.inner","data":{"data":"5901234123457","format":"EAN13"}}
 ```
 
-`provider` w odpowiedzi na komendę interfejsu opisuje jej wykonawcę, a `source` przy zdarzeniu jego emitera. Każda nowa sesja wymaga uwierzytelnienia i ponownego założenia subskrypcji. Błąd jednego wzorca w ramce `subscribe` odrzuca całą ramkę.
+In a command response, `provider` identifies the plugin that handled the interface command. An event's `source` identifies its emitter. Authenticate and restore subscriptions for every new session. A single rejected pattern causes the entire `subscribe` frame to fail.
 
-[Przebieg autoryzacji](/start/komenda) · [Specyfikacja protokołu WebSocket](https://github.com/kduma-autoid/android-hal-service/blob/v0.0.18/docs/spec/protocol-ws.md)
+[Authentication example](/getting-started/first-command) · [WebSocket protocol specification (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v0.0.18/docs/spec/protocol-ws.md)

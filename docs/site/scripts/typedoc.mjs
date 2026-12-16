@@ -8,7 +8,7 @@ const site = fileURLToPath(new URL('..', import.meta.url))
 const source = resolve(process.env.HAL_SOURCE || join(site, '../..'))
 const tsRoot = join(source, 'clients/ts')
 const packageRoot = join(tsRoot, 'packages')
-const version = process.env.DOCS_VERSION || 'lokalna'
+const version = process.env.DOCS_VERSION || 'local'
 const revision = execFileSync('git', ['rev-parse', 'HEAD'], { cwd: source, encoding: 'utf8' }).trim()
 const scratch = join(site, '.generated')
 const output = join(scratch, 'typescript')
@@ -29,7 +29,7 @@ for (const dir of (await readdir(packageRoot, { withFileTypes: true })).filter((
     entryPoints[name] = file
   }
 }
-if (!entryPoints['@kduma-autoid/hal-client/web']) throw new Error('Brak publicznego wejścia klienta Web')
+if (!entryPoints['@kduma-autoid/hal-client/web']) throw new Error('Missing public web client entry point')
 
 const baseConfig = JSON.parse(await readFile(join(tsRoot, 'tsconfig.base.json'), 'utf8'))
 await mkdir(scratch, { recursive: true })
@@ -57,7 +57,7 @@ const app = await Application.bootstrap({
   sourceLinkTemplate: 'https://github.com/kduma-autoid/android-hal-service/blob/{gitRevision}/{path}#L{line}',
   basePath: source,
   displayBasePath: packageRoot,
-  navigationLinks: { 'Dokumentacja HAL': base + 'api/' },
+  navigationLinks: { 'HAL documentation': base + 'api/' },
   hostedBaseUrl: `https://hal.duma.dev${base}reference/typescript/`,
   readme: 'none',
 })

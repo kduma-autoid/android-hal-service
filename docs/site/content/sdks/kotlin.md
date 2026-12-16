@@ -1,17 +1,17 @@
 # Android Kotlin
 
-Dodaj artefakt Maven `dev.duma.android.hal:hal-client:0.0.18` zgodnie z [instrukcją instalacji](/start/instalacja). SDK używa Binder i protokołu [AIDL v2](/api/aidl). Biblioteka dodaje deklarację widoczności pakietu HAL Service w manifeście.
+Add the Maven dependency `dev.duma.android.hal:hal-client:0.0.18` as shown in [Installation](/getting-started/installation). The SDK uses Binder and [AIDL v2](/api/aidl). The library manifest declares visibility of the HAL Service package.
 
-Utwórz klienta przez `HalClient.builder(context)`. Domyślny `HalMode.AUTO` wybiera połączenie z HAL Service oraz obsługuje pluginy osadzone, jeśli aplikacja zainstalowała ich hosta. Połączenie jest leniwe, a `connect()` umożliwia jego wcześniejsze otwarcie.
+Create a client with `HalClient.builder(context)`. The default `HalMode.AUTO` connects to HAL Service and can use embedded plugins if the app has installed a host. The connection opens on demand. Call `connect()` to open it early.
 
-| Operacja | Metoda |
+| Task | API |
 | --- | --- |
-| Uzyskanie tokenu | `suspend fun requestToken()` |
-| Polecenie | `execute(method, paramsJson)` albo `execute(method, params: JsonElement)` |
-| Nasłuch | `events(pattern): Flow<HalEvent>` |
-| Katalog i status | `getDescribe()` i `getStatus()` |
-| Zakończenie | `close()` zwalnia klienta i jego subskrypcje |
+| Request a token | `suspend fun requestToken()` |
+| Run a command | `execute(method, paramsJson)` or `execute(method, params: JsonElement)` |
+| Listen for events | `events(pattern): Flow<HalEvent>` |
+| Inspect the catalog and status | `getDescribe()` and `getStatus()` |
+| Close the client | `close()` releases the client and its subscriptions |
 
-Metody zawieszające uruchamiaj w korutynach powiązanych z cyklem życia właściciela klienta. `HalResult.body` zawiera tekst JSON lub `null`. Przy operacjach interfejsu `provider` wskazuje plugin, a `executedLocally` informuje, czy wykonał je osadzony host.
+Run suspending methods in coroutines tied to the client's owner. `HalResult.body` contains JSON text or `null`. For interface commands, `provider` identifies the plugin and `executedLocally` indicates execution by the embedded host.
 
-[Przykład Kotlin](/przyklady/kotlin) · [Referencja Kotlin / Java](/api/android)
+[Kotlin example](/examples/kotlin) · [Kotlin / Java reference](/api/android)

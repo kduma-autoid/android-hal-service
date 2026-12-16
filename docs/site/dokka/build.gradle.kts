@@ -13,7 +13,7 @@ dependencies {
 }
 
 val halSource = file(providers.environmentVariable("HAL_SOURCE").orElse("../../..").get())
-val versionLabel = providers.environmentVariable("DOCS_VERSION").orElse("lokalna")
+val versionLabel = providers.environmentVariable("DOCS_VERSION").orElse("local")
 val sourceRevision = providers.environmentVariable("HAL_REVISION").orElse("main")
 val androidSdk = providers.environmentVariable("ANDROID_HOME")
     .orElse(providers.environmentVariable("ANDROID_SDK_ROOT"))

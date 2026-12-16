@@ -2,30 +2,30 @@
 layout: home
 hero:
   name: HAL Service
-  text: Sprzęt pod jednym API
-  tagline: Połącz swoją aplikację z drukarką, skanerem, wagą lub czytnikiem NFC na Androidzie.
+  text: One API for your hardware
+  tagline: Connect your app to printers, barcode scanners, scales, and NFC readers on Android.
   image:
     src: /hal-mark.svg
     alt: HAL Service
   actions:
     - theme: brand
-      text: Zacznij integrację
-      link: /start/
+      text: Get started
+      link: /getting-started/
     - theme: alt
-      text: Otwórz demo
+      text: Open the demo
       link: https://hal.duma.dev/
 
 features:
-  - title: Podłącz aplikację
-    details: Zainstaluj SDK, pobierz token i odczytaj katalog podłączonego sprzętu.
-    link: /start/instalacja
-    linkText: Instrukcja instalacji
-  - title: Wyślij komendę
-    details: Zobacz jedno polecenie wydruku w pięciu SDK oraz przez HTTP i WebSocket.
-    link: /sprzet/drukarki#printer-printescpos
-    linkText: Przykład wydruku
-  - title: Sprawdź kontrakt
-    details: Przejdź do sygnatur SDK i formatów wiadomości albo wybierz archiwalne wydanie.
+  - title: Connect your app
+    details: Install the SDK, request a token, and discover the hardware available on your device.
+    link: /getting-started/installation
+    linkText: Installation guide
+  - title: Send a command
+    details: See the same print command in five SDKs and over HTTP and WebSocket.
+    link: /hardware/printers#printer-printescpos
+    linkText: Printing example
+  - title: Explore the API
+    details: Look up SDK signatures and message formats, or browse a previous release.
     link: /api/
-    linkText: Referencja API
+    linkText: API reference
 ---

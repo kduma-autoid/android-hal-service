@@ -7,10 +7,10 @@ const state = ref<'loading' | 'ready' | 'error'>('loading')
 onMounted(async () => {
   try {
     const response = await fetch('/docs/versions.json')
-    if (!response.ok) throw new Error('Brak indeksu wersji')
+    if (!response.ok) throw new Error('Version index unavailable')
     const items: unknown = await response.json()
     if (!Array.isArray(items) || !items.every((item) => typeof item === 'string' && /^v\d+\.\d+\.\d+$/.test(item))) {
-      throw new Error('Niewłaściwy indeks wersji')
+      throw new Error('Invalid version index')
     }
     versions.value = items
     state.value = 'ready'
@@ -22,11 +22,11 @@ onMounted(async () => {
 
 <template>
   <ul class="hal-version-list">
-    <li><a target="_self" href="/docs/">Bieżąca dokumentacja</a></li>
+    <li><a target="_self" href="/docs/">Current documentation</a></li>
     <li v-for="version in versions" :key="version">
       <a target="_self" :href="'/docs/versions/' + version + '/'">{{ version }}</a>
     </li>
   </ul>
-  <p v-if="state === 'loading'" role="status">Wczytywanie archiwum…</p>
-  <p v-else-if="state === 'error'" role="status">Indeks archiwum jest niedostępny. Aktualna wersja jest dostępna powyżej.</p>
+  <p v-if="state === 'loading'" role="status">Loading archived versions…</p>
+  <p v-else-if="state === 'error'" role="status">The version index is unavailable.</p>
 </template>

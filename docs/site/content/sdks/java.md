@@ -1,9 +1,9 @@
 # Android Java
 
-Użyj tego samego artefaktu Maven `dev.duma.android.hal:hal-client:0.0.18` co w Kotlinie. [Zobacz konfigurację repozytorium Maven](/start/instalacja).
+Use the Maven dependency `dev.duma.android.hal:hal-client:0.0.18`. [Configure the Maven repository](/getting-started/installation).
 
-Java korzysta z `HalClient.builder(context)` oraz metod callbackowych, np. `requestTokenAsync`, `executeAsync` i `getDescribeAsync`. Callbacki są domyślnie dostarczane na wątek główny. W razie potrzeby ustaw własny `callbackExecutor` w builderze.
+Start with `HalClient.builder(context)`, then use callback-based methods such as `requestTokenAsync`, `executeAsync`, and `getDescribeAsync`. Callbacks run on the main thread by default. Use the builder's `callbackExecutor` option to set a different executor.
 
-`executeAsync` zwraca `Cancellable`. Wywołanie `cancel()` przed zakończeniem zapobiega dostarczeniu callbacku operacji. Rezultat odczytaj przez `getBody()`, a metadane przez `getProvider()` i `getExecutedLocally()`. `on(pattern, listener, onError)` zwraca `Subscription`, którą zamkniesz przez `close()`. Na końcu zamknij także klienta.
+`executeAsync` returns a `Cancellable`. Calling `cancel()` before completion suppresses the operation's callback. Read the result with `getBody()` and metadata with `getProvider()` and `getExecutedLocally()`. `on(pattern, listener, onError)` returns a `Subscription`. Close it when you finish listening, and close the client when you finish using it.
 
-[Przykład Java](/przyklady/java) · [Referencja Kotlin / Java](/api/android)
+[Java example](/examples/java) · [Kotlin / Java reference](/api/android)

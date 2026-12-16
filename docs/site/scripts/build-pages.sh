@@ -4,7 +4,7 @@ set -euo pipefail
 # Builds a Pages payload. This script only reads git refs and writes local files.
 repo=$(git -C "$(dirname "$0")" rev-parse --show-toplevel)
 site="$repo/docs/site"
-output=$(realpath -m "${1:?Podaj katalog wyjściowy}")
+output=$(realpath -m "${1:?Provide an output directory}")
 minimum_version=v0.0.18
 
 temp=$(mktemp -d)
@@ -21,7 +21,7 @@ mkdir -p "$output/versions"
 mapfile -t tags < <(git -C "$repo" tag --merged HEAD --sort=-version:refname |
   awk -v minimum="$minimum_version" '/^v[0-9]+\.[0-9]+\.[0-9]+$/ { print } $0 == minimum { exit }')
 if [[ ${#tags[@]} -eq 0 || "${tags[-1]}" != "$minimum_version" ]]; then
-  echo "Nie znaleziono tagu $minimum_version w historii bieżącej gałęzi." >&2
+  echo "Tag $minimum_version was not found in the current branch history." >&2
   exit 1
 fi
 
@@ -42,7 +42,7 @@ build_site() {
   rsync -a --delete "$docs_site/.vitepress/dist/" "$destination/"
   mkdir -p "$destination/reference"
   cp -a "$references/typescript" "$references/android" "$destination/reference/"
-  for page in index.html sprzet/drukarki.html reference/typescript/index.html reference/android/index.html hal-mark.svg; do
+  for page in index.html hardware/printers.html reference/typescript/index.html reference/android/index.html hal-mark.svg; do
     test -s "$destination/$page"
   done
 }
@@ -67,7 +67,7 @@ for tag in "${tags[@]}"; do
   elif [[ "$tag" == "$minimum_version" ]]; then
     snapshot_site="$site"
   else
-    echo "Tag $tag powstał przed dodaniem strony. Pomijam archiwum przewodników."
+    echo "Tag $tag predates the site. Skipping its guide archive."
     git -C "$repo" worktree remove --force "$source"
     continue
   fi
