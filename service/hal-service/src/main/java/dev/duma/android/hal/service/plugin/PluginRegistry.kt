@@ -66,9 +66,10 @@ import java.util.concurrent.atomic.AtomicLong
  *    changes, [initializeAll], [disconnectAll]) runs under the registry monitor. Today all of them
  *    come from the main thread; the monitor keeps the check-then-act rules (who holds an interface,
  *    which candidate wins) true if that ever changes.
- *  - [availabilityLock] guards [plugins], [activeSource], [available], [activeInitialization] and
- *    [capabilityToPlugin] transitions, so a Binder callback (`setPluginAvailable`, event delivery)
- *    sees ownership and token together. It is never held across a plugin or Binder call.
+ *  - [availabilityLock] guards [plugins], [activeSource], [available], [activeInitialization],
+ *    [failedInitialization] and [capabilityToPlugin] transitions, so a Binder callback
+ *    (`setPluginAvailable`, event delivery, an initialization report) sees ownership and token
+ *    together. It is never held across a plugin or Binder call.
  *  - Binder calls into a plugin happen outside [availabilityLock] but, for activation and
  *    deactivation, inside the registry monitor — as `registerExternal` always did. Inspection of a
  *    freshly bound service (id, version, support, build info, descriptor) is read *before* taking
@@ -292,6 +293,14 @@ class PluginRegistry {
     /** Process-lifetime monotonic generation; never reset on disconnect/re-register. */
     private val nextInitializationGeneration = AtomicLong(0L)
     private val activeInitialization = ConcurrentHashMap<String, InitializationToken>()
+
+    /**
+     * Initializations that reported failure and wait for the main thread to fail the candidate over (see
+     * [onInitializationResult]). The token has already left [activeInitialization], so nothing the failed
+     * instance does counts any more; this only remembers WHICH generation failed, until [deactivate] or the
+     * failover consumes it. Guarded by [availabilityLock].
+     */
+    private val failedInitialization = ConcurrentHashMap<String, InitializationToken>()
     private val availabilityLock = Any()
 
     /** The active implementation's origin; for a plugin only listed as unsupported, that listing's. */
@@ -694,6 +703,7 @@ class PluginRegistry {
             // The old context can no longer change availability or emit, even when the next
             // implementation has the same plugin id.
             activeInitialization.remove(id)
+            failedInitialization.remove(id)
             if (plugin != null) capabilityToPlugin.values.removeAll { it === plugin }
         }
         pluginInfo.remove(id)
@@ -1588,6 +1598,57 @@ class PluginRegistry {
         }
     }
 
+    /**
+     * The provider's report of how one initialize ended (`IPluginContext.onInitialized`), scoped like every
+     * context callback to the plugin instance and initialize generation that produced it. Called on a
+     * Binder thread, so it never takes the registry monitor.
+     *
+     * A success is only logged: the candidate is already active. A failure means the plugin could not start,
+     * which is NOT "no hardware" (`setPluginAvailable(false)`, plan 5.5): the candidate must be failed and the
+     * slot must select the next copy, exactly as when `initialize` throws synchronously. The generation's
+     * token is dropped right here, under [availabilityLock], so the `setPluginAvailable(false)` an older-style
+     * provider sends right after is rejected (no `availability` flap), and the failover itself runs on the
+     * main thread under the monitor, as every change of the candidate layer does.
+     *
+     * A report of a displaced or already reported generation is ignored. A missing report is not a failure:
+     * a slow initialize must not fail over and thereby put a second copy on the hardware.
+     */
+    internal fun onInitializationResult(
+        pluginId: String,
+        ownerPlugin: HalPlugin?,
+        generation: Long?,
+        success: Boolean,
+        error: String?
+    ) {
+        if (ownerPlugin == null || generation == null) return
+        val token: InitializationToken
+        synchronized(availabilityLock) {
+            if (!isContextCurrentLocked(pluginId, ownerPlugin, generation)) {
+                Log.d(TAG, "Plugin $pluginId: ignoring a late initialization report (success=$success)")
+                return
+            }
+            if (success) {
+                Log.i(TAG, "Plugin $pluginId: initialization confirmed by the provider")
+                return
+            }
+            token = activeInitialization.remove(pluginId) ?: return
+            failedInitialization[pluginId] = token
+        }
+        Log.w(TAG, "Plugin $pluginId: initialization failed in the provider: $error")
+        mainHandler.post {
+            synchronized(this) {
+                val failed = synchronized(availabilityLock) {
+                    val pending = failedInitialization[pluginId]
+                    if (pending === token && plugins[pluginId] === ownerPlugin) {
+                        failedInitialization.remove(pluginId)
+                        true
+                    } else false
+                }
+                if (failed) onInitializationFailed(ownerPlugin, IllegalStateException(error ?: "initialize failed"))
+            }
+        }
+    }
+
     private fun initializePlugin(plugin: HalPlugin, eventBus: EventBus, appContext: Context) {
         val pluginId = synchronized(availabilityLock) { plugins.entries.firstOrNull { it.value === plugin }?.key } ?: return
         val generation: Long
@@ -1595,6 +1656,7 @@ class PluginRegistry {
             if (plugins[pluginId] !== plugin) return
             generation = nextInitializationGeneration.incrementAndGet()
             activeInitialization[pluginId] = InitializationToken(plugin, generation)
+            failedInitialization.remove(pluginId) // a report of the previous generation no longer applies
         }
         val context = PluginContextImpl(
             ownerPluginId = pluginId,
@@ -2024,6 +2086,7 @@ class PluginRegistry {
             toDispose = plugins.entries.map { it.key to it.value } +
                 slots.values.flatMap { it.values }.filter { it.reserved }.mapNotNull { r -> r.plugin?.let { r.pluginId to it } }
             activeInitialization.clear()
+            failedInitialization.clear()
             plugins.clear()
             activeSource.clear()
             capabilityToPlugin.clear()

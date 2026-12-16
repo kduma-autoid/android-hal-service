@@ -79,7 +79,16 @@ implementacji.
   nowa się połączy). Gdy w tym czasie nikt nie obsługuje pluginu (np. aktywny bundle padł), tymczasowo
   obsługuje go najlepszy kandydat, który jest już połączony (zwykle wbudowany z rezerwy).
 - Odmowa bindowania, `SecurityException`, pusty binding, `onBindingDied`, wyjątek samego pluginu w
-  `initialize`/odczycie → `FAILED` z `lastError`; wybierany jest następny kandydat. `FAILED` jest ponawiany
+  `initialize`/odczycie → `FAILED` z `lastError`; wybierany jest następny kandydat. Dotyczy to także
+  `initialize()` wykonywanego asynchronicznie u providera (hostowany SHARED, wątek główny bundla): jego
+  porażka dociera do HAL jako `IPluginContext.onInitialized(false, powód)` (kontrakt v3, zob.
+  [`plugin-contract.md`](plugin-contract.md)), a kandydat dostaje `FAILED` z
+  `lastError = "initialization failed: <powód>"`. To co innego niż brak sprzętu: plugin, który się
+  zainicjalizował i woła `setPluginAvailable(false)`, nie przełącza kopii (wyżej). Reguła dla autora:
+  `initialize()` rzuca = błąd startu (przełączenie); brak sprzętu = `setPluginAvailable(false)` i normalny
+  powrót. `FAILED` jest lepki (do zmiany pakietu albo ponowienia w preferencjach). Zdarzenia: gdy nowsza
+  kopia pada zaraz po aktywacji, klienci dostają `implementation(nowsza)`, a po przełączeniu
+  `implementation(starsza)` (HAL nie wstrzymuje ogłoszenia do czasu raportu). `FAILED` jest ponawiany
   po zmianie pakietu (instalacja, aktualizacja, włączenie) albo przez wybór go w preferencjach.
 - **Timeout**: kandydat `INSPECTING`/`ACTIVATING`, którego usługa nie odpowiada w `bindTimeoutMs`
   (domyślnie 10 s), dostaje `FAILED` z `lastError = "bind timeout"`, a slot wybiera ponownie.

@@ -47,6 +47,10 @@ Ważne: `onBind` i metadane **nie** inicjalizują pluginu. HAL inspekcjonuje kan
 odczyt metadanych bez `initialize` i odpina przegranych; dzierżawa `REMOTE` powstaje dopiero w
 `initialize(IPluginContext)`.
 
+Wynik tego `initialize` provider zgłasza HAL (`onInitialized`, raz na dołączenie): gdy `initialize()`
+pluginu rzuca, HAL traktuje kopię jako uszkodzoną i przechodzi na następną. Plugin bez sprzętu ma wywołać
+`setPluginAvailable(false)` i wrócić normalnie (zob. [`plugin-contract.md`](plugin-contract.md)).
+
 ## Deklaracja w manifeście
 
 ### Aplikacje natywne (ręcznie)

@@ -196,6 +196,8 @@ interface IPluginContext {
     // dopisane później; na starszym hal-service: no-op / null
     void setPluginAvailable(boolean available);
     String getSetting(String key);  // "true"/"false" albo null, gdy użytkownik nie zmieniał → default
+    // dopisane (kontrakt v3); starszy hal-service ignoruje nieznaną transakcję
+    void onInitialized(boolean success, String error);  // wynik jednego initialize, wiązany z jego generacją
 }
 ```
 
@@ -219,6 +221,9 @@ Opakowuje IHardwarePlugin (Binder) → HalPlugin:
 - `buildInfo` czyta `getMetadataJson()` (`PluginMetadata.build`); stary bundle (wynik `null`, wyjątek
   lub błędny JSON) → `null`. Odpowiedź jest cache'owana.
 - `contractVersion` czyta `getContractVersion()`; stary bundle → `0`, nigdy nie rzuca.
+- `initialize()` podaje bundle'owi `IPluginContext`, którego `onInitialized` adapter przekazuje do
+  `PluginContext` hosta, jeśli ten implementuje `InitializationObserver` (kontekst HAL tak robi; wyjątek
+  obserwatora jest połykany). Publiczny `PluginContext` pozostaje bez zmian.
 - `execute()` dla bundle z `contractVersion >= 3` zawsze idzie przez `executePayload` (nie tylko dla dużych
   parametrów: rozmiaru *wyniku* nie znamy z góry, a wynik > ~1 MiB przekroczyłby bufor transakcji). Bundle
   z kontraktem 0/2 dostaje dotychczasowe `execute(String, String)`.
@@ -249,6 +254,14 @@ Tryb hostowany — cykl życia:
    głównym bierze dzierżawę `REMOTE`.
    Jeśli plugin już działa (np. używa go UI aplikacji), nie jest inicjalizowany ponownie. Zdarzenia pluginu
    trafiają do callbacków HAL, a zmiany dostępności (`setPluginAvailable`) do `IPluginContext` HAL.
+   Po tym, jak dzierżawa i obserwator są na miejscu, provider raportuje **raz na dołączenie**
+   `onInitialized(true, null)`; dołączenie zastąpione nowszym `initialize` milczy. Gdy dzierżawa się nie
+   udaje (`initialize()` pluginu rzuca → host zgłasza `init_failed`), provider wysyła
+   `onInitialized(false, powód)` **i dopiero potem** `setPluginAvailable(false)` (w tej kolejności, na jednym
+   wątku): HAL znający raport przechodzi na następną kopię i ignoruje drugie wywołanie, starszy HAL
+   ignoruje nieznaną transakcję i dostaje dotychczasowy sygnał dostępności. Wyjątek: kod `unavailable`
+   (plugin nieobsługiwany na urządzeniu) to „brak sprzętu” — tylko `setPluginAvailable(false)`, bez raportu
+   błędu.
 3. `onUnbind` (także gdy HAL umrze) → `release()`: zwalnia **tylko** dzierżawę `REMOTE` i obserwatora.
    Dzierżawa `LOCAL` aplikacji utrzymuje instancję przy życiu; ostatnia zwolniona dzierżawa wywołuje `dispose`.
 4. Kolejny `initialize` po `release()` bierze świeżą dzierżawę. Dzierżawy są związane z generacją instancji:
@@ -257,7 +270,35 @@ Tryb hostowany — cykl życia:
 5. `onSettingChanged` od HAL trafia do `HostedPluginAccess.setBooleanSetting`: wartość jest zapisywana w
    magazynie hosta (nie cofa się), a działający plugin jest powiadamiany na wątku głównym.
 6. Plugin SHARED nieobsługiwany na urządzeniu też się binduje (HAL czyta `isSupported() == false` i
-   listuje go jako nieobsługiwany); `initialize` kończy się wtedy `setPluginAvailable(false)`.
+   listuje go jako nieobsługiwany); `initialize` kończy się wtedy `setPluginAvailable(false)` (bez raportu
+   błędu inicjalizacji).
+
+### Błąd inicjalizacji a brak sprzętu (kontrakt v3)
+
+`initialize(IPluginContext)` jest asynchroniczne (hostowany SHARED i bundle inicjalizują się na własnym
+wątku głównym), więc HAL nie widzi wyjątku pluginu. Dlatego wynik niesie osobna transakcja
+`IPluginContext.onInitialized(success, error)`. Zasada dla autora pluginu:
+
+- `initialize()` **rzuca** wyjątek → *błąd startu*. HAL oznacza kandydata `FAILED`
+  (`lastError = "initialization failed: <powód>"`, `bundleStates`: `Failed(StartFailed)`) i wybiera
+  następną kopię (plan §5.5), dokładnie jak przy wyjątku synchronicznym. Standalone `PluginServiceWrapper`
+  łapie `Throwable` z `initialize()` pluginu, raportuje błąd i nie wywraca wątku głównego bundla.
+- Brak sprzętu → plugin wywołuje `setPluginAvailable(false)` i **wraca normalnie**. To ukrywa logiczny
+  plugin i nie przełącza kopii (starsza wersja nie aktywuje się z powodu braku urządzenia).
+
+Po stronie HAL (`PluginContextImpl` → `PluginRegistry.onInitializationResult`) raport jest związany z
+instancją i generacją `initialize`: przy porażce HAL najpierw, synchronicznie, unieważnia token
+inicjalizacji (spóźnione `setPluginAvailable(false)` od tego kontekstu jest odrzucane, więc nie ma migotania
+`availability`), a potem na wątku głównym woła istniejące `onInitializationFailed`. Raport z wypartej
+generacji, spóźniony albo zdublowany jest ignorowany; sukces jest tylko logowany. Kandydat z kontraktem < 3
+nie raportuje i liczy się jako zainicjalizowany, gdy `IHardwarePlugin.initialize` wróci. **Brak raportu nie
+jest błędem** (nie ma timeoutu przełączającego kopię): wolny `initialize` nie może wprowadzić drugiej kopii
+na sprzęt. Spóźniony raport porażki jest honorowany, dopóki generacja jest bieżąca.
+
+Konsekwencje: `FAILED` jest *lepki* — trwa do zmiany pakietu (instalacja, aktualizacja, włączenie) albo
+ponowienia przez wybór kandydata w preferencjach, więc przejściowy błąd startu (np. brak uprawnienia)
+nie goi się sam. Klienci mogą na chwilę zobaczyć `implementation(nowa kopia)`, a po przełączeniu
+`implementation(starsza kopia)` — to oczekiwane, opisane w [`plugin-sources.md`](plugin-sources.md).
 
 ### Kontrola wołającego (`callerPolicy`)
 
@@ -321,7 +362,9 @@ Dopisane na końcu `IHardwarePlugin` (kolejność = kody transakcji, nie zmienia
   „brak metadanych" i „kontrakt 0".
 
 Wersje kontraktu: `1` — transakcje do `getKeyboardFilterRulesJson`; `2` — `getMetadataJson`,
-`getContractVersion`; `3` — `executePayload`. Nowy bundle działa ze starym HAL (stary HAL woła
+`getContractVersion`; `3` — `executePayload` i `IPluginContext.onInitialized` (wersja 3 jest jeszcze
+niewydana: jej nowe członki są dopisywane bez podnoszenia numeru; opublikowane paczki 0.0.17 zgłaszają `0`).
+Nowy bundle działa ze starym HAL (stary HAL woła
 `execute(String, String)`, które wrapper nadal implementuje), a stary bundle z nowym HAL (kontrakt < 3 →
 `execute(String, String)`).
 

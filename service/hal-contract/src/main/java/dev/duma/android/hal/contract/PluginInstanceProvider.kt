@@ -2,6 +2,7 @@ package dev.duma.android.hal.contract
 
 import android.os.Handler
 import android.os.Looper
+import android.util.Log
 
 /**
  * Where a [PluginServiceWrapper] gets its plugin instance from. It separates "expose a plugin over
@@ -59,13 +60,28 @@ internal class OwnedPluginInstance(override val plugin: HalPlugin) : PluginInsta
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var closed = false
 
+    private companion object {
+        const val TAG = "OwnedPluginInstance"
+    }
+
     override fun open(events: HalPluginEventCallback) {
         plugin.setEventCallback(events)
     }
 
     override fun initialize(remoteContext: PluginContext) {
         mainHandler.post {
-            if (!closed) plugin.initialize(remoteContext)
+            if (closed) return@post
+            // A plugin that cannot start is reported to HAL (which then fails over to its next copy)
+            // instead of crashing this bundle's main thread. Without a HAL that knows the report, HAL
+            // sees what it always saw.
+            val failure = try {
+                plugin.initialize(remoteContext)
+                null
+            } catch (e: Throwable) {
+                Log.e(TAG, "initialize() failed for ${plugin.pluginId}: ${e.message}", e)
+                e.message ?: e.javaClass.simpleName
+            }
+            if (!closed) (remoteContext as? RemotePluginContext)?.reportInitialized(failure == null, failure)
         }
     }
 

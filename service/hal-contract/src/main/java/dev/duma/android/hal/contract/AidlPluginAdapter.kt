@@ -151,6 +151,15 @@ class AidlPluginAdapter(
                 pluginContext.setPluginAvailable(available)
             }
 
+            override fun onInitialized(success: Boolean, error: String?) {
+                val observer = pluginContext as? InitializationObserver ?: return
+                try {
+                    observer.onInitializationResult(success, error)
+                } catch (e: Exception) {
+                    Log.w(TAG, "Initialization report ignored: ${e.message}")
+                }
+            }
+
             override fun getSetting(key: String): String? {
                 // Both lookups miss only when the user never changed the setting.
                 val a = pluginContext.getBooleanSetting(key, default = true)

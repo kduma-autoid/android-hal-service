@@ -18,7 +18,12 @@ import org.robolectric.RuntimeEnvironment
 import org.robolectric.Shadows.shadowOf
 
 /** A plugin that records its lifecycle. */
-class TPlugin(override val pluginId: String, private val supported: Boolean = true) : HalPlugin {
+class TPlugin(
+    override val pluginId: String,
+    private val supported: Boolean = true,
+    /** When set, `initialize` throws it: the plugin cannot start. */
+    private val initFailure: String? = null,
+) : HalPlugin {
     override val version = 4
     @Volatile var initCount = 0
     @Volatile var disposeCount = 0
@@ -34,7 +39,10 @@ class TPlugin(override val pluginId: String, private val supported: Boolean = tr
         methods = listOf(MethodDescriptor("$pluginId.go", "d", pluginId, exampleParameters = "{}", exampleOutput = "{}")),
         events = listOf(EventDescriptor("$pluginId.ping", "d", pluginId, exampleEvent = "{}")),
     )
-    override fun initialize(pluginContext: PluginContext) { initCount++; contexts += pluginContext }
+    override fun initialize(pluginContext: PluginContext) {
+        initCount++; contexts += pluginContext
+        initFailure?.let { throw IllegalStateException(it) }
+    }
     override fun dispose() { disposeCount++ }
     override fun setEventCallback(callback: HalPluginEventCallback?) { this.callback = callback }
     override fun onSettingChanged(key: String, value: Boolean) { settingChanges += key to value }
@@ -48,6 +56,8 @@ class TPlugin(override val pluginId: String, private val supported: Boolean = tr
  */
 object Fixture {
     val shared = (1..16).associate { "t.shared$it" to TPlugin("t.shared$it") }
+    /** SHARED plugins whose `initialize` throws (a device that cannot be opened). */
+    val failing = (1..3).associate { "t.failing$it" to TPlugin("t.failing$it", initFailure = "cannot open the device") }
     val private = TPlugin("t.private")
     val unsupported = TPlugin("t.unsupported", supported = false)
 
@@ -55,6 +65,7 @@ object Fixture {
         HalEmbeddedPlugins.host?.let { return it }
         HalEmbeddedPlugins.install(RuntimeEnvironment.getApplication()) {
             shared.values.forEach { p -> register(factory = { p }, exposure = PluginExposure.SHARED) }
+            failing.values.forEach { p -> register(factory = { p }, exposure = PluginExposure.SHARED) }
             register(factory = { private })
             register(factory = { unsupported }, exposure = PluginExposure.SHARED)
         }
@@ -90,11 +101,19 @@ class TestSlotService : HalSharedPluginService() {
 /** HAL's side of IPluginContext. */
 class FakeHalContext : IPluginContext.Stub() {
     val availability = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+
+    /** What the provider reported through `onInitialized`, in order ("ok" or "failed:<error>"), interleaved with availability in [calls]. */
+    val initialized = java.util.concurrent.CopyOnWriteArrayList<String>()
+    val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
     override fun execute(method: String, jsonParams: String) = CommandResult.Success(null)
     override fun getAvailableCapabilities() = emptyList<String>()
     override fun hasCapability(capability: String) = false
-    override fun setPluginAvailable(available: Boolean) { availability += available }
+    override fun setPluginAvailable(available: Boolean) { availability += available; calls += "available:$available" }
     override fun getSetting(key: String): String? = null
+    override fun onInitialized(success: Boolean, error: String?) {
+        initialized += if (success) "ok" else "failed:$error"
+        calls += if (success) "initialized" else "initFailed"
+    }
 }
 
 fun <T> await(timeoutMs: Long = 5_000, probe: () -> T?): T {

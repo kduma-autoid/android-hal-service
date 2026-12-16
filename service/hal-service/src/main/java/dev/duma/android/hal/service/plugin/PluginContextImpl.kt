@@ -4,6 +4,7 @@ import android.content.Context
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.EventBus
 import dev.duma.android.hal.contract.HalPlugin
+import dev.duma.android.hal.contract.InitializationObserver
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.service.config.PluginSettingsConfig
 
@@ -19,7 +20,7 @@ class PluginContextImpl(
     override val applicationContext: Context,
     private val ownerPlugin: HalPlugin? = null,
     private val initializeGeneration: Long? = null
-) : PluginContext {
+) : PluginContext, InitializationObserver {
 
     private fun isCurrent(): Boolean = registry.isContextCurrent(
         ownerPluginId,
@@ -72,6 +73,14 @@ class PluginContextImpl(
             ownerPlugin,
             initializeGeneration
         )
+    }
+
+    /**
+     * How the provider's initialize ended (`IPluginContext.onInitialized`, a Binder thread). Only a
+     * failure acts: see [PluginRegistry.onInitializationResult].
+     */
+    override fun onInitializationResult(success: Boolean, error: String?) {
+        registry.onInitializationResult(ownerPluginId, ownerPlugin, initializeGeneration, success, error)
     }
 
     override suspend fun executeInterface(

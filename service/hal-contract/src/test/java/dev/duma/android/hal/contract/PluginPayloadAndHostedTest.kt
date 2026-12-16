@@ -230,6 +230,7 @@ class PluginPayloadAndHostedTest {
         override fun hasCapability(capability: String) = false
         override fun setPluginAvailable(available: Boolean) {}
         override fun getSetting(key: String): String? = null
+        override fun onInitialized(success: Boolean, error: String?) {}
     }
 
     @Test

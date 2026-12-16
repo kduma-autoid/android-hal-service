@@ -10,6 +10,8 @@ import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.HalPluginEventCallback
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginInstanceProvider
+import dev.duma.android.hal.contract.RemotePluginContext
+import dev.duma.android.hal.client.core.CommandFailedException
 import android.os.Handler
 import android.os.Looper
 import kotlinx.coroutines.CompletableDeferred
@@ -36,6 +38,11 @@ import java.util.concurrent.ThreadFactory
  *   a following `execute` can wait for it, then on the main thread takes a REMOTE lease - the host
  *   initializes the plugin only if neither the app nor anybody else already did - and registers a
  *   [RemoteObserver].
+ * - Once the lease attempt is over, the attachment reports how it ended to HAL (`onInitialized`), exactly once
+ *   and only while it is still current: success after lease and observer are in place, failure when the plugin
+ *   cannot start (HAL then fails over to its next copy). "Not supported on this device" is not a failure but the
+ *   no-hardware signal (`setPluginAvailable(false)` alone); on a failure the report goes first and the
+ *   availability signal second, so a HAL that predates the report still gets what it always got.
  * - `execute` on a lease that died (`releaseOwnership` followed by a reclaim) re-acquires a REMOTE lease:
  *   HAL calling this copy means HAL chose it.
  * - [release] (HAL unbound or died) and [close] (service destroyed): unregister the observer and release
@@ -85,6 +92,15 @@ class HostedPluginInstance(
 
             override fun onAvailabilityChanged(available: Boolean) =
                 dispatch { remoteContext.setPluginAvailable(available) }
+        }
+
+        /**
+         * Reports how this attachment's initialize ended, on the dispatcher thread and only while the
+         * attachment is still current: a superseded or detached one stays silent. Never called while
+         * holding [lock] or the host's publish lock (it is a Binder call into HAL).
+         */
+        fun reportInitialized(success: Boolean, error: String?) {
+            dispatch { (remoteContext as? RemotePluginContext)?.reportInitialized(success, error) }
         }
 
         private fun dispatch(block: () -> Unit) {
@@ -146,10 +162,17 @@ class HostedPluginInstance(
         val lease = try {
             access.acquireOnMainThread(pluginId, LeaseOwner.REMOTE)
         } catch (e: Exception) {
-            // Deliberately not retried by execute: HAL is told the plugin is unavailable and decides what to do.
+            // Not retried by execute. What HAL is told depends on why (plan 5.5): a plugin that cannot start
+            // is an initialization failure (HAL fails over to the next copy), while "not supported on this
+            // device" is the no-hardware case that only makes the logical plugin unavailable.
             Log.e(TAG, "HAL could not lease '$pluginId': ${e.message}")
             next.ready.complete(Unit)
-            // HAL asked for this plugin and cannot get it: tell it so rather than leaving it "available".
+            if (!(e is CommandFailedException && e.code == CODE_UNAVAILABLE)) {
+                // The failure report goes first and the availability signal second, in order on the single
+                // dispatcher: a HAL that knows onInitialized fails over and ignores the second call, an older
+                // one ignores the unknown transaction and still gets today's setPluginAvailable(false).
+                next.reportInitialized(false, e.message ?: e.javaClass.simpleName)
+            }
             dispatchUnavailable(next)
             return
         }
@@ -163,6 +186,7 @@ class HostedPluginInstance(
             next.lease.getAndSet(null)?.release()
         }
         next.ready.complete(Unit)
+        if (!stale) next.reportInitialized(true, null)
     }
 
     private fun dispatchUnavailable(attachment: Attachment) {
@@ -257,5 +281,6 @@ class HostedPluginInstance(
     private companion object {
         const val TAG = "HalProvider"
         const val LEASE_WAIT_MS = 10_000L
+        const val CODE_UNAVAILABLE = "unavailable"
     }
 }

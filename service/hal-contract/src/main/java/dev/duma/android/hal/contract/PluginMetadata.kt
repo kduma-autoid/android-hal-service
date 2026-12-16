@@ -39,7 +39,9 @@ object PluginContract {
      * by [AidlPluginAdapter] for bundles that lack `getContractVersion`).
      * 2 = adds `getMetadataJson` and `getContractVersion`.
      * 3 = adds `executePayload` (HalPayload/HalResponse: params and results of any size, streamed
-     *     above 64 KiB).
+     *     above 64 KiB) and `IPluginContext.onInitialized` (the provider reports how an initialize
+     *     ended, so HAL can fail over; a provider that never reports counts as initialized).
+     *     Unreleased: the members of 3 are appended while it is still branch-only.
      */
     const val CONTRACT_VERSION = 3
 }
