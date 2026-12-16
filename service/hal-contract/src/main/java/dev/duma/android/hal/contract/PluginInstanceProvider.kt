@@ -51,26 +51,60 @@ interface PluginInstanceProvider {
      */
     fun release()
 
+    /**
+     * HAL is switching to another copy and asks this one to let go of the device before the next copy
+     * initializes (plan 5.4/8; `IHardwarePlugin.releaseForHandover`). Returns true once released, false when
+     * [timeoutMs] ran out first. Called on a Binder thread and expected to block until done. Must leave the
+     * provider usable: HAL may initialize it again later (a handover that was aborted, or this copy winning
+     * again), which re-initializes the plugin.
+     *
+     * Default true: a provider with nothing to release. Owned: disposes the plugin. Hosted: drops HAL's
+     * attachment and the app's own local use too, because two copies must never hold the same device.
+     */
+    fun handOver(timeoutMs: Long): Boolean = true
+
     /** The wrapper is disposed for good: release everything this provider holds. */
     fun close()
 }
 
-/** Today's standalone semantics: the wrapper owns the plugin, initializes it on HAL's request and disposes it at the end. */
+/**
+ * Today's standalone semantics: the wrapper owns the plugin, initializes it on HAL's request and disposes it at the end.
+ *
+ * A confirmed hand-over ([handOver]) disposes the plugin before the wrapper ends, and HAL may initialize it
+ * again afterwards. So [HalPlugin.dispose] of a plugin served this way must be idempotent and the plugin must
+ * be re-initializable (built-in plugins already are: HAL re-initializes a reserved built-in after disposing it).
+ * The wrapper never disposes twice: [close] skips the dispose a hand-over already did.
+ */
 internal class OwnedPluginInstance(override val plugin: HalPlugin) : PluginInstanceProvider {
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var closed = false
+    private var events: HalPluginEventCallback? = null
+
+    /** The plugin's event callback is attached (it is cleared again by a hand-over). Main thread. */
+    @Volatile private var callbackAttached = false
+
+    /** The plugin was not disposed since it last needed it: the next teardown must dispose it. */
+    @Volatile private var needsDispose = true
 
     private companion object {
         const val TAG = "OwnedPluginInstance"
     }
 
     override fun open(events: HalPluginEventCallback) {
+        this.events = events
         plugin.setEventCallback(events)
+        callbackAttached = true
     }
 
     override fun initialize(remoteContext: PluginContext) {
         mainHandler.post {
             if (closed) return@post
+            // After a hand-over the plugin was disposed and detached: attach and initialize it afresh.
+            if (!callbackAttached) {
+                plugin.setEventCallback(events)
+                callbackAttached = true
+            }
+            needsDispose = true
             // A plugin that cannot start is reported to HAL (which then fails over to its next copy)
             // instead of crashing this bundle's main thread. Without a HAL that knows the report, HAL
             // sees what it always saw.
@@ -93,11 +127,47 @@ internal class OwnedPluginInstance(override val plugin: HalPlugin) : PluginInsta
 
     override fun release() {}
 
+    /**
+     * Detaches the callback and disposes the plugin on the main thread, where it was initialized, and
+     * waits for it. A plugin disposed already (a repeated hand-over) is left alone.
+     */
+    override fun handOver(timeoutMs: Long): Boolean {
+        if (closed) return true
+        if (Looper.myLooper() == Looper.getMainLooper()) {
+            teardown()
+            return true
+        }
+        val done = java.util.concurrent.CountDownLatch(1)
+        if (!mainHandler.post { try { teardown() } finally { done.countDown() } }) return false
+        return done.await(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS)
+    }
+
+    /** Main thread. */
+    private fun teardown() {
+        if (closed) return
+        if (callbackAttached) {
+            plugin.setEventCallback(null)
+            callbackAttached = false
+        }
+        if (needsDispose) {
+            needsDispose = false
+            try {
+                plugin.dispose()
+            } catch (e: Throwable) {
+                Log.w(TAG, "dispose() failed for ${plugin.pluginId}: ${e.message}")
+            }
+        }
+    }
+
     override fun close() {
         if (closed) return
         closed = true
         mainHandler.removeCallbacksAndMessages(null)
         plugin.setEventCallback(null)
-        plugin.dispose()
+        callbackAttached = false
+        if (needsDispose) {
+            needsDispose = false
+            plugin.dispose()
+        }
     }
 }

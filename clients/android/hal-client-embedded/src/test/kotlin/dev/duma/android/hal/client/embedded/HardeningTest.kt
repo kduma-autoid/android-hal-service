@@ -238,6 +238,55 @@ class HardeningTest {
     }
 
     @Test
+    fun `an awaited release returns only after running executions drained and the plugin was disposed`() {
+        val main = ExecutorMainThread()
+        try {
+            val p = simple("f.a")
+            val started = CompletableDeferred<Unit>()
+            val gate = CompletableDeferred<Unit>()
+            p.handler = { _, _, _ -> started.complete(Unit); gate.await(); CommandResult.Success("{}") }
+            val h = host(reg(p, PluginExposure.SHARED), mainThread = main)
+            runBlocking {
+                val job = launch(Dispatchers.Default) { runCatching { h.execute("f.a.go", null, null) } }
+                started.await()
+                val returned = java.util.concurrent.atomic.AtomicBoolean(false)
+                val release = launch(Dispatchers.Default) { h.releaseOwnershipAndAwait("f.a"); returned.set(true) }
+                // The release has been requested, but the execution still runs: not confirmed yet.
+                val until = System.currentTimeMillis() + 300
+                while (System.currentTimeMillis() < until) { main.drain(); kotlinx.coroutines.delay(20) }
+                assertFalse(returned.get())
+                assertEquals(0, p.disposeCount)
+                gate.complete(Unit)
+                release.join()
+                assertEquals(1, p.disposeCount, "it returned only after dispose ran")
+                job.join()
+            }
+        } finally {
+            main.shutdown()
+        }
+    }
+
+    @Test
+    fun `an awaited release gives up waiting for a wedged execution after the dispose timeout`() {
+        val main = ExecutorMainThread()
+        try {
+            val p = simple("f.a")
+            val started = CompletableDeferred<Unit>()
+            p.handler = { _, _, _ -> started.complete(Unit); CompletableDeferred<Unit>().await(); CommandResult.Success("{}") }
+            val h = EmbeddedPluginHost(app(), listOf(reg(p, PluginExposure.SHARED)), main, emptyMap(), disposeTimeoutMs = 150)
+            runBlocking {
+                val job = launch(Dispatchers.Default) { runCatching { h.execute("f.a.go", null, null) } }
+                started.await()
+                h.releaseOwnershipAndAwait("f.a")
+                assertEquals(1, p.disposeCount)
+                job.cancel()
+            }
+        } finally {
+            main.shutdown()
+        }
+    }
+
+    @Test
     fun `concurrent callers share one client lease and never run on a disposed instance`() {
         val main = ExecutorMainThread()
         try {

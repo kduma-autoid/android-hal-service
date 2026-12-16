@@ -12,9 +12,11 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import dev.duma.android.hal.contract.AidlPluginAdapter
 import dev.duma.android.hal.contract.CommandResult
+import dev.duma.android.hal.contract.ConfirmedRelease
 import dev.duma.android.hal.contract.EventBus
 import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.HalPluginEventCallback
+import dev.duma.android.hal.contract.HandoverResult
 import dev.duma.android.hal.contract.IHardwarePlugin
 import dev.duma.android.hal.contract.InterfaceBinding
 import dev.duma.android.hal.contract.InterfaceContract
@@ -41,6 +43,9 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.CopyOnWriteArraySet
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 
 /**
@@ -102,6 +107,9 @@ class PluginRegistry {
 
         /** Upper bound of select/activate rounds for one plugin (each failing round marks a candidate FAILED). */
         private const val MAX_RESELECT_ROUNDS = 16
+
+        /** Left out of the time a provider is given for a hand-over, so its answer beats the registry's deadline. */
+        private const val HANDOVER_MARGIN_MS = 500L
         private const val LISTED = "\u0000listed"
 
         /** sourceId of an in-process plugin: the class is unique per build, the pluginId may be shared. */
@@ -181,9 +189,22 @@ class PluginRegistry {
 
         var binding: ExternalBinding? = null
 
+        /**
+         * `IHardwarePlugin.getContractVersion` read at inspection (null: not an AIDL provider, or never
+         * inspected). Below 3 the provider cannot confirm a hand-over and is released best effort.
+         */
+        @Volatile var contractVersion: Int? = null
+
         fun update(f: (PluginCandidate) -> PluginCandidate) { meta = f(meta) }
         fun setState(state: CandidateState) = update { it.copy(state = state) }
     }
+
+    /**
+     * A confirmed release in flight (plan 5.4/8): [from] was deactivated for a switch to another copy and has
+     * been asked to let go of the device; the successor is initialized only when [token]'s hand-over finishes.
+     * [deadline] fires the fail-open timeout. Guarded by the registry monitor.
+     */
+    private class Handover(val from: CandidateRecord, val token: Long, val timeoutMs: Long, val deadline: Runnable)
 
     /** What reading a freshly bound service told us, without initializing it. */
     private class Inspection(
@@ -206,6 +227,33 @@ class PluginRegistry {
 
     /** The release ([buildKey]) of the implementation in [announcedState], so an update of the same source is announced. */
     private val announcedBuild = ConcurrentHashMap<String, String>()
+
+    /** Hand-overs in flight by pluginId, see [Handover] (guarded by the registry monitor). */
+    private val handovers = HashMap<String, Handover>()
+    private val nextHandoverToken = AtomicLong(0L)
+
+    /**
+     * Upper bound of one confirmed release. The provider is given [handoverTimeoutMs] minus a margin, which
+     * must stay above the hosted provider's drain of executions still running (5 s). When it runs out the
+     * previous copy is unbound and the successor starts anyway: a wedged provider cannot be killed by HAL, and
+     * the initialization report ([onInitializationResult]) is the safety net if the device is still held.
+     */
+    @Volatile var handoverTimeoutMs: Long = 7_000L
+
+    /**
+     * The Binder calls of confirmed releases. One thread per call: a provider that never answers must not
+     * hold up the hand-over of any other plugin.
+     */
+    private val handoverCalls: ExecutorService by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        val n = AtomicInteger()
+        Executors.newCachedThreadPool { r -> Thread(r, "hal-handover-${n.incrementAndGet()}").apply { isDaemon = true } }
+    }
+
+    /** Test seam: hand-overs in flight (all must have ended, or been cleared, when a test is over). */
+    internal fun pendingHandoverCount(): Int = synchronized(this) { handovers.size }
+
+    /** Test seam: how many hand-overs were ever started (monotonic), to tell "nothing happened meanwhile". */
+    internal fun startedHandoverCount(): Long = nextHandoverToken.get()
 
     /** Nesting of [reselect] calls (guarded by the registry monitor); only depth 0 announces. */
     private var reselectDepth = 0
@@ -553,7 +601,7 @@ class PluginRegistry {
             val replacementComing = slots[pluginId]?.values?.any {
                 (it.meta.state == CandidateState.ACTIVATING || it.meta.state == CandidateState.INSPECTING) &&
                     it.binding != null && it.meta.connectable
-            } == true
+            } == true || handovers.containsKey(pluginId) // the successor starts when the release is confirmed
             if (replacementComing) return
         }
         announcedBuild.remove(pluginId)
@@ -568,6 +616,9 @@ class PluginRegistry {
 
     /** One select/swap round. Returns true when a candidate failed during it and another round is needed. */
     private fun reselectStep(pluginId: String): Boolean {
+        // The previous copy has not confirmed its release yet: nothing else may activate meanwhile. The
+        // hand-over's end selects again ([finishHandover]).
+        if (handovers.containsKey(pluginId)) return false
         val records = slots[pluginId] ?: return false
         val selection = ImplementationSelector.select(records.values.map { it.meta }, preferredOf(pluginId))
         val winner = selection.winner?.let { records[it.sourceId] }
@@ -614,10 +665,82 @@ class PluginRegistry {
             if (active.source == PluginSource.BUILT_IN && winner.source != PluginSource.BUILT_IN) active.reserved = true
             Log.i(TAG, "Plugin $pluginId: replacing ${active.sourceId} with ${winner.sourceId}")
             deactivate(active)
+            // An external previous copy must let go of the device before the successor initializes.
+            if (beginHandover(pluginId, active)) return false
         }
         if (!activate(winner)) return true
         settle(pluginId, winner)
         return false
+    }
+
+    /**
+     * Releases the copy [old] that was just deactivated, before its successor initializes (plan 5.4/8).
+     * [deactivate] already disposed an in-process one; for an external one that only detached HAL's
+     * callback, the device is still held.
+     *
+     * - A provider that can confirm (contract >= 3, connectable): the release is requested on its own thread
+     *   (a Binder call, never on the main thread or under the monitor) and this returns true: the slot then
+     *   waits for [finishHandover], which the result or the deadline triggers.
+     * - A legacy or unreachable external one: unbound right here, before the successor starts, so at least
+     *   the release is initiated first; returns false and the caller activates the winner.
+     * - A built-in: nothing to do, returns false.
+     */
+    private fun beginHandover(pluginId: String, old: CandidateRecord): Boolean {
+        if (old.component == null) return false
+        val confirmable = old.plugin as? ConfirmedRelease
+        if (confirmable == null || (old.contractVersion ?: 0) < 3 || !old.meta.connectable) {
+            if (old.meta.connectable) releaseBinding(old)
+            return false
+        }
+        val token = nextHandoverToken.incrementAndGet()
+        val timeoutMs = handoverTimeoutMs
+        val deadline = Runnable { finishHandover(pluginId, token, null) }
+        handovers[pluginId] = Handover(old, token, timeoutMs, deadline)
+        mainHandler.postDelayed(deadline, timeoutMs)
+        Log.i(TAG, "Plugin $pluginId: waiting for ${old.sourceId} to release the device")
+        try {
+            handoverCalls.execute {
+                val result = try {
+                    confirmable.releaseForHandover((timeoutMs - HANDOVER_MARGIN_MS).coerceAtLeast(1L))
+                } catch (e: Throwable) {
+                    HandoverResult.GONE
+                }
+                mainHandler.post { finishHandover(pluginId, token, result) }
+            }
+        } catch (e: java.util.concurrent.RejectedExecutionException) {
+            mainHandler.post { finishHandover(pluginId, token, HandoverResult.UNSUPPORTED) }
+        }
+        return true
+    }
+
+    /**
+     * End of a hand-over, on the main thread: [result] is the provider's answer, null when the deadline came
+     * first. A stale [token] (the hand-over was cleared by [disconnectAll], or it already finished) is
+     * ignored. The previous copy is then let go (unbound) when it did not confirm, and the slot selects again:
+     * the winner that is best NOW is activated through the normal path, which may no longer be the one the
+     * hand-over was started for.
+     */
+    private fun finishHandover(pluginId: String, token: Long, result: HandoverResult?) {
+        synchronized(this) {
+            val handover = handovers[pluginId]
+            if (handover == null || handover.token != token) return
+            handovers.remove(pluginId)
+            mainHandler.removeCallbacks(handover.deadline)
+            val old = handover.from
+            Log.i(TAG, "Plugin $pluginId: hand-over of ${old.sourceId} ended: ${result ?: "no answer in time"}")
+            reselect(pluginId) {
+                when (result) {
+                    HandoverResult.RELEASED, HandoverResult.GONE -> {}
+                    HandoverResult.UNSUPPORTED -> releaseBinding(old)
+                    HandoverResult.TIMED_OUT, null -> {
+                        // Fail open: a wedged provider cannot be killed, and waiting longer gives nothing new.
+                        // Unbinding is the last-resort release; the initialization report is the safety net.
+                        old.update { it.copy(lastError = "release not confirmed after ${handover.timeoutMs} ms") }
+                        releaseBinding(old)
+                    }
+                }
+            }
+        }
     }
 
     /** After a round: let go of bindings nobody needs, and keep the reserve in step with the active source. */
@@ -1412,6 +1535,7 @@ class PluginRegistry {
         }
         val id = record.pluginId
         record.lastInstance = plugin
+        record.contractVersion = inspection.contractVersion
         val usable = inspection.supported && !inspection.empty
         reselect(id) {
             // A reconnect while the old instance still serves (the disconnect was never reported).
@@ -2075,6 +2199,8 @@ class PluginRegistry {
             } catch (_: IllegalArgumentException) { }
         }
         packageReceiver = null
+        handovers.values.forEach { mainHandler.removeCallbacks(it.deadline) }
+        handovers.clear() // a late answer or deadline finds no hand-over and does nothing
         externalRecords.values.forEach { it.binding?.unbind(); it.binding = null }
         externalRecords.clear()
         bundleStates.clear()

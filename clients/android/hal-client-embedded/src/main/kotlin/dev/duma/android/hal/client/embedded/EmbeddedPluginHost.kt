@@ -33,6 +33,7 @@ import kotlin.coroutines.coroutineContext
 import kotlin.coroutines.resume
 import kotlin.coroutines.resumeWithException
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.NonCancellable
 import kotlinx.coroutines.channels.BufferOverflow
 import kotlinx.coroutines.flow.Flow
@@ -98,6 +99,8 @@ internal class HostedEntry(
     @Volatile var lastError: String? = null
     val listeners = CopyOnWriteArrayList<EventListener>()
     val observers = CopyOnWriteArrayList<RemoteObserver>()
+    /** (lock) Callers of [EmbeddedPluginHost.releaseOwnershipAndAwait] waiting for the live generation to be disposed. */
+    val disposeWaiters = ArrayList<CompletableDeferred<Unit>>()
 }
 
 /** The plugin (and generation) on whose behalf a context call is made. */
@@ -369,7 +372,7 @@ class EmbeddedPluginHost internal constructor(
 
     private sealed interface Action {
         class Init(val entry: HostedEntry, val generation: Long) : Action
-        class Dispose(val entry: HostedEntry) : Action
+        class Dispose(val entry: HostedEntry, val waiters: List<CompletableDeferred<Unit>>) : Action
     }
 
     /**
@@ -382,7 +385,10 @@ class EmbeddedPluginHost internal constructor(
             val action = synchronized(lock) { nextActionLocked() } ?: return
             when (action) {
                 is Action.Init -> initialize(action.entry, action.generation)
-                is Action.Dispose -> dispose(action.entry)
+                is Action.Dispose -> {
+                    dispose(action.entry)
+                    action.waiters.forEach { it.complete(Unit) }
+                }
             }
         }
     }
@@ -444,7 +450,8 @@ class EmbeddedPluginHost internal constructor(
                     e.inFlight.remove(gen)
                     for (d in e.dependencies.values) d.killed = true
                     e.dependencies.clear()
-                    return Action.Dispose(e)
+                    val waiters = e.disposeWaiters.toList().also { e.disposeWaiters.clear() }
+                    return Action.Dispose(e, waiters)
                 }
             }
         }
@@ -488,7 +495,13 @@ class EmbeddedPluginHost internal constructor(
                 entry.lastError = e.message ?: e.javaClass.simpleName
             }
             safeTeardown(entry)
+            completeDisposeWaiters(entry)
         }
+    }
+
+    private fun completeDisposeWaiters(entry: HostedEntry) {
+        val waiters = synchronized(lock) { entry.disposeWaiters.toList().also { entry.disposeWaiters.clear() } }
+        waiters.forEach { it.complete(Unit) }
     }
 
     private fun dispose(entry: HostedEntry) {
@@ -509,12 +522,24 @@ class EmbeddedPluginHost internal constructor(
         reconcileAsync()
     }
 
-    /** [releaseOwnership], returning once the instance is disposed (hand-over before the other copy starts). */
-    suspend fun releaseOwnershipAndAwait(pluginId: String) {
+    /**
+     * [releaseOwnership], returning once the instance is disposed (hand-over before the other copy starts):
+     * also when executions still running on it have to drain first (up to [disposeTimeoutMs]). Cancelling the
+     * caller stops the waiting, not the release.
+     */
+    override suspend fun releaseOwnershipAndAwait(pluginId: String) {
         val entry = entries[pluginId] ?: return
-        withContext(NonCancellable) {
-            if (markReleased(entry)) onMain { reconcileAll() }
+        val disposed = CompletableDeferred<Unit>()
+        val waiting = withContext(NonCancellable) {
+            if (!markReleased(entry)) return@withContext false
+            // Registered before the reconcile that disposes, so the completion cannot be missed.
+            val live = synchronized(lock) {
+                (entry.activeGeneration != 0L).also { if (it) entry.disposeWaiters += disposed }
+            }
+            onMain { reconcileAll() }
+            live
         }
+        if (waiting) disposed.await()
     }
 
     /** Kills every lease on [entry] and flags it released; false (nothing done) for PRIVATE plugins. */

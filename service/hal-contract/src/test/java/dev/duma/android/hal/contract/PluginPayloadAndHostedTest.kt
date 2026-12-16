@@ -66,6 +66,7 @@ private class FakeBundle(private val contract: Int?, private val v3: Boolean) : 
     override fun getKeyboardFilterRulesJson(): String? = null
     override fun getMetadataJson(): String? = null
     override fun getContractVersion(): Int = contract ?: throw UnsupportedOperationException("no such transaction")
+    override fun releaseForHandover(timeoutMs: Long): Int = HandoverCode.UNKNOWN
     override fun executePayload(method: String, params: HalPayload?): HalResponse {
         check(v3) { "old bundle must never receive executePayload" }
         payloadCalls += method

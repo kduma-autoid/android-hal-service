@@ -133,6 +133,17 @@ class PluginRegistryAnnouncementTest {
 
     private fun idle() = shadowOf(Looper.getMainLooper()).idle()
 
+    /** The previous copy's release is confirmed by its provider on another thread: pump the main looper until [done]. */
+    private fun idleUntil(done: () -> Boolean) {
+        val end = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < end) {
+            idle()
+            if (done()) break
+            Thread.sleep(5)
+        }
+        repeat(6) { idle(); Thread.sleep(10) } // anything wrongly announced twice would show by now
+    }
+
     private fun startWith(vararg apps: Pair<String, Long>) {
         apps.forEach { install(it.first, it.second) }
         registry.discoverExternal(ctx)
@@ -145,7 +156,7 @@ class PluginRegistryAnnouncementTest {
         sync(true)
         startWith("com.a" to 2L, "com.b" to 1L)
         registry.setPreferredImplementation(pluginId, src("com.b"))
-        idle()
+        idleUntil { seen.isNotEmpty() }
         assertEquals(listOf(ev("implementation", src("com.b"), true)), seen)
     }
 

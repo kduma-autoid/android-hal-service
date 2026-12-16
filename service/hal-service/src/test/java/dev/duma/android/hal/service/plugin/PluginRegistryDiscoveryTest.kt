@@ -214,12 +214,25 @@ class PluginRegistryDiscoveryTest {
 
     private fun activeSource() = registry.getPluginSlot("vendor.thing")?.slot?.activeSourceId
 
+    /**
+     * Switching from a running bundle waits for it to confirm that it released the device, which it does on its
+     * own thread and through the main looper: keep pumping until the switch is through.
+     */
+    private fun idleUntilActive(sourceId: String) {
+        val end = System.currentTimeMillis() + 5_000
+        while (System.currentTimeMillis() < end) {
+            shadowOf(Looper.getMainLooper()).idle()
+            if (activeSource() == sourceId) return
+            Thread.sleep(5)
+        }
+    }
+
     @Test
     fun `inspection keeps the winner bound and unbinds the loser`() {
         val a = installApp("com.a", build = 5)
         val b = installApp("com.b", build = 9)
         registry.discoverExternal(app)
-        shadowOf(Looper.getMainLooper()).idle()
+        idleUntilActive(b.flattenToShortString())
 
         assertEquals(b.flattenToShortString(), activeSource())
         val loser = registry.getPluginSlot("vendor.thing")!!.slot.candidates.single { it.sourceId == a.flattenToShortString() }
@@ -236,7 +249,7 @@ class PluginRegistryDiscoveryTest {
         val a = installApp("com.a", build = 5)
         val b = installApp("com.b", build = 9)
         registry.discoverExternal(app)
-        shadowOf(Looper.getMainLooper()).idle()
+        idleUntilActive(b.flattenToShortString())
         assertEquals(b.flattenToShortString(), activeSource())
 
         shadowOf(app.packageManager).removeService(b)
@@ -289,7 +302,7 @@ class PluginRegistryDiscoveryTest {
         val a = installApp("com.a", build = 5)
         val b = installApp("com.b", build = 9)
         registry.discoverExternal(app)
-        shadowOf(Looper.getMainLooper()).idle()
+        idleUntilActive(b.flattenToShortString())
         assertEquals(b.flattenToShortString(), activeSource())
 
         shadowOf(app).boundServiceConnections.single().onServiceDisconnected(b)

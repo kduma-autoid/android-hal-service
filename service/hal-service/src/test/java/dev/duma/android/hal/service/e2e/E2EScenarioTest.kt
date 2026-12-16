@@ -146,6 +146,21 @@ class E2EScenarioTest : E2EBase() {
 
     private fun activeSource(pluginId: String = "demo.alpha") = world.registry.getImplementation(pluginId)?.sourceId
 
+    /**
+     * HAL runs [alphaSource] AND the same app's interface definer, and no release is still being confirmed. Alpha and
+     * the definer are two plugins that switch separately, each after its previous copy confirmed its release, so
+     * waiting for Alpha alone can catch the definer (hence `demo.echo`) halfway: pass [definerFollows] right after
+     * the newer app was installed. Later switches (a user's pin moves one plugin only, a Beta bundle may take the
+     * definer over) leave the definer where it is.
+     */
+    private fun switchedTo(alphaSource: String, definerFollows: Boolean = false) =
+        activeSource() == alphaSource &&
+            (!definerFollows || world.registry.getImplementation("interface.demo")?.packageName == world.registry.getImplementation("demo.alpha")?.packageName) &&
+            world.registry.pendingHandoverCount() == 0
+
+    /** Waits until no confirmed-release hand-over is in flight: until then the switching plugin is deliberately unrouted. */
+    private fun settled() = Pump.until("no hand-over in flight") { world.registry.pendingHandoverCount() == 0 }
+
     private fun RawAidlClient.changes(): List<JsonObject> =
         events.filter { it.name == "system.plugins.changed" }.map { json(it.data) }
 
@@ -167,7 +182,7 @@ class E2EScenarioTest : E2EBase() {
 
         // Steps 6-7: HAL switches the active implementation, the logical pluginId stays.
         world.installPosNext()
-        Pump.until("HAL switched to the newer copy") { activeSource() == world.posNextSourceId }
+        Pump.until("HAL switched to the newer copy") { switchedTo(world.posNextSourceId, definerFollows = true) }
         val impl = world.registry.getImplementation("demo.alpha")!!
         assertEquals(PluginSource.APP_EMBEDDED, impl.source)
         assertEquals(Pkg.POS_NEXT, impl.packageName)
@@ -175,7 +190,7 @@ class E2EScenarioTest : E2EBase() {
         Pump.until("system.plugins.changed for the switch") {
             second.changes().any { it.str("change") == "implementation" && it.str("pluginId") == "demo.alpha" }
         }
-        assertEquals(world.posNextSourceId, second.changes().first { it.str("change") == "implementation" }.str("sourceId"))
+        assertEquals(world.posNextSourceId, second.changes().first { it.str("change") == "implementation" && it.str("pluginId") == "demo.alpha" }.str("sourceId"))
         val described = describedPlugin(second.execute("system.describe").body, "demo.alpha")["implementation"]!!.jsonObject
         assertEquals("app_embedded", described.str("source"))
         assertEquals(world.posNextSourceId, described.str("sourceId"))
@@ -196,6 +211,7 @@ class E2EScenarioTest : E2EBase() {
         Pump.until("Beta is the default provider of demo") {
             world.registry.getInterfaceProviders("demo").firstOrNull { it.isDefault }?.pluginId == "demo.beta"
         }
+        settled()
         val beta = second.execute("demo.echo", """{"text":"abc"}""")
         assertTrue(beta.errorCode, beta.ok)
         assertEquals("""{"result":"cba"}""", beta.body)
@@ -273,11 +289,16 @@ class E2EScenarioTest : E2EBase() {
             val now = System.nanoTime()
             if (now - lastSample < 50_000_000L) return
             lastSample = now
+            val handoversBefore = world.registry.startedHandoverCount()
             val described = second.execute("system.describe")
             // A failing describe is a failure of its own, not "demo.alpha vanished".
             assertTrue("system.describe failed while waiting for '$label': ${described.errorCode}", described.ok)
             val listed = json(described.body)["plugins"]!!.jsonArray.any { it.jsonObject.str("pluginId") == "demo.alpha" }
-            if (!listed) missing += label
+            // A switch away from a running copy waits for its confirmed release (plan 5.4): until the successor is
+            // initialized the plugin is not served and not listed, by design. Only an absence with no hand-over in
+            // flight, started or ended while describing, is a vanished plugin.
+            val handover = world.registry.pendingHandoverCount() > 0 || world.registry.startedHandoverCount() != handoversBefore
+            if (!listed && !handover) missing += label
         }
 
         /** [Pump.until] that samples on every poll. */
@@ -289,7 +310,7 @@ class E2EScenarioTest : E2EBase() {
         /**
          * After the LAST transition: waits until BOTH channels have delivered the final implementation change, flushes
          * each channel with a round trip, then asserts the exact sequence of implementation switches (identical on both
-         * channels), that nothing reported `demo.alpha` unavailable, and that it never left `system.describe`.
+         * channels), that nothing reported `demo.alpha` unavailable, and that it never left `system.describe` outside a confirmed-release hand-over window.
          */
         fun verify(expectedSwitches: List<String>) {
             Pump.until("final implementation change on both channels") {
@@ -322,14 +343,16 @@ class E2EScenarioTest : E2EBase() {
         val (pos, second) = stepsOneToFive(withPosClient).let { it.pos to it.second }
         second.subscribe("system.plugins.changed", "system.interfaces.changed")
         world.installPosNext()
-        Pump.until("newer copy active") { activeSource() == world.posNextSourceId }
+        Pump.until("newer copy active") { switchedTo(world.posNextSourceId, definerFollows = true) }
         world.installBetaBundle()
         Pump.until("Beta default") { world.registry.getInterfaceProviders("demo").firstOrNull { it.isDefault }?.pluginId == "demo.beta" }
+        settled()
 
         // Step 11: the device preference (HAL's own setting) puts Alpha first again.
         world.registry.setInterfaceOrder("demo", listOf("demo.alpha", "demo.beta"))
         Pump.until("system.interfaces.changed") { second.events.any { it.name == "system.interfaces.changed" && json(it.data).str("interfaceId") == "demo" } }
         Pump.until("Alpha is the default again") { world.registry.getInterfaceProviders("demo").firstOrNull { it.isDefault }?.pluginId == "demo.alpha" }
+        settled()
         val alpha = second.execute("demo.echo", """{"text":"abc"}""")
         assertEquals("""{"result":"ABC"}""", alpha.body)
         assertEquals("demo.alpha", alpha.provider)
@@ -339,7 +362,7 @@ class E2EScenarioTest : E2EBase() {
         // Step 12: pin the older copy supplied by the POS app.
         val watch = AlphaWatch(second).autoClose()
         world.registry.setPreferredImplementation("demo.alpha", world.posSourceId)
-        watch.until("the pinned older copy is active") { activeSource() == world.posSourceId }
+        watch.until("the pinned older copy is active") { switchedTo(world.posSourceId) }
         assertEquals(20L, world.registry.getImplementation("demo.alpha")?.buildVersionCode)
         watch.until("pin announced") { second.changes().any { it.str("change") == "implementation" && it.str("sourceId") == world.posSourceId } }
 
@@ -372,14 +395,14 @@ class E2EScenarioTest : E2EBase() {
 
         // Step 14: the pinned copy goes away (HAL's view only): HAL falls back, the pin is kept.
         world.packages.uninstall(Pkg.POS)
-        Pump.until("fallback to the remaining copy") { activeSource() == world.posNextSourceId }
+        Pump.until("fallback to the remaining copy") { switchedTo(world.posNextSourceId) }
         assertEquals("the preference outlives the package", world.posSourceId, world.registry.getPluginSlot("demo.alpha")?.slot?.preferredSourceId)
         val fallback = second.execute("demo.echo", """{"text":"abc"}""")
         assertEquals("demo.alpha", fallback.provider)
         assertEquals("the remaining copy, not the removed one, served the fallback", world.posNextSourceId, fallback.sourceId)
         assertEquals(world.posNextSourceId, activeSource())
         world.reinstallPos()
-        Pump.until("the pinned copy is back") { activeSource() == world.posSourceId }
+        Pump.until("the pinned copy is back") { switchedTo(world.posSourceId) }
         val back = second.execute("demo.echo", """{"text":"abc"}""")
         assertEquals("ABC", json(back.body).str("result"))
         assertEquals(world.posSourceId, back.sourceId)
@@ -390,26 +413,26 @@ class E2EScenarioTest : E2EBase() {
     /**
      * After DEFECT-2: with the POS client attached HAL's pin of the POS copy is honoured, and unpinning (HAL switches
      * back to the newer posNext copy) drops HAL's REMOTE lease on the POS instance, so the POS client hands the
-     * instance over, calls go through HAL to posNext, and `demo.alpha` stays available throughout.
+     * instance over, calls go through HAL to posNext, and `demo.alpha` is served throughout except the short window in which the previous copy confirms its release.
      */
     @Test
     fun `DEFECT-2b unpinning the POS copy with the POS client attached hands over to the newer copy`() {
         val (pos, second) = stepsOneToFive().let { it.pos!! to it.second }
         second.subscribe("system.plugins.changed")
         world.installPosNext()
-        Pump.until("newer copy active") { activeSource() == world.posNextSourceId }
+        Pump.until("newer copy active") { switchedTo(world.posNextSourceId, definerFollows = true) }
         Pump.until("the POS app released its own Alpha") { hostOwnershipReleased("demo.alpha") }
 
         val watch = AlphaWatch(second).autoClose()
         world.registry.setPreferredImplementation("demo.alpha", world.posSourceId)
-        watch.until("the pinned older copy is active") { activeSource() == world.posSourceId }
+        watch.until("the pinned older copy is active") { switchedTo(world.posSourceId) }
         eventually("the POS client follows the pin", { watch.sample("the POS client follows the pin"); pos.run("demo.echo", """{"text":"abc"}""") }) { it.executedLocally }
         assertFalse(hostOwnershipReleased("demo.alpha"))
         assertEquals(1, world.posAlpha.live)
 
         // Unpin: HAL re-selects the newer copy and lets go of the POS instance.
         world.registry.setPreferredImplementation("demo.alpha", null)
-        watch.until("HAL serves the newer copy again") { activeSource() == world.posNextSourceId }
+        watch.until("HAL serves the newer copy again") { switchedTo(world.posNextSourceId) }
         watch.until("the POS client released its own Alpha again") { hostOwnershipReleased("demo.alpha") }
         val viaHal = eventually("POS routes to HAL", { watch.sample("POS routes to HAL"); pos.run("demo.echo", """{"text":"x"}""") }) { !it.executedLocally }
         assertEquals("X", viaHal.result())
@@ -431,7 +454,7 @@ class E2EScenarioTest : E2EBase() {
     fun `T4b updating the active copy in place makes HAL follow its new build`() {
         val second = stepsOneToFive(withPosClient = false).second
         world.installPosNext()
-        Pump.until("newer copy active") { activeSource() == world.posNextSourceId }
+        Pump.until("newer copy active") { switchedTo(world.posNextSourceId, definerFollows = true) }
         assertEquals(1020L, world.registry.getImplementation("demo.alpha")?.buildVersionCode)
         assertEquals(world.posNextSourceId, second.execute("demo.echo", """{"text":"abc"}""").sourceId)
 
@@ -535,7 +558,7 @@ class E2EScenarioTest : E2EBase() {
         assertNull("system.* methods are served by HAL itself", second.execute("system.describe").sourceId)
 
         world.installPosNext()
-        Pump.until("HAL switched to the newer copy") { activeSource() == world.posNextSourceId }
+        Pump.until("HAL switched to the newer copy") { switchedTo(world.posNextSourceId, definerFollows = true) }
         assertEquals(world.posNextSourceId, second.execute("demo.echo", """{"text":"abc"}""").sourceId)
     }
 }

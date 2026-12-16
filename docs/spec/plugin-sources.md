@@ -74,7 +74,34 @@ implementacji.
 ## Przełączanie, awarie, timeout, śmierć procesu
 
 - Zmiana implementacji najpierw zwalnia poprzednią (unieważnienie tokenu inicjalizacji, `dispose`,
-  zdjęcie z indeksów), potem inicjalizuje następną. Spóźnione callbacki starej są odrzucane.
+  zdjęcie z indeksów), potem inicjalizuje następną. Spóźnione callbacki starej są odrzucane. Dla kopii spoza
+  procesu HAL (bundle, aplikacja z SDK) samo `dispose` odłącza tylko callback, więc zwolnienie urządzenia jest
+  **potwierdzane** (kontrakt v3, [`plugin-contract.md`](plugin-contract.md)): HAL woła
+  `releaseForHandover` na poprzedniej kopii (wątek pomocniczy, nie główny) i inicjalizuje następcę dopiero po
+  potwierdzeniu — `RELEASED`, albo gdy proces providera zniknął (nic nie trzyma urządzenia). Dotyczy każdej
+  zmiany z zewnętrzną poprzednią kopią, także zewnętrzna → wbudowana; wbudowana → zewnętrzna zwalnia się
+  synchronicznie w procesie. W trakcie zwalniania slot nic nie obsługuje, a kolejne `reselect` nic nie
+  aktywuje; po zakończeniu slot wybiera ponownie, więc następca to *aktualnie* najlepszy kandydat (może to
+  być znów poprzednia kopia, jeśli np. użytkownik ją przypiął albo następca zniknął).
+  Świadomy koszt: w tym oknie logiczny plugin i jego interfejsy nie są routowane (wywołania dostają
+  `not_found`/niedostępność, a `system.describe` go nie wymienia), dopóki następca nie zostanie zainicjalizowany;
+  okno trwa zwykle milisekundy, a co najwyżej `handoverTimeoutMs`.
+- **Starsze bundle (kontrakt < 3)** nie umieją potwierdzić: HAL odpina je (`unbindService`) przed inicjalizacją
+  następcy. To best effort (zwolnienie jest tylko zainicjowane); bundle bez `releaseForHandover` zwalnia
+  urządzenie dopiero po zniszczeniu swojego Service.
+- **Timeout zwolnienia** (`handoverTimeoutMs`, 7 s; provider dostaje o 0,5 s mniej, a hostowany czeka do 5 s na
+  wykonania w toku): HAL **nie** blokuje się na zawsze. Po terminie poprzednia kopia dostaje
+  `lastError = "release not confirmed after N ms"`, jest odpinana (`unbindService` to ostatnia deska
+  ratunku), a następca startuje mimo to (*fail open*: zawieszonego procesu providera HAL nie zabije, a martwy
+  slot byłby gorszy). Wyjątek od litery §5.4 jest świadomy; jeśli urządzenie naprawdę nadal jest zajęte,
+  `initialize` następcy kończy się błędem i raport inicjalizacji (zob. wyżej) przełącza na kopię, która je
+  trzyma. Odpowiedź providera `2` (jego własny timeout) jest traktowana tak samo.
+- **Ogłoszenia** (`system.plugins.changed`) pozostają bez zmian: `implementation` jest emitowane raz, po
+  aktywacji następcy; oczekiwanie na zwolnienie wstrzymuje `disconnected` tak jak oczekiwanie na bind
+  zastępcy, a przerwana zmiana (następca zniknął, a poprzednia wraca) nie emituje nic.
+- **Poza zasięgiem HAL** (dokumentowane, nie do zamknięcia po stronie HAL): HAL nie widzi lokalnej kopii aplikacji
+  działającej offline; kopia hostowana może po hand-oferze zostać odzyskana przez lokalny `execute` aplikacji
+  z nieaktualnym katalogiem (zob. [`android-client-sdk.md`](android-client-sdk.md)).
 - Bundle wybrany, ale odpięty, jest bindowany z wyprzedzeniem (poprzednia implementacja obsługuje, aż
   nowa się połączy). Gdy w tym czasie nikt nie obsługuje pluginu (np. aktywny bundle padł), tymczasowo
   obsługuje go najlepszy kandydat, który jest już połączony (zwykle wbudowany z rezerwy).
@@ -97,6 +124,7 @@ implementacji.
   ponownie), kandydat dostaje `connectable = false`, a pluginu obsługuje następny. Po ponownym połączeniu
   kandydat jest sprawdzany/aktywowany od nowa i — jeśli jest najlepszy — wraca (plan §5.5).
 - Usunięcie pakietu usuwa kandydata; aktualizacja pakietu sprawdza wszystkich jego kandydatów ponownie.
+  Wyłączenie HAL (`disconnectAll`) w trakcie zwalniania kasuje hand-over i nie ogłasza niczego.
 
 ## Zmiana zachowania: starsze bundle bez metadanych
 

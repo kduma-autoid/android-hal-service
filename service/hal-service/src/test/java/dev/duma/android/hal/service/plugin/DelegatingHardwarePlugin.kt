@@ -28,4 +28,5 @@ open class DelegatingHardwarePlugin(protected val inner: IHardwarePlugin) : IHar
     override fun getMetadataJson(): String? = inner.metadataJson
     override fun getContractVersion(): Int = inner.contractVersion
     override fun executePayload(method: String, params: HalPayload?): HalResponse = inner.executePayload(method, params)
+    override fun releaseForHandover(timeoutMs: Long): Int = inner.releaseForHandover(timeoutMs)
 }

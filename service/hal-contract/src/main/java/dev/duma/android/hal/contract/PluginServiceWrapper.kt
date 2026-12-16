@@ -156,6 +156,18 @@ class PluginServiceWrapper(
         return PluginContract.CONTRACT_VERSION
     }
 
+    /**
+     * Contract 3: HAL is switching to another copy and wants this one to let go of the device first (plan
+     * 5.4/8). Returns [HandoverCode.RELEASED] once the provider released it, [HandoverCode.TIMED_OUT] when
+     * [timeoutMs] ran out first. Blocks the Binder thread for up to [timeoutMs]; HAL calls it off its main
+     * thread. A disposed wrapper holds nothing, so it answers "released".
+     */
+    override fun releaseForHandover(timeoutMs: Long): Int {
+        enforceCaller()
+        if (disposed) return HandoverCode.RELEASED
+        return if (instance.handOver(timeoutMs.coerceAtLeast(0L))) HandoverCode.RELEASED else HandoverCode.TIMED_OUT
+    }
+
     override fun registerEventCallback(callback: IPluginEventCallback) {
         enforceCaller()
         if (!disposed) callbackList.register(callback)

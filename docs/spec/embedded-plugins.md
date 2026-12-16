@@ -47,6 +47,13 @@ Ważne: `onBind` i metadane **nie** inicjalizują pluginu. HAL inspekcjonuje kan
 odczyt metadanych bez `initialize` i odpina przegranych; dzierżawa `REMOTE` powstaje dopiero w
 `initialize(IPluginContext)`.
 
+Gdy HAL przełącza się na inną kopię tego pluginu, woła na tej `releaseForHandover` i czeka na potwierdzenie
+(plan §5.4, §8): provider odłącza HAL i **zwalnia także dzierżawę `LOCAL` własnego UI aplikacji**, a potwierdza
+dopiero po `dispose()` pluginu (po dopłynięciu wykonań w toku, do 5 s). Dwie kopie nigdy nie trzymają tego samego
+urządzenia. Aplikacja widzi wtedy `ownership_released`; jej następny `execute` z routera lokalnego może jednak
+odzyskać plugin, dopóki katalog z HAL jest nieaktualny (best effort, zob.
+[`android-client-sdk.md`](android-client-sdk.md)).
+
 Wynik tego `initialize` provider zgłasza HAL (`onInitialized`, raz na dołączenie): gdy `initialize()`
 pluginu rzuca, HAL traktuje kopię jako uszkodzoną i przechodzi na następną. Plugin bez sprzętu ma wywołać
 `setPluginAvailable(false)` i wrócić normalnie (zob. [`plugin-contract.md`](plugin-contract.md)).

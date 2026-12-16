@@ -64,4 +64,15 @@ interface HostedPluginAccess {
      * notifies it on the main thread. With no running instance (e.g. during inspection) it only persists.
      */
     fun setBooleanSetting(pluginId: String, key: String, value: Boolean)
+
+    /**
+     * HAL is handing this plugin over to another copy (`IHardwarePlugin.releaseForHandover`): kills every
+     * lease on it, REMOTE and the app's own LOCAL ones, and returns once the instance is disposed, so the
+     * device is free before the other copy initializes (two copies must never hold it). Executions still
+     * running drain first, at most the host's dispose timeout. PRIVATE plugins have nothing to release.
+     *
+     * Best effort for the app's own use: the app's next router-driven local `execute` reclaims the plugin
+     * while its catalog is still stale (it may not know yet that HAL switched copies).
+     */
+    suspend fun releaseOwnershipAndAwait(pluginId: String)
 }

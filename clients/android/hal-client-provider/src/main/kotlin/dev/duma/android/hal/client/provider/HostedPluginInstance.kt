@@ -19,6 +19,7 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.async
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.cancel
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
@@ -45,6 +46,8 @@ import java.util.concurrent.ThreadFactory
  *   availability signal second, so a HAL that predates the report still gets what it always got.
  * - `execute` on a lease that died (`releaseOwnership` followed by a reclaim) re-acquires a REMOTE lease:
  *   HAL calling this copy means HAL chose it.
+ * - [handOver] (HAL switches to another copy and asks this one to let go first): detaches HAL and awaits the
+ *   host disposing the plugin, dropping the app's own LOCAL lease too.
  * - [release] (HAL unbound or died) and [close] (service destroyed): unregister the observer and release
  *   the REMOTE lease. The host disposes the plugin only if that was the last lease.
  *
@@ -251,6 +254,25 @@ class HostedPluginInstance(
     override fun release() {
         val old = synchronized(lock) { attachment.also { attachment = null } }
         old?.let { detach(it) }
+    }
+
+    /**
+     * HAL is switching to another copy. Detaches HAL's attachment and waits until the host disposed the
+     * plugin, which drops the app's own LOCAL lease too: two copies must never hold the device. Runs on a
+     * Binder thread. Best effort for the app's own use: its next router-driven local execute may reclaim
+     * the plugin while its catalog is still stale. A hand-over that times out reports false; the host
+     * keeps releasing in the background.
+     */
+    override fun handOver(timeoutMs: Long): Boolean {
+        val old = synchronized(lock) { attachment.also { attachment = null } }
+        old?.let { detach(it) }
+        val release = scope.async { access.releaseOwnershipAndAwait(pluginId) }
+        return try {
+            runBlocking { withTimeoutOrNull(timeoutMs) { release.await() } != null }
+        } catch (e: Exception) {
+            Log.w(TAG, "Hand-over of '$pluginId' failed: ${e.message}")
+            false
+        }
     }
 
     override fun close() {

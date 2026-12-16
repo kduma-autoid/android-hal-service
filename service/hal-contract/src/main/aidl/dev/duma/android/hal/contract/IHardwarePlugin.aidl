@@ -35,4 +35,11 @@ interface IHardwarePlugin {
     // inside HalPayload and the result comes back as HalResponse (streamed above 64 KiB), so neither
     // direction hits the ~1 MiB transaction buffer. Appended last: older bundles do not have it.
     HalResponse executePayload(String method, in HalPayload params);
+
+    // Contract version 3 (plan 5.4, 8): confirmed release. HAL calls it on the copy it is switching away from,
+    // BEFORE it initializes the next one, so two copies never hold the same device. Returns once the plugin is
+    // disposed (and, for a hosted plugin, the app's own local use is dropped too), or when `timeoutMs` ran out.
+    // Appended last: an older bundle answers 0 (unknown), and HAL falls back to unbinding it first.
+    /** 1 = released (the device is free), 2 = not released within `timeoutMs`, 0 = unknown (what an old binder answers). */
+    int releaseForHandover(long timeoutMs);
 }

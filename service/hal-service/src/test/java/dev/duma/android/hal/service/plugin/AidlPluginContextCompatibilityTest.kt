@@ -50,6 +50,7 @@ class AidlPluginContextCompatibilityTest {
         override fun getKeyboardFilterRulesJson() = "[]"
         override fun getMetadataJson(): String? = null
         override fun getContractVersion() = 0
+        override fun releaseForHandover(timeoutMs: Long): Int = 0
         override fun executePayload(method: String, params: dev.duma.android.hal.client.contract.HalPayload?): dev.duma.android.hal.client.contract.HalResponse =
             throw UnsupportedOperationException("contract 0 bundle has no executePayload")
     }

@@ -25,6 +25,9 @@ class TPlugin(
     private val initFailure: String? = null,
 ) : HalPlugin {
     override val version = 4
+    /** `execute("block")` waits for this latch (an execution that is still running while the plugin is handed over). */
+    val blockGate = java.util.concurrent.CountDownLatch(1)
+    @Volatile var blocked = false
     @Volatile var initCount = 0
     @Volatile var disposeCount = 0
     @Volatile var callback: HalPluginEventCallback? = null
@@ -46,7 +49,12 @@ class TPlugin(
     override fun dispose() { disposeCount++ }
     override fun setEventCallback(callback: HalPluginEventCallback?) { this.callback = callback }
     override fun onSettingChanged(key: String, value: Boolean) { settingChanges += key to value }
-    override suspend fun execute(method: String, params: String): CommandResult =
+    override suspend fun execute(method: String, params: String): CommandResult {
+        if (method == "block") { blocked = true; blockGate.await(30, java.util.concurrent.TimeUnit.SECONDS) }
+        return run(method, params)
+    }
+
+    private fun run(method: String, params: String): CommandResult =
         if (method == "big") CommandResult.Success("z".repeat(params.toInt())) else CommandResult.Success("""{"ran":"$method","id":"$pluginId"}""")
 }
 
@@ -58,6 +66,8 @@ object Fixture {
     val shared = (1..16).associate { "t.shared$it" to TPlugin("t.shared$it") }
     /** SHARED plugins whose `initialize` throws (a device that cannot be opened). */
     val failing = (1..3).associate { "t.failing$it" to TPlugin("t.failing$it", initFailure = "cannot open the device") }
+    /** SHARED plugins for the hand-over tests. */
+    val handover = (1..4).associate { "t.handover$it" to TPlugin("t.handover$it") }
     val private = TPlugin("t.private")
     val unsupported = TPlugin("t.unsupported", supported = false)
 
@@ -65,6 +75,7 @@ object Fixture {
         HalEmbeddedPlugins.host?.let { return it }
         HalEmbeddedPlugins.install(RuntimeEnvironment.getApplication()) {
             shared.values.forEach { p -> register(factory = { p }, exposure = PluginExposure.SHARED) }
+            handover.values.forEach { p -> register(factory = { p }, exposure = PluginExposure.SHARED) }
             failing.values.forEach { p -> register(factory = { p }, exposure = PluginExposure.SHARED) }
             register(factory = { private })
             register(factory = { unsupported }, exposure = PluginExposure.SHARED)

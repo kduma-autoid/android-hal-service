@@ -93,6 +93,7 @@ class PluginInitializationReportTest {
         override fun getKeyboardFilterRulesJson(): String? = null
         override fun getMetadataJson(): String? = null
         override fun getContractVersion() = PluginContract.CONTRACT_VERSION
+        override fun releaseForHandover(timeoutMs: Long): Int = HandoverCode.UNKNOWN
         override fun executePayload(method: String, params: dev.duma.android.hal.client.contract.HalPayload?) =
             throw UnsupportedOperationException()
     }

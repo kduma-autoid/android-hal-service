@@ -20,7 +20,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  */
 class AidlPluginAdapter(
     private val binder: IHardwarePlugin
-) : HalPlugin {
+) : HalPlugin, ConfirmedRelease {
 
     internal companion object {
         private const val TAG = "AidlPluginAdapter"
@@ -290,6 +290,27 @@ class AidlPluginAdapter(
             // The remote service is already gone.
         } catch (_: RuntimeException) {
             // Keep clear/dispose safe for old Binder implementations as well.
+        }
+    }
+
+    /**
+     * Contract 3+ providers confirm the release; an older one is not asked (it has no such transaction, and
+     * asking could only be misread), so the caller falls back to unbinding it first. A provider that is gone,
+     * or whose call fails, holds nothing any more.
+     */
+    override fun releaseForHandover(timeoutMs: Long): HandoverResult {
+        if (contractVersion < 3) return HandoverResult.UNSUPPORTED
+        return try {
+            when (binder.releaseForHandover(timeoutMs)) {
+                HandoverCode.RELEASED -> HandoverResult.RELEASED
+                HandoverCode.TIMED_OUT -> HandoverResult.TIMED_OUT
+                else -> HandoverResult.UNSUPPORTED
+            }
+        } catch (e: RemoteException) {
+            HandoverResult.GONE
+        } catch (e: RuntimeException) {
+            Log.w(TAG, "releaseForHandover() failed, treating the provider as gone: ${e.message}")
+            HandoverResult.GONE
         }
     }
 

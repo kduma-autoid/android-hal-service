@@ -97,6 +97,7 @@ class PluginRegistryInitFailoverTest {
         }
         override fun addRemoteObserver(pluginId: String, observer: RemoteObserver): AutoCloseable = AutoCloseable {}
         override fun setBooleanSetting(pluginId: String, key: String, value: Boolean) {}
+        override suspend fun releaseOwnershipAndAwait(pluginId: String) {}
     }
 
     /** Hands the context HAL gave to a bundle to the test, and lets it answer like an old (never reporting) one. */

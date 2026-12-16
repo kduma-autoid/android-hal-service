@@ -184,6 +184,7 @@ interface IHardwarePlugin {
     String getMetadataJson();       // dopisane (kontrakt v2); JSON PluginMetadata
     int getContractVersion();       // dopisane (kontrakt v2); PluginContract.CONTRACT_VERSION = 3
     HalResponse executePayload(String method, in HalPayload params);  // dopisane (kontrakt v3)
+    int releaseForHandover(long timeoutMs);  // dopisane (kontrakt v3): 1 = zwolnione, 2 = timeout providera, 0 = nieznane
 }
 ```
 
@@ -221,6 +222,10 @@ Opakowuje IHardwarePlugin (Binder) → HalPlugin:
 - `buildInfo` czyta `getMetadataJson()` (`PluginMetadata.build`); stary bundle (wynik `null`, wyjątek
   lub błędny JSON) → `null`. Odpowiedź jest cache'owana.
 - `contractVersion` czyta `getContractVersion()`; stary bundle → `0`, nigdy nie rzuca.
+- `releaseForHandover(timeoutMs)` implementuje `ConfirmedRelease` (`HandoverResult`: `RELEASED`, `TIMED_OUT`,
+  `GONE`, `UNSUPPORTED`). `RemoteException`, `DeadObjectException` i `RuntimeException` to `GONE` (proces
+  zniknął, więc nic nie trzyma urządzenia — traktowane jak „zwolnione”); kontrakt < 3 → `UNSUPPORTED` bez
+  wywołania. `dispose()` pozostaje „tylko odłącz callback” — prawdziwe zwolnienie to osobna transakcja.
 - `initialize()` podaje bundle'owi `IPluginContext`, którego `onInitialized` adapter przekazuje do
   `PluginContext` hosta, jeśli ten implementuje `InitializationObserver` (kontekst HAL tak robi; wyjątek
   obserwatora jest połykany). Publiczny `PluginContext` pozostaje bez zmian.
@@ -242,8 +247,34 @@ Zarządzanie instancją pluginu jest delegowane do `PluginInstanceProvider` (hal
 
 `PluginInstanceProvider`: `plugin` (tylko metadane), `open(events)` (przy tworzeniu wrappera),
 `initialize(remoteContext)` (hak wołany po `initialize(IPluginContext)` od HAL), `execute`,
-`onSettingChanged`, `release()` (HAL odpiął się, wrapper może zostać zbindowany ponownie) i `close()`
+`onSettingChanged`, `release()` (HAL odpiął się, wrapper może zostać zbindowany ponownie),
+`handOver(timeoutMs): Boolean` (kontrakt v3; domyślnie `true` = nie ma czego zwalniać) i `close()`
 (koniec wrappera).
+
+### Potwierdzone zwolnienie przy zmianie kopii (kontrakt v3)
+
+Zmiana implementacji nie może zainicjalizować następcy, dopóki poprzednia kopia nie oddała urządzenia
+(plan §5.4, §8). `dispose()` adaptera odłącza tylko callback, więc HAL woła na poprzedniej kopii
+`IHardwarePlugin.releaseForHandover(timeoutMs)` (poza wątkiem głównym i poza monitorem rejestru) i czeka na
+wynik. `PluginServiceWrapper.releaseForHandover` sprawdza wołającego (`callerPolicy`, jak każda transakcja),
+po czym woła `instance.handOver(timeoutMs)`; zwraca `1` (zwolnione), `2` (providerowi skończył się czas) albo —
+dla wrappera już zniszczonego — `1`.
+
+- **Standalone (`OwnedPluginInstance`)**: na wątku głównym odłącza callback, woła `plugin.dispose()` i czeka
+  (z timeoutem). Kolejne `initialize` inicjalizuje plugin ponownie (callback jest podpinany od nowa).
+  `close()` (Service `onDestroy`) nie woła `dispose()` drugi raz po hand-oferze. **`dispose()` pluginu serwowanego
+  przez wrapper musi być idempotentny, a plugin musi dać się zainicjalizować ponownie** (wbudowane już tak
+  działają: HAL inicjalizuje ponownie zarezerwowany built-in po `dispose`).
+- **Hostowany (`HostedPluginInstance`)**: odłącza dołączenie HAL i czeka na
+  `HostedPluginAccess.releaseOwnershipAndAwait(pluginId)` (implementuje `EmbeddedPluginHost`): zabija wszystkie
+  dzierżawy, także `LOCAL` własnego UI aplikacji (dwie kopie nigdy nie trzymają urządzenia), i wraca dopiero po
+  `dispose()` — po dopłynięciu wykonań w toku, maks. `DEFAULT_DISPOSE_TIMEOUT_MS` (5 s). Zwolnienie jest *best
+  effort* po stronie aplikacji: jej następny `execute` z routera lokalnego może odzyskać plugin, dopóki jej katalog
+  jest nieaktualny (nie wie jeszcze, że HAL przełączył kopię).
+- Timeout po stronie HAL (`PluginRegistry.handoverTimeoutMs`, 7 s) musi przekraczać drenaż hosta; provider dostaje
+  `timeout - 500 ms`.
+- Kontrakt < 3 (opublikowane 0.0.17) nie ma tej transakcji (odpowiada `0` = nieznane): HAL wtedy odpina taką
+  kopię (`unbindService`) **przed** inicjalizacją następcy. To tylko inicjuje zwolnienie, bez potwierdzenia.
 
 Tryb hostowany — cykl życia:
 1. `onBind` i **wszystkie** gettery metadanych (`getPluginId`, `getVersion`, `isSupported`,
@@ -362,7 +393,7 @@ Dopisane na końcu `IHardwarePlugin` (kolejność = kody transakcji, nie zmienia
   „brak metadanych" i „kontrakt 0".
 
 Wersje kontraktu: `1` — transakcje do `getKeyboardFilterRulesJson`; `2` — `getMetadataJson`,
-`getContractVersion`; `3` — `executePayload` i `IPluginContext.onInitialized` (wersja 3 jest jeszcze
+`getContractVersion`; `3` — `executePayload`, `IPluginContext.onInitialized` i `IHardwarePlugin.releaseForHandover` (wersja 3 jest jeszcze
 niewydana: jej nowe członki są dopisywane bez podnoszenia numeru; opublikowane paczki 0.0.17 zgłaszają `0`).
 Nowy bundle działa ze starym HAL (stary HAL woła
 `execute(String, String)`, które wrapper nadal implementuje), a stary bundle z nowym HAL (kontrakt < 3 →
