@@ -5,6 +5,7 @@ import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.EventBus
 import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.PluginContext
+import dev.duma.android.hal.contract.PluginNotice
 import dev.duma.android.hal.service.config.PluginSettingsConfig
 
 /**
@@ -72,6 +73,10 @@ class PluginContextImpl(
             ownerPlugin,
             initializeGeneration
         )
+    }
+
+    override fun setNotices(notices: List<PluginNotice>) {
+        registry.setPluginNotices(ownerPluginId, notices, ownerPlugin, initializeGeneration)
     }
 
     override suspend fun executeInterface(

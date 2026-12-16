@@ -16,6 +16,8 @@ data class PluginFact(
     val kind: PluginKind,
     /** The plugin declares keyboard filter rules. */
     val usesKeyboardFilter: Boolean = false,
+    /** Title of the worst WARNING or ERROR notice the plugin publishes; null when it has none. */
+    val alertNotice: String? = null,
 )
 
 data class InterfaceFact(

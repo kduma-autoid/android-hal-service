@@ -74,6 +74,7 @@ internal fun attentionTexts(context: Context, item: WidgetAttention): Pair<Strin
         val n = item.args[0].toInt()
         context.resources.getQuantityString(R.plurals.attention_plugins_title, n, n) to context.getString(R.string.attention_plugins_body)
     }
+    AttentionKind.PluginNotice -> context.getString(R.string.attention_plugin_notice_title, item.args[0]) to item.args[1]
     AttentionKind.LanReachable -> context.getString(R.string.attention_lan_title) to context.getString(R.string.attention_lan_body)
     AttentionKind.RequestsNotShown -> {
         val n = item.args[0].toIntOrNull() ?: 0

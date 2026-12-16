@@ -1,9 +1,9 @@
-package dev.duma.android.hal.plugins.newland.cem200
+package dev.duma.android.hal.plugins.newland.nls
 
-import dev.duma.android.hal.plugins.newland.cem200.NlsProtocol.Command
-import dev.duma.android.hal.plugins.newland.cem200.NlsProtocol.Key
-import dev.duma.android.hal.plugins.newland.cem200.NlsProtocol.QueryKind
-import dev.duma.android.hal.plugins.newland.cem200.NlsProtocol.Status
+import dev.duma.android.hal.plugins.newland.nls.NlsProtocol.Command
+import dev.duma.android.hal.plugins.newland.nls.NlsProtocol.Key
+import dev.duma.android.hal.plugins.newland.nls.NlsProtocol.QueryKind
+import dev.duma.android.hal.plugins.newland.nls.NlsProtocol.Status
 import org.junit.jupiter.api.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -26,6 +26,17 @@ class NlsProtocolTest {
             "~\u00010000#SCN^;\u0003",
             ascii(NlsProtocol.encode(Command.TagQuery(listOf("SCN"), QueryKind.RANGE)).single()),
         )
+    }
+
+    @Test
+    fun `stored values are queried with @ and replies to it are parsed`() {
+        // NS021 ND10217500948 over HID POS: after #AIDENA1, #AIDENA* answered 1 and @AIDENA* the flash value 0.
+        assertEquals(
+            listOf("~\u00010000@AIDENA*;SCNMOD*;\u0003"),
+            NlsProtocol.encode(Command.StoredQuery(listOf(Key.of("AIDENA"), Key.of("SCNMOD")))).map(::ascii),
+        )
+        val reply = NlsProtocol.parseBody(bytes("@AIDENA0\u0006;"))!!
+        assertEquals("0", reply[Key.of("AIDENA")]!!.value)
     }
 
     @Test

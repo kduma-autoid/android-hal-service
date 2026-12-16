@@ -48,4 +48,5 @@ android {
 dependencies {
     implementation(project(":service:hal-contract"))
     implementation(project(":plugins:newland:plugin-newland-scanner-cem200-lib"))
+    implementation(project(":plugins:newland:plugin-newland-scanner-ns021-lib"))
 }

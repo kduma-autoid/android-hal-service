@@ -8,7 +8,9 @@ import android.os.Looper
 import android.util.Log
 import dev.duma.android.hal.plugins.common.usbscanner.ScannerException
 import dev.duma.android.hal.plugins.common.usbscanner.UsbScannerLifecycle
-import dev.duma.android.hal.plugins.newland.cem200.NlsProtocol.Key
+import dev.duma.android.hal.plugins.newland.nls.NlsController
+import dev.duma.android.hal.plugins.newland.nls.NlsPrefsSnapshotStore
+import dev.duma.android.hal.plugins.newland.nls.NlsProtocol.Key
 
 /** The CEM200 as the plugin sees it: found, permitted, opened, prepared, read and handed back. */
 internal class Cem200Driver(context: Context, private val listener: Listener) {
@@ -23,8 +25,8 @@ internal class Cem200Driver(context: Context, private val listener: Listener) {
     private class Connection(
         override val device: UsbDevice,
         val link: Cem200Link,
-        val controller: Cem200Controller,
-        val info: Cem200Controller.DeviceInfo,
+        val controller: NlsController,
+        val info: NlsController.DeviceInfo,
     ) :
         UsbScannerLifecycle.Connection
 
@@ -35,22 +37,21 @@ internal class Cem200Driver(context: Context, private val listener: Listener) {
 
     @Volatile private var stateValue = State.DISCONNECTED
     /** The controller [UsbScannerLifecycle.Connector.connect] is preparing. */
-    @Volatile private var connecting: Cem200Controller? = null
+    @Volatile private var connecting: NlsController? = null
     val state: State get() = stateValue
 
     /** Keep the scanner's own beep off: the device beeps instead. Takes effect on the next connection. */
     @Volatile var muteScannerBeep = true
 
-    val deviceInfo: Cem200Controller.DeviceInfo? get() = lifecycle.connection?.info
+    val deviceInfo: NlsController.DeviceInfo? get() = lifecycle.connection?.info
 
     private val lifecycle: UsbScannerLifecycle<Connection> = UsbScannerLifecycle(
         app, TAG, Cem200UsbLink::isScanner,
         object : UsbScannerLifecycle.Connector<Connection> {
             override suspend fun connect(device: UsbDevice): Connection {
-                var controller: Cem200Controller? = null
+                var controller: NlsController? = null
                 val link = Cem200UsbLink.open(usb, device, onMessage = { controller?.onMessage(it) }, onFramingError = { error("hid_framing", it) })
-                val store = Store("${device.vendorId}:${device.productId}:${device.serialNumberOrNull()}")
-                controller = Cem200Controller(link, store, controllerEvents)
+                controller = NlsController(link, Cem200Profile(link), NlsPrefsSnapshotStore(prefs, device), controllerEvents)
                 connecting = controller
                 return try {
                     Connection(device, link, controller, controller.initialize(muteScannerBeep))
@@ -88,7 +89,7 @@ internal class Cem200Driver(context: Context, private val listener: Listener) {
         },
     )
 
-    private val controllerEvents: Cem200Controller.Events = object : Cem200Controller.Events {
+    private val controllerEvents: NlsController.Events = object : NlsController.Events {
         override fun onBarcode(raw: ByteArray) {
             val terminator = lifecycle.connection?.controller?.terminator ?: byteArrayOf()
             main.post { listener.onBarcode(raw, terminator) }
@@ -113,7 +114,7 @@ internal class Cem200Driver(context: Context, private val listener: Listener) {
         try {
             controller.start(single)
         } catch (e: Throwable) {
-            if (controller.session == Cem200Controller.Session.NONE) publish(State.IDLE)
+            if (controller.session == NlsController.Session.NONE) publish(State.IDLE)
             throw e
         }
     }
@@ -128,18 +129,18 @@ internal class Cem200Driver(context: Context, private val listener: Listener) {
 
     suspend fun write(values: Map<Key, Int>) {
         val controller = requireController()
-        if (controller.session != Cem200Controller.Session.NONE) throw ScannerException("invalid_state", "Settings may only be changed while the scanner is idle")
+        if (controller.session != NlsController.Session.NONE) throw ScannerException("invalid_state", "Settings may only be changed while the scanner is idle")
         controller.write(values)
     }
 
     suspend fun beep(error: Boolean) = requireController().beep(error)
 
-    /** See [Cem200Controller.writtenValue]. */
+    /** See [NlsController.writtenValue]. */
     fun writtenValue(key: Key): Int? = lifecycle.connection?.controller?.writtenValue(key)
 
-    suspend fun productInfo(): Cem200Controller.DeviceInfo = requireController().productInfo()
+    suspend fun productInfo(): NlsController.DeviceInfo = requireController().productInfo()
 
-    private fun requireController(): Cem200Controller = lifecycle.connection?.controller
+    private fun requireController(): NlsController = lifecycle.connection?.controller
         ?: throw ScannerException("not_connected", "The scanner is not connected")
 
     private fun publish(state: State) {
@@ -150,24 +151,6 @@ internal class Cem200Driver(context: Context, private val listener: Listener) {
     }
 
     private fun error(code: String, message: String) = main.post { listener.onError(code, message) }
-
-    private fun UsbDevice.serialNumberOrNull(): String? = runCatching { serialNumber }.getOrNull()
-
-    /** One scanner's values from before HAL's changes, in SharedPreferences. */
-    private inner class Store(private val id: String) : Cem200Controller.SnapshotStore {
-        override fun load(): Map<String, Int> = prefs.getString(id, null).orEmpty().split(',').mapNotNull {
-            val (key, value) = it.split('=').takeIf { parts -> parts.size == 2 } ?: return@mapNotNull null
-            value.toIntOrNull()?.let { int -> key to int }
-        }.toMap()
-
-        override fun save(values: Map<String, Int>) {
-            prefs.edit().putString(id, values.entries.joinToString(",") { "${it.key}=${it.value}" }).commit()
-        }
-
-        override fun clear() {
-            prefs.edit().remove(id).commit()
-        }
-    }
 
     companion object {
         private const val TAG = "CEM200"

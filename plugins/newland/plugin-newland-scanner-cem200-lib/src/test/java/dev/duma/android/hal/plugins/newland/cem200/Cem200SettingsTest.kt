@@ -1,7 +1,9 @@
 package dev.duma.android.hal.plugins.newland.cem200
 
-import dev.duma.android.hal.plugins.newland.cem200.NlsProtocol.Command
-import dev.duma.android.hal.plugins.newland.cem200.NlsProtocol.Key
+import dev.duma.android.hal.plugins.newland.nls.NlsControl
+import dev.duma.android.hal.plugins.newland.nls.NlsProtocol
+import dev.duma.android.hal.plugins.newland.nls.NlsProtocol.Command
+import dev.duma.android.hal.plugins.newland.nls.NlsProtocol.Key
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -28,9 +30,9 @@ class Cem200SettingsTest {
     @Test
     fun `every writable setting exists on the scanner and every allowed value is in its range`() {
         // SCNTRG starts or ends a scan: a command, not a stored setting, so the scanner lists no value or range for it.
-        for (key in Cem200Settings.writableKeys - Cem200Settings.Control.TRIGGER) {
+        for (key in Cem200Settings.writableKeys - NlsControl.TRIGGER) {
             val (_, range) = dump.getValue(key.toString())
-            for (value in listOf(0, 1, 2, 3, 4, 15, 1_000, Cem200Settings.Control.MAX_TIMEOUT, Cem200Settings.Control.MAX_TIMEOUT + 1)) {
+            for (value in listOf(0, 1, 2, 3, 4, 15, 1_000, NlsControl.MAX_TIMEOUT, NlsControl.MAX_TIMEOUT + 1)) {
                 val allowed = runCatching { Cem200Settings.validateWrites(mapOf(key to value)) }.isSuccess
                 if (allowed) assertTrue(rangeAllows(range, value), "$key=$value outside $range")
             }

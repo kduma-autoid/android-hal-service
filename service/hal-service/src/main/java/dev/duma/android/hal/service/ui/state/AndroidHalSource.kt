@@ -7,6 +7,7 @@ import android.os.Build
 import android.provider.Settings
 import androidx.core.content.ContextCompat
 import dev.duma.android.hal.contract.KeyboardFilter
+import dev.duma.android.hal.contract.PluginNotice
 import dev.duma.android.hal.service.auth.TokenDatabase
 import dev.duma.android.hal.contract.isInterfaceDefinerOnly
 import dev.duma.android.hal.service.service.HalService
@@ -62,6 +63,9 @@ class AndroidHalSource(private val context: Context) : HalSource {
             PluginFact(
                 d.pluginId, d.name, kind,
                 usesKeyboardFilter = registry?.keyboardFilterRulesOf(d.pluginId)?.isNotEmpty() == true,
+                alertNotice = registry?.noticesOf(d.pluginId).orEmpty()
+                    .filter { it.level != PluginNotice.Level.INFO }
+                    .maxByOrNull { it.level.ordinal }?.title,
             )
         }
 

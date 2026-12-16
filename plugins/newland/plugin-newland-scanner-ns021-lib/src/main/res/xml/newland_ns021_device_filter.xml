@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Newland NS021 handheld (Sunmi VID 324F): USB keyboard (0041) and HID POS (0043). -->
+<resources>
+    <usb-device vendor-id="12879" product-id="65" />
+    <usb-device vendor-id="12879" product-id="67" />
+</resources>

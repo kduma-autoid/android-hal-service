@@ -22,4 +22,6 @@ interface IHardwarePlugin {
     void onSettingChanged(String key, boolean value);
     // Appended last to keep the transaction codes above stable for older bundles and hosts.
     String getKeyboardFilterRulesJson();
+    // Appended last, as above. JSON array of SetupCode; an older bundle has none.
+    String getSetupCodesJson();
 }

@@ -1,32 +1,76 @@
-package dev.duma.android.hal.plugins.newland.cem200.driver
+package dev.duma.android.hal.plugins.newland.nls
 
 import dev.duma.android.hal.plugins.common.usbscanner.ScannerException
-import dev.duma.android.hal.plugins.newland.cem200.Cem200Settings
-import dev.duma.android.hal.plugins.newland.cem200.Cem200Settings.Control
-import dev.duma.android.hal.plugins.newland.cem200.NlsProtocol
-import dev.duma.android.hal.plugins.newland.cem200.NlsProtocol.Command
-import dev.duma.android.hal.plugins.newland.cem200.NlsProtocol.Key
-import dev.duma.android.hal.plugins.newland.cem200.NlsReplyAssembler
+import dev.duma.android.hal.plugins.newland.nls.NlsControl as Control
+import dev.duma.android.hal.plugins.newland.nls.NlsProtocol.Command
+import dev.duma.android.hal.plugins.newland.nls.NlsProtocol.Key
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * One open CEM200: its command channel, scan sessions and what HAL changed on it.
+ * One open Newland scanner: its command channel, scan sessions and what HAL changed on it. What differs between models
+ * (how the channel opens and closes, the model it expects, what it may write) is its [Profile].
  *
  * Everything HAL writes is temporary (`#`) and handed back on [release]: the value before HAL's first write of a key is
- * kept in [SnapshotStore] before writing it. A scanner found with feature FE still 1 was left by a session that did not
- * hand it back (HAL was killed); its stored values are used then, or the factory ones if there are none. Unplugging the
- * scanner resets FE and every `#` write by itself.
+ * kept in [SnapshotStore] before writing it. A scanner the profile reports as left by a session that did not hand it back
+ * (HAL was killed) gets its stored values, or the factory ones if there are none. Unplugging the scanner drops every
+ * `#` write by itself.
  */
-internal class Cem200Controller(
-    private val link: Cem200Link,
+class NlsController(
+    private val link: NlsLink,
+    private val profile: Profile,
     private val store: SnapshotStore,
     private val events: Events,
     private val commandTimeoutMs: Long = COMMAND_TIMEOUT_MS,
 ) {
+    /** What one model does differently. */
+    interface Profile {
+        /** The model's whitelist; every write goes through it. */
+        val settings: NlsSettings
+
+        /**
+         * Opens the command channel. True if an earlier session left HAL's values on the scanner (HAL was killed before
+         * handing it back); [store] holds that session's snapshot, if it saved one.
+         */
+        suspend fun openChannel(store: SnapshotStore): Boolean
+
+        /** After HAL's values were handed back: let the scanner work on its own again. Errors are ignored. */
+        suspend fun closeChannel() {}
+
+        /** Throws `unexpected_model` unless [info] is this model. */
+        fun checkModel(info: DeviceInfo)
+
+        /**
+         * True if the scanner answers `@KEY*` with its flash value: a key's value from before HAL is then read from there,
+         * which a session HAL did not hand back cannot have changed. Otherwise the current value, or the factory one
+         * after such a session.
+         */
+        val readsFlash: Boolean get() = false
+
+        /**
+         * Written when the scanner is opened, after the terminator was read. Default (CEM200): AIM ids on, level mode
+         * (reads only when HAL triggers), no session time limit, and the scanner's beep off if [muteBeep].
+         */
+        fun setup(muteBeep: Boolean): Map<Key, Int> = linkedMapOf(
+            Control.AIM_ID to 1, Control.SCAN_MODE to Control.MODE_LEVEL, Control.SESSION_TIMEOUT to Control.NO_TIMEOUT,
+        ).apply { if (muteBeep) put(Control.GOOD_READ_BEEP, 0) }
+
+        /** Written before `SCNTRG1` starts a single read; serial triggers work in level mode only. */
+        fun singleRead(): Map<Key, Int> = mapOf(Control.SCAN_MODE to Control.MODE_LEVEL)
+
+        /**
+         * Written to read successively. Default: continuous mode, not the factory Sense mode: Sense does not notice codes
+         * on a screen (a rolling QR code was not read at all). The reread timeout keeps a code in view from being
+         * reported again.
+         */
+        fun continuousRead(): Map<Key, Int> = linkedMapOf(Control.REREAD_TIMEOUT to 1, Control.SCAN_MODE to Control.MODE_CONTINUOUS)
+
+        /** Written to end successive reads; [original] is a key's value from before HAL, if HAL changed it. */
+        fun endContinuous(original: (Key) -> Int?): Map<Key, Int> = mapOf(Control.SCAN_MODE to Control.MODE_LEVEL)
+    }
+
     interface Events {
         fun onBarcode(raw: ByteArray)
 
@@ -60,6 +104,9 @@ internal class Cem200Controller(
     @Volatile var session = Session.NONE
         private set
 
+    /** [key]'s value from before HAL first changed it, if HAL did. */
+    fun originalValue(key: Key): Int? = synchronized(snapshot) { snapshot[key.toString()] }
+
     /** The value HAL last wrote to [key] since connecting, if any. */
     fun writtenValue(key: Key): Int? = written[key.toString()]
 
@@ -82,15 +129,9 @@ internal class Cem200Controller(
         }
     }
 
-    /**
-     * Opens the command channel and prepares the scanner: AIM ids on, level mode (reads only when HAL triggers), no
-     * session time limit, and the scanner's own beep off if [muteBeep].
-     */
+    /** Opens the command channel and prepares the scanner as its [Profile.setup] says. */
     suspend fun initialize(muteBeep: Boolean): DeviceInfo {
-        dirty = link.readFeature() == 1
-        link.writeFeature(1)
-        delay(FEATURE_SETTLE_MS)
-        if (link.readFeature() != 1) throw ScannerException("feature_failed", "The scanner did not open its command channel")
+        dirty = profile.openChannel(store)
         replies.reset()
         written.clear()
         synchronized(snapshot) {
@@ -98,15 +139,13 @@ internal class Cem200Controller(
             if (dirty) snapshot.putAll(store.load()) else store.clear()
         }
         val info = parseInfo(command(Command.ProductInfo).entries.single().value)
-        if (!info.model.startsWith("NLS-CEM200")) throw ScannerException("unexpected_model", "Expected NLS-CEM200, got ${info.model}")
-        // The session that left FE 1 may also have left client options: put back what it had stored first.
+        profile.checkModel(info)
+        // The session that left the scanner dirty may also have left client options: put back what it had stored first.
         val leftOver = synchronized(snapshot) { snapshot.mapKeys { Key.of(it.key) } }
-        if (dirty && leftOver.isNotEmpty()) command(Command.Write(Cem200Settings.validateWrites(leftOver)))
+        if (dirty && leftOver.isNotEmpty()) command(Command.Write(profile.settings.validateWrites(leftOver)))
         val tsu = read(listOf(Key.of("TSUENA"), Key.of("TSUSET")))
         suffix = if (tsu["TSUENA"] == "1") hexBytes(tsu["TSUSET"].orEmpty()) else byteArrayOf()
-        val setup = linkedMapOf(Control.AIM_ID to 1, Control.SCAN_MODE to Control.MODE_LEVEL, Control.SESSION_TIMEOUT to Control.NO_TIMEOUT)
-        if (muteBeep) setup[Control.GOOD_READ_BEEP] = 0
-        write(setup)
+        write(profile.setup(muteBeep))
         // A scanner fresh from power-up ignores its first SCNTRG1 (no read until SCNTRG0 and SCNTRG1 again).
         write(mapOf(Control.TRIGGER to 0))
         session = Session.NONE
@@ -127,10 +166,14 @@ internal class Cem200Controller(
 
     /** Writes [values] (temporary), keeping each key's value from before HAL's first change. */
     suspend fun write(values: Map<Key, Int>) {
-        val checked = Cem200Settings.validateWrites(values)
+        val checked = profile.settings.validateWrites(values)
         val remember = checked.keys.filter { it != Control.TRIGGER && synchronized(snapshot) { it.toString() !in snapshot } }
         if (remember.isNotEmpty()) {
-            val originals = if (dirty) factory(remember) else read(remember)
+            val originals = when {
+                profile.readsFlash -> stored(remember)
+                dirty -> factory(remember)
+                else -> read(remember)
+            }
             val saved = synchronized(snapshot) {
                 for (key in remember) originals[key.toString()]?.toIntOrNull()?.let { snapshot[key.toString()] = it }
                 snapshot.toMap()
@@ -145,16 +188,18 @@ internal class Cem200Controller(
         for ((key, value) in checked) written[key.toString()] = value
     }
 
-    private suspend fun factory(keys: List<Key>): Map<String, String> {
-        val reply = command(Command.Query(keys, NlsProtocol.QueryKind.FACTORY))
-        return keys.mapNotNull { key -> reply[key]?.takeIf { it.status == NlsProtocol.Status.ACK }?.let { key.toString() to it.value } }.toMap()
-    }
+    private suspend fun factory(keys: List<Key>): Map<String, String> = answers(keys, command(Command.Query(keys, NlsProtocol.QueryKind.FACTORY)))
+
+    private suspend fun stored(keys: List<Key>): Map<String, String> = answers(keys, command(Command.StoredQuery(keys)))
+
+    private fun answers(keys: List<Key>, reply: NlsProtocol.Reply): Map<String, String> =
+        keys.mapNotNull { key -> reply[key]?.takeIf { it.status == NlsProtocol.Status.ACK }?.let { key.toString() to it.value } }.toMap()
 
     /** One read until a code is decoded or [stop]; or successive codes until [stop] if not [single]. */
     suspend fun start(single: Boolean) {
         if (session != Session.NONE) throw ScannerException("busy", "The scanner is already reading")
         if (single) {
-            write(mapOf(Control.SCAN_MODE to Control.MODE_LEVEL))
+            write(profile.singleRead())
             session = Session.SINGLE
             try {
                 write(mapOf(Control.TRIGGER to 1))
@@ -163,9 +208,7 @@ internal class Cem200Controller(
                 throw e
             }
         } else {
-            // Continuous mode, not the factory Sense mode: Sense does not notice codes on a screen (a rolling QR code
-            // was not read at all). The reread timeout keeps a code in view from being reported again.
-            write(mapOf(Control.REREAD_TIMEOUT to 1, Control.SCAN_MODE to Control.MODE_CONTINUOUS))
+            write(profile.continuousRead())
             session = Session.CONTINUOUS
         }
     }
@@ -175,7 +218,7 @@ internal class Cem200Controller(
         when (session) {
             Session.NONE -> return
             Session.SINGLE -> write(mapOf(Control.TRIGGER to 0))
-            Session.CONTINUOUS -> write(mapOf(Control.SCAN_MODE to Control.MODE_LEVEL))
+            Session.CONTINUOUS -> write(profile.endContinuous(::originalValue))
         }
         session = Session.NONE
     }
@@ -188,7 +231,7 @@ internal class Cem200Controller(
 
     suspend fun productInfo(): DeviceInfo = parseInfo(command(Command.ProductInfo).entries.single().value)
 
-    /** Hands the scanner back: HAL's values restored, then feature FE 0 so it types as a keyboard again. Never throws. */
+    /** Hands the scanner back: HAL's values restored, then the profile closes its channel. Never throws. */
     suspend fun release() {
         runCatching {
             if (session == Session.SINGLE) command(Command.Write(mapOf(Control.TRIGGER to 0)))
@@ -199,7 +242,7 @@ internal class Cem200Controller(
                 if (reply.ok) store.clear()
             } else store.clear()
         }
-        runCatching { link.writeFeature(0) }
+        runCatching { profile.closeChannel() }
         link.close()
     }
 
@@ -233,7 +276,6 @@ internal class Cem200Controller(
 
     companion object {
         const val COMMAND_TIMEOUT_MS = 1_500L
-        private const val FEATURE_SETTLE_MS = 50L
 
         fun parseInfo(text: String): DeviceInfo {
             fun field(name: String) = text.lineSequence().firstOrNull { it.startsWith("$name:") }?.substringAfter(':')?.trim().orEmpty()

@@ -15,9 +15,20 @@ interface HalPlugin {
     fun getSettings(): List<PluginSetting> = emptyList()          // ustawienia użytkownika
     fun onSettingChanged(key: String, value: Boolean) {}
     fun getKeyboardFilterRules(): List<KeyboardFilterRule> = emptyList()  // patrz keyboard-filter.md
+    fun getSetupCodes(): List<SetupCode> = emptyList()            // kody konfiguracyjne sprzętu
 }
 
 data class PluginSetting(val key: String, val title: String, val description: String = "", val default: Boolean)
+
+data class PluginNotice(
+    val id: String, val level: Level /* INFO, WARNING, ERROR */, val title: String,
+    val description: String = "", val setupCodes: List<String> = emptyList(),  // id kodów, które to naprawiają
+)
+
+data class SetupCode(
+    val id: String, val title: String, val description: String = "", val content: String,
+    val format: Format = Format.CODE128 /* albo QR_CODE */, val readerInit: Boolean = false, val group: String? = null,
+)
 
 interface HalPluginEventCallback {
     fun onEvent(eventName: String, jsonData: String)
@@ -34,6 +45,27 @@ pokazuje je w sekcji „Settings” ekranu szczegółów pluginu i zapisuje w Sh
 czyta wartość przez `PluginContext.getBooleanSetting(key, default)` (np. w `initialize`), a o zmianie
 dowiaduje się z `onSettingChanged`. Na razie tylko wartości boolean. Działa też dla pluginów AIDL
 (`getSettingsJson` / `onSettingChanged` / `IPluginContext.getSetting`).
+
+**Komunikaty pluginu (`PluginNotice`):** plugin mówi użytkownikowi, że coś z jego sprzętem trzeba
+poprawić — np. skaner podłączony w trybie klawiatury USB, z którego HAL korzysta tylko częściowo. Plugin
+wysyła *aktualny* komplet przez `PluginContext.setNotices(list)` za każdym razem, gdy się zmieni (także z
+`initialize`); pusta lista czyści. hal-service pokazuje je na górze ekranu szczegółów pluginu (wg
+poziomu), liczy WARNING/ERROR przy wierszu na liście pluginów i dodaje wiersz „Needs attention” na
+Overview (i w widżecie). `setupCodes` wskazuje kody z `getSetupCodes()`, które problem usuwają — przy
+komunikacie jest przycisk otwierający kod (id bez pokrycia w `getSetupCodes()` są pomijane). Komunikaty
+nie są częścią API: klienci WS/AIDL ich nie widzą, nie ma eventu. Przyjmowane tylko od kontekstu bieżącej
+instancji i bieżącego `initialize` (jak `setPluginAvailable`); znikają przy ponownym `initialize`,
+wyparciu, rozłączeniu i `disconnectAll`. Dostępność pluginu nie ma znaczenia — niedostępny plugin też
+może wyjaśniać, czemu.
+
+**Kody konfiguracyjne (`SetupCode`):** kody kreskowe, które użytkownik pokazuje skanerowi pluginu, żeby
+zmienić jego konfigurację (np. interfejs USB). `getSetupCodes()` — stała lista per instancja; hal-service
+czyta ją przy otwarciu szczegółów (poza wątkiem UI, raz na instancję; błąd = brak kodów) i pokazuje w
+zakładce „Setup codes” pogrupowaną wg `group`. Wybrany kod jest wyświetlany na pełnym ekranie: czarne
+kreski na białym, całkowita liczba pikseli na moduł, strefy ciszy ≥ 10 modułów, ekran nie gaśnie i ma
+pełną jasność. `CODE128` jest rysowany w zestawie B (drukowalne ASCII 32–126); `readerInit = true` daje
+FNC3 na początku (Reader Initialisation) — skanery Newland wykonują kod konfiguracyjny tylko z nim. Kod
+spoza zestawu B i `QR_CODE` (hal-service nie ma generatora QR) są pokazywane tylko jako tekst.
 
 ## PluginDescriptor — deklaracja metod i eventów
 
@@ -105,6 +137,7 @@ interface PluginContext {
     fun onEvent(pattern: String, callback: (eventName: String, jsonData: String) -> Unit)
     val applicationContext: android.content.Context
     fun getBooleanSetting(key: String, default: Boolean): Boolean   // wartość z HalPlugin.getSettings()
+    fun setNotices(notices: List<PluginNotice>) {}                    // aktualne komunikaty; pusta lista czyści
 }
 ```
 
@@ -128,7 +161,7 @@ PluginContextImpl ma ownerPluginId — EventBus filtruje.
 
 ### Ograniczenia
 - Out-of-process (AIDL) pluginy dostają `RemotePluginContext`: `execute`, capabilities,
-  `setPluginAvailable` i `getBooleanSetting` idą przez `IPluginContext`; `emitEvent` / `onEvent` są no-op
+  `setPluginAvailable`, `getBooleanSetting` i `setNotices` idą przez `IPluginContext`; `emitEvent` / `onEvent` są no-op
   (eventy pluginu idą przez `IPluginEventCallback`)
 
 ## Eventy interfejsu — flow
@@ -172,6 +205,7 @@ interface IHardwarePlugin {
     String getSettingsJson();       // JSON List<PluginSetting>; starszy bundle → null = brak ustawień
     void onSettingChanged(String key, boolean value);
     String getKeyboardFilterRulesJson();  // dopisane na końcu; JSON List<KeyboardFilterRule>
+    String getSetupCodesJson();     // dopisane na końcu; JSON List<SetupCode>
 }
 ```
 
@@ -184,6 +218,7 @@ interface IPluginContext {
     // dopisane później; na starszym hal-service: no-op / null
     void setPluginAvailable(boolean available);
     String getSetting(String key);  // "true"/"false" albo null, gdy użytkownik nie zmieniał → default
+    void setNoticesJson(String json);  // dopisane na końcu; JSON List<PluginNotice>, zastępuje poprzednie
 }
 ```
 
@@ -204,6 +239,11 @@ Opakowuje IHardwarePlugin (Binder) → HalPlugin:
 - getSettings() / onSettingChanged() — przez `getSettingsJson` / `onSettingChanged` (starszy bundle → brak ustawień)
 - getKeyboardFilterRules() parsuje getKeyboardFilterRulesJson(); stary bundle bez tej
   transakcji, `null` lub błędny JSON → pusta lista (rejestracja nie jest przerywana)
+- getSetupCodes() parsuje getSetupCodesJson(); stary bundle (bez tej transakcji: `null`) lub błąd →
+  brak kodów. `setNoticesJson` z bundla trafia do `PluginContext.setNotices` hosta (wątek Bindera).
+- Mieszane wersje: stary bundle na nowym hal-service — brak kodów i komunikatów; nowy bundle na starym
+  hal-service — `setNotices` jest ignorowane (pusta odpowiedź / wyjątek łapany w `RemotePluginContext`),
+  `getSetupCodesJson` nikt nie woła.
 
 ## PluginServiceWrapper
 

@@ -48,6 +48,13 @@ interface PluginContext {
      */
     fun getBooleanSetting(key: String, default: Boolean): Boolean = default
 
+    /**
+     * Replaces the owning plugin's [PluginNotice]s, which hal-service shows to the user; an empty list clears them. Call
+     * whenever they change, e.g. when a scanner is plugged in a mode HAL can only partly use. A host too old to show
+     * notices ignores this.
+     */
+    fun setNotices(notices: List<PluginNotice>) {}
+
     /** Plugin ids currently providing [interfaceId], preferred first. Empty when unsupported. */
     fun getInterfaceProviders(interfaceId: String): List<String> = emptyList()
 }

@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.RemoteException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.json.Json
 
 /**
  * PluginContext implementation for out-of-process plugins.
@@ -57,6 +58,15 @@ class RemotePluginContext(
         binder.getSetting(key)?.toBooleanStrictOrNull() ?: default
     } catch (e: Exception) {
         default
+    }
+
+    override fun setNotices(notices: List<PluginNotice>) {
+        try {
+            // Appended to the AIDL interface: a host built before notices rejects or ignores it.
+            binder.setNoticesJson(Json.encodeToString(notices))
+        } catch (e: Exception) {
+            // hal-service gone or too old to show notices.
+        }
     }
 
     override fun emitEvent(eventName: String, jsonData: String) {

@@ -48,6 +48,7 @@ class AidlPluginContextCompatibilityTest {
         override fun getSettingsJson() = "[]"
         override fun onSettingChanged(key: String, value: Boolean) = Unit
         override fun getKeyboardFilterRulesJson() = "[]"
+        override fun getSetupCodesJson() = "[]"
     }
 
     @Test
@@ -165,6 +166,7 @@ class AidlPluginContextCompatibilityTest {
             override fun hasCapability(capability: String) = throw RemoteException("dead")
             override fun setPluginAvailable(available: Boolean): Unit = throw RemoteException("dead")
             override fun getSetting(key: String): String? = throw RemoteException("dead")
+            override fun setNoticesJson(json: String?): Unit = throw RemoteException("dead")
         }
         val remote = RemotePluginContext(deadHost, ApplicationProvider.getApplicationContext())
         remote.setPluginAvailable(true)

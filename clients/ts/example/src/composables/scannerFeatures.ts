@@ -3,7 +3,7 @@ import { allEvents, allMethods } from '@kduma-autoid/hal-client-common';
 
 /**
  * What a `barcodeScanner` provider offers beyond the interface, read from its descriptor rather than from its id, so the
- * demo works with every USB scanner plugin (SS2222, Newland CEM200, …) that has these methods and events.
+ * demo works with every USB scanner plugin (SS2222, Newland CEM200 and NS021, …) that has these methods and events.
  */
 export interface ScannerFeatures {
   /** `pluginId.stateChanged@pluginId` if the scanner publishes its state, else null. */

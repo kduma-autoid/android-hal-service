@@ -23,6 +23,16 @@
             <meta-data android:name="plugin.label" android:value="Newland CEM200 USB Scanner" />
         </service>
 
+        <service
+            android:name=".NewlandNs021ScannerService"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="dev.duma.android.hal.HARDWARE_PLUGIN" />
+            </intent-filter>
+            <meta-data android:name="plugin.id" android:value="newland.scanner.ns021" />
+            <meta-data android:name="plugin.label" android:value="Newland NS021 USB Scanner" />
+        </service>
+
     </application>
 
 </manifest>

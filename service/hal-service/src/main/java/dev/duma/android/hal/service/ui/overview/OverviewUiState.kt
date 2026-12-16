@@ -7,7 +7,7 @@ import dev.duma.android.hal.service.ui.state.Severity
 /** Service state as the Overview shows it. [StoppedUnexpectedly] is [dev.duma.android.hal.service.ui.state.ServiceState.Stopped] with a non-user [LastStopUi]. */
 enum class OverviewService { Running, Stopped, Starting, Failed, StoppedUnexpectedly }
 
-enum class AttentionKind { NotificationsOff, OverlayOff, KeyboardFilterOff, InterfaceProviderOff, InterfaceWanted, PluginProblems, LanReachable, RequestsNotShown }
+enum class AttentionKind { NotificationsOff, OverlayOff, KeyboardFilterOff, InterfaceProviderOff, InterfaceWanted, PluginProblems, PluginNotice, LanReachable, RequestsNotShown }
 
 /**
  * One "Needs attention" row; a chevron-only link to [target]. Texts are chosen by the screen from
@@ -15,7 +15,8 @@ enum class AttentionKind { NotificationsOff, OverlayOff, KeyboardFilterOff, Inte
  *
  * Args: KeyboardFilterOff = first plugin name; InterfaceProviderOff = interface name, the switched-off provider's
  * name, interface id; InterfaceWanted = interface name, name of a token that may use it, interface id;
- * PluginProblems = the count; RequestsNotShown = the count.
+ * PluginProblems = the count; PluginNotice = plugin name, title of its worst notice, plugin id; RequestsNotShown = the
+ * count.
  */
 data class AttentionItem(
     val kind: AttentionKind,

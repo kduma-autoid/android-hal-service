@@ -272,6 +272,7 @@ class HalService : Service() {
         tryRegisterPlugin("dev.duma.android.hal.plugins.msr605x.Msr605xPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.dymo.m10.DymoM10Plugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.newland.cem200.NewlandCem200ScannerPlugin")
+        tryRegisterPlugin("dev.duma.android.hal.plugins.newland.ns021.NewlandNs021ScannerPlugin")
         // Camera barcode scanners usable on any device with a camera.
         tryRegisterPlugin("dev.duma.android.hal.plugins.mlkit.scanner.camera.MlKitCameraScannerPlugin")
         tryRegisterPlugin("dev.duma.android.hal.plugins.zxingcpp.scanner.camera.ZxingCppCameraScannerPlugin")

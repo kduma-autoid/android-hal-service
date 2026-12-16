@@ -215,4 +215,20 @@
     <string name="hw_collapse">Collapse</string>
     <string name="hw_if_group_available">Available · %1$d</string>
     <string name="hw_if_group_unavailable">Unavailable on this device · %1$d</string>
+    <!-- Plugin notices and setup codes -->
+    <string name="hw_tab_setup_codes">Setup codes %1$d</string>
+    <plurals name="hw_notice_warnings">
+        <item quantity="one">%d warning</item>
+        <item quantity="other">%d warnings</item>
+    </plurals>
+    <plurals name="hw_notice_errors">
+        <item quantity="one">%d error</item>
+        <item quantity="other">%d errors</item>
+    </plurals>
+    <string name="hw_notice_show_code">Show code: %1$s</string>
+    <string name="hw_setup_intro">Show a code to the device\'s scanner to change its configuration. Tap a code to show it full screen.</string>
+    <string name="hw_setup_show">Show full screen</string>
+    <string name="hw_setup_close">Close</string>
+    <string name="hw_setup_fnc3">FNC3 + %1$s</string>
+    <string name="hw_setup_cannot_draw">This code cannot be drawn here. Its content is shown below.</string>
 </resources>

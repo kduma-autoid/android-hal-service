@@ -33,6 +33,7 @@ android {
 
 dependencies {
     implementation(project(":service:hal-contract"))
+    implementation(project(":plugins:newland:newland-nls-lib"))
     implementation(project(":plugins:common:usb-scanner-lib"))
     implementation(project(":plugins:common:scan-feedback-lib"))
     implementation(libs.androidx.core.ktx)

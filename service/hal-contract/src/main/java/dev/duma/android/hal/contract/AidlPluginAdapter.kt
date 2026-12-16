@@ -5,6 +5,8 @@ import android.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
+import kotlinx.serialization.KSerializer
+import kotlinx.serialization.builtins.ListSerializer
 import kotlinx.serialization.json.Json
 import java.util.concurrent.atomic.AtomicBoolean
 
@@ -25,6 +27,17 @@ class AidlPluginAdapter(
          * descriptor `description`) must not make decoding fail and take the bundle down.
          */
         internal val json = Json { ignoreUnknownKeys = true }
+
+        /** Decodes a list sent over AIDL; missing or malformed input means none. */
+        fun <T> decodeList(json: String?, serializer: KSerializer<T>, what: String): List<T> {
+            if (json.isNullOrBlank()) return emptyList()
+            return try {
+                this.json.decodeFromString(ListSerializer(serializer), json)
+            } catch (e: Exception) {
+                Log.w(TAG, "Malformed $what list: ${e.message}")
+                emptyList()
+            }
+        }
 
         /** Decodes the bundle's keyboard filter rules; missing or malformed input means none. */
         fun decodeKeyboardFilterRules(json: String?): List<KeyboardFilterRule> {
@@ -112,6 +125,10 @@ class AidlPluginAdapter(
                 pluginContext.setPluginAvailable(available)
             }
 
+            override fun setNoticesJson(json: String?) {
+                pluginContext.setNotices(decodeList(json, PluginNotice.serializer(), "notice"))
+            }
+
             override fun getSetting(key: String): String? {
                 // Both lookups miss only when the user never changed the setting.
                 val a = pluginContext.getBooleanSetting(key, default = true)
@@ -120,6 +137,17 @@ class AidlPluginAdapter(
             }
         }
         binder.initialize(pluginContextBinder)
+    }
+
+    /** Setup codes of the remote plugin; a bundle built before they existed has none (null reply or an exception). */
+    override fun getSetupCodes(): List<SetupCode> {
+        val json = try {
+            binder.setupCodesJson
+        } catch (e: Exception) {
+            Log.w(TAG, "getSetupCodesJson() unavailable: ${e.message}")
+            return emptyList()
+        }
+        return decodeList(json, SetupCode.serializer(), "setup code")
     }
 
     /** Settings of the remote plugin; empty for bundles built before settings existed. */

@@ -4,7 +4,9 @@ import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.duma.android.hal.contract.DescriptorGroup
 import dev.duma.android.hal.contract.InterfaceBinding
+import dev.duma.android.hal.contract.PluginNotice
 import dev.duma.android.hal.contract.PluginSetting
+import dev.duma.android.hal.contract.SetupCode
 import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.definer
 import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.lightContract
 import dev.duma.android.hal.service.ui.hardware.FakeHardware.Companion.printerContract
@@ -37,6 +39,42 @@ class HardwareMapperTest {
     }
 
     private fun item(id: String) = hw.lists().plugins.items.first { it.id == id }
+
+    // ------------------------------------------------------------------ notices and setup codes
+
+    private val hidPos = SetupCode("hidpos", "USB HID POS", "Switches to HID POS.", "@INTERF5", readerInit = true, group = "USB interface")
+    private val keyboard = PluginNotice("kbd", PluginNotice.Level.WARNING, "Keyboard mode", "Partly usable.", setupCodes = listOf("hidpos", "gone"))
+
+    @Test fun `notices reach the detail worst first with only codes that exist, and the row counts warnings and errors`() {
+        val scanner = withApi("newland.ns021", listOf(hidPos))
+        hw.builtIn(scanner)
+        val info = PluginNotice("i", PluginNotice.Level.INFO, "Info")
+        val error = PluginNotice("e", PluginNotice.Level.ERROR, "Broken")
+        hw.registry.setPluginNotices("newland.ns021", listOf(info, keyboard, error), null, null)
+
+        val detail = hw.plugin("newland.ns021")
+        assertEquals(listOf("e", "kbd", "i"), detail.notices.map { it.id })
+        assertEquals(listOf("hidpos"), detail.notices.single { it.id == "kbd" }.setupCodes)
+        assertEquals(listOf(hidPos), detail.setupCodes)
+        assertEquals(1, item("newland.ns021").warningNotices)
+        assertEquals(1, item("newland.ns021").errorNotices)
+
+        hw.registry.setPluginNotices("newland.ns021", emptyList(), null, null)
+        assertEquals(0, item("newland.ns021").alertNotices)
+        assertTrue(hw.plugin("newland.ns021").notices.isEmpty())
+    }
+
+    @Test fun `setup codes are asked once per plugin instance`() {
+        val scanner = withApi("newland.ns021", listOf(hidPos))
+        hw.builtIn(scanner)
+        repeat(3) { hw.plugin("newland.ns021") }
+        assertEquals(1, scanner.setupCodeReads)
+        hw.builtIn(withApi("other.none"))
+        assertTrue(hw.plugin("other.none").setupCodes.isEmpty())
+    }
+
+    private fun withApi(id: String, codes: List<SetupCode> = emptyList()) =
+        FakePlugin(id, groups = listOf(DescriptorGroup(methods = listOf(method("$id.ping")))), setupCodes = codes)
 
     // ------------------------------------------------------------------ plugin list
 

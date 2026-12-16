@@ -40,4 +40,10 @@ interface HalPlugin {
      * Default: none.
      */
     fun getKeyboardFilterRules(): List<KeyboardFilterRule> = emptyList()
+
+    /**
+     * Barcodes that configure this plugin's hardware, which hal-service lets the user pick and show full screen
+     * ([SetupCode]). Read when the user opens them; expected to be constant for the instance. Default: none.
+     */
+    fun getSetupCodes(): List<SetupCode> = emptyList()
 }

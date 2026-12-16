@@ -12,4 +12,6 @@ interface IPluginContext {
     void setPluginAvailable(boolean available);
     /** Stored value of one of the plugin's settings as "true"/"false", or null when never changed. */
     String getSetting(String key);
+    // Appended last, as above. JSON array of PluginNotice replacing the plugin's notices; an older host ignores it.
+    void setNoticesJson(String json);
 }
