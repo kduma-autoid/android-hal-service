@@ -5,7 +5,9 @@ Read-only: only GET requests. Python 3 standard library only.
 
   verify_registry.py maven [--staging DIR] [--version V]
   verify_registry.py npm   [--workspace DIR] [--pack-dir DIR]
+  verify_registry.py generic --apk-dir DIR [--version V] (compare the generic manifest to the signed APKs)
   verify_registry.py all   (maven + npm)
+  verify_registry.py check-staging --staging DIR (compare Maven publications to the Gradle module list, offline)
   verify_registry.py list  (print the required Maven group:artifact:version lines, no network)
   verify_registry.py token (print a fresh `_:gh.<jwt>` read token from the GitHub OIDC token; for Gradle/npm steps)
 
@@ -226,15 +228,32 @@ def discover_staging(staging: Path) -> list[tuple[str, str, str]]:
     return found
 
 
-def discover_repo(root: Path, version: str) -> list[tuple[str, str, str]]:
-    """Without a staging dir: publishLibrary=true modules (artifactId = directory name) + vendor AARs."""
-    found = []
-    for props in sorted(root.rglob("gradle.properties")):
-        rel = props.relative_to(root).parts
-        if "node_modules" in rel or "build" in rel or ".context" in rel:
+def discover_repo(root: Path, version: str, *, staging=False) -> list[tuple[str, str, str]]:
+    """Mirror shouldPublishLibrary for modules included in settings.gradle.kts."""
+    modules = {}
+    settings = (root / "settings.gradle.kts").read_text()
+    # 0.0.18 is the first Serverless Registry release. Only explicitly opted-in
+    # libraries were published then. Local staging always uses the current policy.
+    plugin_default = staging or version != "0.0.18"
+    for path in re.findall(r'^\s*include\("(:[^"]+)"\)', settings, re.M):
+        if path.startswith(":service:transport:"):
             continue
-        if re.search(r"^\s*publishLibrary\s*=\s*true\s*$", props.read_text(), re.M):
-            found.append(("dev.duma.android.hal", props.parent.name, version))
+        directory = root.joinpath(*path[1:].split(":"))
+        props = directory / "gradle.properties"
+        flag = re.search(r"^\s*publishLibrary\s*=\s*(true|false)\s*$", props.read_text(), re.M) if props.exists() else None
+        if flag:
+            if flag.group(1) == "false":
+                continue
+        elif plugin_default and path.startswith(":plugins:"):
+            build = (directory / "build.gradle.kts").read_text()
+            if not re.search(r'libs\.plugins\.android\.library|com\.android\.library|java-library', build):
+                continue
+        else:
+            continue
+        if directory.name in modules:
+            raise ValueError(f"duplicate Maven artifactId {directory.name}: {modules[directory.name]} and {path}")
+        modules[directory.name] = path
+    found = [(HAL_GROUP_PREFIX, name, version) for name in sorted(modules)]
     vendor = root / "vendor" / "build.gradle.kts"
     if vendor.exists():
         for m in re.finditer(r'artifactId\s*=\s*"([^"]+)",\s*version\s*=\s*"([^"]+)"', vendor.read_text()):
@@ -323,6 +342,30 @@ class Verifier:
             self._external_cache[key] = False
         self.fail(f"{owner}: external dependency {group}:{artifact}:{version} not found on Google Maven / Maven Central "
                   f"(HTTP {', '.join(map(str, statuses))})", flaky)
+
+    def check_apks(self, registry: str, version: str, directory: Path) -> None:
+        name = "android-hal-service"
+        local = {p.name: (p.stat().st_size, sha256_file(p)) for p in directory.glob("*.apk")}
+        if not local:
+            self.fail(f"no APKs in {directory}")
+            return
+        status, body = self.http.get(f"{registry}/generic/{name}/{version}", self.auth)
+        if status != 200:
+            self.fail(f"generic {name}@{version}: manifest unavailable (HTTP {status})", status == 404)
+            return
+        manifest = json.loads(body)
+        if manifest.get("name") != name or manifest.get("version") != version:
+            self.fail("unexpected generic package name or version")
+            return
+        files = manifest["files"]
+        remote = {f["name"]: (f["size"], f["sha256"]) for f in files}
+        if len(remote) != len(files):
+            self.fail("duplicate filenames in generic manifest")
+        for filename in sorted(local.keys() | remote.keys()):
+            if local.get(filename) != remote.get(filename):
+                self.fail(f"generic {filename}: missing, unexpected or different size/SHA-256")
+        if not self.errors:
+            self.log(f"ok    generic {name}@{version}: {len(local)} matching APKs")
 
     # -- npm
     def check_npm(self, packages, pack_dir: Path | None) -> None:
@@ -455,7 +498,7 @@ def workspace_packages(workspace: Path):
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("target", choices=["maven", "npm", "all", "list", "token"])
+    p.add_argument("target", choices=["maven", "npm", "generic", "all", "list", "check-staging", "token"])
     p.add_argument("--registry", default=os.environ.get("REGISTRY_URL") or DEFAULT_REGISTRY)
     p.add_argument("--token", default=os.environ.get("REGISTRY_TOKEN"), help="project:secret (default $REGISTRY_TOKEN)")
     p.add_argument("--auth", choices=["auto", "token", "oidc"], default="auto",
@@ -466,7 +509,8 @@ def build_parser() -> argparse.ArgumentParser:
     p.add_argument("--public", nargs="?", const=DEFAULT_PUBLIC, metavar="URL",
                    help="verify the public read host without credentials (default %s)" % DEFAULT_PUBLIC)
     p.add_argument("--staging", type=Path, help="local Maven staging repository (default: discover from the repo)")
-    p.add_argument("--version", help="Maven version for discovery from the repo (default projectVersion)")
+    p.add_argument("--apk-dir", type=Path, help="signed APKs for generic verification")
+    p.add_argument("--version", help="Maven or generic version for discovery from the repo (default projectVersion)")
     p.add_argument("--workspace", type=Path, help="pnpm workspace root (default clients/ts)")
     p.add_argument("--pack-dir", type=Path, help="directory with locally packed tarballs to compare against")
     p.add_argument("--group", action="append", default=[], help="only verify this exact groupId (repeatable; no prefix match)")
@@ -488,6 +532,20 @@ def select_auth(args, env=None) -> str | None:
 def main(argv=None, http=None, log=print, sleep=time.sleep, monotonic=time.monotonic, env=None) -> int:
     args = build_parser().parse_args(argv)
     root = Path(__file__).resolve().parents[2]
+    if args.target == "generic" and not args.apk_dir:
+        print("verify_registry: generic requires --apk-dir", file=sys.stderr)
+        return 2
+    if args.target == "check-staging":
+        if not args.staging:
+            print("verify_registry: check-staging requires --staging", file=sys.stderr)
+            return 2
+        expected = set(discover_repo(root, read_project_version(root), staging=True))
+        staged = set(discover_staging(args.staging))
+        for gav in sorted(expected - staged):
+            log(f"missing publication: {':'.join(gav)}")
+        for gav in sorted(staged - expected):
+            log(f"unexpected publication: {':'.join(gav)}")
+        return 0 if expected == staged and expected else 1
     if args.target == "list":  # one `group:artifact:version` per line (input for verify-gradle-resolution.sh)
         found = discover_staging(args.staging) if args.staging else discover_repo(root, args.version or read_project_version(root))
         found = [a for a in found if not args.group or a[0] in args.group]
@@ -530,6 +588,8 @@ def main(argv=None, http=None, log=print, sleep=time.sleep, monotonic=time.monot
                 errors.append("no Maven artifacts to verify")
                 v.transient.append(False)
             v.check_maven(artifacts, args.staging)
+        if args.target == "generic":
+            v.check_apks(base, args.version or read_project_version(root), args.apk_dir)
         if args.target in ("npm", "all"):
             packages = workspace_packages(args.workspace or root / "clients" / "ts")
             if not packages:

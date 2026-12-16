@@ -12,37 +12,12 @@ Pełny kontrakt, ograniczenia współrzędnych i procedura testu na Sunmi:
 Urządzenia emulujące klawiaturę (skanery, czytniki kart) zgłaszają się do wspólnego filtra klawiatury HAL:
 [`keyboard-filter.md`](keyboard-filter.md).
 
-## plugin-sunmi-printer-lib: SunmiPrinterPlugin
+## Drukarka Sunmi PrinterX
 
-Stub — drukarka Sunmi.
-
-```kotlin
-pluginId = "sunmi.printer"
-version = 1
-capabilities = ["sunmi.printer"]
-```
-
-**execute():**
-| Metoda | Odpowiedź |
-|--------|-----------|
-| sunmi.printer.print | `{"jobId":"job_{timestamp}","status":"queued"}` |
-| sunmi.printer.status | `{"status":"idle","paperLevel":"ok"}` |
-| inne | `{"error":"unsupported_method","method":"..."}` |
-
-**getDescriptor():**
-```kotlin
-PluginDescriptor(
-    pluginId = "sunmi.printer", version = 1,
-    capabilities = listOf("sunmi.printer"),
-    methods = listOf(
-        MethodDescriptor("sunmi.printer.print", "Print receipt using Sunmi printer", "sunmi.printer"),
-        MethodDescriptor("sunmi.printer.status", "Get Sunmi printer status", "sunmi.printer")
-    ),
-    events = emptyList()
-)
-```
-
-Nie wymaga PluginContext. initialize(ctx) — zapisuje ale nie używa.
+Moduł `plugins/sunmi/printerx/plugin-sunmi-printer-lib` zawiera `SunmiPrinterXPrinterPlugin`
+o identyfikatorze `sunmi.printerx.printer`. Obsługuje interfejs `printer` i polecenia PrinterX,
+w tym `sunmi.printerx.printer.query.getStatus`. Dawny demonstracyjny plugin `sunmi.printer`
+zwracał symulowane odpowiedzi i został usunięty.
 
 ## plugin-sunmi-scanner-lib: SunmiScannerPlugin
 
@@ -80,21 +55,16 @@ Nie wymaga PluginContext.
 
 ## plugin-sunmi-bundle: standalone APK
 
-Bundluje oba plugin libs. Osobny Service per plugin.
+Bundluje plugin skanera i pluginy peryferyjne. Osobny Service per plugin.
 
 ```kotlin
-class SunmiPrinterService : Service() {
-    override fun onBind(intent: Intent): IBinder =
-        PluginServiceWrapper(SunmiPrinterPlugin(this))
-}
-
 class SunmiScannerService : Service() {
     override fun onBind(intent: Intent): IBinder =
         PluginServiceWrapper(SunmiScannerPlugin(this))
 }
 ```
 
-AndroidManifest: dwa Service z intent-filter `dev.duma.android.hal.HARDWARE_PLUGIN`
+AndroidManifest: Service z intent-filter `dev.duma.android.hal.HARDWARE_PLUGIN`
 i meta-data plugin.id / plugin.label.
 
 ## plugin-generic-lib: PrinterInterface (definer interfejsu `printer`)
