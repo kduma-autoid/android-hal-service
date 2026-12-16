@@ -225,7 +225,11 @@ Opakowuje IHardwarePlugin (Binder) → HalPlugin:
 - `releaseForHandover(timeoutMs)` implementuje `ConfirmedRelease` (`HandoverResult`: `RELEASED`, `TIMED_OUT`,
   `GONE`, `UNSUPPORTED`). `RemoteException`, `DeadObjectException` i `RuntimeException` to `GONE` (proces
   zniknął, więc nic nie trzyma urządzenia — traktowane jak „zwolnione”); kontrakt < 3 → `UNSUPPORTED` bez
-  wywołania. `dispose()` pozostaje „tylko odłącz callback” — prawdziwe zwolnienie to osobna transakcja.
+  wywołania. Wyjątek z `releaseForHandover` providera (np. `SecurityException` z `callerPolicy`) jest więc
+  traktowany jak „zwolnione” (fail-open, tak samo jak timeout): następca startuje. Zdarzenia, które stara kopia
+  emituje w oknie hand-overu (np. z wykonań, które jeszcze się kończą; hostowany czeka na nie do 5 s), są
+  **odrzucane**, bo jej kontekst przestał być bieżący (token inicjalizacji jest unieważniany przy
+  `deactivate`). `dispose()` pozostaje „tylko odłącz callback” — prawdziwe zwolnienie to osobna transakcja.
 - `initialize()` podaje bundle'owi `IPluginContext`, którego `onInitialized` adapter przekazuje do
   `PluginContext` hosta, jeśli ten implementuje `InitializationObserver` (kontekst HAL tak robi; wyjątek
   obserwatora jest połykany). Publiczny `PluginContext` pozostaje bez zmian.

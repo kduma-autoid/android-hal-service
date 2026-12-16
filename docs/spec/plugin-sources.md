@@ -96,6 +96,14 @@ implementacji.
   slot byłby gorszy). Wyjątek od litery §5.4 jest świadomy; jeśli urządzenie naprawdę nadal jest zajęte,
   `initialize` następcy kończy się błędem i raport inicjalizacji (zob. wyżej) przełącza na kopię, która je
   trzyma. Odpowiedź providera `2` (jego własny timeout) jest traktowana tak samo.
+- **Wyjątek providera i zdarzenia starej kopii.** `RuntimeException` (np. `SecurityException`) z
+  `releaseForHandover` providera jest traktowany jak zwolnienie (fail-open, jak timeout). Zdarzenia emitowane
+  przez starą kopię w oknie hand-overu (np. z wykonań, które jeszcze się kończą, do 5 s u hostowanych) są
+  odrzucane, bo jej kontekst nie jest już bieżący.
+- **Nieudana inicjalizacja** przechodzi przez to samo potwierdzone zwolnienie: kopia, której `initialize` się
+  nie powiodło, zachowuje powiązanie do czasu hand-overu, więc starsza kopia startuje dopiero po jej
+  zwolnieniu (tak samo gdy aktywny kandydat przestaje się kwalifikować, a jego proces żyje). Martwy provider
+  liczy się jako zwolniony od razu.
 - **Ogłoszenia** (`system.plugins.changed`) pozostają bez zmian: `implementation` jest emitowane raz, po
   aktywacji następcy; oczekiwanie na zwolnienie wstrzymuje `disconnected` tak jak oczekiwanie na bind
   zastępcy, a przerwana zmiana (następca zniknął, a poprzednia wraca) nie emituje nic.
