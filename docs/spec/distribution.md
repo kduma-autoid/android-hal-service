@@ -123,7 +123,8 @@ mógł odczytać ten fallback; uprawnienie usuwa się razem z nim.
    (bez zmian), potem `./gradlew publishAllPublicationsToRegistryStagingRepository` — publikacje trafiają do lokalnego
    repozytorium `build/registry-staging` — a następnie `scripts/registry/publish-maven.sh`, który dla każdej wersji
    artefaktu wywołuje `sreg maven publish --from-dir … --coords g:a --version v`.
-   Zadanie obejmuje biblioteki Android/JVM oraz biblioteki producentów (`:vendor`).
+   Zadanie obejmuje biblioteki Android/JVM grupy `dev.duma.android.hal`; biblioteki producentów (`:vendor`)
+   publikuje wyłącznie `publish-vendor-aars.yml` (patrz pkt 5).
 3. Zadanie `publish-npm`: instalacja, build, testy, potem `scripts/registry/publish-npm.sh`: `pnpm pack` każdego
    publicznego pakietu (zamienia `workspace:*` na konkretną wersję; skrypt odrzuca tarball, w którym została
    specyfikacja `workspace:`/`link:`/`file:`), następnie `sreg npm publish --archive … [--tag …]`.

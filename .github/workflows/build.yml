@@ -21,7 +21,8 @@ jobs:
     name: Build and publish NPM packages
     needs: publish-android
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    # Build, tests and ~npm uploads plus the registry propagation wait (up to ~3 min) on a tag build.
+    timeout-minutes: 15
     permissions:
       contents: read
       id-token: write   # GitHub OIDC token for `sreg --oidc` (no long-lived publish secret)
@@ -150,7 +151,8 @@ jobs:
   publish-android:
     name: Build and publish Android packages
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    # A tag build adds lint, registry staging, ~35 sreg uploads and up to 3 min of propagation wait.
+    timeout-minutes: 60
     permissions:
       contents: write   # create the GitHub Release and upload APK/AAR assets
       id-token: write   # GitHub OIDC token for `sreg --oidc`

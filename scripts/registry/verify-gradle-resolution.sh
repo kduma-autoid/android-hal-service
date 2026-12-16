@@ -39,6 +39,11 @@ fi
 tmp="$(mktemp -d)"
 trap 'rm -rf "${tmp}"' EXIT
 
+# Warm up the wrapper download and the Gradle JVM BEFORE the short-lived OIDC token is requested, so the token's
+# minutes are spent on resolution only.
+read -ra gradle_cmd <<<"${GRADLE_CMD:-${root}/gradlew --no-daemon --console=plain}"
+"${gradle_cmd[@]}" -p "${tmp}" --version >/dev/null
+
 creds=""
 if [[ "${repo_url}" != file:* ]]; then
   if [[ -z "${REGISTRY_TOKEN:-}" && -n "${ACTIONS_ID_TOKEN_REQUEST_URL:-}" && -n "${ACTIONS_ID_TOKEN_REQUEST_TOKEN:-}" ]]; then
@@ -98,6 +103,5 @@ GRADLE
 } > "${tmp}/build.gradle.kts"
 
 echo "Resolving ${#coords[@]} artifact(s) from ${repo_url}"
-# GRADLE_CMD overrides the launcher (this workspace serializes builds through `.context/gw`).
-read -ra gradle_cmd <<<"${GRADLE_CMD:-${root}/gradlew --no-daemon --console=plain}"
+# gradle_cmd was defined (and warmed up) above; GRADLE_CMD overrides the launcher.
 "${gradle_cmd[@]}" -p "${tmp}" --no-configuration-cache resolveAll
