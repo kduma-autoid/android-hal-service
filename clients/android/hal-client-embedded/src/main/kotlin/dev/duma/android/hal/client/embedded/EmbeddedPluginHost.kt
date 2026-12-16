@@ -318,9 +318,13 @@ class EmbeddedPluginHost internal constructor(
         if (cleared || kind == LeaseKind.REMOTE) publishCatalog()
         reconcileAll()
         var failure: String? = null
+        var releasedMeanwhile = false
         var republishRemote = false
         synchronized(lock) {
             if (entry.activeGeneration == 0L) {
+                // A release that landed after the lease was added killed it and left nothing to initialize:
+                // that is the ownership moving away, not a failing plugin.
+                releasedMeanwhile = lease.killed && entry.released
                 failure = entry.lastError ?: "initialize failed"
                 dropLeaseLocked(lease)
                 if (kind == LeaseKind.REMOTE) republishRemote = true
@@ -332,6 +336,9 @@ class EmbeddedPluginHost internal constructor(
         if (failure != null) {
             if (republishRemote) publishCatalog()
             reconcileAll()
+            if (releasedMeanwhile) {
+                throw CommandFailedException("ownership_released", "Ownership of '${entry.pluginId}' was released to another implementation", "UNAVAILABLE")
+            }
             throw CommandFailedException("init_failed", "Plugin '${entry.pluginId}' failed to initialize: $failure", "INTERNAL")
         }
         return lease

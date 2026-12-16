@@ -1,6 +1,7 @@
 package dev.duma.android.hal.client.embedded
 
 import dev.duma.android.hal.client.core.CommandFailedException
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -149,6 +150,33 @@ class LifecycleTest {
         assertTrue(h.isOwnershipReleased("p.one"))
         assertEquals("ownership_released", assertFailsWith<CommandFailedException> { h.acquire("p.one", LeaseOwner.LOCAL) }.code)
         assertEquals(1, plugin.initCount)
+    }
+
+    @Test
+    fun `a release landing between adding a lease and initializing is reported as released, not as a failed init`() = runBlocking {
+        val plugin = simple()
+        val h = host(reg(plugin, PluginExposure.SHARED))
+        h.releaseOwnershipAndAwait("p.one")
+        // The lease clears the release and publishes the catalog; a release arriving right then kills the fresh
+        // lease before anything initializes. The unconfined collector runs inside that publish.
+        var raced = false
+        val collector = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Unconfined).launch {
+            h.catalog.collect { c ->
+                if (!raced && c.plugins.any { it.pluginId == "p.one" && !it.ownershipReleased }) {
+                    raced = true
+                    h.releaseOwnershipAndAwait("p.one")
+                }
+            }
+        }
+        try {
+            val e = assertFailsWith<CommandFailedException> { h.acquire("p.one", LeaseOwner.REMOTE) }
+            assertTrue(raced, "the release must have landed inside the acquire")
+            assertEquals("ownership_released", e.code)
+            assertEquals(0, plugin.initCount)
+            assertTrue(h.isOwnershipReleased("p.one"))
+        } finally {
+            collector.cancel()
+        }
     }
 
     @Test
