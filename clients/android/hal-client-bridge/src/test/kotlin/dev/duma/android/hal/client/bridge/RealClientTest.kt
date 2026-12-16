@@ -2,6 +2,7 @@ package dev.duma.android.hal.client.bridge
 
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
+import dev.duma.android.hal.client.core.CommandFailedException
 import dev.duma.android.hal.client.core.ConnectionState
 import dev.duma.android.hal.client.core.HalEvent
 import dev.duma.android.hal.client.core.HalUnauthorizedException
@@ -152,6 +153,32 @@ class RealClientTest {
         assertEquals("unauthorized", e.code)
         await { emitter.named("halAuthState").count { it.json["state"]!!.jsonPrimitive.content == "rejected" } == 2 }
         assertEquals("good", emitter.named("halAuthState").last { it.json["state"]!!.jsonPrimitive.content == "rejected" }.json["token"]!!.jsonPrimitive.content)
+        b.closeAll()
+    }
+
+    @Test
+    fun pluginErrorIsNotATokenRejectionAndKeepsTheToken() {
+        val conn = FakeConnection()
+        val b = remoteBridge(conn)
+        val id = runBlocking { b.createClient("{\"clientId\":\"app\"}") }
+        runBlocking { b.setToken(id, "good") }
+        await { states().count { it == "authenticated" } == 1 }
+        // What HAL reports when a plugin that already ran answered with its own `unauthorized`.
+        var executions = 0
+        conn.session.onExecute = { _, _ ->
+            executions++
+            throw CommandFailedException("plugin_error", "plugin returned 'unauthorized': x", "INTERNAL")
+        }
+        val e = assertFailsWith<BridgeException> { runBlocking { b.execute(id, "r1", "printer.print", null) } }
+        assertEquals("plugin_error", e.code)
+        assertEquals(1, executions)
+        Thread.sleep(200)
+        assertTrue(states().none { it == "rejected" }, states().toString())
+        // The held token survived: the next command still runs without a new token.
+        conn.session.onExecute = { _, _ -> HalResult("{\"remote\":true}", "printer", "svc", false) }
+        val out = Json.parseToJsonElement(runBlocking { b.execute(id, "r2", "printer.print", null) }).jsonObject
+        assertEquals("{\"remote\":true}", out["result"].toString())
+        assertTrue(states().none { it == "rejected" })
         b.closeAll()
     }
 

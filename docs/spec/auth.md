@@ -247,7 +247,10 @@ HTTP, Intent; Intent obsługuje żądanie w korutynie, bez blokowania głównego
 
 ## Kody błędów autoryzacji
 
-- `unauthorized` — brak tokenu / wygasł / binding mismatch / sesja nieautoryzowana
+- `unauthorized` — brak tokenu / wygasł / binding mismatch / sesja nieautoryzowana. Zawsze oznacza odrzucenie
+  **przed** przekazaniem komendy pluginowi (kontrola tokenu w HAL i w transportach). `unauthorized` zwrócony przez
+  sam plugin HAL zamienia na `plugin_error` (HTTP 500), żeby klient nie wziął go za odrzucony token i nie ponowił
+  komendy, która już się wykonała
 - `forbidden` — brak uprawnienia do operacji lub eventu
 - `invalid_key` — nieprawidłowy podpis JWT
 - `key_expired` — JWT wygasł
@@ -270,6 +273,10 @@ reconnect:
 - **z kluczem serwisowym** (`serviceKey`: string albo funkcja zwracająca świeży JWT przy każdym
   żądaniu) — pobiera nowy token (jedno odnowienie dla równoległych wywołań) i **ponawia wywołanie raz**;
   token z kluczem odnawia też sam tuż po jego `expires_at`;
+- `plugin_error` (w tym plugin, który zwrócił własny `unauthorized`) **nie** uruchamia odnowienia ani ponowienia:
+  komenda mogła się wykonać, a token jest w porządku. Gwarancja wymaga HAL z tą zmianą — starszy HAL przepuszcza
+  `unauthorized` pluginu bez zmian, a klient nie ma jak go odróżnić od odrzucenia tokenu (HTTP nie ma wywołania
+  `authenticate`, którym dałoby się sprawdzić token);
 - **bez klucza** (dialog) — nie odnawia sam: `authState` = `expired`, wywołuje `onTokenExpired`, a
   aplikacja decyduje, kiedy wywołać `requestToken()` (to może pokazać dialog). Opcja
   `autoRequestToken: true` włącza automatyczne ponowne żądanie;

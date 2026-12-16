@@ -20,6 +20,7 @@ import dev.duma.android.hal.contract.PluginBuildInfo
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.contract.allEvents
 import dev.duma.android.hal.contract.allMethods
+import dev.duma.android.hal.contract.asPluginResult
 import dev.duma.android.hal.routing.EventPatterns
 import dev.duma.android.hal.routing.MethodSelector
 import dev.duma.android.hal.routing.ProviderCandidate
@@ -801,7 +802,9 @@ class EmbeddedPluginHost internal constructor(
     private suspend fun invoke(entry: HostedEntry, generation: Long, method: String, params: String, chain: CallChain?, frame: CallChain.Frame): CommandResult {
         val next = CallChain((chain?.frames ?: emptyList()) + frame)
         return try {
-            withContext(next) { entry.plugin.execute(method, params) }
+            // asPluginResult: a plugin's `unauthorized` is HAL's reserved pre-dispatch code and would make the
+            // engine renew the token and run the command again, so it surfaces as `plugin_error`.
+            withContext(next) { entry.plugin.execute(method, params).asPluginResult() }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Throwable) {

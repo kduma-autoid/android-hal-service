@@ -209,6 +209,52 @@ class ServiceCommandHandlerGateTest {
         assertTrue(allowed is CommandResult.Success)
     }
 
+    // --- a plugin's own `unauthorized` ---
+
+    /** Native plugin that counts its executions and answers [reply]. */
+    private class AuthProbe(var reply: CommandResult) : HalPlugin {
+        var executions = 0
+        override val pluginId = "probe.dev"
+        override val version = 1
+        override fun isSupported() = true
+        override fun getCapabilities() = listOf(pluginId)
+        override fun getDescriptor() = PluginDescriptor.withFlatLists(
+            pluginId = pluginId, name = pluginId, version = version, capabilities = listOf(pluginId),
+            methods = listOf(MethodDescriptor("probe.dev.go", "go", pluginId, exampleParameters = "{}", exampleOutput = "{}"))
+        )
+        override fun initialize(pluginContext: PluginContext) {}
+        override suspend fun execute(method: String, params: String): CommandResult {
+            executions++
+            return reply
+        }
+        override fun setEventCallback(callback: HalPluginEventCallback?) {}
+    }
+
+    @Test
+    fun `a plugin returning unauthorized is plugin_error while an invalid token stays unauthorized`() = runTest {
+        val probe = AuthProbe(CommandResult.unauthorized("plugin says no"))
+        val valid = handlerFor("probe.dev") { it.registerBuiltIn(probe) }
+        val r = valid.execute("t", "probe.dev.go", "{}", caller) as CommandResult.Failure
+        assertEquals("plugin_error", r.code)
+        assertEquals(CommandResult.ErrorType.INTERNAL, r.type)
+        assertTrue(r.message.contains("plugin says no"))
+        assertEquals(1, probe.executions)
+
+        // The genuine rejection happens before dispatch: the plugin is never reached.
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val registry = PluginRegistry().also { it.registerBuiltIn(probe) }
+        val tokenManager = mockk<TokenManager>()
+        coEvery { tokenManager.validateToken(any(), any()) } returns null
+        val rejecting = ServiceCommandHandler(
+            authManager = mockk<AuthManager>(relaxed = true), tokenManager = tokenManager, pluginRegistry = registry,
+            transportRegistry = TransportRegistry(), experimentalConfig = ExperimentalConfig(context)
+        )
+        val denied = rejecting.execute("bad", "probe.dev.go", "{}", caller) as CommandResult.Failure
+        assertEquals("unauthorized", denied.code)
+        assertEquals(CommandResult.ErrorType.UNAUTHORIZED, denied.type)
+        assertEquals(1, probe.executions)
+    }
+
     // --- interface configuration gate ---
 
     @Test

@@ -343,6 +343,12 @@ dotyczy odrzucenia tokenu przy `authenticate` nowej sesji.
 Nie są ponawiane: przekroczenie czasu, utrata połączenia, anulowanie, `forbidden` i każdy inny błąd —
 wynik takiego polecenia jest niejednoznaczny (mogło się wykonać).
 
+`unauthorized` jest zarezerwowany dla kontroli tokenu w HAL, która poprzedza przekazanie polecenia pluginowi.
+Plugin, który zwróci taki kod (albo `ErrorType.UNAUTHORIZED`), dociera do klienta jako `CommandFailedException`
+z kodem `plugin_error` — HAL robi to w `PluginRegistry`, a lokalny host w `EmbeddedPluginHost`, zanim kod trafi do
+`HalErrors.fromWire`. Taki wynik nie jest ponawiany, nie zmienia `authState` i nie kasuje tokenu. Klient nie
+sprawdza tokenu dodatkowo: klient AIDL v2 rozmawia tylko z HAL z tej samej rodziny, która remapuje.
+
 ## Reconnect i restart usługi
 
 Po **utracie** połączenia (śmierć procesu HAL Service, unbind, zakończenie sesji przez usługę) klient

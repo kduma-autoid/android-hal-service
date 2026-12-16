@@ -153,6 +153,8 @@ closes every client as well.
 - **`service_not_installed` / `service_unavailable` errors on Android**: the HAL Service is not installed or not
   reachable. Embedded plugins keep working without it (local routes need no token or service).
 - **`unauthorized`**: no token yet; call `client.requestToken()` (shows the permission dialog) or set a service key.
+  It is reserved for HAL's own token check, so the client may retry once after renewing. A plugin that returns
+  `unauthorized` itself arrives as `plugin_error` and is not retried; that guarantee needs a HAL service with the remap.
 - **Manifest merger conflicts for `HalPluginSlot<n>`**: another library declares the same service name; only the
   plugin should own the `dev.duma.android.hal.client.provider.*` services.
 - **The root `build.gradle` uses `dependencyResolutionManagement` with `FAIL_ON_PROJECT_REPOS`**: add the Maven

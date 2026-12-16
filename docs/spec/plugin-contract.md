@@ -126,6 +126,15 @@ Nasłuchuj eventy z INNYCH pluginów. Wspiera wildcardy:
 **Loop protection:** plugin NIE dostaje eventów które sam wyemitował.
 PluginContextImpl ma ownerPluginId — EventBus filtruje.
 
+### Kody błędów zarezerwowane dla HAL
+`unauthorized` (kod) i `CommandResult.ErrorType.UNAUTHORIZED` (typ) oznaczają dla klientów „HAL odrzucił token,
+zanim przekazał komendę pluginowi" — na ich widok SDK odnawia token i **wykonuje komendę ponownie**. Plugin nie
+może więc ich zwracać: komenda już się wykonała, a ponowienie powtórzyłoby jej skutek fizyczny. Jeśli plugin mimo to
+zwróci taki wynik, HAL (`PluginRegistry.executeOnPlugin`/`executeInterface`) i host pluginów osadzonych zamieniają go
+na `plugin_error` / `INTERNAL` z komunikatem `plugin returned 'unauthorized': <komunikat>` (pomocnik
+`CommandResult.asPluginResult()` w `hal-contract`). Do błędów uprawnień wewnątrz pluginu służy `forbidden`.
+Pozostałe wyniki (`Success` i każdy inny `Failure`) przechodzą bez zmian.
+
 ### Ograniczenia
 - Out-of-process (AIDL) pluginy dostają `RemotePluginContext`: `execute`, capabilities,
   `setPluginAvailable` i `getBooleanSetting` idą przez `IPluginContext`; `emitEvent` / `onEvent` są no-op

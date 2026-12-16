@@ -24,6 +24,7 @@ import dev.duma.android.hal.contract.PluginBuildInfo
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.contract.allEvents
 import dev.duma.android.hal.contract.allMethods
+import dev.duma.android.hal.contract.asPluginResult
 import dev.duma.android.hal.routing.CandidateState
 import dev.duma.android.hal.routing.ImplementationSelection
 import dev.duma.android.hal.routing.ImplementationSelector
@@ -1637,9 +1638,17 @@ class PluginRegistry {
             return CommandResult.unsupportedMethod(method)
         }
         // Dispatched to exactly the instance resolved above, and labelled with its sourceId.
-        val result = plugin.execute(method, params)
+        val result = runPlugin(plugin, method, params)
         return if (result is CommandResult.Success) result.withSourceId(sourceId) else result
     }
+
+    /**
+     * The one place a plugin is invoked for a caller. What it returns is normalized by [asPluginResult], so a
+     * plugin cannot answer with HAL's reserved `unauthorized` (a client would re-run the command) and a future
+     * execute path cannot forget to do it.
+     */
+    private suspend fun runPlugin(plugin: HalPlugin, method: String, params: String): CommandResult =
+        plugin.execute(method, params).asPluginResult()
 
     fun getMethodDescriptor(method: String): MethodDescriptor? {
         // Interface methods are owned by the registered contract, not by any provider descriptor.
@@ -1906,7 +1915,7 @@ class PluginRegistry {
         }
         // Report which provider actually handled the call (resolved default, or the pinned one),
         // exposed in the response header so clients don't have to rely on the plugin echoing it.
-        val result = plugin.execute(method, params)
+        val result = runPlugin(plugin, method, params)
         return if (result is CommandResult.Success) result.copy(provider = chosen.pluginId).withSourceId(servedBy) else result
     }
 

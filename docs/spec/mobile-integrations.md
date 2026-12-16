@@ -91,6 +91,13 @@ z `createClient` (to nie jest biznesowe `clientId` aplikacji).
 `executeResult` (`result`, `provider`, `sourceId`, `local`). Wynik polecenia jest opakowany, bo wyniki
 pluginów Capacitora muszą być obiektami.
 
+`halAuthState` = `rejected` oznacza wyłącznie odrzucenie tokenu przez HAL przed przekazaniem polecenia pluginowi
+(`unauthorized`). Błąd `plugin_error` — także ten, w który HAL zamienia `unauthorized` zwrócony przez sam plugin
+(patrz [error-codes.md](error-codes.md)) — nie wysyła `rejected`, nie kasuje tokenu i nie jest ponawiany ani przez
+silnik natywny, ani przez `withAuthRetry` po stronie JS. Bezpieczeństwo ponawiania względem `unauthorized` zwracanego
+przez pluginy wymaga HAL z tą zmianą; starszy HAL przepuszcza taki kod bez zmian, a fasada JS nie ma jak go odróżnić
+od odrzucenia tokenu (dotyczy to też klienta webowego/HTTP, gdzie nie ma wywołania `authenticate`).
+
 `halSessionInvalidated` oznacza utratę sesji Binder (most nie trzyma już przekazanego tokenu).
 Subskrypcje **nie** giną: silnik natywny jest właścicielem subskrypcji i odtwarza je po ponownym
 przekazaniu ważnego tokenu — JS nie subskrybuje od nowa. Wzorzec hybrydowy ma część lokalną (startuje od razu)

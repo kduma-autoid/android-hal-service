@@ -2,6 +2,7 @@ package dev.duma.android.hal.client.embedded
 
 import dev.duma.android.hal.client.core.CommandFailedException
 import dev.duma.android.hal.client.core.HalException
+import dev.duma.android.hal.client.core.HalForbiddenException
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.InterfaceBinding
 import kotlinx.coroutines.runBlocking
@@ -211,5 +212,47 @@ class RoutingTest {
         assertTrue(r is CommandResult.Failure && r.code == "loop_detected")
         lease.release()
         assertTrue(lease.execute("a.p.other", "{}") is CommandResult.Failure)
+    }
+
+    // A plugin that has executed and then answers with HAL's reserved `unauthorized` must not read as a token
+    // rejection: the engine would renew the token and run the command a second time.
+    @Test
+    fun `a native plugin returning unauthorized fails as plugin_error and ran once`() = runBlocking {
+        var runs = 0
+        val p = FakePlugin("v.auth", capabilities = listOf("v.auth"), methods = listOf("v.auth.go"))
+        p.handler = { _, _, _ -> runs++; CommandResult.unauthorized("not mine") }
+        val e = assertFailsWith<CommandFailedException> { host(reg(p)).execute("v.auth.go", null, null) }
+        assertEquals("plugin_error", e.code)
+        assertEquals("INTERNAL", e.errorType)
+        assertTrue(e.message!!.contains("plugin returned 'unauthorized'") && e.message!!.contains("not mine"))
+        assertEquals(1, runs)
+    }
+
+    @Test
+    fun `an interface provider returning unauthorized fails as plugin_error and other failures pass through`() = runBlocking {
+        val p = provider("l.auth", 10)
+        var mode: CommandResult = CommandResult.unauthorized("nope")
+        p.handler = { _, _, _ -> mode }
+        val h = host(reg(definer()), reg(p))
+        assertEquals("plugin_error", assertFailsWith<CommandFailedException> { h.execute("light.on", null, null) }.code)
+        // Type alone is enough to be recognised as the reserved failure.
+        mode = CommandResult.Failure("custom", "x", CommandResult.ErrorType.UNAUTHORIZED)
+        assertEquals("plugin_error", assertFailsWith<CommandFailedException> { h.execute("light.on", null, null) }.code)
+        mode = CommandResult.forbidden("denied")
+        assertTrue(h.fail("light.on") is HalForbiddenException)
+    }
+
+    @Test
+    fun `the remapped failure is what a calling plugin and a remote lease see`() = runBlocking {
+        val callee = FakePlugin("a.p", capabilities = listOf("a"), methods = listOf("a.p.go"))
+        callee.handler = { _, _, _ -> CommandResult.unauthorized("inner") }
+        val caller = FakePlugin("b.p", capabilities = listOf("b"), methods = listOf("b.p.go"))
+        var seen: CommandResult? = null
+        caller.handler = { self, _, _ -> self.ctx.execute("a.p.go", "{}").also { seen = it } }
+        val h = host(reg(callee), reg(caller))
+        assertEquals("plugin_error", assertFailsWith<CommandFailedException> { h.execute("b.p.go", null, null) }.code)
+        assertEquals("plugin_error", (seen as CommandResult.Failure).code)
+        val lease = h.acquire("a.p", LeaseOwner.REMOTE)
+        assertEquals("plugin_error", (lease.execute("a.p.go", "{}") as CommandResult.Failure).code)
     }
 }

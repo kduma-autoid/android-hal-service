@@ -38,7 +38,7 @@ Content-Type: application/json
 
 {"method":"printer.print","params":{"template":"receipt"}}
 → 200 {"result":{"jobId":"job_123","status":"queued"}}
-→ 401 {"error":"unauthorized","message":"..."}
+→ 401 {"error":"unauthorized","message":"..."}      // wyłącznie kontrola tokenu przed pluginem; `unauthorized` pluginu → 500 `plugin_error`
 → 403 {"error":"forbidden","message":"No permission: printer"}
 → 404 {"error":"device_unavailable","message":"..."}
 ```

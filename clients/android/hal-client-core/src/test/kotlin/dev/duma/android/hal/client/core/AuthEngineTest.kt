@@ -125,6 +125,53 @@ class AuthEngineTest {
     }
 
     @Test
+    fun `plugin_error from a plugin is not retried and keeps the token`() = runTest {
+        val conn = FakeRemoteConnection()
+        var executions = 0
+        conn.configure = { s ->
+            s.onExecute = { m, _ ->
+                if (m == "a.b") {
+                    executions++
+                    // What a plugin's own `unauthorized` becomes on HAL: it ran, so it must never run again.
+                    throw CommandFailedException("plugin_error", "plugin returned 'unauthorized': x", "INTERNAL")
+                }
+                HalResult("{}", null, null, false)
+            }
+        }
+        val e = newEngine(conn, HalClientConfig("app", initialToken = "have", serviceKey = CountingKey()))
+        val ex = assertFailsWith<CommandFailedException> { e.execute("a.b", null) }
+        assertEquals("plugin_error", ex.code)
+        assertEquals(1, executions)
+        assertEquals(0, conn.last.requestTokenCalls.get())
+        assertEquals(AuthState.AUTHENTICATED, e.authState.value)
+        // The token is still in use: the next call neither renews nor re-asks.
+        e.execute("a.c", null)
+        assertEquals(0, conn.last.requestTokenCalls.get())
+        assertEquals(listOf("have"), conn.last.authenticateCalls.distinct())
+    }
+
+    @Test
+    fun `pre-dispatch unauthorized never ran the command and is renewed and retried exactly once`() = runTest {
+        val conn = FakeRemoteConnection()
+        var executions = 0
+        conn.configure = { s ->
+            // HAL's token check rejects the old token before it reaches a plugin: the counter only counts
+            // executions that got past it.
+            s.onExecute = { m, _ ->
+                if (m == "a.b" && s.authenticateCalls.last() == "have") throw HalUnauthorizedException("Invalid token")
+                if (m == "a.b") executions++
+                HalResult("{}", null, null, false)
+            }
+        }
+        val e = newEngine(conn, HalClientConfig("app", initialToken = "have", serviceKey = CountingKey()))
+        e.execute("a.b", null)
+        assertEquals(1, executions)
+        assertEquals(2, conn.last.executeCalls.count { it == "a.b" })
+        assertEquals(1, conn.last.requestTokenCalls.get())
+        assertEquals(AuthState.AUTHENTICATED, e.authState.value)
+    }
+
+    @Test
     fun `second unauthorized is surfaced - never a third attempt`() = runTest {
         val conn = FakeRemoteConnection()
         conn.configure = { s -> s.onExecute = { m, _ -> if (m == "a.b") throw HalUnauthorizedException("Invalid token") else HalResult("{}", null, null, false) } }

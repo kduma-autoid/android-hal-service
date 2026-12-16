@@ -63,6 +63,10 @@ the same time.
 Native rejections carry `{ code, message }` (the HAL error codes such as `unauthorized`, `user_denied`,
 `device_unavailable`, plus bridge codes such as `service_unavailable`, `service_not_installed`,
 `request_timeout`, `cancelled`). They surface as `HalError(code)`, `HalConnectionError` or `HalTimeoutError`.
+`unauthorized` always means HAL rejected the token before it handed the command to a plugin, so the client may renew
+the token and retry once. A plugin that answers `unauthorized` itself reaches you as `plugin_error` and is never retried;
+this guarantee needs a HAL service with that remap, because an older HAL passes the plugin's code through unchanged and the
+client cannot tell it from a token rejection.
 Capacitor's own `UNIMPLEMENTED`/`UNAVAILABLE` (plugin not synced into the app) surface as `HalConnectionError`.
 
 ## Embedded plugins: `capacitor.config`
