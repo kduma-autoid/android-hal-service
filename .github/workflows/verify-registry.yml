@@ -53,9 +53,7 @@ jobs:
           java-version: '17'
           distribution: 'temurin'
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v6
-
+      # The wrapper runs with a temporary GRADLE_USER_HOME to simulate first installation.
       - name: Resolve the SDK in a clean Gradle project
         # Fetches a fresh OIDC read token right before Gradle starts (ID tokens live only minutes).
         run: |
