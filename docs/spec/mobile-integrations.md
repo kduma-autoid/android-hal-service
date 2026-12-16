@@ -20,6 +20,19 @@ Instalacja pakietów: [`distribution.md`](distribution.md) (sekcje 3.4 i 3.5). R
 [`clients/ts/examples/expo`](../../clients/ts/examples/expo/README.md),
 [`clients/ts/examples/capacitor`](../../clients/ts/examples/capacitor/README.md).
 
+## Instalacja przykładów na Androidzie
+
+Z [GitHub Releases](https://github.com/kduma-autoid/android-hal-service/releases) pobierz
+`example-expo-<wersja>.apk` lub `example-capacitor-<wersja>.apk`. Możesz zainstalować oba obok
+siebie oraz obok natywnych przykładów. Każdy zawiera kod JavaScript i współdzielony plugin
+`demo.alpha`. Działa samodzielnie, bez Expo Go, Metro i Vite. Jeśli był wcześniej zainstalowany
+lokalny build debug tej samej aplikacji, Android może wymagać jego odinstalowania z powodu
+innego podpisu. Odinstalowanie usuwa dane tej aplikacji.
+
+Workflow `Build` buduje oba przykłady z SDK z tego samego commitu. W przebiegach bez tagu podpisane
+APK trafiają do artefaktu `android-artifacts` z identyfikatorem commitu zamiast wersji.
+
+
 ## Fabryki klienta
 
 ```ts

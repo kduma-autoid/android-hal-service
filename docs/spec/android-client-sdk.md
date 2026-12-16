@@ -53,7 +53,7 @@ tranzytywnie; aplikacja nie deklaruje ich jawnie.
 ## Współrzędne i instalacja
 
 - Maven: `dev.duma.android.hal:<artifactId>:<wersja>`, gdzie `artifactId` = nazwa projektu Gradle
-  (np. `hal-client`), a wersja = `projectVersion` (aktualnie `0.0.17`).
+  (np. `hal-client`), a wersja = `projectVersion` (aktualnie `0.0.18`).
 - Repozytorium: `https://hal-registry.duma.dev/maven` (dostęp prywatny i pozostałe adresy: [`distribution.md`](distribution.md)).
 - `minSdk` 24 (wszystkie moduły Androida), `compileSdk` 36.1; Java/Kotlin 11.
 
@@ -74,11 +74,11 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("dev.duma.android.hal:hal-client:0.0.17")
+    implementation("dev.duma.android.hal:hal-client:0.0.18")
     // opcjonalnie — pluginy osadzone:
-    implementation("dev.duma.android.hal:hal-client-embedded:0.0.17")
-    implementation("dev.duma.android.hal:hal-client-provider:0.0.17")   // tylko dla SHARED
-    implementation("dev.duma.android.hal:plugin-generic-demo-lib:0.0.17")   // plugin demonstracyjny
+    implementation("dev.duma.android.hal:hal-client-embedded:0.0.18")
+    implementation("dev.duma.android.hal:hal-client-provider:0.0.18")   // tylko dla SHARED
+    implementation("dev.duma.android.hal:plugin-generic-demo-lib:0.0.18")   // plugin demonstracyjny
 }
 ```
 
@@ -99,10 +99,10 @@ dependencyResolutionManagement {
 
 // app/build.gradle
 dependencies {
-    implementation 'dev.duma.android.hal:hal-client:0.0.17'
-    implementation 'dev.duma.android.hal:hal-client-embedded:0.0.17'
-    implementation 'dev.duma.android.hal:hal-client-provider:0.0.17'
-    implementation 'dev.duma.android.hal:plugin-generic-demo-lib:0.0.17'   // plugin demonstracyjny
+    implementation 'dev.duma.android.hal:hal-client:0.0.18'
+    implementation 'dev.duma.android.hal:hal-client-embedded:0.0.18'
+    implementation 'dev.duma.android.hal:hal-client-provider:0.0.18'
+    implementation 'dev.duma.android.hal:plugin-generic-demo-lib:0.0.18'   // plugin demonstracyjny
 }
 ```
 

@@ -43,7 +43,7 @@ dependencyResolutionManagement {
 
 // app/build.gradle.kts
 dependencies {
-    implementation("dev.duma.android.hal:hal-client:0.0.17")
+    implementation("dev.duma.android.hal:hal-client:0.0.18")
 }
 ```
 

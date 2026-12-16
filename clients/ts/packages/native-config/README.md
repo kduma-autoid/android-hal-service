@@ -23,7 +23,7 @@ The same shape is used in Expo `app.json` plugin options and Capacitor `plugins.
     },
   ],
   mavenUrl: 'https://hal-registry.duma.dev/maven', // default
-  sdkVersion: '0.0.17', // default: version of the npm package
+  sdkVersion: '0.0.18', // default: version of the npm package
 }
 ```
 
