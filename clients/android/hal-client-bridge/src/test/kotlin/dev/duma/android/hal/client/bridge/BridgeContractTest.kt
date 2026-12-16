@@ -72,6 +72,9 @@ class BridgeContractTest {
                 bridge.setToken(id, "t")
                 c.deliver(dev.duma.android.hal.client.core.HalEvent("p", "1", "s"), "p")
             }
+            // setToken returns at once; an invalidation that overtakes the authenticate() it started drops its verdict
+            // (the token is gone, so "authenticated" is never announced). Let the verdict arrive first.
+            await(what = "authenticated") { emitter.named(BridgeContract.AUTH_STATE).any { it.json["state"]?.jsonPrimitive?.content == "authenticated" } }
             c.invalidate("token_revoked")
             c.subStates.value = mapOf("p" to dev.duma.android.hal.client.core.SubscriptionState(
                 dev.duma.android.hal.client.core.SubscriptionState.Status.ACTIVE,
