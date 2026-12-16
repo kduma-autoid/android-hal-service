@@ -71,13 +71,36 @@ kluczem publicznym ED25519 lub RS256 wkompilowanym w APK (resources/raw/).
 - `"web"` — restrictions.origins (lista dozwolonych originów)
 - `"unrestricted"` — brak ograniczeń (testy / zaufani partnerzy)
 
+Klucz bez `client_type` jest traktowany jak `"unrestricted"`.
+
+### Ograniczenia a nieznany wywołujący (fail closed)
+
+Pole `CallerContext` równe `null` znaczy „nie udało się ustalić", nigdy „pasuje do wszystkiego":
+
+- **Android.** Klucz z `package_name` (albo `cert_sha256`) odrzuca wywołującego bez znanego pakietu (albo
+  certyfikatu). Dotyczy AIDL i Intent. Intent zna wywołującego tylko przy `startActivityForResult`
+  (patrz `protocol-intent.md`); bez tego klucz ograniczony do pakietu partnera nie wyda tokenu nikomu.
+- **Web (`origins`).** Przeglądarka zawsze wysyła `Origin` w `POST /api/token` i w handshake WebSocket, więc
+  klienci przeglądarkowi działają bez zmian. Klient nie-przeglądarkowy (curl, natywny lub Node-owy klient
+  HTTP) nie wyśle `Origin` i nie wykupi klucza z `origins`: potrzebuje klucza bez tego ograniczenia.
+  Dosłowny nagłówek `Origin: null` (strony `file://`, sandboxowane iframe) to *wartość*, nie brak nagłówka:
+  nie pasuje, dopóki `"null"` nie jest na liście.
+- `Origin` chroni **wyłącznie przed innymi stronami w przeglądarce**: klient spoza przeglądarki może wpisać
+  dowolny nagłówek. Klucz serwisowy trzeba traktować jak sekret.
+- Klucz `web` bez `origins` (i zgoda użytkownika przez HTTP/WS bez `Origin`) nie ma do czego się
+  odwołać: HTTP/WS nie zna żadnej innej tożsamości. Taki token **nie ma bindingu** i działa z dowolnego
+  kontekstu.
+
 ### Weryfikacja
 
 1. Sprawdź podpis (klucz publiczny z resources)
 2. Sprawdź exp (czy nie wygasł)
-3. Sprawdź restrictions:
-   - android: porównaj package_name / cert_sha256 z CallerContext
-   - web: porównaj Origin z listą origins
+3. Sprawdź restrictions (ograniczenie, którego HAL nie umie sprawdzić, **nie przechodzi**):
+   - android (`aidl`, `intent`): porównaj package_name / cert_sha256 z CallerContext. Jeśli klucz ma
+     `package_name`, a wywołujący nie ma ustalonego pakietu (`null`), albo ma `cert_sha256`, a nie ma
+     ustalonego certyfikatu → `restriction_mismatch` (każdy atrybut osobno)
+   - web (`http`, `ws`): porównaj Origin z listą origins. Brak nagłówka `Origin` przy kluczu z `origins` →
+     `restriction_mismatch`
    - unrestricted: pomiń
 4. OK → token z uprawnieniami z JWT
 5. NIE → konkretny błąd (invalid_key / key_expired / restriction_mismatch)
@@ -112,12 +135,31 @@ Każdy token powiązany z kontekstem w którym został wydany:
 | AIDL  | boundPackageName + boundCertHash | Binder.getCallingUid() → packageManager |
 | WS    | boundOrigin | Origin z WS handshake |
 | HTTP  | boundOrigin | Origin z HTTP request |
-| Intent | boundPackageName + boundCertHash | getCallingPackage() |
+| Intent | boundPackageName + boundCertHash | `getCallingActivity().getPackageName()` (tylko `startActivityForResult`) → packageManager |
 
 Przy każdym użyciu tokenu: sprawdź binding vs CallerContext.
 Token kradziony (inna apka/origin) → unauthorized.
 Przeinstalowana apka (inny cert) → token nieważny.
-Token z unrestricted serviceKey → brak binding, działa z dowolnego kontekstu.
+
+**Token z kluczem `unrestricted` nie ma bindingu na ŻADNYM kanale** (Intent też): to świadome. Kto go
+ma, użyje go z dowolnego kontekstu (inna aplikacja, inny origin, EXECUTE bez wywołującego). Klucz
+`unrestricted` jest więc równoznaczny z tokenem na okaziciela; wydawaj go tylko do testów i zaufanym partnerom.
+(Osobna reguła: *klucz urządzenia* nie może wydać tokenu `unrestricted`, patrz `restriction_mismatch` niżej.)
+
+**Intent nigdy nie wydaje niezwiązanego tokenu przez przypadek.** Nieznana tożsamość wywołującego nie może
+dać tokenu bez bindingu (ważnego dobę z każdej aplikacji, przez każdy kanał):
+
+- REQUEST_TOKEN bez `startActivityForResult` → `bad_request`, dla każdego klucza i dla zgody (token i tak
+  nie miałby jak wrócić).
+- Każdy token z klucza z ograniczeniami albo ze zgody użytkownika jest związany z `packageName` **i**
+  `certHash`. Jeśli `certHash` nie da się ustalić (odczyt podpisu się nie powiódł) →
+  `restriction_mismatch` („Caller identity could not be determined"), zanim pokaże się dialog, i bez tokenu.
+  Dotyczy to też klucza `android` bez `package_name`/`cert_sha256` (tylko `client_id`).
+- Klucz `unrestricted` przez Intent (z `startActivityForResult`) → token bez bindingu, `certHash` niewymagany.
+- Użycie już istniejącego niezwiązanego tokenu w EXECUTE przez Intent jest dozwolone, także bez wywołującego.
+
+Na HTTP/WS binding to `Origin`, gdy go podano; klucz bez `origins` i zgoda bez `Origin` dają token niezwiązany
+(patrz „Ograniczenia a nieznany wywołujący").
 
 ## Token storage (Room)
 
@@ -254,7 +296,9 @@ HTTP, Intent; Intent obsługuje żądanie w korutynie, bez blokowania głównego
 - `forbidden` — brak uprawnienia do operacji lub eventu
 - `invalid_key` — nieprawidłowy podpis JWT
 - `key_expired` — JWT wygasł
-- `restriction_mismatch` — JWT restrictions nie pasują (zły package/origin/cert)
+- `restriction_mismatch` — JWT restrictions nie pasują (zły package/origin/cert) albo ich nie da się sprawdzić
+  (nieznany pakiet/certyfikat wywołującego, brak `Origin` przy kluczu z `origins`); przez Intent także gdy
+  nie da się ustalić certyfikatu wywołującego dla klucza z ograniczeniami lub zgody
 - `user_denied` — użytkownik odmówił w dialogu
 - `timeout` — nikt nie odpowiedział na dialog (do 60 s) albo prośba nie doczekała się swojej kolei w ramach terminu 75 s
 

@@ -67,7 +67,10 @@ nadpisywał token pierwszego.
   `PackageInfo.signatures`; od API 28 prosi o `GET_SIGNING_CERTIFICATES` i bierze pierwszy element
   `signingInfo.apkContentsSigners`. Dla aplikacji podpisanej jednym certyfikatem oba wyniki są identyczne,
   więc `certHash` (i związany z nim token) nie zmienia się po aktualizacji systemu. Gdy podpisu nie da się
-  ustalić, `certHash` jest `null` (usługa nie przerywa `openSession`).
+  ustalić, `certHash` jest `null` (usługa nie przerywa `openSession`); klucz serwisowy z `cert_sha256` odrzuci
+  wtedy takiego wywołującego jako `restriction_mismatch` (ograniczenie, którego nie da się sprawdzić, nie
+  przechodzi, patrz `auth.md`). Kod ustalania podpisu jest wspólny z bramą Intent (`CallerIdentity`
+  w transport-core).
 - **Właściciel sesji.** Każda metoda `IHalSession` sprawdza, czy `Binder.getCallingUid()` równa się uid
   właściciela sesji. Wywołania z innego uid są ignorowane (z wpisem w logu) — referencja do sesji, która
   wyciekła do innej aplikacji, nic nie daje.

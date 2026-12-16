@@ -10,6 +10,9 @@ Połączenie: `ws://localhost:8400/ws`
 ```json
 {"id":"1","type":"requestToken","serviceKey":"eyJhbG...","clientId":"my-pos"}
 ```
+Klucz z ograniczeniem `origins` wymaga nagłówka `Origin` w handshake (przeglądarka wysyła go zawsze; klient
+spoza przeglądarki bez niego dostanie `restriction_mismatch`). `Origin` chroni tylko przed innymi stronami
+w przeglądarce, bo klient spoza niej może go podrobić (patrz `auth.md`).
 Bez klucza (triggeruje dialog):
 ```json
 {"id":"1","type":"requestToken","clientId":"my-pos"}

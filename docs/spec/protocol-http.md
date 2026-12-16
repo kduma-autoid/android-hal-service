@@ -17,6 +17,10 @@ Content-Type: application/json
 → 400 {"error":"key_expired","message":"..."}
 → 400 {"error":"restriction_mismatch","message":"..."}
 ```
+Klucz z ograniczeniem `origins` wymaga nagłówka `Origin`: przeglądarka wysyła go zawsze, ale klient
+nie-przeglądarkowy (curl, natywny lub Node-owy klient HTTP) go nie ma i dostanie `restriction_mismatch` (potrzebuje
+klucza bez `origins`). `Origin` chroni tylko przed innymi stronami w przeglądarce: klient spoza niej może go
+podrobić. Szczegóły w `auth.md`.
 
 Bez serviceKey (triggeruje dialog, czeka max 60s):
 ```

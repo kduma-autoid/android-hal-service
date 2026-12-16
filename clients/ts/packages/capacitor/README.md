@@ -157,7 +157,9 @@ Add `android/` to version control as Capacitor recommends; the patches are plain
 On web the plugin has no implementation: every method of the raw `HalClient` plugin rejects with
 `UNAVAILABLE` ("use createCapacitorHalClient ..."). `createCapacitorHalClient` never calls it; it returns the
 HTTP/WebSocket client, which needs `baseUrl` (or `host`/`port`/`secure`) and a service key or a token
-request answered on the device.
+request answered on the device. A service key restricted to `origins` is accepted only when the request carries
+an `Origin` header: a browser (the web build in a Capacitor WebView) sends one, a Node or native HTTP client does
+not and needs a key without that restriction.
 
 ## Android requirements
 

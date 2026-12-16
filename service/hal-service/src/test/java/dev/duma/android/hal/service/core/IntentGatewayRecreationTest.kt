@@ -1,5 +1,6 @@
 package dev.duma.android.hal.service.core
 
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.os.Looper
@@ -61,12 +62,15 @@ class IntentGatewayRecreationTest {
         error("condition not reached")
     }
 
+    /** REQUEST_TOKEN needs a caller (it must be started for result), so the activity is given one. */
+    private fun requestingActivity() = Robolectric.buildActivity(
+        IntentGatewayActivity::class.java,
+        Intent(IntentGatewayActivity.ACTION_REQUEST_TOKEN).putExtra("clientId", "app")
+    ).also { shadowOf(it.get()).setCallingActivity(ComponentName("com.example.caller", "com.example.caller.Main")) }
+
     @Test fun `recreation keeps the request, finishing cancels it`() {
         IntentTransport().start(handler, TransportConfig(context = ApplicationProvider.getApplicationContext<Context>()))
-        val controller = Robolectric.buildActivity(
-            IntentGatewayActivity::class.java,
-            Intent(IntentGatewayActivity.ACTION_REQUEST_TOKEN).putExtra("clientId", "app")
-        ).setup()
+        val controller = requestingActivity().setup()
         pump { started.get() == 1 }
 
         controller.recreate() // no finish(): e.g. a configuration change that is not declared
@@ -74,10 +78,7 @@ class IntentGatewayRecreationTest {
         Thread.sleep(100)
         assertFalse("a recreation must not cancel the request", cancelled.isCompleted)
 
-        val second = Robolectric.buildActivity(
-            IntentGatewayActivity::class.java,
-            Intent(IntentGatewayActivity.ACTION_REQUEST_TOKEN).putExtra("clientId", "app")
-        ).setup()
+        val second = requestingActivity().setup()
         // The recreated instance restarted the command (2); the one started by `second` is the third. Only once it
         // is running can finishing cancel it: cancelling before its body was dispatched would skip the handler.
         pump { started.get() >= 3 }

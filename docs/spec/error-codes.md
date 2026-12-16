@@ -30,7 +30,7 @@ W Intent: JSON string w extra "result"
 | `forbidden` | 403 | Brak uprawnienia do operacji lub eventu |
 | `invalid_key` | 400 | Nieprawidłowy podpis JWT (service key lub device key) |
 | `key_expired` | 400 | JWT wygasł |
-| `restriction_mismatch` | 400 | JWT restrictions nie pasują (zły package/origin/cert) |
+| `restriction_mismatch` | 400 | JWT restrictions nie pasują (zły package/origin/cert) albo wywołującego nie da się ustalić (brak `Origin` przy kluczu z `origins`, nieznany pakiet/certyfikat) |
 | `user_denied` | 403 | Użytkownik odmówił w dialogu |
 | `timeout` | 408 | Timeout oczekiwania na dialog (60s) |
 

@@ -108,6 +108,9 @@ class AuthManager(
                 val claims = result.claims
                 val effectivePermissions = filterPermissions(claims.permissions, request.requestedPermissions)
                 val isUnrestricted = "unrestricted" in claims.clientTypes
+                // An unrestricted key yields an unbound token on every transport, deliberately. Any other token
+                // over Intent must carry the caller's package AND signer; never let it come out unbound by accident.
+                if (!isUnrestricted && callerIdentityUnknown(callerContext)) return unknownCaller()
                 val boundPackageName = if (!isUnrestricted) callerContext.packageName else null
                 val boundCertHash = if (!isUnrestricted) callerContext.certHash else null
                 val boundOrigin = if (!isUnrestricted) callerContext.origin else null
@@ -145,6 +148,10 @@ class AuthManager(
     }
 
     private suspend fun handleUserGrant(request: TokenRequest, callerContext: CallerContext): TokenResponse {
+        // A grant is always bound to its caller; without an identity there is nothing to bind to, and the
+        // dialog would show the caller-chosen clientId only.
+        if (callerIdentityUnknown(callerContext)) return unknownCaller()
+
         val requestedPerms = request.requestedPermissions ?: listOf("*")
         // Filter out super permissions unless explicitly allowed in Dashboard
         val afterSuperFilter = if (isSuperViaDialogAllowed()) {
@@ -231,6 +238,16 @@ class AuthManager(
         }
         return TokenResponse.Success(token.token, permissions, token.expiresAt)
     }
+
+    /**
+     * The Intent transport identifies its caller from the system (calling package, signer); when that fails
+     * a restricted key or a consent grant would be issued unbound, valid for a day from any app. Other
+     * transports have no stronger identity to demand (HTTP/WS bind to the `Origin` when there is one).
+     */
+    private fun callerIdentityUnknown(callerContext: CallerContext): Boolean =
+        callerContext.transport == "intent" && (callerContext.packageName == null || callerContext.certHash == null)
+
+    private fun unknownCaller() = TokenResponse.Error("restriction_mismatch", "Caller identity could not be determined")
 
     /** The request was never shown: nobody was left to answer it in time. */
     private suspend fun abandoned(requestedAt: Long, request: TokenRequest, callerContext: CallerContext): TokenResponse {

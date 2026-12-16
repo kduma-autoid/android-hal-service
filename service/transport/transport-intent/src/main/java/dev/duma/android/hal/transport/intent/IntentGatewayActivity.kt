@@ -1,9 +1,11 @@
 package dev.duma.android.hal.transport.intent
 
 import android.app.Activity
+import android.content.pm.PackageManager
 import android.os.Bundle
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.transport.core.CallerContext
+import dev.duma.android.hal.transport.core.CallerIdentity
 import dev.duma.android.hal.transport.core.toErrorJson
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -17,6 +19,11 @@ import kotlinx.coroutines.withContext
  * Transparent gateway activity handling one-shot Intent commands.
  * Supports REQUEST_TOKEN and EXECUTE actions. Returns JSON result
  * in the "result" extra.
+ *
+ * The caller is identified from the calling activity (see [identifyCaller]), which exists only for
+ * `startActivityForResult`. REQUEST_TOKEN requires it (it must deliver the token and bind it to somebody);
+ * a fire-and-forget EXECUTE works without it, with an unknown caller, so only with a token that is not
+ * bound to a caller.
  *
  * The command runs in a coroutine, never blocking the main thread: a requestToken may wait a long time
  * behind other consent dialogs, and the overlay dialog itself needs the main thread to be shown. The
@@ -39,6 +46,7 @@ class IntentGatewayActivity : Activity() {
         const val ACTION_REQUEST_TOKEN = "dev.duma.hal.REQUEST_TOKEN"
         const val ACTION_EXECUTE = "dev.duma.hal.EXECUTE"
         const val EXTRA_REQUESTED_PERMISSIONS = "requestedPermissions"
+        internal const val REQUEST_TOKEN_NEEDS_RESULT = "REQUEST_TOKEN must be started with startActivityForResult"
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -53,10 +61,7 @@ class IntentGatewayActivity : Activity() {
             return
         }
 
-        val callerContext = CallerContext(
-            transport = "intent",
-            callingUid = callingActivity?.let { 0 }
-        )
+        val callerContext = identifyCaller()
         val action = intent?.action
         // Read on the main thread, before anything suspends.
         val serviceKey = intent?.getStringExtra("serviceKey")
@@ -70,7 +75,10 @@ class IntentGatewayActivity : Activity() {
             val commandResult = try {
                 withContext(Dispatchers.Default) {
                     when (action) {
-                        ACTION_REQUEST_TOKEN -> {
+                        ACTION_REQUEST_TOKEN -> if (callerContext.packageName == null) {
+                            // No calling activity: nobody to deliver the token to, and no identity to bind it to.
+                            CommandResult.badRequest(REQUEST_TOKEN_NEEDS_RESULT)
+                        } else {
                             val permissions = IntentTokenRequest.parsePermissions(rawPermissions)
                             if (permissions.isFailure) {
                                 CommandResult.badRequest(permissions.exceptionOrNull()?.message ?: "Invalid requestedPermissions")
@@ -101,6 +109,31 @@ class IntentGatewayActivity : Activity() {
             })
             finish()
         }
+    }
+
+    /**
+     * The caller as the system reports it. [getCallingActivity]/[getCallingPackage] are set by the system
+     * only when the caller used `startActivityForResult`, and cannot be forged by the caller (unlike extras),
+     * so the package, its uid and its signer are trustworthy. An activity started any other way (plain
+     * `startActivity`, Tasker, a shortcut, a notification) has no known caller: every field stays null. The
+     * auth layer then refuses restricted keys and grants for it, and only a token that is not bound to a caller
+     * works from it.
+     */
+    private fun identifyCaller(): CallerContext {
+        val packageName = callingActivity?.packageName ?: callingPackage
+            ?: return CallerContext(transport = "intent")
+        val uid = try {
+            @Suppress("DEPRECATION")
+            packageManager.getPackageUid(packageName, 0)
+        } catch (_: PackageManager.NameNotFoundException) {
+            null
+        }
+        return CallerContext(
+            transport = "intent",
+            packageName = packageName,
+            certHash = CallerIdentity.certHashOf(this, packageName),
+            callingUid = uid
+        )
     }
 
     override fun onDestroy() {

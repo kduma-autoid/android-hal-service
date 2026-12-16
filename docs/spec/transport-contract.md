@@ -53,6 +53,10 @@ data class CallerContext(
 )
 ```
 
+`null` znaczy „nie udało się ustalić", nigdy „pasuje do wszystkiego": ograniczenie klucza serwisowego,
+którego nie da się sprawdzić (nieznany pakiet/certyfikat, brak `Origin`), daje `restriction_mismatch`.
+Intent zna wywołującego tylko przy `startActivityForResult` (patrz `protocol-intent.md`).
+
 ## TransportConfig
 
 ```kotlin
