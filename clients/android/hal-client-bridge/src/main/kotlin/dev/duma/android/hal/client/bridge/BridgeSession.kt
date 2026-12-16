@@ -2,9 +2,11 @@ package dev.duma.android.hal.client.bridge
 
 import dev.duma.android.hal.client.AuthRequirement
 import dev.duma.android.hal.client.AuthTarget
+import dev.duma.android.hal.client.InternalHalApi
 import dev.duma.android.hal.client.core.AuthState
 import dev.duma.android.hal.client.core.ConnectionState
 import dev.duma.android.hal.client.core.HalEvent
+import dev.duma.android.hal.client.core.HalException
 import dev.duma.android.hal.client.core.HalResult
 import dev.duma.android.hal.client.core.HalUnauthorizedException
 import dev.duma.android.hal.client.core.SubscriptionState
@@ -34,6 +36,7 @@ import java.util.concurrent.atomic.AtomicBoolean
  * the emitter sees them serially and in the order they were produced. [close] flips `closed` under the same
  * lock the consumer holds while emitting, so once it returned no event of this client can still be running.
  */
+@OptIn(InternalHalApi::class)
 internal class BridgeSession(
     val id: String,
     val spec: ClientSpec,
@@ -342,7 +345,19 @@ internal class BridgeSession(
      * a bounded tombstone set and the later execute is rejected with `cancelled` without running.
      */
     suspend fun execute(requestId: String, method: String, paramsJson: String?): String {
-        val d = scope.async(start = CoroutineStart.LAZY) { client.execute(method, paramsJson) }
+        // system.describe / system.status with a local runtime come from the shared catalog: they degrade to the
+        // local view instead of failing, and after a permanent disconnect they must not bind HAL again.
+        val catalog = method in BridgeContract.CATALOG_METHODS && client.hasLocalRuntime
+        var remoteFailure: HalException? = null
+        val d = scope.async(start = CoroutineStart.LAZY) {
+            if (catalog) {
+                val outcome = client.catalog(method, paramsJson, queryRemote = !permanentlyDisconnected)
+                remoteFailure = outcome.remoteFailure
+                outcome.result
+            } else {
+                client.execute(method, paramsJson)
+            }
+        }
         synchronized(requestLock) {
             if (tombstones.remove(requestId)) {
                 d.cancel()
@@ -356,7 +371,7 @@ internal class BridgeSession(
         // The token this call is made with: a rejection only concerns it, not a token pushed meanwhile.
         val usedToken = token
         try {
-            requireRemoteAllowed(method, AuthTarget.METHOD)
+            if (!catalog) requireRemoteAllowed(method, AuthTarget.METHOD)
             d.start()
             val result = try {
                 awaitTracked(d)
@@ -364,6 +379,8 @@ internal class BridgeSession(
                 usedToken?.let { onRejected(it) }
                 throw e
             }
+            // The catalog swallows an unauthorized HAL (offline body); JS still has to learn its token is bad.
+            if (remoteFailure is HalUnauthorizedException) usedToken?.let { onRejected(it) }
             return JsonObjectText()
                 .raw("result", result.body)
                 .string("provider", result.provider)

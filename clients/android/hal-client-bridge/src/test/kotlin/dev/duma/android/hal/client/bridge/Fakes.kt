@@ -2,6 +2,8 @@ package dev.duma.android.hal.client.bridge
 
 import dev.duma.android.hal.client.AuthRequirement
 import dev.duma.android.hal.client.AuthTarget
+import dev.duma.android.hal.client.CatalogOutcome
+import dev.duma.android.hal.client.InternalHalApi
 import dev.duma.android.hal.client.core.AuthState
 import dev.duma.android.hal.client.core.ConnectionState
 import dev.duma.android.hal.client.core.HalEvent
@@ -22,6 +24,7 @@ import kotlinx.serialization.json.jsonObject
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicInteger
 
+@OptIn(InternalHalApi::class)
 internal class FakeBridgeClient : BridgeClient {
     val conn = MutableStateFlow(ConnectionState.DISCONNECTED)
     val auth = MutableStateFlow(AuthState.UNAUTHENTICATED)
@@ -91,6 +94,17 @@ internal class FakeBridgeClient : BridgeClient {
     override suspend fun execute(method: String, paramsJson: String?): HalResult {
         executed += method to paramsJson
         return onExecute(method, paramsJson)
+    }
+
+    @Volatile override var hasLocalRuntime = false
+    val catalogCalls = CopyOnWriteArrayList<Triple<String, String?, Boolean>>()
+    var onCatalog: suspend (String, String?, Boolean) -> CatalogOutcome = { _, _, _ ->
+        CatalogOutcome(HalResult("""{"mode":"offline","plugins":[],"interfaces":[]}""", null, null, true), null)
+    }
+
+    override suspend fun catalog(method: String, paramsJson: String?, queryRemote: Boolean): CatalogOutcome {
+        catalogCalls += Triple(method, paramsJson, queryRemote)
+        return onCatalog(method, paramsJson, queryRemote)
     }
 
     override fun events(pattern: String): Flow<HalEvent> = callbackFlow {

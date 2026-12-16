@@ -356,6 +356,125 @@ class HalClientTest {
         }
     }
 
+    // ---- shared catalog entry point of the bridge
+
+    private fun localScale(): FakeRuntime {
+        val rt = FakeRuntime()
+        rt.cat.value = LocalCatalog(listOf(privatePlugin("scale", "scale.read")))
+        HalRuntimeRegistry.localRuntime = rt
+        return rt
+    }
+
+    private fun obj(r: dev.duma.android.hal.client.core.HalResult) = Json.parseToJsonElement(r.body!!).jsonObject
+
+    @OptIn(InternalHalApi::class)
+    @Test
+    fun hasLocalRuntimeFollowsTheComposition() {
+        assertFalse(client(mode = HalMode.AUTO).hasLocalRuntime)
+        localScale()
+        assertTrue(client(mode = HalMode.AUTO).hasLocalRuntime)
+        assertFalse(client(mode = HalMode.REMOTE_ONLY).hasLocalRuntime, "a local runtime is ignored in REMOTE_ONLY")
+    }
+
+    @OptIn(InternalHalApi::class)
+    @Test
+    fun rawExecuteOfTheCatalogMethodsStaysOnTheRouter() {
+        localScale()
+        val conn = FakeConnection()
+        conn.session.onExecute = { m, _ -> dev.duma.android.hal.client.core.HalResult("""{"raw":"$m"}""", null, null, false) }
+        val c = client(conn, HalMode.AUTO)
+        assertEquals("""{"raw":"system.describe"}""", blocking { c.execute("system.describe") }.body)
+        assertEquals("""{"raw":"system.status"}""", blocking { c.execute("system.status") }.body)
+        assertEquals(AuthRequirement.REQUIRED, c.authRequirement("system.describe", AuthTarget.METHOD))
+    }
+
+    @OptIn(InternalHalApi::class)
+    @Test
+    fun catalogWithoutQueryRemoteNeverTouchesHal() {
+        localScale()
+        val conn = FakeConnection().apply { connectFailure = IllegalStateException("must not connect") }
+        val c = client(conn, HalMode.AUTO)
+        for (m in listOf("system.describe", "system.status")) {
+            val out = blocking { c.catalog(m, null, queryRemote = false) }
+            assertNull(out.remoteFailure)
+            assertTrue(out.result.executedLocally)
+            assertEquals("offline", obj(out.result)["mode"]!!.jsonPrimitive.content)
+            assertFalse("remoteError" in obj(out.result))
+        }
+        assertEquals(0, conn.connects.get())
+    }
+
+    @OptIn(InternalHalApi::class)
+    @Test
+    fun catalogReportsTheHalFailureStructurally() {
+        localScale()
+        val unauthorized = client(FakeConnection(), HalMode.AUTO, token = null)
+        val a = blocking { unauthorized.catalog("system.describe", "{}", queryRemote = true) }
+        assertTrue(a.remoteFailure is HalUnauthorizedException, "was ${a.remoteFailure}")
+        assertEquals("unauthorized", obj(a.result)["remoteError"]!!.jsonObject["code"]!!.jsonPrimitive.content)
+
+        val missing = client(FakeConnection().apply { connectFailure = dev.duma.android.hal.client.core.HalNotInstalledException() }, HalMode.AUTO)
+        val b = blocking { missing.catalog("system.status", null, queryRemote = true) }
+        assertTrue(b.remoteFailure is dev.duma.android.hal.client.core.HalNotInstalledException)
+        assertEquals("hal_not_installed", obj(b.result)["remoteError"]!!.jsonObject["code"]!!.jsonPrimitive.content)
+    }
+
+    @OptIn(InternalHalApi::class)
+    @Test
+    fun catalogOnlineIsTheMergedBodyAndForwardsTheFlags() {
+        localScale()
+        val conn = FakeConnection()
+        val c = client(conn, HalMode.AUTO)
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String?>()
+        conn.session.onExecute = { m, p ->
+            if (m == "system.describe" && p != null) sent += p
+            dev.duma.android.hal.client.core.HalResult(EMPTY_DESCRIBE, null, null, false)
+        }
+        val out = blocking { c.catalog("system.describe", """{"withSuper":"true","withExperimental":true,"x":1}""", queryRemote = true) }
+        assertNull(out.remoteFailure)
+        assertEquals("online", obj(out.result)["mode"]!!.jsonPrimitive.content)
+        assertEquals(listOf("scale"), obj(out.result)["plugins"]!!.jsonArray.map { it.jsonObject["pluginId"]!!.jsonPrimitive.content })
+        assertEquals("""{"withSuper":true,"withExperimental":true}""", sent.single())
+    }
+
+    @OptIn(InternalHalApi::class)
+    @Test
+    fun catalogReadsUnusableDescribeParamsAsFalse() {
+        localScale()
+        val conn = FakeConnection()
+        val c = client(conn, HalMode.AUTO)
+        val sent = java.util.concurrent.CopyOnWriteArrayList<String?>()
+        conn.session.onExecute = { m, p ->
+            if (m == "system.describe" && p != null) sent += p
+            dev.duma.android.hal.client.core.HalResult(EMPTY_DESCRIBE, null, null, false)
+        }
+        for (p in listOf(null, "", "  ", "[true]", "42", "\"true\"", "{bad", """{"withSuper":1,"withExperimental":"yes"}""", """{"withSuper":{"a":true}}""")) {
+            blocking { c.catalog("system.describe", p, queryRemote = true) }
+        }
+        assertEquals(9, sent.size)
+        assertTrue(sent.all { it == """{"withSuper":false,"withExperimental":false}""" }, "$sent")
+    }
+
+    @OptIn(InternalHalApi::class)
+    @Test
+    fun catalogRejectsOtherMethods() {
+        localScale()
+        val c = client(mode = HalMode.AUTO)
+        assertFailsWith<IllegalArgumentException> { blocking { c.catalog("system.ping", null, queryRemote = true) } }
+    }
+
+    @OptIn(InternalHalApi::class)
+    @Test
+    fun catalogInLocalOnlyModeNeverAsksHal() {
+        localScale()
+        val conn = FakeConnection()
+        val c = client(conn, HalMode.LOCAL_ONLY)
+        val out = blocking { c.catalog("system.describe", "{}", queryRemote = true) }
+        assertNull(out.remoteFailure)
+        assertEquals("offline", obj(out.result)["mode"]!!.jsonPrimitive.content)
+        assertEquals(0, conn.connects.get())
+    }
+
     // ---- close semantics
 
     @Test

@@ -1,0 +1,131 @@
+{
+  "_comment": "Bodies of the shared device catalog that the native bridge returns for execute('system.describe' | 'system.status') when HAL is not installed and JS holds no token (BridgeSession.execute envelopes: result/provider/sourceId/local). RealClientTest (Kotlin) asserts the real bridge output equals these; the TypeScript tests feed them to the real Expo/Capacitor client factories. remoteError.message is platform text and is replaced by <message> before comparing.",
+  "describe": {
+    "result": {
+      "mode": "offline",
+      "plugins": [
+        {
+          "pluginId": "scale",
+          "name": "scale",
+          "version": 1,
+          "capabilities": [
+            "scale"
+          ],
+          "implementation": {
+            "source": "app_embedded"
+          },
+          "groups": [
+            {
+              "methods": [
+                {
+                  "name": "scale.read"
+                }
+              ],
+              "events": [
+                {
+                  "name": "scale.weight"
+                }
+              ]
+            }
+          ],
+          "available": true,
+          "local": true
+        }
+      ],
+      "interfaces": [],
+      "remoteError": {
+        "code": "hal_not_installed",
+        "message": "<message>"
+      }
+    },
+    "local": true
+  },
+  "describeWithInterface": {
+    "result": {
+      "mode": "offline",
+      "plugins": [
+        {
+          "pluginId": "scale",
+          "name": "scale",
+          "version": 1,
+          "capabilities": [
+            "scale"
+          ],
+          "implementation": {
+            "source": "app_embedded"
+          },
+          "providesInterfaces": [
+            "scale"
+          ],
+          "groups": [
+            {
+              "methods": [
+                {
+                  "name": "scale.read"
+                }
+              ],
+              "events": []
+            }
+          ],
+          "available": true,
+          "local": true
+        }
+      ],
+      "interfaces": [
+        {
+          "interfaceId": "scale",
+          "version": 1,
+          "methods": [
+            {
+              "name": "scale.read",
+              "description": "d"
+            }
+          ],
+          "events": [],
+          "features": [],
+          "kind": "interface",
+          "providers": [
+            {
+              "pluginId": "scale",
+              "source": "app_embedded",
+              "priority": 5,
+              "enabled": true,
+              "features": [
+                "tare"
+              ],
+              "isDefault": true,
+              "local": true
+            }
+          ]
+        }
+      ],
+      "remoteError": {
+        "code": "hal_not_installed",
+        "message": "<message>"
+      }
+    },
+    "local": true
+  },
+  "status": {
+    "result": {
+      "mode": "offline",
+      "remoteError": {
+        "code": "hal_not_installed",
+        "message": "<message>"
+      },
+      "local": {
+        "plugins": [
+          {
+            "pluginId": "scale",
+            "version": 1,
+            "available": true,
+            "shared": false,
+            "sourceId": null,
+            "ownershipReleased": false
+          }
+        ]
+      }
+    },
+    "local": true
+  }
+}

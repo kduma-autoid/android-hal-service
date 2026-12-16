@@ -1,5 +1,7 @@
 package dev.duma.android.hal.client
 
+import dev.duma.android.hal.client.core.HalException
+import dev.duma.android.hal.client.core.HalResult
 import dev.duma.android.hal.client.routing.CatalogConflict
 
 /**
@@ -40,6 +42,14 @@ interface Subscription : AutoCloseable {
 @Retention(AnnotationRetention.BINARY)
 @Target(AnnotationTarget.FUNCTION, AnnotationTarget.PROPERTY, AnnotationTarget.CLASS)
 annotation class InternalHalApi
+
+/**
+ * What [HalClient.catalog] answered: the catalog body and, when HAL Service was asked but could not be used
+ * (not installed, unauthorized, unreachable, timed out), why. [remoteFailure] is null when HAL answered or
+ * was deliberately not asked.
+ */
+@InternalHalApi
+class CatalogOutcome(val result: HalResult, val remoteFailure: HalException?)
 
 /** Whether an operation needs a HAL token (see [HalClient.authRequirement]). */
 enum class AuthRequirement {

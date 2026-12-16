@@ -33,6 +33,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@OptIn(dev.duma.android.hal.client.InternalHalApi::class)
 class HalBridgeTest {
     private val backend = FakeBackend()
     private val emitter = RecordingEmitter()
@@ -747,6 +748,103 @@ class HalBridgeTest {
         val close = Captor(); bridge.closeClient(id, close)
         assertEquals(null to null, close.result())
         assertTrue(fake().closed)
+    }
+
+    // ------------------------------------------------------------------ shared catalog (system.describe / system.status)
+
+    private fun offlineOutcome(failure: dev.duma.android.hal.client.core.HalException? = null) =
+        dev.duma.android.hal.client.CatalogOutcome(
+            HalResult("""{"mode":"offline","plugins":[],"interfaces":[]}""", null, null, true),
+            failure,
+        )
+
+    @Test
+    fun catalogMethodsWithALocalRuntimeAreServedByTheCatalogNotByExecute() {
+        val id = create()
+        fake().hasLocalRuntime = true
+        for (m in listOf("system.describe", "system.status")) {
+            val out = Json.parseToJsonElement(runBlocking { bridge.execute(id, "r-$m", m, """{"withSuper":true}""") }).jsonObject
+            assertEquals("offline", out["result"]!!.jsonObject["mode"]!!.jsonPrimitive.content)
+            assertTrue(out["local"]!!.jsonPrimitive.boolean)
+        }
+        assertTrue(fake().executed.isEmpty(), "the raw execute must not be used: ${fake().executed}")
+        assertEquals(
+            listOf(Triple("system.describe", """{"withSuper":true}""", true), Triple("system.status", """{"withSuper":true}""", true)),
+            fake().catalogCalls.toList(),
+        )
+    }
+
+    @Test
+    fun catalogMethodsWithoutALocalRuntimeStayOnTheRawPath() {
+        val id = create()
+        runBlocking { bridge.execute(id, "r1", "system.describe", null) }
+        assertEquals(listOf("system.describe" to null), fake().executed.toList())
+        assertTrue(fake().catalogCalls.isEmpty())
+        // and after a permanent disconnect it is still refused, as before
+        runBlocking { bridge.disconnect(id, true) }
+        assertEquals("not_connected", errorOf { bridge.execute(id, "r2", "system.describe", null) }.code)
+    }
+
+    @Test
+    fun otherSystemMethodsStayOnTheRawPathEvenWithALocalRuntime() {
+        val id = create()
+        fake().hasLocalRuntime = true
+        runBlocking { bridge.execute(id, "r1", "system.ping", null) }
+        assertEquals(listOf("system.ping" to null), fake().executed.toList())
+        assertTrue(fake().catalogCalls.isEmpty())
+    }
+
+    @Test
+    fun catalogAfterAPermanentDisconnectIsLocalOnlyAndNeverRebindsHal() {
+        val id = create()
+        fake().hasLocalRuntime = true
+        runBlocking { bridge.disconnect(id, true) }
+        val connectsBefore = fake().connects.get()
+        val out = Json.parseToJsonElement(runBlocking { bridge.execute(id, "r1", "system.describe", null) }).jsonObject
+        assertEquals("offline", out["result"]!!.jsonObject["mode"]!!.jsonPrimitive.content)
+        assertEquals(listOf(Triple("system.describe", null, false)), fake().catalogCalls.toList())
+        assertEquals(connectsBefore, fake().connects.get(), "connect() must not be called")
+        // connect() lifts the restriction: HAL is asked again
+        runBlocking { bridge.connect(id); bridge.execute(id, "r2", "system.status", null) }
+        assertEquals(true, fake().catalogCalls.last().third)
+    }
+
+    @Test
+    fun anUnauthorizedHalBehindTheCatalogRejectsTheUsedToken() {
+        val id = create()
+        fake().hasLocalRuntime = true
+        fake().onCatalog = { _, _, _ -> offlineOutcome(HalUnauthorizedException("revoked")) }
+        runBlocking { bridge.setToken(id, "tok-A") }
+        await { events("halAuthState").any { it.json["state"]!!.jsonPrimitive.content == "authenticated" } }
+        val out = Json.parseToJsonElement(runBlocking { bridge.execute(id, "r1", "system.describe", null) }).jsonObject
+        assertEquals("offline", out["result"]!!.jsonObject["mode"]!!.jsonPrimitive.content, "the call itself still succeeds")
+        await { events("halAuthState").any { it.json["state"]!!.jsonPrimitive.content == "rejected" } }
+        val rejected = events("halAuthState").single { it.json["state"]!!.jsonPrimitive.content == "rejected" }
+        assertEquals("tok-A", rejected.json["token"]!!.jsonPrimitive.content)
+        assertEquals(1, fake().clearCount.get())
+    }
+
+    @Test
+    fun anUnauthorizedHalBehindTheCatalogWithoutATokenEmitsNothing() {
+        val id = create()
+        fake().hasLocalRuntime = true
+        fake().onCatalog = { _, _, _ -> offlineOutcome(HalUnauthorizedException("no token")) }
+        runBlocking { bridge.execute(id, "r1", "system.describe", null) }
+        Thread.sleep(100)
+        assertTrue(events("halAuthState").none { it.json["state"]!!.jsonPrimitive.content == "rejected" })
+        assertEquals(0, fake().clearCount.get())
+    }
+
+    @Test
+    fun otherRemoteFailuresBehindTheCatalogDoNotRejectTheToken() {
+        val id = create()
+        fake().hasLocalRuntime = true
+        fake().onCatalog = { _, _, _ -> offlineOutcome(ServiceUnavailableException("down")) }
+        runBlocking { bridge.setToken(id, "tok-A") }
+        await { events("halAuthState").any { it.json["state"]!!.jsonPrimitive.content == "authenticated" } }
+        runBlocking { bridge.execute(id, "r1", "system.describe", null) }
+        Thread.sleep(100)
+        assertTrue(events("halAuthState").none { it.json["state"]!!.jsonPrimitive.content == "rejected" })
     }
 
     @Test

@@ -53,6 +53,7 @@ import kotlinx.coroutines.launch
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonArray
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
@@ -238,7 +239,14 @@ class HalClient internal constructor(
         engine.clearToken()
     }
 
-    /** Runs [method] (`name`, `name@provider`) wherever the router decides; [paramsJson] is a JSON text or null. */
+    /**
+     * Runs [method] (`name`, `name@provider`) wherever the router decides; [paramsJson] is a JSON text or null.
+     *
+     * This is the raw path: it follows the router, so `system.*` always goes to HAL Service (and needs a
+     * token) and the answer is HAL's own body. For the shared catalog (HAL merged with this app's embedded
+     * plugins, with the offline fallback) use [getDescribe] / [getStatus]; the JS bridge serves
+     * `system.describe` / `system.status` from that catalog too.
+     */
     suspend fun execute(method: String, paramsJson: String? = null): HalResult {
         return live { engine.execute(method, paramsJson) }
     }
@@ -259,9 +267,13 @@ class HalClient internal constructor(
      * exists, a body `{"mode":"offline","local":{...}}` with `executedLocally = true` is returned instead of
      * the error; without a local runtime the error propagates.
      */
-    suspend fun getStatus(): HalResult = live {
-        val rt = localRuntime ?: return@live engine.getStatus()
-        val attempt = if (mode == HalMode.LOCAL_ONLY) null else tryRemote { engine.getStatus() }
+    @OptIn(InternalHalApi::class)
+    suspend fun getStatus(): HalResult = live { statusOutcome(queryRemote = true).result }
+
+    @OptIn(InternalHalApi::class)
+    private suspend fun statusOutcome(queryRemote: Boolean): CatalogOutcome {
+        val rt = localRuntime ?: return CatalogOutcome(engine.getStatus(), null)
+        val attempt = if (mode == HalMode.LOCAL_ONLY || !queryRemote) null else tryRemote { engine.getStatus() }
         val remote = attempt?.result
         val local = localSection(rt.catalog.value)
         if (remote == null) {
@@ -270,10 +282,10 @@ class HalClient internal constructor(
                 attempt?.error?.let { put("remoteError", remoteError(it)) }
                 put("local", local)
             }
-            return@live HalResult(body.toString(), null, null, true)
+            return CatalogOutcome(HalResult(body.toString(), null, null, true), attempt?.error)
         }
-        val obj = remote.body?.let { runCatching { it.parseObject() }.getOrNull() } ?: return@live remote
-        remote.copy(body = JsonObject(obj + ("local" to local)).toString())
+        val obj = remote.body?.let { runCatching { it.parseObject() }.getOrNull() } ?: return CatalogOutcome(remote, null)
+        return CatalogOutcome(remote.copy(body = JsonObject(obj + ("local" to local)).toString()), null)
     }
 
     /**
@@ -283,9 +295,15 @@ class HalClient internal constructor(
      * unchanged. Offline (HAL unreachable/unauthorized) with a local runtime the local-only catalog is
      * returned (`"mode":"offline"`, `executedLocally = true`).
      */
+    @OptIn(InternalHalApi::class)
     suspend fun getDescribe(withSuper: Boolean = false, withExperimental: Boolean = false): HalResult = live {
-        val rt = localRuntime ?: return@live engine.getDescribe(withSuper, withExperimental)
-        val attempt = if (mode == HalMode.LOCAL_ONLY) null else tryRemote { engine.getDescribe(withSuper, withExperimental) }
+        describeOutcome(withSuper, withExperimental, queryRemote = true).result
+    }
+
+    @OptIn(InternalHalApi::class)
+    private suspend fun describeOutcome(withSuper: Boolean, withExperimental: Boolean, queryRemote: Boolean): CatalogOutcome {
+        val rt = localRuntime ?: return CatalogOutcome(engine.getDescribe(withSuper, withExperimental), null)
+        val attempt = if (mode == HalMode.LOCAL_ONLY || !queryRemote) null else tryRemote { engine.getDescribe(withSuper, withExperimental) }
         val remote = attempt?.result
         val local = rt.catalog.value
         val remoteBody = remote?.body
@@ -298,7 +316,7 @@ class HalClient internal constructor(
         val json = if (remoteBody == null && error != null) {
             runCatching { JsonObject(merged.json.parseObject() + ("remoteError" to remoteError(error))).toString() }.getOrDefault(merged.json)
         } else merged.json
-        HalResult(json, null, null, remoteBody == null)
+        return CatalogOutcome(HalResult(json, null, null, remoteBody == null), error)
     }
 
     /** Stops reconnecting until the next operation needing HAL Service (or [connect]). */
@@ -393,6 +411,34 @@ class HalClient internal constructor(
             emitAll(engine.sessionInvalidations.untilClosed())
         }
 
+    /** Whether this client has an embedded runtime, i.e. whether [catalog] can answer without HAL Service. */
+    @InternalHalApi
+    val hasLocalRuntime: Boolean
+        get() = localRuntime != null
+
+    /**
+     * The shared catalog behind the typed [getDescribe] / [getStatus], addressed by method name so the bridge
+     * can serve JS's `system.describe` / `system.status` (plan section 12) without changing what the raw
+     * [execute] does. [paramsJson] is read like HAL reads it: `withSuper` / `withExperimental` are JSON
+     * booleans or the strings `"true"` / `"false"`; null, blank, non-object or invalid JSON means both false,
+     * other keys are ignored. With [queryRemote] false HAL Service is not consulted (and not re-bound), the
+     * answer is the local view. [CatalogOutcome.remoteFailure] tells why HAL was not usable.
+     *
+     * Only `system.describe` and `system.status` are catalog methods; anything else is an
+     * [IllegalArgumentException]. Without a local runtime the answer is HAL's own and [queryRemote] is ignored.
+     */
+    @InternalHalApi
+    suspend fun catalog(method: String, paramsJson: String?, queryRemote: Boolean): CatalogOutcome = live {
+        when (method) {
+            METHOD_STATUS -> statusOutcome(queryRemote)
+            METHOD_DESCRIBE -> {
+                val flags = parseDescribeFlags(paramsJson)
+                describeOutcome(flags.first, flags.second, queryRemote)
+            }
+            else -> throw IllegalArgumentException("'$method' is not a catalog method")
+        }
+    }
+
     /**
      * Whether [name] (a method, or an event pattern for [AuthTarget.EVENT]) needs a HAL token under the
      * current routing state: a method that routes locally needs none; an event pattern with both a local and a
@@ -437,6 +483,17 @@ class HalClient internal constructor(
             if (closed.get() && currentCoroutineContext().isActive) throw HalDisposedException(cause = e)
             throw e
         }
+    }
+
+    /** `(withSuper, withExperimental)` of a `system.describe` params text; anything unusable reads as false. */
+    private fun parseDescribeFlags(paramsJson: String?): Pair<Boolean, Boolean> {
+        if (paramsJson.isNullOrBlank()) return false to false
+        val obj = runCatching { paramsJson.parseObject() }.getOrNull() ?: return false to false
+        fun flag(key: String): Boolean {
+            val p = obj[key] as? JsonPrimitive ?: return false
+            return p.content.toBooleanStrictOrNull() ?: false
+        }
+        return flag("withSuper") to flag("withExperimental")
     }
 
     private fun validatedPermissions(list: List<String>): List<String> {
@@ -600,6 +657,9 @@ class HalClient internal constructor(
     }
 
     companion object {
+        private const val METHOD_DESCRIBE = "system.describe"
+        private const val METHOD_STATUS = "system.status"
+
         /** Starts building a client; [context] is only used to find the application context. */
         @JvmStatic
         fun builder(context: Context): HalClientBuilder = HalClientBuilder(context)

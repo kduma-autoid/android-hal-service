@@ -24,6 +24,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
@@ -34,6 +35,7 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The bridge over the real `HalClient` (no HAL Service is installed): local routes and link errors. */
@@ -91,7 +93,11 @@ class RealClientTest {
             if (token in rejectedTokens) throw HalUnauthorizedException("rejected")
             return "{\"authenticated\":true,\"expires_at\":null}"
         }
-        override suspend fun execute(method: String, paramsJson: String?) = onExecute(method, paramsJson)
+        val executed = CopyOnWriteArrayList<Pair<String, String?>>()
+        override suspend fun execute(method: String, paramsJson: String?): HalResult {
+            executed += method to paramsJson
+            return onExecute(method, paramsJson)
+        }
         override suspend fun subscribe(events: List<String>): String { subscribed += events; return "{}" }
         override suspend fun unsubscribe(events: List<String>) {}
         override fun close() {}
@@ -107,7 +113,9 @@ class RealClientTest {
         val session = FakeSession()
         @Volatile var connectDelayMs = 0L
         @Volatile var connectFailure: Throwable? = null
+        val connects = java.util.concurrent.atomic.AtomicInteger()
         override suspend fun connect(): RemoteSession {
+            connects.incrementAndGet()
             ss.value?.let { return it }
             if (connectDelayMs > 0 || connectFailure != null) {
                 st.value = ConnectionState.CONNECTING
@@ -297,5 +305,211 @@ class RealClientTest {
         val id = create()
         runBlocking { bridge.closeClient(id) }
         assertFailsWith<BridgeException> { runBlocking { bridge.execute(id, "r1", "scale.read", null) } }
+    }
+
+    // ------------------------------------------------------------------ shared catalog over the bridge (F6)
+
+    private val fixture = Json.parseToJsonElement(
+        java.io.File("../../ts/packages/transport-native/contract/offline-describe.json").also {
+            assertTrue(it.isFile, "fixture not found at ${it.absolutePath}")
+        }.readText(),
+    ).jsonObject
+
+    private fun call(b: HalBridge, id: String, method: String, params: String? = null) =
+        Json.parseToJsonElement(runBlocking { b.execute(id, "r-${System.nanoTime()}", method, params) }).jsonObject
+
+    /** The `remoteError.message` text depends on the platform; the fixture holds a placeholder. */
+    private fun normalized(envelope: kotlinx.serialization.json.JsonObject): kotlinx.serialization.json.JsonObject {
+        val result = envelope["result"]!!.jsonObject
+        val err = result["remoteError"]?.jsonObject ?: return envelope
+        val fixed = kotlinx.serialization.json.JsonObject(
+            result + ("remoteError" to kotlinx.serialization.json.JsonObject(err + ("message" to kotlinx.serialization.json.JsonPrimitive("<message>")))),
+        )
+        return kotlinx.serialization.json.JsonObject(envelope + ("result" to fixed))
+    }
+
+    private fun stateOf(envelope: kotlinx.serialization.json.JsonObject, key: String) =
+        envelope["result"]!!.jsonObject[key]
+
+    @Test
+    fun catalogMethodsNeedNoTokenWithALocalRuntime() {
+        val id = create()
+        runBlocking {
+            assertEquals("partial", bridge.authRequirement(id, "system.describe", "method"))
+            assertEquals("partial", bridge.authRequirement(id, "system.status", "method"))
+            // everything else keeps following the router
+            assertEquals("required", bridge.authRequirement(id, "system.ping", "method"))
+            assertEquals("none", bridge.authRequirement(id, "scale.read", "method"))
+        }
+    }
+
+    @Test
+    fun describeWithoutHalAndWithoutATokenIsTheOfflineLocalCatalog() {
+        val id = create()
+        val out = call(bridge, id, "system.describe", "{}")
+        assertEquals(fixture["describe"]!!.jsonObject, normalized(out), "the offline body drifted from offline-describe.json")
+        val result = out["result"]!!.jsonObject
+        assertEquals("offline", result["mode"]!!.jsonPrimitive.content)
+        assertEquals(true, out["local"]!!.jsonPrimitive.content.toBoolean())
+        val plugin = result["plugins"]!!.jsonArray.single().jsonObject
+        assertEquals("scale", plugin["pluginId"]!!.jsonPrimitive.content)
+        assertEquals("app_embedded", plugin["implementation"]!!.jsonObject["source"]!!.jsonPrimitive.content)
+        assertTrue("code" in result["remoteError"]!!.jsonObject)
+    }
+
+    @Test
+    fun statusWithoutHalListsTheLocalPlugins() {
+        val id = create()
+        val out = call(bridge, id, "system.status")
+        assertEquals(fixture["status"]!!.jsonObject, normalized(out), "the offline body drifted from offline-describe.json")
+        val result = out["result"]!!.jsonObject
+        assertEquals("offline", result["mode"]!!.jsonPrimitive.content)
+        assertEquals("scale", result["local"]!!.jsonObject["plugins"]!!.jsonArray[0].jsonObject["pluginId"]!!.jsonPrimitive.content)
+    }
+
+    @Test
+    fun withoutALocalRuntimeTheCatalogMethodsStayRemoteOnly() {
+        HalRuntimeRegistry.localRuntime = null
+        val id = create()
+        runBlocking {
+            assertEquals("required", bridge.authRequirement(id, "system.describe", "method"))
+            assertEquals("required", bridge.authRequirement(id, "system.status", "method"))
+        }
+        val e = assertFailsWith<BridgeException> { runBlocking { bridge.execute(id, "r1", "system.describe", "{}") } }
+        assertEquals("service_not_installed", e.code)
+    }
+
+    @Test
+    fun aLocalInterfaceProviderShowsUpOffline() {
+        runtime.cat.value = LocalCatalog(
+            listOf(
+                LocalPluginEntry(
+                    pluginId = "scale", version = 1, available = true, shared = false,
+                    descriptorJson = """{"pluginId":"scale","name":"scale","version":1,"capabilities":["scale"]}""",
+                    methods = listOf("scale.read"),
+                    interfaces = listOf(dev.duma.android.hal.client.core.LocalInterfaceBinding("scale", 5, listOf("tare"))),
+                ),
+            ),
+            mapOf("scale" to """{"interfaceId":"scale","version":1,"methods":[{"name":"scale.read","description":"d"}],"events":[],"features":[]}"""),
+        )
+        val id = create()
+        val out = call(bridge, id, "system.describe", "{}")
+        assertEquals(fixture["describeWithInterface"]!!.jsonObject, normalized(out), "the offline body drifted from offline-describe.json")
+        val ifaces = out["result"]!!.jsonObject["interfaces"]!!.jsonArray
+        val scale = ifaces.single().jsonObject
+        assertEquals("scale", scale["interfaceId"]!!.jsonPrimitive.content)
+        val provider = scale["providers"]!!.jsonArray.single().jsonObject
+        assertEquals("scale", provider["pluginId"]!!.jsonPrimitive.content)
+        assertEquals("app_embedded", provider["source"]!!.jsonPrimitive.content)
+        assertEquals(true, provider["local"]!!.jsonPrimitive.content.toBoolean())
+        assertEquals(true, provider["isDefault"]!!.jsonPrimitive.content.toBoolean())
+    }
+
+    private fun halDescribe() =
+        """{"plugins":[{"pluginId":"printer","name":"printer","version":1,"capabilities":["printer"],""" +
+            """"implementation":{"source":"built_in","sourceId":"builtin:printer"},"groups":[]},""" +
+            """{"pluginId":"scale","name":"scale","version":1,"capabilities":["scale"],""" +
+            """"implementation":{"source":"built_in","sourceId":"builtin:scale"},"groups":[]}],"interfaces":[]}"""
+
+    private fun onlineBridge(): Triple<FakeConnection, HalBridge, String> {
+        val conn = FakeConnection()
+        conn.session.onExecute = { m, _ ->
+            if (m == "system.describe") HalResult(halDescribe(), null, null, false) else HalResult("{\"remote\":true}", null, null, false)
+        }
+        val b = remoteBridge(conn)
+        val id = runBlocking { b.createClient("{\"clientId\":\"app\"}") }
+        runBlocking { b.setToken(id, "tok-A") }
+        await { "authenticated" in states() }
+        return Triple(conn, b, id)
+    }
+
+    @Test
+    fun describeWithATokenIsTheMergedCatalogWithOneEntryPerPlugin() {
+        val (conn, b, id) = onlineBridge()
+        val result = call(b, id, "system.describe", """{"withSuper":true,"withExperimental":true}""")["result"]!!.jsonObject
+        assertEquals("online", result["mode"]!!.jsonPrimitive.content)
+        val ids = result["plugins"]!!.jsonArray.map { it.jsonObject["pluginId"]!!.jsonPrimitive.content }
+        assertEquals(listOf("printer", "scale"), ids.sorted())
+        assertEquals(1, ids.count { it == "scale" }, "HAL's and the local entry of one plugin must be merged")
+        val sent = conn.session.executed.single { it.first == "system.describe" && it.second != null }.second
+        val params = Json.parseToJsonElement(sent!!).jsonObject
+        assertEquals("true", params["withSuper"]!!.jsonPrimitive.content)
+        assertEquals("true", params["withExperimental"]!!.jsonPrimitive.content)
+        b.closeAll()
+    }
+
+    @Test
+    fun describeParamsAreReadLeniently() {
+        val (conn, b, id) = onlineBridge()
+        fun sentFor(params: String?): Pair<String, String> {
+            conn.session.executed.clear()
+            call(b, id, "system.describe", params)
+            val p = Json.parseToJsonElement(conn.session.executed.single { it.first == "system.describe" && it.second != null }.second!!).jsonObject
+            return p["withSuper"]!!.jsonPrimitive.content to p["withExperimental"]!!.jsonPrimitive.content
+        }
+        assertEquals("true" to "false", sentFor("""{"withSuper":"true","withExperimental":"false","other":1}"""))
+        assertEquals("false" to "true", sentFor("""{"withExperimental":true}"""))
+        assertEquals("false" to "false", sentFor("""{"withSuper":"yes","withExperimental":1}"""))
+        assertEquals("false" to "false", sentFor("[true]"))
+        assertEquals("false" to "false", sentFor("{not json"))
+        assertEquals("false" to "false", sentFor("\"true\""))
+        assertEquals("false" to "false", sentFor(null))
+        b.closeAll()
+    }
+
+    @Test
+    fun statusWithATokenAddsTheLocalSectionToHalsBody() {
+        val (conn, b, id) = onlineBridge()
+        conn.session.onExecute = { _, _ -> HalResult("""{"uptime":5,"plugins":{},"transports":{}}""", null, null, false) }
+        val result = call(b, id, "system.status")["result"]!!.jsonObject
+        assertEquals("5", result["uptime"]!!.jsonPrimitive.content)
+        assertEquals("scale", result["local"]!!.jsonObject["plugins"]!!.jsonArray[0].jsonObject["pluginId"]!!.jsonPrimitive.content)
+        b.closeAll()
+    }
+
+    @Test
+    fun afterAPermanentDisconnectTheCatalogIsLocalAndNeverRebindsHal() {
+        val (conn, b, id) = onlineBridge()
+        runBlocking { b.disconnect(id, true) }
+        val connectsBefore = conn.connects.get()
+        conn.session.executed.clear()
+        val out = call(b, id, "system.describe", "{}")
+        assertEquals("offline", out["result"]!!.jsonObject["mode"]!!.jsonPrimitive.content)
+        assertEquals("scale", out["result"]!!.jsonObject["plugins"]!!.jsonArray.single().jsonObject["pluginId"]!!.jsonPrimitive.content)
+        assertNull(out["result"]!!.jsonObject["remoteError"], "HAL was not asked, so there is no remote error")
+        assertEquals("offline", call(b, id, "system.status")["result"]!!.jsonObject["mode"]!!.jsonPrimitive.content)
+        assertEquals(connectsBefore, conn.connects.get(), "connect() must not be called")
+        assertTrue(conn.session.executed.isEmpty(), "HAL must not be asked: ${conn.session.executed}")
+        // other remote calls are still refused, and connect() brings HAL back
+        assertEquals("not_connected", assertFailsWith<BridgeException> { runBlocking { b.execute(id, "r9", "printer.print", null) } }.code)
+        runBlocking { b.connect(id) }
+        assertEquals("online", call(b, id, "system.describe", "{}")["result"]!!.jsonObject["mode"]!!.jsonPrimitive.content)
+        b.closeAll()
+    }
+
+    @Test
+    fun anUnauthorizedHalDegradesToOfflineAndRejectsTheUsedToken() {
+        val (conn, b, id) = onlineBridge()
+        conn.session.onExecute = { _, _ -> throw HalUnauthorizedException("revoked") }
+        val out = call(b, id, "system.describe", "{}")
+        val result = out["result"]!!.jsonObject
+        assertEquals("offline", result["mode"]!!.jsonPrimitive.content)
+        assertEquals("unauthorized", result["remoteError"]!!.jsonObject["code"]!!.jsonPrimitive.content)
+        await { "rejected" in states() }
+        assertEquals("tok-A", emitter.named("halAuthState").last { it.json["state"]!!.jsonPrimitive.content == "rejected" }.json["token"]!!.jsonPrimitive.content)
+        b.closeAll()
+    }
+
+    @Test
+    fun anUnauthorizedHalWithoutATokenEmitsNoRejection() {
+        val conn = FakeConnection()
+        conn.session.onExecute = { _, _ -> throw HalUnauthorizedException("no token") }
+        val b = remoteBridge(conn)
+        val id = runBlocking { b.createClient("{\"clientId\":\"app\"}") }
+        val result = call(b, id, "system.describe", "{}")["result"]!!.jsonObject
+        assertEquals("offline", result["mode"]!!.jsonPrimitive.content)
+        Thread.sleep(150)
+        assertTrue("rejected" !in states(), "no token was used, so none can be rejected: ${states()}")
+        b.closeAll()
     }
 }

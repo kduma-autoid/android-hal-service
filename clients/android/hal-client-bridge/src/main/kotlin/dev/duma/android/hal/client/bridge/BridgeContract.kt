@@ -17,6 +17,12 @@ object BridgeContract {
         "setToken", "execute", "cancel", "subscribe", "unsubscribe", "authRequirement",
     )
 
+    /**
+     * Methods served from the shared catalog (HAL merged with the embedded plugins, offline fallback) when the
+     * app has a local runtime; not a wire method of their own, they travel through `execute`.
+     */
+    val CATALOG_METHODS: Set<String> = setOf("system.describe", "system.status")
+
     val EVENTS: Map<String, String> = linkedMapOf(
         "event" to EVENT,
         "connectionState" to CONNECTION_STATE,

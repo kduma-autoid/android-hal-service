@@ -3,6 +3,7 @@ package dev.duma.android.hal.client.bridge
 import android.content.Context
 import dev.duma.android.hal.client.AuthRequirement
 import dev.duma.android.hal.client.AuthTarget
+import dev.duma.android.hal.client.CatalogOutcome
 import dev.duma.android.hal.client.HalClient
 import dev.duma.android.hal.client.HalMode
 import dev.duma.android.hal.client.InternalHalApi
@@ -31,6 +32,7 @@ internal data class TokenSpec(
  * The slice of [HalClient] the bridge uses. It exists so the bridge logic can be tested with a scripted
  * client (the real [HalClient] cannot be given a fake connection from another module).
  */
+@OptIn(InternalHalApi::class)
 internal interface BridgeClient {
     val connectionState: StateFlow<ConnectionState>
     val authState: StateFlow<AuthState>
@@ -45,6 +47,20 @@ internal interface BridgeClient {
     fun clearToken()
     suspend fun execute(method: String, paramsJson: String?): HalResult
     fun events(pattern: String): Flow<HalEvent>
+
+    /**
+     * Whether this client has an embedded runtime, i.e. whether the shared catalog ([catalog]) can answer
+     * `system.describe` / `system.status` without HAL Service.
+     */
+    val hasLocalRuntime: Boolean
+
+    /**
+     * The shared catalog behind `system.describe` / `system.status`: HAL merged with the embedded plugins, or
+     * the local view alone when [queryRemote] is false or HAL cannot be used. Never re-binds HAL when
+     * [queryRemote] is false.
+     */
+    suspend fun catalog(method: String, paramsJson: String?, queryRemote: Boolean): CatalogOutcome
+
     fun authRequirement(name: String, target: AuthTarget): AuthRequirement
     fun close()
 }
@@ -116,6 +132,19 @@ internal class HalClientAdapter(private val client: HalClient) : BridgeClient {
     override fun clearToken() = client.clearToken()
     override suspend fun execute(method: String, paramsJson: String?) = client.execute(method, paramsJson)
     override fun events(pattern: String) = client.events(pattern)
-    override fun authRequirement(name: String, target: AuthTarget) = client.authRequirement(name, target)
+    override val hasLocalRuntime get() = client.hasLocalRuntime
+    override suspend fun catalog(method: String, paramsJson: String?, queryRemote: Boolean) =
+        client.catalog(method, paramsJson, queryRemote)
+
+    /**
+     * `system.describe` / `system.status` with a local runtime are served by the shared catalog (see
+     * [BridgeSession.execute]): a token is used when JS has one, never required. Everything else follows the router.
+     */
+    override fun authRequirement(name: String, target: AuthTarget): AuthRequirement =
+        if (target == AuthTarget.METHOD && name in BridgeContract.CATALOG_METHODS && client.hasLocalRuntime) {
+            AuthRequirement.PARTIAL
+        } else {
+            client.authRequirement(name, target)
+        }
     override fun close() = client.close()
 }

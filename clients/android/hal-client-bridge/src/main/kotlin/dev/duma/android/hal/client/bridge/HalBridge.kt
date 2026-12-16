@@ -153,6 +153,8 @@ class HalBridge internal constructor(
 
     /**
      * [paramsJson] is the JSON text of the parameters (null/blank/`null` = none), passed through untouched.
+     * `system.describe` / `system.status` of an app with a local runtime are answered from the shared catalog
+     * (see [BridgeSession.execute]): they never need a token and degrade to the local view.
      * Returns `{"result":<JSON value>,"provider"?,"sourceId"?,"local":bool}`.
      */
     suspend fun execute(clientId: String, requestId: String, method: String, paramsJson: String?): String = guard {
