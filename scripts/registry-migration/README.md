@@ -103,6 +103,10 @@ Drugi wariant bez `eval`: pomiń tę linię i dodawaj `--login` — narzędzie s
 (raz na proces, tylko w pamięci). Wariant ze statycznym kluczem: `export REGISTRY_TOKEN='projekt:sekret'`
 i import bez `--login`.
 
+Statyczny token z `eval "$(sreg login)"` wygasa po 1 h (24 h z „extended validity"). Gdy rejestr odpowie 401, narzędzie
+mówi, że token jest nieprawidłowy lub wygasł (uruchom ponownie `eval "$(sreg login)"`, zaznacz extended validity, albo
+użyj `--login`, które odnawia token samo); komunikat „potrzebny grant READ" dotyczy wyłącznie odpowiedzi 403.
+
 1. **Inwentaryzacja** (porównaj z planem §16.1: Maven 8 paczek / 46 wersji, npm 17 / 154; nowsze paczki mogą ją przekraczać):
    ```bash
    mig inventory
@@ -132,15 +136,20 @@ i import bez `--login`.
    awaria sieci) jest bezpieczne — uruchom ponownie to samo polecenie.
 
    Z logowaniem (zalecane): narzędzie porównuje hashe, zbiera wersje o statusie `new` i dzieli je na partie po
-   `--login-batch` (domyślnie 20 = domyślny limit rejestru; Worker właściciela dopuszcza 100). Przed każdą partią
+   `--login-batch` (domyślnie 20 = domyślny limit rejestru; Worker właściciela dopuszcza `MAX_PUBLISH_SCOPES=100`, ale adres
+   zatwierdzenia ma najwyżej 8000 znaków, a jeden zakres to ok. 120-140 znaków po zakodowaniu, więc praktyczny limit to ok. 40-50). Przed każdą partią
    wypisuje, ile wersji obejmuje, i uruchamia `sreg login --publish maven:<grupa>:<artefakt>@<wersja> ...`
    (npm: `npm:@kduma-autoid/<nazwa>@<wersja>`): zatwierdź w przeglądarce (link wypisuje `sreg`). Token (15 minut)
    dostają wyłącznie wywołania `sreg ... publish` tej partii. Jeśli publikacja zakończy się błędem autoryzacji
    (np. token wygasł w trakcie), narzędzie raz na partię prosi o nowy token dla pozostałych wersji i kontynuuje.
-   ~200 wersji przy `--login-batch 100` to 2-3 zatwierdzenia:
+   Narzędzie szacuje długość zakresów z góry i dzieli zbyt dużą partię; gdy `sreg login --publish` mimo to odmówi
+   utworzenia sesji (400 / `invalid_request` / zbyt długi adres, jeszcze przed krokiem w przeglądarce), partia jest
+   dzielona na pół i ponawiana (aż do pojedynczej wersji). ~200 wersji przy `--login-batch 40` to ok. 5 zatwierdzeń:
    ```bash
-   mig import --login --login-batch 100
+   mig import --login --login-batch 40
    ```
+   Sekret `login` w `ci-hal-service` musi mieć zakres (scope) `read` **i** `publish` (api.md §2.4): inaczej `sreg login`
+   nie wyda tokenu do odczytu lub publikacji.
    Ze statycznym kluczem: `mig import`. Świeżo opublikowana wersja bywa widoczna z opóźnieniem do ok. minuty
    (propagacja): kontrola „sreg zakończył się, ale wersji nie ma w rejestrze" oraz `verify` czekają do
    `--settle-timeout` (domyślnie 180 s) i dopiero potem uznają wersję za brakującą. Niezgodność zawartości

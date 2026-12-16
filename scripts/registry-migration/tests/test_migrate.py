@@ -110,8 +110,12 @@ class FakeSreg:
         self.tokens, self.logins = [], []  # token per run() call; arguments of every login()
         self.login_tokens = iter(f"tok-{n}" for n in range(1000))
 
+    max_session = None  # a session naming more scopes than this is refused like a too long approval URL
+
     def login(self, publish=None):
         self.logins.append(list(publish) if publish is not None else None)
+        if publish and self.max_session is not None and len(publish) > self.max_session:
+            raise mg.LoginSessionError("`sreg login` could not create the approval session: 400 invalid_request")
         return next(self.login_tokens)
 
     def run(self, args, token=None):
@@ -505,6 +509,30 @@ class LoginImportTest(LoginBase):
         reads = {h["Authorization"] for url, h in self.world.requests if url.startswith(REG)}
         self.assertEqual(reads, {"Bearer tok-0"})
 
+    def test_refused_session_is_retried_with_half_the_batch(self):
+        self.cfg.login_batch = 100
+        self.sreg.max_session = 3
+        stats = self.m.import_()
+        self.assertEqual(stats["published"], 6)
+        sizes = [len(x) for x in self.sreg.logins if x is not None]
+        self.assertEqual(sizes, [6, 3, 3])  # 6 refused, then 3 + 3
+        self.assertTrue(any("retrying as 3 + 3" in line for line in self.logs))
+
+    def test_session_refused_for_a_single_version_is_an_error(self):
+        self.cfg.login_batch = 100
+        self.sreg.max_session = 0
+        with self.assertRaises(mg.LoginSessionError):
+            self.m.import_()
+
+    def test_expired_static_pull_token_says_expired_not_missing_grant(self):
+        self.cfg.token = "p:expired"
+        self.cfg.login = False
+        self.world.expired_tokens = {"p:expired"}
+        with self.assertRaises(mg.MigrationError) as cm:
+            self.m._target_get(f"{REG}/maven/x.sha256")
+        self.assertIn("invalid or expired", str(cm.exception))
+        self.assertNotIn("needs a READ grant", str(cm.exception))
+
     def test_publish_arguments_for_maven_and_npm(self):
         self.cfg.login_batch = 100
         self.m.import_()
@@ -678,19 +706,43 @@ class SregLoginTest(unittest.TestCase):
         with self.assertRaises(mg.MigrationError):
             mg.parse_login_output("nothing useful\n")
 
+    @staticmethod
+    def fake_popen(seen, returncode=0, out="export REGISTRY_TOKEN='t0k'\n", err="approve: https://x/y\n"):
+        import io
+
+        def popen(cmd, **kw):
+            seen.update(cmd=cmd, kw=kw)
+            p = type("P", (), {})()
+            p.stdout, p.stderr, p.returncode = io.StringIO(out), io.StringIO(err), returncode
+            p.wait = lambda: returncode
+            return p
+        return popen
+
     def test_login_command_line_and_environment(self):
         seen = {}
-
-        def fake_run(cmd, **kw):
-            seen.update(cmd=cmd, kw=kw)
-            return type("P", (), {"returncode": 0, "stdout": "export REGISTRY_TOKEN='t0k'\n", "stderr": ""})()
-
-        s = mg.Sreg("sreg", REG, "static:tok", run=fake_run)
+        s = mg.Sreg("sreg", REG, "static:tok", popen=self.fake_popen(seen))
         self.assertEqual(s.login(["maven:g:a@1", "npm:@s/n@2"]), "t0k")
         self.assertEqual(seen["cmd"], ["sreg", "login", "--publish", "maven:g:a@1", "--publish", "npm:@s/n@2"])
         self.assertNotIn("REGISTRY_TOKEN", seen["kw"]["env"])
-        self.assertNotIn("stderr", seen["kw"])  # the approval link stays visible on the terminal
         self.assertEqual(seen["kw"]["env"]["REGISTRY_URL"], REG)
+
+    def test_login_session_error_is_recognised_from_stderr(self):
+        for err in ("error: HTTP 400 invalid_request\n", "request url too long\n"):
+            s = mg.Sreg("sreg", REG, popen=self.fake_popen({}, 1, "", err))
+            with self.assertRaises(mg.LoginSessionError):
+                s.login(["maven:g:a@1"])
+        s = mg.Sreg("sreg", REG, popen=self.fake_popen({}, 1, "", "denied by user\n"))
+        with self.assertRaises(mg.MigrationError) as cm:
+            s.login(["maven:g:a@1"])
+        self.assertNotIsInstance(cm.exception, mg.LoginSessionError)
+
+    def test_scopes_budget_split(self):
+        specs = [f"maven:dev.duma.android.hal:some-artifact-{n}@0.0.{n}" for n in range(300)]
+        parts = mg.split_for_budget(specs)
+        self.assertGreater(len(parts), 1)
+        self.assertEqual([x for p in parts for x in p], specs)
+        self.assertTrue(all(mg.scopes_encoded_length(p) <= mg.LOGIN_SCOPE_BUDGET for p in parts))
+        self.assertEqual(mg.split_for_budget(specs[:3]), [specs[:3]])
 
     def test_run_token_override(self):
         envs = []

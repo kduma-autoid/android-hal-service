@@ -43,6 +43,7 @@ import re
 import shutil
 import subprocess
 import sys
+import threading
 import time
 import urllib.error
 import urllib.parse
@@ -201,6 +202,30 @@ LOGIN_EXPORT_RE = re.compile(r"""^\s*export\s+REGISTRY_TOKEN=(?:'([^']*)'|"([^"]
 AUTH_ERROR_RE = re.compile(r"\b(401|403)\b|unauthori[sz]ed|forbidden|expired|invalid token|token .*(rejected|refused)", re.I)
 
 
+# `sreg login --publish ...` fails at session creation (before any browser step) when the approval URL would be too
+# long: the registry answers 400 invalid_request (api.md 6.20: the resulting url is at most 8000 characters).
+SESSION_ERROR_RE = re.compile(r"\b400\b|invalid_request|too long|too large|\b414\b|\b431\b|url.*(length|limit)", re.I)
+# The approval URL carries the scopes as base64url(JSON); stay well below the 8000 character limit.
+LOGIN_SCOPE_BUDGET = 7000
+
+
+class LoginSessionError(MigrationError):
+    """`sreg login` could not create the approval session (typically: too many scopes for the 8000 character URL)."""
+
+
+def scopes_encoded_length(specs: list[str]) -> int:
+    """Length of base64url(JSON array of the scopes), the part of the approval URL that grows with the batch."""
+    return len(base64.urlsafe_b64encode(json.dumps(specs, separators=(",", ":")).encode()).rstrip(b"="))
+
+
+def split_for_budget(specs: list, key=lambda x: x, budget: int = LOGIN_SCOPE_BUDGET) -> list[list]:
+    """Halve `specs` until each part's encoded scopes fit the budget (a single version always stays as is)."""
+    if len(specs) > 1 and scopes_encoded_length([key(x) for x in specs]) > budget:
+        half = len(specs) // 2
+        return split_for_budget(specs[:half], key, budget) + split_for_budget(specs[half:], key, budget)
+    return [list(specs)]
+
+
 def parse_login_output(stdout: str) -> str:
     """Token from the one stdout line of `sreg login`: `export REGISTRY_TOKEN='...'` (docs/cli-auth.md, `--login`).
     This is the only place that knows the output format."""
@@ -216,8 +241,9 @@ def parse_login_output(stdout: str) -> str:
 class Sreg:
     """Runs the `sreg` CLI; returns (exit code, combined output)."""
 
-    def __init__(self, binary: str = "sreg", registry: str = DEFAULT_REGISTRY, token: str | None = None, run=subprocess.run):
-        self.binary, self.registry, self.token, self._run = binary, registry, token, run
+    def __init__(self, binary: str = "sreg", registry: str = DEFAULT_REGISTRY, token: str | None = None, run=subprocess.run,
+                 popen=subprocess.Popen):
+        self.binary, self.registry, self.token, self._run, self._popen = binary, registry, token, run, popen
 
     def run(self, args: list[str], token: str | None = None) -> tuple[int, str]:
         """`token` (a login publish token) replaces the static one for this subprocess only."""
@@ -235,10 +261,28 @@ class Sreg:
             args += ["--publish", spec]
         env = dict(os.environ, REGISTRY_URL=self.registry)
         env.pop("REGISTRY_TOKEN", None)
-        proc = self._run([self.binary, *args], stdout=subprocess.PIPE, text=True, env=env)
+        # stderr (the approval link) is forwarded live to the terminal and also kept, to recognise a session creation error.
+        proc = self._popen([self.binary, *args], stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, env=env)
+        err: list[str] = []
+
+        def tee() -> None:
+            for line in proc.stderr:
+                err.append(line)
+                sys.stderr.write(line)
+                sys.stderr.flush()
+
+        reader = threading.Thread(target=tee, daemon=True)
+        reader.start()
+        out = proc.stdout.read()
+        proc.wait()
+        reader.join(5)
         if proc.returncode != 0:
+            text = "".join(err)
+            if SESSION_ERROR_RE.search(text):
+                raise LoginSessionError(f"`sreg login` could not create the approval session (exit {proc.returncode}): "
+                                        f"{text.strip()[-300:]}")
             raise MigrationError(f"`sreg login` failed (exit {proc.returncode}): refused, expired or timed out")
-        return parse_login_output(proc.stdout or "")
+        return parse_login_output(out)
 
 
 # ------------------------------------------------------------------------------------ helpers
@@ -333,7 +377,7 @@ class Config:
     extra_classifiers: list[str] = field(default_factory=list)
     log: object = print
     login: bool = False          # no static token: read with a `sreg login` pull token, publish with batch tokens
-    login_batch: int = 20        # versions per `sreg login --publish` approval (registry default 20)
+    login_batch: int = 20        # versions per `sreg login --publish` approval (registry default 20; URL limit ~40-50)
     settle_timeout: float = 180  # seconds to wait for a new version to become visible (registry propagation)
     settle_interval: float = 15
 
@@ -709,8 +753,12 @@ class Migrator:
         if status == 401 and not self.cfg.token and self.cfg.login:  # the 1 h pull token expired: sign in once more
             self._read_token(renew=True)
             status, body = self.http.get(url, self._target_headers())
-        if status in (401, 403):
-            raise MigrationError(f"registry refused the credential (HTTP {status}) for {url}: it needs a READ grant")
+        if status == 401:
+            hint = ("the token is invalid or expired (a pull token from `sreg login` lives 1 h, 24 h with extended validity): "
+                    "re-run `eval \"$(sreg login)\"` (tick extended validity) or use --login")
+            raise MigrationError(f"registry refused the credential (HTTP 401) for {url}: {hint}")
+        if status == 403:
+            raise MigrationError(f"registry refused the credential (HTTP 403) for {url}: it needs a READ grant")
         return status, body
 
     def remote_maven_sha(self, group: str, artifact: str, version: str, filename: str) -> str | None:
@@ -862,19 +910,35 @@ class Migrator:
         # Pass 2: publish. Static token: one stream. Login: batches, one browser-approved publish token each.
         if self.cfg.login:
             size = max(1, self.cfg.login_batch)
-            batches = [work[i:i + size] for i in range(0, len(work), size)]
+            batches = [part for i in range(0, len(work), size)
+                       for part in split_for_budget(work[i:i + size], key=lambda w: w.spec)]
         else:
             batches = [work] if work else []
-        for number, batch in enumerate(batches, 1):
+        queue = list(reversed(batches))
+        total, number = len(batches), 0
+        while queue:
+            batch = queue.pop()
+            number += 1
             provider = None
             if self.cfg.login:
                 specs = [w.spec for w in batch]
                 if dry_run:
-                    self.log(f"  DRY-RUN batch {number}/{len(batches)}: sreg login " + " ".join(f"--publish {x}" for x in specs))
+                    self.log(f"  DRY-RUN batch {number}/{total}: sreg login " + " ".join(f"--publish {x}" for x in specs))
                 else:
-                    self.log(f"import: batch {number}/{len(batches)}: {len(batch)} version(s) need a publish token; "
+                    self.log(f"import: batch {number}/{total}: {len(batch)} version(s) need a publish token; "
                              "approve it in the browser (the link is printed by sreg), valid for 15 minutes")
-                    provider = _BatchToken(self, specs)
+                    try:
+                        provider = _BatchToken(self, specs)
+                    except LoginSessionError as e:
+                        if len(batch) < 2:
+                            raise
+                        half = len(batch) // 2
+                        self.log(f"import: the approval session for {len(batch)} version(s) was refused ({e}); "
+                                 f"retrying as {half} + {len(batch) - half}")
+                        queue.extend([batch[half:], batch[:half]])
+                        total += 1
+                        number -= 1
+                        continue
             for index, w in enumerate(batch):
                 if provider:
                     provider.pos = index
@@ -1170,8 +1234,9 @@ def build_parser() -> argparse.ArgumentParser:
     i.add_argument("--dry-run", action="store_true", help="print the sreg commands; do not run sreg")
     i.add_argument("--sreg-dry-run", action="store_true", help="run `sreg --dry-run` (registry validates, nothing stored)")
     i.add_argument("--login-batch", type=int, default=20,
-                   help="versions per publish-token approval with --login (registry default 20; a Worker with "
-                        "MAX_PUBLISH_SCOPES=100 allows 100)")
+                   help="versions per publish-token approval with --login (default 20 = the registry default; the approval "
+                        "URL is limited to 8000 characters, so about 40-50 is the practical maximum even when "
+                        "MAX_PUBLISH_SCOPES is higher; a refused session is retried with half the batch)")
     i.add_argument("--skip-existing", action="store_true", help="pass --skip-existing to sreg (after the hash comparison)")
     v = sub.add_parser("verify", parents=[common])
     v.add_argument("--deep", action="store_true", help="also download every target npm tarball and compare it")
