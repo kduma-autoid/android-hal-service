@@ -8,6 +8,9 @@ import withHalClient from '../index.js';
 import type { HalClientPluginOptions } from '../index.js';
 import { packageVersion } from '../options.js';
 
+const PKG_VERSION = (JSON.parse(readFileSync(join(__dirname, '..', '..', '..', 'package.json'), 'utf8')) as { version: string }).version;
+/** Snapshots stay valid across releases: the package version is replaced by a placeholder (it is asserted explicitly). */
+const unversioned = (text: string) => text.split(PKG_VERSION).join('<package-version>');
 const FIXTURE = join(__dirname, 'fixtures', 'android');
 const roots: string[] = [];
 
@@ -59,7 +62,8 @@ describe('config plugin: no options', () => {
     const root = project();
     await prebuild(root);
     const v = packageVersion();
-    expect(v).toBe('0.0.17');
+    expect(v).toBe(PKG_VERSION);
+    expect(v).toMatch(/^\d+\.\d+\.\d+$/);
 
     expect(read(root, PROJECT_GRADLE)).toContain(
       [
@@ -149,12 +153,13 @@ describe('config plugin: demo.alpha as shared plugin (plan 14 example)', () => {
 
     const appGradle = read(root, APP_GRADLE);
     const deps = appGradle.slice(appGradle.indexOf('// <hal:hal-client-expo.dependencies>'), appGradle.indexOf('// </hal:hal-client-expo.dependencies>'));
-    expect(deps).toMatchInlineSnapshot(`
+    expect(deps).toContain(`hal-client-bridge:${PKG_VERSION}"`);
+    expect(unversioned(deps)).toMatchInlineSnapshot(`
       "// <hal:hal-client-expo.dependencies>
-          implementation("dev.duma.android.hal:hal-client-bridge:0.0.17")
-          implementation("dev.duma.android.hal:hal-client-embedded:0.0.17")
-          implementation("dev.duma.android.hal:hal-client-provider:0.0.17")
-          implementation("dev.duma.android.hal:plugin-generic-demo-lib:0.0.17")
+          implementation("dev.duma.android.hal:hal-client-bridge:<package-version>")
+          implementation("dev.duma.android.hal:hal-client-embedded:<package-version>")
+          implementation("dev.duma.android.hal:hal-client-provider:<package-version>")
+          implementation("dev.duma.android.hal:plugin-generic-demo-lib:<package-version>")
           "
     `);
 

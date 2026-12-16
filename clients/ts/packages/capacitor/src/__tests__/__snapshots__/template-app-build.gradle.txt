@@ -32,10 +32,10 @@ android {
 
 dependencies {
     // <hal:dependencies>
-    implementation "dev.duma.android.hal:hal-client-bridge:0.0.17"
-    implementation "dev.duma.android.hal:hal-client-embedded:0.0.17"
-    implementation "dev.duma.android.hal:hal-client-provider:0.0.17"
-    implementation "dev.duma.android.hal:plugin-generic-demo-lib:0.0.17"
+    implementation "dev.duma.android.hal:hal-client-bridge:<package-version>"
+    implementation "dev.duma.android.hal:hal-client-embedded:<package-version>"
+    implementation "dev.duma.android.hal:hal-client-provider:<package-version>"
+    implementation "dev.duma.android.hal:plugin-generic-demo-lib:<package-version>"
     // </hal:dependencies>
     implementation fileTree(include: ['*.jar'], dir: 'libs')
     implementation "androidx.appcompat:appcompat:$androidxAppCompatVersion"
