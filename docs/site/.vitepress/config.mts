@@ -12,8 +12,11 @@ export default defineConfig({
   title: 'HAL Service',
   description: 'Developer documentation for integrating HAL Service.',
   base,
+  assetsDir: process.env.DOCS_ASSETS_DIR || 'assets',
   srcDir: 'content',
   cleanUrls: true,
+  // Keep routing metadata available when a preview host blocks inline scripts.
+  metaChunk: true,
   head: [['link', { rel: 'icon', href: base + 'hal-mark.svg' }]],
   vite: {
     define: { __HAL_DOCS_VERSION__: JSON.stringify(process.env.DOCS_VERSION || '0.0.18') },

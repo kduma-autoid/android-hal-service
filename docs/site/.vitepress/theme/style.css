@@ -103,6 +103,81 @@
   padding: .45rem .85rem;
 }
 
+/* Keep navigation available while the client app is loading or cannot start. */
+.hal-docs-ready .hal-static-menu,
+html:not(.hal-docs-ready) :is(.VPNavBarHamburger, .VPNavBarSearch, .VPLocalNav) {
+  display: none;
+}
+
+.hal-static-menu > summary {
+  cursor: pointer;
+  font-size: 14px;
+  padding: 8px;
+}
+
+.hal-static-menu > nav {
+  position: absolute;
+  z-index: 1;
+  top: var(--vp-nav-height);
+  right: 12px;
+  width: min(22rem, calc(100vw - 24px));
+  max-height: calc(100dvh - var(--vp-nav-height) - 12px);
+  overflow: auto;
+  overscroll-behavior: contain;
+  padding: 12px 18px;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 8px;
+  background: var(--vp-c-bg);
+  box-shadow: 0 8px 20px #0002;
+}
+
+.hal-static-menu section + section {
+  margin-top: 8px;
+  border-top: 1px solid var(--vp-c-divider);
+  padding-top: 8px;
+}
+
+.hal-static-menu p {
+  font-weight: 600;
+}
+
+.hal-static-menu a {
+  display: block;
+  padding: 5px 0;
+  color: var(--vp-c-brand-1);
+}
+
+@media (max-width: 767px) {
+  .hal-docs-ready .hal-static-menu {
+    display: block;
+  }
+
+  .hal-docs-ready .VPNavBarAppearance {
+    display: flex;
+    align-items: center;
+  }
+
+  .VPNavBar .VPNavBarHamburger,
+  .VPLocalNav .menu {
+    display: none;
+  }
+}
+
+/* The native radio choice also works when the VitePress click handler is unavailable. */
+.vp-code-group:has(> .tabs > input:nth-of-type(-n+7):checked) > .blocks > div {
+  display: none;
+}
+
+.vp-code-group:has(> .tabs > input:nth-of-type(1):checked) > .blocks > div:nth-child(1),
+.vp-code-group:has(> .tabs > input:nth-of-type(2):checked) > .blocks > div:nth-child(2),
+.vp-code-group:has(> .tabs > input:nth-of-type(3):checked) > .blocks > div:nth-child(3),
+.vp-code-group:has(> .tabs > input:nth-of-type(4):checked) > .blocks > div:nth-child(4),
+.vp-code-group:has(> .tabs > input:nth-of-type(5):checked) > .blocks > div:nth-child(5),
+.vp-code-group:has(> .tabs > input:nth-of-type(6):checked) > .blocks > div:nth-child(6),
+.vp-code-group:has(> .tabs > input:nth-of-type(7):checked) > .blocks > div:nth-child(7) {
+  display: block;
+}
+
 @media (min-width: 960px) {
   .VPHero .image { align-self: center; }
 }

@@ -1,14 +1,38 @@
 <script setup lang="ts">
 import DefaultTheme from 'vitepress/theme'
-import { useRoute } from 'vitepress'
+import { useData, useRoute, withBase } from 'vitepress'
+import type { DefaultTheme as ThemeConfig } from 'vitepress'
+import { computed, onMounted } from 'vue'
 
 const route = useRoute()
+const { theme } = useData<ThemeConfig.Config>()
+const groups = computed(() => Array.isArray(theme.value.sidebar) ? theme.value.sidebar : [])
+onMounted(() => document.documentElement.classList.add('hal-docs-ready'))
+
 declare const __HAL_DOCS_VERSION__: string
 const version = __HAL_DOCS_VERSION__
 </script>
 
 <template>
   <DefaultTheme.Layout>
+    <template #nav-bar-content-after>
+      <details class="hal-static-menu">
+        <summary>Menu</summary>
+        <nav aria-label="Documentation">
+          <section v-for="group in groups" :key="group.text">
+            <p>{{ group.text }}</p>
+            <ul>
+              <li v-for="item in group.items" :key="item.link">
+                <a v-if="item.link" :href="withBase(item.link)" target="_self">{{ item.text }}</a>
+              </li>
+            </ul>
+          </section>
+          <a :href="withBase('/releases')" target="_self">Versions</a>
+          <a href="https://hal.duma.dev/">Demo</a>
+          <a href="https://github.com/kduma-autoid/android-hal-service">GitHub</a>
+        </nav>
+      </details>
+    </template>
     <template #home-hero-info-before>
       <div class="hal-hero-version">Developer documentation <span>·</span> {{ version }}</div>
     </template>
