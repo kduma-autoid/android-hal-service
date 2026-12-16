@@ -159,6 +159,7 @@ jobs:
     permissions:
       contents: write   # create the GitHub Release and upload APK/AAR assets
       id-token: write   # GitHub OIDC token for `sreg --oidc`
+      packages: read    # GitHub Packages fallback in settings.gradle.kts; remove together with it
     env:
       REGISTRY_READ_TOKEN: ${{ secrets.REGISTRY_READ_TOKEN }}
 

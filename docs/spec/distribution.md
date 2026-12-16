@@ -94,7 +94,8 @@ Wszystkie ograniczone filtrem treści do grup `dev.duma.android.hal` i `dev.duma
 Poświadczenia: `REGISTRY_TOKEN` (`projekt:sekret`, rozdzielany na login i hasło) albo `REGISTRY_USER` + `REGISTRY_TOKEN`
 (sekret samodzielnie) albo właściwości Gradle `registry.user` / `registry.token`.
 GitHub Packages pozostaje ostatnim fallbackiem **do czasu zweryfikowanej migracji** (sekcja 6); potem usuwa się go
-z `settings.gradle.kts`.
+z `settings.gradle.kts`. Do tego czasu job `publish-android` (build.yml) ma `packages: read`, żeby `GITHUB_TOKEN`
+mógł odczytać ten fallback; uprawnienie usuwa się razem z nim.
 
 ### 3.4. npm — dostęp publiczny
 
