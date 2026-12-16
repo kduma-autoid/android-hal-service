@@ -40,6 +40,13 @@ class CommandFailedException(code: String, message: String, val errorType: Strin
     HalException(code, message, cause)
 
 object HalErrors {
+    /**
+     * Code of a local plugin call that did not start because this app's copy had let go of the device to another
+     * implementation (HAL's choice) between the routing decision and the start of the call: nothing ran, so the
+     * call can safely be decided again ([HalEngine] does, see there).
+     */
+    const val OWNERSHIP_RELEASED = "ownership_released"
+
     /** Codes of a refused token request; retrying with the same credentials will not help. */
     val TOKEN_DENIAL_CODES: Set<String> = setOf("user_denied", "invalid_key", "key_expired", "restriction_mismatch")
 

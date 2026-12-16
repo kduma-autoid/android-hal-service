@@ -184,4 +184,54 @@ class RoutingEngineTest {
         val e = newEngine(conn, HalClientConfig("app"), local, TestRouter(routeFn = { _, _ -> Route.Local("dev") }, localOwnersFn = { _, _ -> listOf("dev") }))
         assertTrue(e.execute("dev.run", null).executedLocally)
     }
+
+    // ------------------------------------------------------------------ a local copy that gave way before the call started
+
+    private fun releasedLocal() = FakeLocalRuntime().apply {
+        onExecute = { _, _, _ -> throw CommandFailedException(HalErrors.OWNERSHIP_RELEASED, "Ownership of 'dev' was released to another implementation", "UNAVAILABLE") }
+    }
+
+    @Test
+    fun `a local call that lost its copy to HAL runs on HAL when the router now says so`() = runTest {
+        val conn = FakeRemoteConnection()
+        val local = releasedLocal()
+        // The first decision is made on the stale catalog (our own copy is HAL's); by the time the copy has given
+        // way, the catalog names the other copy.
+        var decisions = 0
+        val e = newEngine(conn, HalClientConfig("app", initialToken = "t"), local, TestRouter(routeFn = { _, _ -> if (decisions++ == 0) Route.Local("dev") else Route.Remote }))
+        val r = e.execute("dev.run", null)
+        assertTrue(!r.executedLocally)
+        assertEquals(1, local.calls.size, "the local attempt happened once and ran nothing")
+        assertTrue("execute:dev.run" in conn.log, "HAL answered")
+        assertEquals(2, decisions)
+    }
+
+    @Test
+    fun `a local call that lost its copy stays a failure while the router still says local`() = runTest {
+        val conn = FakeRemoteConnection()
+        val local = releasedLocal()
+        val e = newEngine(conn, HalClientConfig("app", initialToken = "t"), local, TestRouter(routeFn = { _, _ -> Route.Local("dev") }))
+        val ex = assertFailsWith<CommandFailedException> { e.execute("dev.run", null) }
+        assertEquals(HalErrors.OWNERSHIP_RELEASED, ex.code)
+        assertEquals(1, local.calls.size)
+        assertEquals(emptyList(), conn.log.filter { it == "execute:dev.run" }, "nothing is sent to HAL on a guess")
+    }
+
+    @Test
+    fun `only the lost ownership is decided again, every other local failure is returned as it is`() = runTest {
+        val conn = FakeRemoteConnection()
+        val local = FakeLocalRuntime().apply { onExecute = { _, _, _ -> throw CommandFailedException("init_failed", "boom", "INTERNAL") } }
+        var decisions = 0
+        val e = newEngine(conn, HalClientConfig("app", initialToken = "t"), local, TestRouter(routeFn = { _, _ -> if (decisions++ == 0) Route.Local("dev") else Route.Remote }))
+        assertEquals("init_failed", assertFailsWith<CommandFailedException> { e.execute("dev.run", null) }.code)
+        assertEquals(1, decisions)
+        assertEquals(emptyList(), conn.log.filter { it == "execute:dev.run" })
+    }
+
+    @Test
+    fun `without HAL access a released local copy is a plain failure`() = runTest {
+        val local = releasedLocal()
+        val e = newEngine(null, local = local, router = LocalOnlyRouter)
+        assertEquals(HalErrors.OWNERSHIP_RELEASED, assertFailsWith<CommandFailedException> { e.execute("dev.run", null) }.code)
+    }
 }

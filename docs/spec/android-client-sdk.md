@@ -533,6 +533,13 @@ a HAL nadal trzyma kopię B; starsze bundle bez potwierdzonego zwolnienia (zob.
 [`plugin-contract.md`](plugin-contract.md)); oraz odzyskanie zwolnionej kopii przez lokalny `execute`
 z nieaktualnym katalogiem tuż po ustąpieniu.
 
+Wywołanie lokalne, któremu własna kopia ustąpiła *po* decyzji routera (katalog był jeszcze nieaktualny), a *przed*
+jego startem — host odpowiada kodem `ownership_released` (`HalErrors.OWNERSHIP_RELEASED`), nic się nie wykonało —
+`HalEngine` rozstrzyga jeszcze raz na bieżącym stanie: jeśli router kieruje już do HAL (katalog dogonił zmianę),
+polecenie idzie do HAL (z bramką zwolnienia jak zwykle); jeśli nadal lokalnie, błąd wraca do wywołującego. Inne
+błędy lokalne nie są powtarzane. Bez tego wywołanie przegrywające wyścig z `OwnershipCoordinator` kończyłoby się
+błędem mimo że HAL ma działającą kopię.
+
 ## AIDL v2
 
 Kontrakt (`IHalService.getProtocolVersion()` = 2, `openSession`, jednokierunkowe wywołania

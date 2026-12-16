@@ -3,8 +3,10 @@
 package dev.duma.android.hal.client.routing
 
 import dev.duma.android.hal.client.core.AuthState
+import dev.duma.android.hal.client.core.CommandFailedException
 import dev.duma.android.hal.client.core.ConnectionState
 import dev.duma.android.hal.client.core.HalClientConfig
+import dev.duma.android.hal.client.core.HalErrors
 import dev.duma.android.hal.client.core.HalEngine
 import dev.duma.android.hal.client.core.HalEvent
 import dev.duma.android.hal.client.core.HalForbiddenException
@@ -15,6 +17,7 @@ import dev.duma.android.hal.client.core.RemoteConnection
 import dev.duma.android.hal.client.core.RemoteSession
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -74,8 +77,11 @@ private class FakeRuntime(cat: LocalCatalog) : LocalPluginRuntime {
     override val events: Flow<HalEvent> get() = eventFlow
     val calls = CopyOnWriteArrayList<String>()
     val released = CopyOnWriteArrayList<String>()
+    /** Runs when a call reaches the host (before anything executes): the moment a stale decision meets the host's state. */
+    @Volatile var atHost: (suspend () -> Unit)? = null
     override suspend fun execute(method: String, paramsJson: String?, providerId: String?): HalResult {
         calls += "$method@$providerId"
+        atHost?.invoke()
         return HalResult("""{"local":true}""", providerId, "com.app/.S", false)
     }
     override fun releaseOwnership(pluginId: String) {
@@ -315,6 +321,27 @@ class EngineIntegrationTest {
         w.hardwareScan("3", emittedBy = ourComponent, localToo = true)
         testScheduler.runCurrent()
         assertEquals(listOf("1", "2", "3"), w.got.map { it.data })
+    }
+
+    @Test
+    fun `a call routed on the stale catalog whose copy gives way to HAL's switch is answered by HAL`() = runTest {
+        val w = switching(ourComponent)
+        testScheduler.runCurrent()
+        assertTrue(w.engine.remoteCatalogJson.value!!.contains(ourComponent), "the catalog names our copy")
+        // HAL switches to the other copy, but the call is routed before the new catalog arrives: it is local. When
+        // it reaches the host the switch has landed: the catalog is refreshed and the host reports that this copy let
+        // go of the device (the ownership coordinator released it) before anything ran.
+        w.runtime.atHost = {
+            w.switchTo(otherComponent)
+            w.conn.eventFlow.emit(pluginsChanged(otherComponent))
+            delay(1)
+            assertTrue(w.engine.remoteCatalogJson.value!!.contains(otherComponent), "the engine now knows HAL's choice")
+            throw CommandFailedException(HalErrors.OWNERSHIP_RELEASED, "Ownership of 'own.dev' was released to another implementation", "UNAVAILABLE")
+        }
+        val r = w.engine.execute("own.dev.run", null)
+        assertEquals(false, r.executedLocally, "HAL's copy answered")
+        assertEquals(listOf("own.dev.run@own.dev"), w.runtime.calls.toList(), "one local attempt, nothing ran in it")
+        assertTrue("own.dev.run" in w.session.executed)
     }
 
     @Test

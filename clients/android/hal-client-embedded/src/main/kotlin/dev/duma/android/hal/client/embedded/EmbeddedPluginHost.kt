@@ -298,7 +298,7 @@ class EmbeddedPluginHost internal constructor(
         synchronized(lock) {
             if (entry.released) {
                 if (!clearRelease) {
-                    throw CommandFailedException("ownership_released", "Ownership of '${entry.pluginId}' was released to another implementation", "UNAVAILABLE")
+                    throw CommandFailedException(HalErrors.OWNERSHIP_RELEASED, "Ownership of '${entry.pluginId}' was released to another implementation", "UNAVAILABLE")
                 }
                 entry.released = false
                 cleared = true
@@ -337,7 +337,7 @@ class EmbeddedPluginHost internal constructor(
             if (republishRemote) publishCatalog()
             reconcileAll()
             if (releasedMeanwhile) {
-                throw CommandFailedException("ownership_released", "Ownership of '${entry.pluginId}' was released to another implementation", "UNAVAILABLE")
+                throw CommandFailedException(HalErrors.OWNERSHIP_RELEASED, "Ownership of '${entry.pluginId}' was released to another implementation", "UNAVAILABLE")
             }
             throw CommandFailedException("init_failed", "Plugin '${entry.pluginId}' failed to initialize: $failure", "INTERNAL")
         }

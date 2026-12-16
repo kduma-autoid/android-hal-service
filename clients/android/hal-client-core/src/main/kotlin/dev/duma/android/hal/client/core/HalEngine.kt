@@ -207,7 +207,7 @@ class HalEngine(
         when (val route = router.route(method, routingState())) {
             is Route.Local -> {
                 if (route.connectRemote) connectInBackground()
-                executeLocal(method, paramsJson, route.providerId)
+                executeLocalOrYield(method, paramsJson, route.providerId)
             }
             Route.Remote -> executeRemote(method, paramsJson, reroute = true)
         }
@@ -280,6 +280,24 @@ class HalEngine(
             throw CommandFailedException("internal_error", e.message ?: e.javaClass.simpleName, null, e)
         }
         return r.copy(executedLocally = true)
+    }
+
+    /**
+     * [executeLocal], with one more decision when the own copy let go of the device after the router chose it
+     * ([HalErrors.OWNERSHIP_RELEASED]: HAL runs another copy, and the ownership coordinator or HAL's hand-over
+     * released this one in the moment between the routing decision, made on a catalog that had not caught up yet,
+     * and the start of the call). Nothing ran, so the call is routed again on the current state and goes to HAL
+     * when the router now says so. When it still says local (the catalog is no fresher) the failure is the
+     * answer, as it would be without this step.
+     */
+    private suspend fun executeLocalOrYield(method: String, params: String?, providerId: String?): HalResult {
+        try {
+            return executeLocal(method, params, providerId)
+        } catch (e: CommandFailedException) {
+            if (e.code != HalErrors.OWNERSHIP_RELEASED || remote == null) throw e
+            if (router.route(method, routingState()) !is Route.Remote) throw e
+            return executeRemote(method, params)
+        }
     }
 
     /** Starts HAL in the background for a local decision; failures only show in the connection state. */

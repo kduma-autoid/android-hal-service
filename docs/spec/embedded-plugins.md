@@ -52,7 +52,8 @@ Gdy HAL przełącza się na inną kopię tego pluginu, woła na tej `releaseForH
 dopiero po `dispose()` pluginu (po dopłynięciu wykonań w toku, do 5 s). Dwie kopie nigdy nie trzymają tego samego
 urządzenia. Aplikacja widzi wtedy `ownership_released`; jej następny `execute` z routera lokalnego może jednak
 odzyskać plugin, dopóki katalog z HAL jest nieaktualny (best effort, zob.
-[`android-client-sdk.md`](android-client-sdk.md)).
+[`android-client-sdk.md`](android-client-sdk.md)). Wywołanie, któremu kopia ustąpiła tuż przed startem, klient
+kieruje ponownie do HAL, gdy bieżący katalog już na niego wskazuje.
 
 Wynik tego `initialize` provider zgłasza HAL (`onInitialized`, raz na dołączenie): gdy `initialize()`
 pluginu rzuca, HAL traktuje kopię jako uszkodzoną i przechodzi na następną. Plugin bez sprzętu ma wywołać
