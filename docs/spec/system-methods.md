@@ -18,6 +18,11 @@ HTTP: `GET /api/health` (alias, bez Bearer)
 
 Status usługi. Wymaga tokenu.
 
+> Klienci SDK z pluginami osadzonymi (Kotlin `getStatus()`, JS przez most natywny) odpowiadają na to z katalogu
+> współdzielonego: do ciała HAL dokładają `"local"`, a bez HAL lub tokenu zwracają `{"mode":"offline",…}` bez
+> `uptime`/`transports` ([`android-client-sdk.md`](android-client-sdk.md), [`mobile-integrations.md`](mobile-integrations.md)).
+> Sam HAL nadal wymaga tokenu.
+
 ```
 → execute("system.status", "{}")
 ← {
@@ -59,6 +64,10 @@ HTTP: `GET /api/status` (z Bearer)
 
 Opis dostępnego API — agreguje PluginDescriptor ze wszystkich pluginów.
 Wymaga tokenu. Klient widzi tylko metody/eventy do których ma uprawnienia.
+
+> Klienci SDK z pluginami osadzonymi (Kotlin `getDescribe()`, JS przez most natywny) odpowiadają na to z katalogu
+> współdzielonego: HAL scalony z pluginami aplikacji (`"mode":"online"`), a bez HAL lub tokenu sam katalog
+> lokalny (`"mode":"offline"`, `"remoteError"`). Sam HAL nadal wymaga tokenu.
 
 ```
 → execute("system.describe", "{}")

@@ -39,11 +39,16 @@ const stamp = () => new Date().toLocaleTimeString();
 
 /**
  * Loads `system.describe` (plugins, interfaces, providers incl. the active one) and keeps it fresh: it is
- * reloaded once authorized, when the link changes, and whenever HAL announces `system.plugins.changed` /
- * `system.interfaces.changed` (those need a token, so nothing here ever triggers the permission dialog). Every difference between two snapshots goes to the change log, which is how
- * installing or removing a provider app shows up while the demo runs.
+ * reloaded when authorization or the link changes, and whenever HAL announces `system.plugins.changed` /
+ * `system.interfaces.changed` (those need a token, so nothing here ever triggers the permission dialog).
+ *
+ * With `withoutToken` (the Android native bridge) the catalog loads at once, without waiting for authorization:
+ * the bridge answers `system.describe` from this app's own plugins when HAL is missing or no token is held
+ * (`mode: 'offline'`), and merges HAL's answer in once a token is held. Over HTTP/WebSocket describe needs a
+ * token, so there it loads only once authorized. Every difference between two snapshots goes to the change log,
+ * which is how installing or removing a provider app shows up while the demo runs.
  */
-export function useCatalog(client: HalClient | null, authenticated: boolean, link: string) {
+export function useCatalog(client: HalClient | null, authenticated: boolean, link: string, withoutToken = false) {
   const [describe, setDescribe] = useState<DescribeResponse | null>(null);
   const [error, setError] = useState<string | null>(null);
   const [log, setLog] = useState<LogLine[]>([]);
@@ -76,10 +81,10 @@ export function useCatalog(client: HalClient | null, authenticated: boolean, lin
     setError(null);
   }, [client]);
 
-  // Reload when authorization or the link changes. Without a token the user presses "Refresh" (local plugins).
+  // Reload when authorization or the link changes; the native bridge needs no token for the local catalog.
   useEffect(() => {
-    if (authenticated) void refresh();
-  }, [refresh, authenticated, link]);
+    if (authenticated || withoutToken) void refresh();
+  }, [refresh, authenticated, withoutToken, link]);
 
   // Provider changes announced by HAL.
   useEffect(() => {

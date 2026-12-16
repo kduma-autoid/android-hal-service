@@ -225,6 +225,21 @@ z katalogu lokalnego: ciało ma `"mode":"offline"`, `executedLocally = true`, a 
 `"remoteError":{"code","message"}`. Inne błędy propagują się. Bez hosta zwracany jest czysty
 wynik HAL.
 
+Surowe `execute("system.describe" | "system.status")` **nie** korzysta z katalogu współdzielonego: idzie
+za routerem (`system.*` → HAL, potrzebny token) i zwraca ciało HAL bez zmian. Katalog scalony z fallbackiem
+offline dają `getDescribe()` / `getStatus()` oraz — dla JS (Expo, Capacitor) — most natywny
+(`hal-client-bridge`): jego `execute("system.describe" | "system.status")` jest obsługiwane przez ten sam
+katalog, o ile aplikacja ma host lokalny. Parametry `system.describe` most czyta tak jak HAL
+(`withSuper`, `withExperimental`: wartości JSON-owe `true`/`false` albo napisy `"true"`/`"false"`; brak
+parametrów, pusty tekst, nie-obiekt, niepoprawny JSON i inne klucze są ignorowane, czyli obie flagi =
+`false`). `authRequirement(...)` dla tych dwóch metod zwraca w moście `PARTIAL` ("token używany, jeśli jest;
+nigdy wymagany"): klient JS nie wywołuje dialogu zgody i nie traktuje braku tokenu jako błędu. Po
+`disconnect(permanent = true)` te metody dalej działają, ale tylko na widoku lokalnym (`"mode":"offline"`,
+bez `remoteError`) i nigdy nie łączą się z HAL ponownie. Gdy HAL odrzuci token (`HalUnauthorizedException`),
+odpowiedź degraduje się do `"mode":"offline"` z `remoteError.code = "unauthorized"`, a most zgłasza
+`halAuthState` `rejected` dla użytego tokenu, żeby JS go odnowił. Bez hosta lokalnego nic się nie zmienia:
+`REQUIRED` i `service_not_installed`.
+
 ### Zdarzenia i subskrypcje
 
 ```kotlin
@@ -420,8 +435,9 @@ odnawia wtedy tokenu w pętli.
 Adnotacja `@InternalHalApi` (opt-in na poziomie `ERROR`) oznacza API dla modułów mostu
 (`hal-client-bridge`) i testów, które może się zmienić bez uprzedzenia: `HalClient.sessionInvalidations`
 (powody `token_revoked` / `token_expired`), `HalClient.authRequirement(name, target)` (`AuthRequirement`:
-`NONE`, `PARTIAL`, `REQUIRED`; `AuthTarget`: `METHOD`, `EVENT`) oraz
-`HalClientBuilder.remoteConnectionFactory(...)`. Aplikacje ich nie używają.
+`NONE`, `PARTIAL`, `REQUIRED`; `AuthTarget`: `METHOD`, `EVENT`), `HalClient.hasLocalRuntime`,
+`HalClient.catalog(method, paramsJson, queryRemote)` (katalog współdzielony dla mostu; zwraca `CatalogOutcome`:
+`HalResult` + `remoteFailure`) oraz `HalClientBuilder.remoteConnectionFactory(...)`. Aplikacje ich nie używają.
 
 ## Pluginy osadzone (PRIVATE / SHARED)
 

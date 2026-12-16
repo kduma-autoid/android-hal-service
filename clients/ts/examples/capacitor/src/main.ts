@@ -1,6 +1,7 @@
 import { Capacitor } from '@capacitor/core';
 import {
   createCapacitorHalClient,
+  isOfflineStatus,
   methodForProvider,
   type AuthState,
   type CommandMeta,
@@ -92,6 +93,9 @@ function createClient() {
     lastError = errText(e);
   }
   render();
+  // The native bridge answers describe/status from this app's own plugins without HAL and without a token
+  // (`mode: 'offline'`), so the tables fill at once; a token adds HAL's plugins. The web needs a token.
+  if (client && isAndroid) void guarded(refreshCatalog);
 }
 
 async function guarded(action: () => Promise<void>) {
@@ -152,12 +156,18 @@ function connectionKind(): 'ok' | 'warn' | 'bad' | '' {
 }
 
 function pluginRows(): string {
+  // Offline (no HAL or no token) the status lists only this app's own plugins, under `local`.
+  const own = status && isOfflineStatus(status) ? status.local.plugins : [];
   const plugins = status?.plugins ?? {};
+  const ownRows = own.map(
+    (p) => `<tr><td>${esc(p.pluginId)}</td><td>app_embedded</td><td>${esc(p.sourceId ?? '')}</td><td>${p.available ? '' : badge('unavailable', 'warn')}</td></tr>`,
+  );
   const rows = Object.entries(plugins).map(([id, p]) => {
     const impl = (p as { implementation?: { source?: string; sourceId?: string; buildVersionName?: string } }).implementation;
     return `<tr><td>${esc(id)}</td><td>${esc(impl?.source ?? (p as { source?: string }).source ?? '')}</td><td>${esc(impl?.sourceId ?? '')}</td><td>${esc(impl?.buildVersionName ?? '')}</td></tr>`;
   });
-  return rows.length ? rows.join('') : '<tr><td colspan="4" class="muted">Request a token to load plugins</td></tr>';
+  const all = [...ownRows, ...rows];
+  return all.length ? all.join('') : '<tr><td colspan="4" class="muted">Request a token to load plugins</td></tr>';
 }
 
 function interfaceRows(): string {

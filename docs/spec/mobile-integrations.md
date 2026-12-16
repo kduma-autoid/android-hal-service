@@ -56,6 +56,32 @@ Odnawianiem tokenu steruje JS (`TokenManager`); strona natywna trzyma tylko sesj
 przekazany przez `setToken`. Wywołania rozstrzygające się na pluginie osadzonym działają lokalnie i nie
 wymagają tokenu — klient najpierw pyta most (`authRequirement`), więc dialog zgody się nie pojawia.
 
+### Katalog urządzeń offline (`system.describe`, `system.status`)
+
+Aplikacja z pluginami osadzonymi widzi swój katalog także bez HAL i bez tokenu. Dla `system.describe` i
+`system.status` most odpowiada `authRequirement` = `partial` (gdy jest host lokalny; bez niego `required`
+jak dotąd), a samo `execute` zwraca **katalog współdzielony** ([`android-client-sdk.md`](android-client-sdk.md)),
+czyli to samo co typowane `getDescribe()` / `getStatus()` po stronie Kotlina:
+
+- z tokenem i działającym HAL: `"mode":"online"`, katalog HAL scalony z pluginami aplikacji (po jednym wpisie
+  na `pluginId`); `system.status` dostaje dodatkowo obiekt `"local"`;
+- bez HAL, bez tokenu, z odrzuconym tokenem lub po `disconnect(true)`: `"mode":"offline"`, tylko pluginy
+  aplikacji (`implementation.source = "app_embedded"`, `"local":true`), providery lokalnych interfejsów w
+  `interfaces[].providers[]` i — jeśli HAL był pytany — `"remoteError":{"code","message"}`. Ciało
+  `system.status` offline to `{"mode":"offline","local":{"plugins":[…]},"remoteError":{…}}`: nie ma w nim
+  `uptime`, `plugins` ani `transports` (w TS: `isOfflineStatus(status)`). Koperta `execute` ma `"local":true`.
+
+Po stronie TS most mapuje `partial` na `ICommandTransport.requiresAuth(...) === 'optional'` ("użyj lub odnów
+token, jeśli da się to zrobić po cichu, nigdy nie zawodź z braku tokenu"). `HalClient.execute` dla `'optional'`:
+gdy `TokenManager` potrafi odnawiać token sam (`serviceKey` lub `autoRequestToken`), próbuje to zrobić przed
+wywołaniem i ignoruje porażkę; w przeciwnym razie nie wywołuje `requestToken` ani `onTokenExpired`, nie ustawia
+stanu `expired` i nie ponawia wywołania. Dzięki temu fasady (`ScaleClient.detect`, `PrinterClient`…) działają
+offline i bez dialogu zgody. Kształt ciał offline pilnuje fixture
+`clients/ts/packages/transport-native/contract/offline-describe.json`: `RealClientTest` (Kotlin) porównuje z nim
+rzeczywiste wyjście mostu, a testy TS karmią nim prawdziwe fabryki `createExpoHalClient` /
+`createCapacitorHalClient`. Web (HTTP/WebSocket) nie ma katalogu lokalnego: tam `system.describe` i
+`system.status` nadal wymagają HAL i tokenu.
+
 Błędy natywne mają postać `{ code, message }`: kody HAL ([`error-codes.md`](error-codes.md)) oraz kody mostu
 (`service_unavailable`, `service_not_installed`, `request_timeout`, `cancelled`); w JS to `HalError(code)`,
 `HalConnectionError` lub `HalTimeoutError`.
@@ -84,7 +110,7 @@ z `createClient` (to nie jest biznesowe `clientId` aplikacji).
 
 **Wartości**: `connectionStates` = `disconnected`, `connecting`, `connected`, `reconnecting`,
 `unavailable`; `authStates` = `unauthenticated`, `authenticated`, `rejected`; `remoteSubscriptionStates`
-= `pending`, `active`, `denied`, `unavailable`; `authRequirements` = `none`, `partial`, `required`.
+= `pending`, `active`, `denied`, `unavailable`; `authRequirements` = `none`, `partial`, `required` (`partial` dla metody: `system.describe` / `system.status` z hostem lokalnym).
 
 **Obiekty**: `createClientOptions` (`clientId`, `commandTimeoutMs`, `tokenTimeoutMs`), `tokenRequest`
 (`clientId`, `serviceKey`, `requestedPermissions`), `tokenResult` (`token`, `permissions`, `expiresAt`),
