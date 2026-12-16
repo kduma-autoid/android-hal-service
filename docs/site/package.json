@@ -9,6 +9,7 @@
     "api:ts": "node scripts/typedoc.mjs"
   },
   "devDependencies": {
+    "@types/node": "22.20.8",
     "typedoc": "0.28.20",
     "typescript": "5.7.3",
     "vitepress": "1.6.4",
