@@ -27,7 +27,7 @@ class PluginRegistryAuthBoundaryTest {
 
     private val lightContract = InterfaceContract(
         interfaceId = "light",
-        methods = listOf(MethodDescriptor("light.on", "on", "light", exampleParameters = "{}", exampleOutput = "{}"))
+        methods = listOf(MethodDescriptor("light.on", "on", "light", examples = emptyList()))
     )
 
     private class FakeDefiner(private val contract: InterfaceContract) : HalPlugin {
@@ -53,7 +53,7 @@ class PluginRegistryAuthBoundaryTest {
         override fun getCapabilities() = listOf(pluginId)
         override fun getDescriptor() = PluginDescriptor.withFlatLists(
             pluginId = pluginId, name = pluginId, version = version, capabilities = listOf(pluginId),
-            methods = listOf(MethodDescriptor("$pluginId.go", "go", pluginId, exampleParameters = "{}", exampleOutput = "{}")),
+            methods = listOf(MethodDescriptor("$pluginId.go", "go", pluginId, examples = emptyList())),
             interfaces = listOf(InterfaceBinding("light")),
         )
         override fun initialize(pluginContext: PluginContext) {}

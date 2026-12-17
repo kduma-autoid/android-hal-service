@@ -281,8 +281,9 @@
                             const paramsId = `params-${id}`;
                             const outputId = `output-${id}`;
                             forms.push({paramsId, outputId, name:m.name});
-                            const defaultParams = formatJson(m.exampleParameters) || '{}';
-                            const placeholderOutput = m.exampleOutput ? formatJson(m.exampleOutput) : '';
+                            const sample = m.examples?.[0];
+                            const defaultParams = JSON.stringify(sample?.input ?? {}, null, 2);
+                            const placeholderOutput = JSON.stringify(sample?.output, null, 2) ?? '';
 
                             html += `<div class="method-card">`;
                             html += `<div class="method-name" onclick="fillMethod('${esc(m.name)}', '${paramsId}')" title="Click to fill HTTP/WS fields">${esc(m.name)}</div>`;
@@ -305,8 +306,8 @@
                             html += `<div class="event-card">`;
                             html += `<div class="event-name">${esc(e.name)}</div>`;
                             html += `<div class="event-desc">${esc(e.description)}</div>`;
-                            if (e.exampleEvent) {
-                                html += `<div class="event-example"><label>Example payload</label><code>${esc(formatJson(e.exampleEvent))}</code></div>`;
+                            if (e.examples?.[0]?.payload !== undefined) {
+                                html += `<div class="event-example"><label>Example payload</label><code>${esc(JSON.stringify(e.examples[0].payload, null, 2))}</code></div>`;
                             }
                             html += `</div>`;
                         });

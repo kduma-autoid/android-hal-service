@@ -12,6 +12,11 @@ import dev.duma.android.hal.contract.InterfaceContract
 import dev.duma.android.hal.contract.InterfaceFeature
 import dev.duma.android.hal.contract.KeyboardFilterRule
 import dev.duma.android.hal.contract.MethodDescriptor
+import dev.duma.android.hal.descriptor.CommandExample
+import dev.duma.android.hal.descriptor.EventExample
+import dev.duma.android.hal.descriptor.Shape
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.contract.PluginSetting
@@ -51,10 +56,13 @@ class FakePlugin(
 }
 
 fun method(name: String, permission: String = name, superRequired: Boolean = false, experimental: Boolean = false, params: String = "{}", result: String = "{}") =
-    MethodDescriptor(name, "Does $name.", permission, superRequired, experimental, params, result)
+    MethodDescriptor(name, "Does $name.", permission,
+        if (params.isEmpty()) emptyList() else listOf(CommandExample("Test", Json.parseToJsonElement(params).jsonObject,
+            Json.parseToJsonElement(result))), superRequired = superRequired, experimental = experimental)
 
 fun event(name: String, permission: String = name, experimental: Boolean = false) =
-    EventDescriptor(name, "Fires $name.", permission, experimental, """{"event":"$name"}""")
+    EventDescriptor(name, "Fires $name.", permission, Shape(),
+        listOf(EventExample("Test", Json.parseToJsonElement("""{"event":"$name"}"""))), experimental = experimental)
 
 fun contract(id: String, methods: List<MethodDescriptor>, features: List<InterfaceFeature> = emptyList(), events: List<EventDescriptor> = emptyList(), version: Int = 1, description: String? = null) =
     InterfaceContract(id, version, methods, events, features, description = description)

@@ -3,7 +3,7 @@ package dev.duma.android.hal.plugins.sunmi.printerx.drawer
 import android.content.Context
 import android.util.Log
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.MethodDescriptor
+import dev.duma.android.hal.contract.toPluginDescriptor
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.descriptor.*
 import dev.duma.android.hal.plugins.sunmi.printerx.drawer.handler.CashDrawerApiHandler
@@ -27,16 +27,7 @@ class SunmiPrinterXDrawerPlugin(context: Context? = null) : BasePrinterXPlugin(c
             policies = mapOf("direct" to ExecutionPolicy.direct()))
     }
 
-    override fun getDescriptor() = PluginDescriptor.withFlatLists(
-        pluginId = pluginId, name = spec.name, description = spec.description, version = version,
-        capabilities = getCapabilities(),
-        methods = spec.methods.map { m ->
-            val example = m.examples.first()
-            MethodDescriptor(m.name, m.description, m.requiredPermission, m.superRequired, m.experimental,
-                example.input.toString(), example.output?.toString() ?: "{}")
-        },
-        events = emptyList()
-    )
+    override fun getDescriptor() = spec.toPluginDescriptor(getCapabilities())
 
     override suspend fun handleExecute(method: String, params: String, json: JSONObject): CommandResult =
         router.dispatch(method, Json.parseToJsonElement(json.toString()).jsonObject)

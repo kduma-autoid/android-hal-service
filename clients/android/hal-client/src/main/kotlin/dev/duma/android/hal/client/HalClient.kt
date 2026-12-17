@@ -296,21 +296,21 @@ class HalClient internal constructor(
      * returned (`"mode":"offline"`, `executedLocally = true`).
      */
     @OptIn(InternalHalApi::class)
-    suspend fun getDescribe(withSuper: Boolean = false, withExperimental: Boolean = false): HalResult = live {
-        describeOutcome(withSuper, withExperimental, queryRemote = true).result
+    suspend fun getDescribe(withSuper: Boolean = false, withExperimental: Boolean = false, summary: Boolean = false): HalResult = live {
+        describeOutcome(withSuper, withExperimental, queryRemote = true, summary = summary).result
     }
 
     @OptIn(InternalHalApi::class)
-    private suspend fun describeOutcome(withSuper: Boolean, withExperimental: Boolean, queryRemote: Boolean): CatalogOutcome {
-        val rt = localRuntime ?: return CatalogOutcome(engine.getDescribe(withSuper, withExperimental), null)
-        val attempt = if (mode == HalMode.LOCAL_ONLY || !queryRemote) null else tryRemote { engine.getDescribe(withSuper, withExperimental) }
+    private suspend fun describeOutcome(withSuper: Boolean, withExperimental: Boolean, queryRemote: Boolean, summary: Boolean): CatalogOutcome {
+        val rt = localRuntime ?: return CatalogOutcome(engine.getDescribe(withSuper, withExperimental, summary), null)
+        val attempt = if (mode == HalMode.LOCAL_ONLY || !queryRemote) null else tryRemote { engine.getDescribe(withSuper, withExperimental, summary) }
         val remote = attempt?.result
         val local = rt.catalog.value
         val remoteBody = remote?.body
         val merged = if (remoteBody != null) {
-            CatalogMerger.merge(remoteBody, local, RoutingState(ConnectionState.CONNECTED, AuthState.AUTHENTICATED, remoteBody, local))
+            CatalogMerger.merge(remoteBody, local, RoutingState(ConnectionState.CONNECTED, AuthState.AUTHENTICATED, remoteBody, local), summary)
         } else {
-            CatalogMerger.merge(null, local, routingState(null, local))
+            CatalogMerger.merge(null, local, routingState(null, local), summary)
         }
         val error = attempt?.error
         val json = if (remoteBody == null && error != null) {
@@ -432,8 +432,11 @@ class HalClient internal constructor(
         when (method) {
             METHOD_STATUS -> statusOutcome(queryRemote)
             METHOD_DESCRIBE -> {
-                val flags = parseDescribeFlags(paramsJson)
-                describeOutcome(flags.first, flags.second, queryRemote)
+                val params = runCatching { paramsJson?.parseObject() }.getOrNull()
+                val flags = parseDescribeFlags(params)
+                val detail = params?.get("mode") ?: JsonPrimitive("full")
+                require(detail == JsonPrimitive("full") || detail == JsonPrimitive("summary")) { "Invalid describe mode" }
+                describeOutcome(flags.first, flags.second, queryRemote, detail == JsonPrimitive("summary"))
             }
             else -> throw IllegalArgumentException("'$method' is not a catalog method")
         }
@@ -486,9 +489,8 @@ class HalClient internal constructor(
     }
 
     /** `(withSuper, withExperimental)` of a `system.describe` params text; anything unusable reads as false. */
-    private fun parseDescribeFlags(paramsJson: String?): Pair<Boolean, Boolean> {
-        if (paramsJson.isNullOrBlank()) return false to false
-        val obj = runCatching { paramsJson.parseObject() }.getOrNull() ?: return false to false
+    private fun parseDescribeFlags(obj: JsonObject?): Pair<Boolean, Boolean> {
+        if (obj == null) return false to false
         fun flag(key: String): Boolean {
             val p = obj[key] as? JsonPrimitive ?: return false
             return p.content.toBooleanStrictOrNull() ?: false

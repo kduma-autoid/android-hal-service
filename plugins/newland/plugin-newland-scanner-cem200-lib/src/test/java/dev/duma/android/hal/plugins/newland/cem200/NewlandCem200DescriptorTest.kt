@@ -23,8 +23,8 @@ class NewlandCem200DescriptorTest {
     @Test
     fun `the examples have every key the methods take and return`() {
         val methods = plugin.getDescriptor().allMethods.associateBy { it.name.removePrefix("${plugin.pluginId}.") }
-        fun output(name: String) = Json.parseToJsonElement(methods.getValue(name).exampleOutput).jsonObject
-        fun params(name: String) = Json.parseToJsonElement(methods.getValue(name).exampleParameters).jsonObject
+        fun output(name: String) = Json.parseToJsonElement(methods.getValue(name).examples.first().output.toString()).jsonObject
+        fun params(name: String) = Json.parseToJsonElement(methods.getValue(name).examples.first().input.toString()).jsonObject
         assertEquals(output("getSymbologies"), params("setSymbologies"))
         assertEquals(output("getSymbologyOptions"), params("setSymbologyOptions"))
         assertEquals(Cem200Settings.symbologies.keys, output("getSymbologies").keys)

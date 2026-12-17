@@ -280,7 +280,7 @@ class HardwareMapper(
         MethodItem(
             MethodDocUi(
                 id = m.name, description = m.description, permission = m.requiredPermission,
-                params = m.exampleParameters, result = m.exampleOutput, group = group,
+                params = m.examples.firstOrNull()?.input?.toString().orEmpty(), result = m.examples.firstOrNull()?.output?.toString().orEmpty(), group = group,
                 isSuper = m.superRequired, experimental = wholeExperimental || m.experimental, needs = needs,
             ),
             relativeName(m.name, prefix),
@@ -288,7 +288,7 @@ class HardwareMapper(
 
     private fun eventItem(e: EventDescriptor, group: String, wholeExperimental: Boolean, prefix: String) =
         EventItem(
-            EventDocUi(e.name, e.description, e.exampleEvent, wholeExperimental || e.experimental, group),
+            EventDocUi(e.name, e.description, e.examples.firstOrNull()?.payload?.toString().orEmpty(), wholeExperimental || e.experimental, group),
             relativeName(e.name, prefix),
         )
 

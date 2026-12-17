@@ -36,7 +36,7 @@ class PluginRegistryCandidateTest {
 
     private val lightContract = InterfaceContract(
         interfaceId = "light",
-        methods = listOf(MethodDescriptor("light.on", "on", "light", exampleParameters = "{}", exampleOutput = "{}"))
+        methods = listOf(MethodDescriptor("light.on", "on", "light", examples = emptyList()))
     )
 
     /** A plugin id offered by any source; [build] null = legacy (no build info). */

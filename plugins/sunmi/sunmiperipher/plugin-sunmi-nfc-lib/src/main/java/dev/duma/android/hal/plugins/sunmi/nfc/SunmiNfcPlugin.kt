@@ -63,7 +63,7 @@ class SunmiNfcPlugin internal constructor(
 
     override fun getCapabilities(): List<String> = listOf("sunmi.nfc")
 
-    override fun getDescriptor() = SunmiNfcPluginHal.contract.toPluginDescriptor(getCapabilities())
+    override fun getDescriptor() = SunmiNfcPluginHal.contract.toPluginDescriptor(getCapabilities(), NfcSnapshotShape.models)
 
     private val router by lazy {
         Registry(this, SunmiNfcPluginHal.routes, { CommandResult.unsupportedMethod(it) },

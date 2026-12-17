@@ -45,8 +45,8 @@ open class FakePlugin(
     override fun getCapabilities() = capabilities
     override fun getDescriptor() = PluginDescriptor.withFlatLists(
         pluginId = pluginId, name = pluginId, version = declaredVersion, capabilities = capabilities,
-        methods = methods.map { MethodDescriptor(it, "d", it.substringBeforeLast('.'), exampleParameters = "{}", exampleOutput = "{}") },
-        events = events.map { EventDescriptor(it, "d", it.substringBeforeLast('.'), exampleEvent = "{}") },
+        methods = methods.map { MethodDescriptor(it, "d", it.substringBeforeLast('.'), examples = emptyList()) },
+        events = events.map { EventDescriptor(it, "d", it.substringBeforeLast('.'), payload = dev.duma.android.hal.descriptor.Shape(), examples = emptyList()) },
         definesInterfaces = defines, interfaces = interfaces,
     )
     override fun initialize(pluginContext: PluginContext) {
@@ -82,7 +82,7 @@ internal class ExecutorMainThread : MainThread {
 
 val demoContract = InterfaceContract(
     interfaceId = "light",
-    methods = listOf(MethodDescriptor("light.on", "on", "light", exampleParameters = "{}", exampleOutput = "{}"), MethodDescriptor("light.flash", "flash", "light", exampleParameters = "{}", exampleOutput = "{}")),
-    events = listOf(EventDescriptor("light.changed", "c", "light", exampleEvent = "{}")),
+    methods = listOf(MethodDescriptor("light.on", "on", "light", examples = emptyList()), MethodDescriptor("light.flash", "flash", "light", examples = emptyList())),
+    events = listOf(EventDescriptor("light.changed", "c", "light", payload = dev.duma.android.hal.descriptor.Shape(), examples = emptyList())),
     features = listOf(InterfaceFeature("flash", "flashing", methods = listOf("light.flash"))),
 )

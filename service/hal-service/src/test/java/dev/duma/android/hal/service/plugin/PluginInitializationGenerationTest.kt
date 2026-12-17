@@ -51,8 +51,7 @@ class PluginInitializationGenerationTest {
                     name = "$pluginId.ping",
                     description = "ping",
                     requiredPermission = "test",
-                    exampleParameters = "{}",
-                    exampleOutput = "{}"
+                    examples = emptyList()
                 )
             )
         )

@@ -42,7 +42,7 @@ class PluginRegistryInterfaceTest {
         interfaceId = "light",
         version = 1,
         methods = listOf(
-            MethodDescriptor("light.on", "on", "light", exampleParameters = "{}", exampleOutput = "{}")
+            MethodDescriptor("light.on", "on", "light", examples = emptyList())
         )
     )
 
@@ -269,7 +269,7 @@ class PluginRegistryInterfaceTest {
 
     private val multiFlashContract = lightContract.copy(
         methods = lightContract.methods + MethodDescriptor(
-            "light.multiFlash", "multiFlash", "light", exampleParameters = "{}", exampleOutput = "{}"
+            "light.multiFlash", "multiFlash", "light", examples = emptyList()
         ),
         features = listOf(InterfaceFeature("multiFlash", "cycle colors", methods = listOf("light.multiFlash")))
     )
@@ -405,7 +405,7 @@ class PluginRegistryInterfaceTest {
         interfaceId = "light",
         version = 99,
         methods = listOf(
-            MethodDescriptor("light.on", "on", "rival.permission", exampleParameters = "{}", exampleOutput = "{}")
+            MethodDescriptor("light.on", "on", "rival.permission", examples = emptyList())
         )
     )
 
@@ -466,7 +466,7 @@ class PluginRegistryInterfaceTest {
 
     private val fanContract = InterfaceContract(
         interfaceId = "fan",
-        methods = listOf(MethodDescriptor("fan.spin", "spin", "fan", exampleParameters = "{}", exampleOutput = "{}"))
+        methods = listOf(MethodDescriptor("fan.spin", "spin", "fan", examples = emptyList()))
     )
 
     @Test
@@ -943,7 +943,7 @@ class PluginRegistryInterfaceTest {
                 pluginId = pluginId, name = pluginId, version = version,
                 capabilities = getCapabilities(),
                 groups = listOf(dev.duma.android.hal.contract.DescriptorGroup(
-                    methods = listOf(MethodDescriptor("native.cap.go", "go", "native.cap", exampleParameters = "{}", exampleOutput = "{}"))
+                    methods = listOf(MethodDescriptor("native.cap.go", "go", "native.cap", examples = emptyList()))
                 ))
             )
             override fun initialize(pluginContext: PluginContext) {}
@@ -987,7 +987,7 @@ class PluginRegistryInterfaceTest {
             pluginId = pluginId, name = pluginId, version = version,
             capabilities = getCapabilities(),
             groups = listOf(dev.duma.android.hal.contract.DescriptorGroup(
-                methods = listOf(MethodDescriptor("native.cap.go", "go", "native.cap", exampleParameters = "{}", exampleOutput = "{}"))
+                methods = listOf(MethodDescriptor("native.cap.go", "go", "native.cap", examples = emptyList()))
             ))
         )
         override fun initialize(pluginContext: PluginContext) {}

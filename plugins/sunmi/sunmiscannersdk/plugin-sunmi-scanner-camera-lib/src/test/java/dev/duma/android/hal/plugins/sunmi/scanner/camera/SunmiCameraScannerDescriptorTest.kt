@@ -29,8 +29,8 @@ class SunmiCameraScannerDescriptorTest {
                 "getSymbologyOptions", "setSymbologyOptions", "isIllumination", "setIllumination", "isPreview", "setPreview", "getDuplicateFilter", "setDuplicateFilter", "isBeep", "setBeep", "beep"),
             methods.keys,
         )
-        fun output(name: String) = Json.parseToJsonElement(methods.getValue(name).exampleOutput).jsonObject
-        fun params(name: String) = Json.parseToJsonElement(methods.getValue(name).exampleParameters).jsonObject
+        fun output(name: String) = Json.parseToJsonElement(methods.getValue(name).examples.first().output.toString()).jsonObject
+        fun params(name: String) = Json.parseToJsonElement(methods.getValue(name).examples.first().input.toString()).jsonObject
         assertEquals(output("getSymbologies"), params("setSymbologies"))
         assertEquals(output("getSymbologyOptions"), params("setSymbologyOptions"))
         assertEquals(CameraScanSettings.symbologies.keys, output("getSymbologies").keys)
@@ -46,7 +46,7 @@ class SunmiCameraScannerDescriptorTest {
         assertEquals(setOf("mode", "timeoutMs"), output("getDuplicateFilter").keys)
         val events = plugin.getDescriptor().allEvents.associateBy { it.name.removePrefix("${plugin.pluginId}.") }
         assertEquals(setOf("barcode", "stateChanged", "error"), events.keys)
-        assertEquals(setOf("data", "format", "rawData", "aimId"), Json.parseToJsonElement(events.getValue("barcode").exampleEvent).jsonObject.keys)
+        assertEquals(setOf("data", "format", "rawData", "aimId"), Json.parseToJsonElement(events.getValue("barcode").examples.first().payload.toString()).jsonObject.keys)
     }
 
     @Test fun `without initialization methods fail cleanly and invalid input is a bad request`() = runTest {

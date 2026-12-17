@@ -51,7 +51,7 @@ data class MergedCatalog(val json: String, val conflicts: List<CatalogConflict>)
  */
 object CatalogMerger {
     @JvmStatic
-    fun merge(remoteDescribeJson: String?, local: LocalCatalog, routing: RoutingState): MergedCatalog {
+    fun merge(remoteDescribeJson: String?, local: LocalCatalog, routing: RoutingState, summary: Boolean = false): MergedCatalog {
         val online = routing.isOnlineAuthorized() && remoteDescribeJson != null
         val ctx = RoutingContext.build(remoteDescribeJson, local, online)
         val conflicted = ctx.conflicts.map { it.interfaceId }.toSet()
@@ -69,9 +69,11 @@ object CatalogMerger {
             ctx.ifaces.values.filter { it.interfaceId !in conflicted }.forEach { add(iface(it, ctx)) }
         }
         val root = buildJsonObject {
+            put("schemaVersion", 1)
+            put("detail", if (summary) "summary" else "full")
             put("mode", if (ctx.online) "online" else "offline")
-            put("plugins", plugins)
-            put("interfaces", interfaces)
+            put("plugins", if (summary) summarize(plugins) else plugins)
+            put("interfaces", if (summary) summarize(interfaces) else interfaces)
             if (ctx.conflicts.isNotEmpty()) {
                 put("conflicts", buildJsonArray {
                     ctx.conflicts.forEach { c ->
@@ -87,6 +89,14 @@ object CatalogMerger {
             }
         }
         return MergedCatalog(root.toString(), ctx.conflicts)
+    }
+
+    private val detailKeys = setOf("inputs", "outputs", "payload", "examples", "errors", "models")
+
+    private fun summarize(value: JsonElement): JsonElement = when (value) {
+        is JsonArray -> JsonArray(value.map(::summarize))
+        is JsonObject -> JsonObject(value.filterKeys { it !in detailKeys }.mapValues { summarize(it.value) })
+        else -> value
     }
 
     private fun remotePlugin(p: RemotePlugin, ctx: RoutingContext, conflicted: Set<String>): JsonObject {
@@ -121,6 +131,7 @@ object CatalogMerger {
         if (provides.isNotEmpty()) put("providesInterfaces", strings(provides))
         val defines = e.definedInterfaces.filter { it !in conflicted }
         if (defines.isNotEmpty()) put("definesInterfaces", strings(defines))
+        d?.get("models")?.let { put("models", it) }
         val groups = d?.arr("groups")
         put("groups", groups ?: buildJsonArray {
             add(buildJsonObject {

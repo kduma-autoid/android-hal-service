@@ -93,7 +93,7 @@ class PluginRegistryHandoverTest {
         override fun getCapabilities() = listOf(pluginId)
         override fun getDescriptor() = PluginDescriptor.withFlatLists(
             pluginId = pluginId, name = pluginId, version = version, capabilities = getCapabilities(),
-            methods = listOf(MethodDescriptor("vendor.thing.ping", "ping", pluginId, exampleParameters = "{}", exampleOutput = "{}"))
+            methods = listOf(MethodDescriptor("vendor.thing.ping", "ping", pluginId, examples = emptyList()))
         )
         override fun initialize(pluginContext: PluginContext) { device?.open(name) }
         override fun dispose() { device?.release(name) }

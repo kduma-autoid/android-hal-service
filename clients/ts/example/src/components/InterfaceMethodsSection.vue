@@ -50,13 +50,8 @@ function getReceivedEvents(name: string): ReceivedEvent[] {
 function breakableName(name: string): string {
   return name.replace(/\./g, '.​');
 }
-function prettyJson(raw: string): string {
-  if (!raw) return '';
-  try {
-    return JSON.stringify(JSON.parse(raw), null, 2);
-  } catch {
-    return raw;
-  }
+function prettyJson(value: unknown): string {
+  return JSON.stringify(value, null, 2) ?? '';
 }
 </script>
 
@@ -99,13 +94,13 @@ function prettyJson(raw: string): string {
                   <template v-if="mode === 'provider'">
                     <p class="note">This provider does not support the “{{ featureFor(m.name) }}” feature, so this method is unavailable here.</p>
                   </template>
-                  <div v-if="m.exampleParameters" class="ro-block">
+                  <div v-if="m.examples?.[0]?.input !== undefined" class="ro-block">
                     <label>Parameters</label>
-                    <pre>{{ prettyJson(m.exampleParameters) }}</pre>
+                    <pre>{{ prettyJson(m.examples?.[0]?.input) }}</pre>
                   </div>
-                  <div v-if="m.exampleOutput" class="ro-block">
+                  <div v-if="m.examples?.[0]?.output !== undefined" class="ro-block">
                     <label>Output</label>
-                    <pre>{{ prettyJson(m.exampleOutput) }}</pre>
+                    <pre>{{ prettyJson(m.examples?.[0]?.output) }}</pre>
                   </div>
                 </div>
               </td>
@@ -137,9 +132,9 @@ function prettyJson(raw: string): string {
               <td colspan="3">
                 <EventMonitor v-if="mode === 'provider'" :event="ev" :received-events="getReceivedEvents(ev.name)" />
                 <div v-else class="readonly">
-                  <div v-if="ev.exampleEvent" class="ro-block">
+                  <div v-if="ev.examples?.[0]?.payload !== undefined" class="ro-block">
                     <label>Example Event</label>
-                    <pre>{{ prettyJson(ev.exampleEvent) }}</pre>
+                    <pre>{{ prettyJson(ev.examples?.[0]?.payload) }}</pre>
                   </div>
                 </div>
               </td>

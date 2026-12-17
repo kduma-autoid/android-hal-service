@@ -37,15 +37,4 @@ class ScannerEventsTest {
         assertEquals("Scanner error", ScannerEvents.failure("usb_io", null).message)
         assertEquals("usb_io", ScannerEvents.failure("usb_io", null).code)
     }
-
-    @Test
-    fun `only diagnostic methods need super access`() {
-        val plain = ScannerEvents.method("vendor.scanner", "trigger", "Scan.")
-        assertEquals("vendor.scanner.trigger", plain.name)
-        assertFalse(plain.superRequired)
-        val diagnostic = ScannerEvents.method("vendor.scanner", "raw", "Raw.", "{\"a\":1}", "{\"b\":2}", diagnostic = true)
-        assertTrue(diagnostic.superRequired && diagnostic.experimental)
-        assertEquals("{\"a\":1}", diagnostic.exampleParameters)
-        assertEquals("{\"b\":2}", diagnostic.exampleOutput)
-    }
 }
