@@ -43,7 +43,8 @@ export function contractDetails(item, op, models, escape, code) {
     '- ' + code(e.code) + ' (' + escape(e.type) + ') — ' + escape(e.description)).join('\n'))
   const label = title(op.name.slice(item.id.length+1))
   const method = op.event ? 'on' + label.replace(/^On/, '') : label.charAt(0).toLowerCase()+label.slice(1)
-  const data = { id:item.id, name:op.name, event:op.event, clientClass:title(item.id)+'Client', method, examples:op.examples }
+  const editable = !!(op.inputs?.fields?.length || op.inputs?.oneOf || op.inputs?.model || op.inputs?.open)
+  const data = { editable, id:item.id, name:op.name, event:op.event, clientClass:title(item.id)+'Client', method, examples:op.examples }
   parts.push('<OperationExamples source="' + encodeURIComponent(JSON.stringify(data)) + '" />')
   return parts
 }

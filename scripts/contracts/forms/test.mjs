@@ -22,6 +22,27 @@ try {
   assert.equal(await editor.evaluate(el => el.checkValidity()), true)
   await editor.fill('{"color":"green","onMs":1,"offMs":2}')
   assert.equal(await page.getByLabel('input.color').inputValue(),'green')
+  await page.evaluate(() => {
+    const host = document.createElement('div')
+    host.id = 'timing-editor'
+    const raw = document.createElement('textarea')
+    raw.setAttribute('aria-label', 'Timing JSON')
+    document.body.append(host, raw)
+    const form = window.HalForms.attach(host, raw, 'light.multiFlash', {externalExamples: true})
+    form.reset(1)
+  })
+  const timings = page.locator('#timing-editor')
+  const json = page.getByLabel('Timing JSON')
+  assert.equal(await timings.getByLabel('Examples').count(), 0)
+  assert.equal(await timings.getByLabel('input variant').count(), 0)
+  await timings.getByRole('button', {name: 'Remove item 1'}).click()
+  await timings.getByRole('button', {name: 'Add item'}).click()
+  await timings.getByLabel('input.colors[1]').selectOption('blue')
+  assert.deepEqual(JSON.parse(await json.inputValue()).colors, ['green', 'blue'])
+  await timings.getByLabel('input.onMs').fill('-1')
+  const error = await json.evaluate(el => el.validationMessage)
+  assert.match(error, /onMs/)
+  assert.doesNotMatch(error, /steps/)
   const failures = await page.evaluate(contracts => {
     const failures = []
     for (const c of contracts) for (const m of c.methods ?? []) {

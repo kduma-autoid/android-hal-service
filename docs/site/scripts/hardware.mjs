@@ -69,19 +69,23 @@ function example(label, payload) {
 function operation(item, op) {
   const flags = [op.experimental || item.experimental ? 'Experimental' : '', op.superRequired && 'Super required']
   const badges = flags.filter(Boolean).map(flag => '<small>' + flag + '</small>').join(' ')
-  const samples = op.event
-    ? [example('Event payload', op.exampleEvent)]
-    : [example('Parameters', op.exampleParameters), example('Response', op.exampleOutput)]
-  const summary = op.event ? 'Example event' : 'JSON examples'
-  const open = item.operations.length <= 3 ? ' open' : ''
+  const details = op.examples ? contractDetails(item, op, models, escape, code) : [
+    '<div class="hal-samples">',
+    ...(op.event ? [example('Event payload', op.exampleEvent)] :
+      [example('Parameters', op.exampleParameters), example('Response', op.exampleOutput)]),
+    '</div>',
+  ]
   return [
-    '<div class="hal-operation">',
+    '<details class="hal-operation">',
+    '<summary>',
     '#### ' + code(op.name) + ' {#api-' + op.name.toLowerCase().replaceAll('.', '-') + '}',
     escape(op.description),
+    '</summary>',
+    '<div class="hal-operation-body">',
     '<div class="hal-access">Permission <code>' + escape(op.permission) + '</code> ' + badges + '</div>',
-    ...(op.examples ? contractDetails(item, op, models, escape, code) : [
-    '<details' + open + '><summary>' + summary + '</summary>',
-    '<div class="hal-samples">', ...samples, '</div>', '</details>']), '</div>',
+    ...details,
+    '</div>',
+    '</details>',
   ].join('\n\n')
 }
 

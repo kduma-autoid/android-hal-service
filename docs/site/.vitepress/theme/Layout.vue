@@ -1,13 +1,26 @@
 <script setup lang="ts">
 import DefaultTheme from 'vitepress/theme'
-import { useData, useRoute, withBase } from 'vitepress'
+import { onContentUpdated, useData, useRoute, withBase } from 'vitepress'
 import type { DefaultTheme as ThemeConfig } from 'vitepress'
-import { computed, onMounted } from 'vue'
+import { computed, onMounted, onUnmounted } from 'vue'
 
 const route = useRoute()
 const { theme } = useData<ThemeConfig.Config>()
 const groups = computed(() => Array.isArray(theme.value.sidebar) ? theme.value.sidebar : [])
-onMounted(() => document.documentElement.classList.add('hal-docs-ready'))
+// Keep the generated heading IDs available to VitePress search and shared links.
+function openLinkedOperation() {
+  if (!location.hash.startsWith('#api-')) return
+  const heading = document.getElementById(location.hash.slice(1))
+  const operation = heading?.closest<HTMLDetailsElement>('details.hal-operation')
+  if (operation) operation.open = true
+}
+onContentUpdated(openLinkedOperation)
+onMounted(() => {
+  document.documentElement.classList.add('hal-docs-ready')
+  openLinkedOperation()
+  window.addEventListener('hashchange', openLinkedOperation)
+})
+onUnmounted(() => window.removeEventListener('hashchange', openLinkedOperation))
 
 declare const __HAL_DOCS_VERSION__: string
 const version = __HAL_DOCS_VERSION__

@@ -1,3 +1,4 @@
+import styles from './renderer.css'
 import Ajv from 'ajv/dist/2020.js'
 
 const ajv = new Ajv({strict: false, allErrors: true, formats: {base64: true}})
@@ -5,6 +6,7 @@ const pretty = value => JSON.stringify(value, null, 2)
 function element(parent, tag, text = '') {
   const child = document.createElement(tag)
   child.textContent = text
+  if (tag === 'button') child.type = 'button'
   parent.append(child)
   return child
 }
@@ -22,17 +24,11 @@ function attach(host, editor, name, options = {}) {
   const validate = ajv.compile(schema)
   const root = host.shadowRoot ?? host.attachShadow({ mode: 'open' })
   root.replaceChildren()
-  element(root, 'style', `
-    :host{display:block;font:13px/1.5 system-ui;margin-bottom:8px}
-    div{display:grid;gap:6px;min-width:0}
-    label{display:flex;align-items:center;gap:6px;font-weight:600}
-    fieldset{display:grid;gap:6px;min-width:0;border:1px solid #94a3b866;border-radius:6px;margin:0}
-    small{opacity:.8;font-size:12px} output{display:block;color:#b42318;margin:4px 0}
-    input,select,button{border:1px solid #94a3b8;border-radius:5px;padding:6px;min-width:0;font:inherit;color:inherit;background:transparent}
-    button,select{cursor:pointer} button:hover{background:#3b82f61a}
-  `)
+  element(root, 'style', styles)
   const toolbar = element(root, 'div')
+  toolbar.className = 'toolbar'
   const body = element(root, 'div')
+  body.className = 'fields'
   const message = element(root, 'output')
   message.setAttribute('aria-live', 'polite')
   let value
@@ -43,7 +39,10 @@ function attach(host, editor, name, options = {}) {
   }
   function check() {
     if (!validate(value)) {
-      status(validate.errors.map(e => (e.instancePath || 'Input') + ' ' + e.message).join(' · '))
+      // Prefer errors on the edited fields over the rejected alternatives of oneOf.
+      const fields = validate.errors.filter(e => e.instancePath)
+      const errors = fields.length ? fields : validate.errors
+      status([...new Set(errors.map(e => (e.instancePath || 'Input') + ' ' + e.message))].join(' · '))
       return
     }
     for (const [key, field] of Object.entries(schema.properties ?? {})) {
@@ -71,12 +70,18 @@ function attach(host, editor, name, options = {}) {
     if (variants) {
       const index = variants.findIndex(v => v.type === 'object'
         ? v.required?.every(k => Object.hasOwn(current ?? {},k)) : v.type === 'null' ? current === null : current != null)
-      choose(parent, path + ' variant', variants.map(v => v.required?.join(' + ') || v.type || v.$ref),
-        index, i => change(initial(variants[i]), true))
+      // The docs already offer named presets when examples cover every object variant.
+      const presets = path === 'input' && options.externalExamples && variants.every(v =>
+        v.required?.length && examples.some(e => v.required.every(k => Object.hasOwn(e.input, k))))
+      if (!presets || index < 0) {
+        choose(parent, path + ' variant', variants.map(v => v.required?.join(' + ') || v.type || v.$ref),
+          index, i => change(initial(variants[i]), true))
+      }
       if (index >= 0) draw(parent, variants[index], current, change, path)
     } else if (s.type === 'object' && s.properties) {
       for (const [key, field] of Object.entries(s.properties)) {
         const box = element(parent,'div')
+        box.className = ['object','array'].includes(field.type) || field.$ref || field.oneOf ? 'field wide' : 'field'
         const label = element(box,'label')
         const present = Object.hasOwn(current ?? {},key)
         const required = s.required?.includes(key)
@@ -92,26 +97,48 @@ function attach(host, editor, name, options = {}) {
           }
         }
         label.append(key + (required ? '' : ' (optional)'))
-        if (field.description) element(box,'small',field.description)
+        const unit = field['x-hal-unit']
+        if (unit && !key.toLowerCase().endsWith(unit.toLowerCase())) element(label,'small',unit)
         if (present || required) draw(box,field,current?.[key],(next,refresh) => {
           current = {...current,[key]:next}
           change(current,refresh)
         },path + '.' + key)
+        if (field.description) element(box,'small',field.description)
       }
     } else if (s.type === 'array') {
       if (!Array.isArray(current)) current = []
+      const list = element(parent, 'div')
+      list.className = 'array'
       current.forEach((item,i) => {
-        const row = element(parent,'fieldset')
-        element(row,'legend',String(i+1))
-        draw(row,s.items,item,(next,refresh) => {
+        const row = element(list, 'div')
+        row.className = 'row'
+        element(row, 'span', String(i+1)).className = 'number'
+        const fields = element(row, 'div')
+        fields.className = 'row-fields'
+        draw(fields,s.items,item,(next,refresh) => {
           current[i] = next
           change(current,refresh)
         },path+'['+i+']')
-        element(row,'button','Remove').onclick = () => change(current.filter((_,j) => i !== j),true)
+        const remove = element(row, 'button', '×')
+        remove.className = 'remove'
+        remove.title = 'Remove item ' + (i+1)
+        remove.setAttribute('aria-label', remove.title)
+        remove.onclick = () => change(current.filter((_,j) => i !== j),true)
       })
-      element(parent,'button','Add item').onclick = () => change([...current,initial(s.items)],true)
+      const add = element(list, 'button', 'Add item')
+      add.className = 'add'
+      add.onclick = () => change([...current,initial(s.items)],true)
     } else if (s.enum) {
-      choose(parent,path,s.enum,s.enum.indexOf(current),i => change(s.enum[i]))
+      const colors = s.enum.every(v => ['red','green','blue','cyan','magenta','yellow','white'].includes(v))
+      const control = colors ? element(parent,'div') : parent
+      if (colors) {
+        control.className = 'color'
+        if (s.enum.includes(current)) control.style.setProperty('--swatch',current)
+      }
+      choose(control,path,s.enum,s.enum.indexOf(current),i => {
+        if (colors) control.style.setProperty('--swatch',s.enum[i])
+        change(s.enum[i])
+      })
     } else if (s.type !== 'null') {
       const input = element(parent,'input')
       input.setAttribute('aria-label',path)
@@ -145,7 +172,7 @@ function attach(host, editor, name, options = {}) {
     write(structuredClone(sample?.input ?? initial(schema)),true)
     options.onOutput?.(pretty(sample?.output))
   }
-  if (examples.length) choose(toolbar,'Examples',['Load example…',...examples.map(e => e.title)],0,i => {
+  if (examples.length && !options.externalExamples) choose(toolbar,'Examples',['Load example…',...examples.map(e => e.title)],0,i => {
     if (i) reset(i-1)
     toolbar.querySelector('select').selectedIndex = 0
   })
