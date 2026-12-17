@@ -406,19 +406,20 @@ class PluginRegistryHandoverTest {
     // --- legacy providers -----------------------------------------------------------------------------------
 
     @Test
-    fun `a legacy bundle is not asked and is unbound before the successor initializes`() {
-        val a = startWithA(exclusive = false, legacy = true)
-        val unboundBefore = shadowOf(app).unboundServiceConnections.size
+    fun `a pre v4 bundle is rejected before initialization and cannot delay its successor`() {
+        install("com.a", 1, 5, exclusive = false, legacy = true)
+        registry.discoverExternal(app)
+        settle("legacy rejected") { candidate("com.a").state == CandidateState.FAILED }
+        assertNull(activeSourceId())
+        assertTrue(candidate("com.a").lastError.orEmpty().contains("v4 required"))
+        assertFalse(log.any { it.startsWith("A.initialize") })
+
         install("com.b", 2, 9, exclusive = false)
         registry.discoverExternal(app)
         settle("B active") { activeSourceId() == src("com.b") }
-
-        assertFalse("a legacy bundle has no such transaction", log.contains("A.releaseForHandover"))
-        val init = log.single { it.startsWith("B.initialize") }
-        assertEquals("A's binding was already released when B was initialized", "B.initialize(unboundByThen=${unboundBefore + 1})", init)
+        assertFalse(log.contains("A.releaseForHandover"))
+        assertEquals(1, log.count { it.startsWith("B.initialize") })
         assertEquals(0, registry.pendingHandoverCount())
-        assertEquals(listOf("implementation ${src("com.b")} true"), seen.toList())
-        assertNotNull(a)
     }
 
     // --- selection while a hand-over is in flight -----------------------------------------------------------

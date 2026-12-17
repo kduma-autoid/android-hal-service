@@ -84,6 +84,8 @@ class PluginInitializationReportTest {
         override fun isSupported() = true
         override fun getCapabilities() = emptyList<String>()
         override fun execute(method: String, jsonParams: String) = CommandResult.Success("{}")
+        override fun getDescriptorPayload() = dev.duma.android.hal.client.contract.HalPayload.of(getDescriptorJson())
+
         override fun getDescriptorJson() = ""
         override fun registerEventCallback(callback: IPluginEventCallback) {}
         override fun unregisterEventCallback(callback: IPluginEventCallback) {}

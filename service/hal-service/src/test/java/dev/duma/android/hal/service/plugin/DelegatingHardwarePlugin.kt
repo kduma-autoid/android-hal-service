@@ -18,6 +18,8 @@ open class DelegatingHardwarePlugin(protected val inner: IHardwarePlugin) : IHar
     override fun isSupported(): Boolean = inner.isSupported
     override fun getCapabilities(): List<String> = inner.capabilities
     override fun execute(method: String, jsonParams: String): CommandResult = inner.execute(method, jsonParams)
+    override fun getDescriptorPayload() = inner.descriptorPayload
+
     override fun getDescriptorJson(): String = inner.descriptorJson
     override fun registerEventCallback(callback: IPluginEventCallback) = inner.registerEventCallback(callback)
     override fun unregisterEventCallback(callback: IPluginEventCallback) = inner.unregisterEventCallback(callback)

@@ -32,7 +32,7 @@ class PluginMetadataAidlTest {
         }
         val adapter = AidlPluginAdapter(binder)
         assertEquals(meta.build, adapter.buildInfo)
-        assertEquals(3, adapter.contractVersion)
+        assertEquals(PluginContract.CONTRACT_VERSION, adapter.contractVersion)
     }
 
     @Test

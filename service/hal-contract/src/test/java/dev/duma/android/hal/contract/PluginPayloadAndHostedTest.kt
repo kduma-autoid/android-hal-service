@@ -57,6 +57,8 @@ private class FakeBundle(private val contract: Int?, private val v3: Boolean) : 
         legacyCalls += method
         return CommandResult.Success("legacy:$jsonParams")
     }
+    override fun getDescriptorPayload() = dev.duma.android.hal.client.contract.HalPayload.of(getDescriptorJson())
+
     override fun getDescriptorJson() = ""
     override fun registerEventCallback(callback: IPluginEventCallback) {}
     override fun unregisterEventCallback(callback: IPluginEventCallback) {}
@@ -403,5 +405,12 @@ class PluginPayloadAndHostedTest {
         assertTrue(policy.isAllowed(10_001), "within the TTL the cache answers")
         now += 6_000
         assertFalse(policy.isAllowed(10_001), "after the TTL the uid is re-verified and dropped")
+    }
+
+    @Test
+    fun rejectsPreV4DescriptorsBeforeReadingPayload() {
+        kotlin.test.assertFailsWith<IllegalArgumentException> {
+            AidlPluginAdapter(FakeBundle(3, true)).getDescriptor()
+        }
     }
 }

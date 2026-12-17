@@ -91,7 +91,7 @@ class HalSharedPluginServiceTest {
         assertEquals(1, plugin.initCount)
 
         val adapter = AidlPluginAdapter(WriterAwaitingPlugin(hal)) // Robolectric pipes do not block: see awaitStreamWriters
-        assertEquals(3, adapter.contractVersion)
+        assertEquals(4, adapter.contractVersion)
         val ok = adapter.execute("do.it", "{}"); assertIs<CommandResult.Success>(ok, ok.toString())
         assertEquals("""{"ran":"do.it","id":"t.shared2"}""", assertIs<CommandResult.Success>(ok).body)
         // Large result streams through executePayload.

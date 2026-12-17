@@ -308,14 +308,14 @@ class PluginRegistryInitFailoverTest {
     }
 
     @Test
-    fun `a legacy bundle that never reports stays active`() {
+    fun `a legacy bundle is rejected during inspection`() {
         val legacy = standalone("com.a", Impl(1, 5))
         serve("com.a", Spy(legacy, legacy = true))
         registry.discoverExternal(app)
-        settle("active") { activeSourceId() == src("com.a") }
-        quiesce()
-        assertEquals(CandidateState.ACTIVE, candidate("com.a").state)
-        assertEquals(1, pingVersion())
+        settle("legacy rejected") { candidate("com.a").state == CandidateState.FAILED }
+        assertTrue(candidate("com.a").lastError.orEmpty().contains("v4 required"))
+        assertNull(activeSourceId())
+        assertNull(registry.findForMethod("vendor.thing.ping"))
     }
 
     @Test
@@ -398,7 +398,7 @@ class PluginRegistryInitFailoverTest {
     }
 
     @Test
-    fun `a failed legacy copy is unbound before the older copy initializes again`() {
+    fun `an incompatible copy never displaces the active v4 provider`() {
         val a = standalone("com.a", Impl(1, 5))
         serve("com.a", Ordered("A", a))
         registry.discoverExternal(app)
@@ -413,9 +413,9 @@ class PluginRegistryInitFailoverTest {
         registry.discoverExternal(app)
         settle("failover") { candidate("com.b").state == CandidateState.FAILED && candidate("com.a").state == CandidateState.ACTIVE }
 
-        val reinit = order.single { it.startsWith("A.initialize") }
-        assertEquals(order.toString(), "A.initialize(unboundByThen=${shadowOf(app).unboundServiceConnections.size})", reinit)
-        assertTrue("B was unbound before A initialized: $order", !reinit.endsWith("=0)"))
+        assertTrue(candidate("com.b").lastError.orEmpty().contains("v4 required"))
+        assertTrue("A must stay initialized: $order", order.none { it.startsWith("A.initialize") })
         assertTrue(order.toString(), "B.releaseForHandover" !in order)
+        assertEquals(1, pingVersion())
     }
 }
