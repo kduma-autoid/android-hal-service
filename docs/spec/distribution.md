@@ -142,6 +142,7 @@ Gradle pobiera biblioteki HAL z prywatnego rejestru (`REGISTRY_URL`, domyślnie
 `https://registry.caston.pl`, ścieżka `/maven`), a następnie z publicznego
 `https://hal-registry.duma.dev/maven`. Bez poświadczeń pomija prywatny rejestr.
 Oba wpisy obejmują tylko grupy `dev.duma.android.hal` i `dev.duma.android.hal.vendor`.
+Gradle pomija Google Maven i Maven Central przy wyszukiwaniu tych grup.
 
 Prywatny rejestr przyjmuje `REGISTRY_TOKEN` w formacie `projekt:sekret`, parę `REGISTRY_USER`
 i `REGISTRY_TOKEN` (sam sekret) lub właściwości Gradle `registry.user` i `registry.token`.

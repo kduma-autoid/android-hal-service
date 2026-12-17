@@ -17,12 +17,11 @@ plugins {
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
     repositories {
-        google()
-        mavenCentral()
-        // HAL libraries (dev.duma.android.hal, dev.duma.android.hal.vendor) now live in the Serverless
-        // Registry. Read order: private registry (needs a read credential; skipped when none is configured),
-        // public read-only host.
+        // Only the HAL registries serve these groups. A failure at Maven Central must
+        // not prevent Gradle from reaching them.
         val halGroups = listOf("dev.duma.android.hal", "dev.duma.android.hal.vendor")
+        google { content { halGroups.forEach { excludeGroup(it) } } }
+        mavenCentral { content { halGroups.forEach { excludeGroup(it) } } }
         val registryUrl = (System.getenv("REGISTRY_URL")?.takeIf { it.isNotBlank() }
             ?: providers.gradleProperty("registry.url").orNull?.takeIf { it.isNotBlank() }
             ?: "https://registry.caston.pl").trimEnd('/')

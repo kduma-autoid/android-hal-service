@@ -2,6 +2,15 @@
 // android/ on prebuild and normally signs its release build with the debug key.
 // Produce unsigned APKs so only the separate signing step needs access to secrets.
 beforeProject { project ->
+    // The examples use the SDK staged by this checkout, even before the tag is published.
+    project.repositories.withType(org.gradle.api.artifacts.repositories.MavenArtifactRepository).configureEach { repo ->
+        if (repo.url?.host in ['repo.maven.apache.org', 'dl.google.com']) {
+            repo.content {
+                excludeGroup 'dev.duma.android.hal'
+                excludeGroup 'dev.duma.android.hal.vendor'
+            }
+        }
+    }
     project.pluginManager.withPlugin('com.android.application') {
         project.androidComponents.finalizeDsl { android ->
             android.defaultConfig.versionName = System.getenv('HAL_VERSION')
