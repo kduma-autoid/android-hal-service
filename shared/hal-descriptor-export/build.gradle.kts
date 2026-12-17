@@ -15,6 +15,7 @@ application { mainClass.set("dev.duma.android.hal.export.MainKt") }
 
 // Entries are written by the host tests of migrated plugins. Never scan stale build directories.
 val exporters = listOf<String>(
+    ":plugins:sunmi:printerx:plugin-sunmi-drawer-lib",
 )
 val exported = exporters.map { path ->
     project(path).layout.buildDirectory.file("exports/testDebugUnitTest/contract.json")
