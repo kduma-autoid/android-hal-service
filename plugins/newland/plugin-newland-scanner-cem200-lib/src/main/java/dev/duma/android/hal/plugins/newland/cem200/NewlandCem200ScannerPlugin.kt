@@ -1,14 +1,14 @@
 package dev.duma.android.hal.plugins.newland.cem200
 
+import dev.duma.android.hal.contract.toPluginDescriptor
+import dev.duma.android.hal.descriptor.*
+import kotlinx.serialization.json.*
 import android.content.Context
 import android.content.pm.PackageManager
 import android.util.Log
 import dev.duma.android.hal.contract.BaseHalPlugin
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.DescriptorGroup
-import dev.duma.android.hal.contract.EventDescriptor
 import dev.duma.android.hal.contract.HalPluginEventCallback
-import dev.duma.android.hal.contract.InterfaceBinding
 import dev.duma.android.hal.contract.KeyboardFilter
 import dev.duma.android.hal.contract.KeyboardFilterRule
 import dev.duma.android.hal.contract.PluginContext
@@ -45,6 +45,8 @@ import java.util.concurrent.atomic.AtomicLong
  * its USB identity; HAL opens its command channel with feature report FE and hands it back as a keyboard when it stops.
  * See docs/spec/newland-cem200.md.
  */
+@HalPluginSpec("newland.scanner.cem200", "Newland: CEM200 USB Scanner", "Newland CEM200 2D barcode scanner accessory, available for the Sunmi CPad (as the Price Checker) and for the Sunmi FLEX 3.")
+@HalProvider("barcodeScanner", 105, [])
 class NewlandCem200ScannerPlugin internal constructor(
     private val appContext: Context?,
     private val newBeeper: (Context) -> Beeper,
@@ -110,7 +112,7 @@ class NewlandCem200ScannerPlugin internal constructor(
     override fun getKeyboardFilterRules(): List<KeyboardFilterRule> =
         listOf(KeyboardFilterRule.UsbDevice(Cem200UsbLink.VENDOR_ID, Cem200UsbLink.PRODUCT_ID_KEYBOARD))
 
-    override fun getDescriptor(): PluginDescriptor = descriptor().let { if (BuildConfig.WITH_EXPERIMENTAL) it else it.stripExperimental() }
+
 
     @Synchronized
     override fun initialize(pluginContext: PluginContext) {
@@ -132,7 +134,7 @@ class NewlandCem200ScannerPlugin internal constructor(
                 if (generation.get() != epoch) return
                 pluginContext.setPluginAvailable(state in READY_STATES)
                 if (state != Cem200Driver.State.SCANNING) autoSession = false
-                emit("$ID.stateChanged", buildJsonObject { put("state", state.name) })
+                emitStateChanged(buildJsonObject { put("state", state.name) })
                 if (state == Cem200Driver.State.IDLE) resumeContinuous()
             }
 
@@ -144,7 +146,7 @@ class NewlandCem200ScannerPlugin internal constructor(
 
             override fun onError(code: String, message: String) {
                 if (generation.get() != epoch) return
-                emit("$ID.error", buildJsonObject { put("code", code); put("message", message) })
+                emitError(buildJsonObject { put("code", code); put("message", message) })
             }
         }
         driver = newDriver(context!!, listener).also {
@@ -168,98 +170,228 @@ class NewlandCem200ScannerPlugin internal constructor(
 
     override fun setEventCallback(callback: HalPluginEventCallback?) { this.callback = callback }
 
-    override suspend fun onExecute(method: String, params: String): CommandResult = commands.withLock {
-        try {
-            val input = Json.parseToJsonElement(params.ifBlank { "{}" }) as? JsonObject
-                ?: return@withLock CommandResult.badRequest("Parameters must be a JSON object")
-            val operation = when (method) {
-                "barcodeScanner.trigger" -> "trigger"
-                "barcodeScanner.stop" -> "stop"
-                else -> method.removePrefix("$ID.")
+    override fun getDescriptor() = NewlandCem200ScannerPluginHal.contract.toPluginDescriptor(getCapabilities()).let {
+        if (BuildConfig.WITH_EXPERIMENTAL) it else it.stripExperimental()
+    }
+
+    private val registry by lazy {
+        val routes = NewlandCem200ScannerPluginHal.routes.implement(
+            dev.duma.android.hal.interfaces.barcodeScanner, NewlandCem200ScannerPluginHal.aliases, emptySet()
+        )
+        Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
+            mode = ValidationMode.OBSERVE, development = BuildConfig.WITH_EXPERIMENTAL,
+            report = { java.util.logging.Logger.getLogger(pluginId).warning(it.toString()) })
+    }
+
+    override suspend fun onExecute(method: String, params: String): CommandResult {
+        val input = try {
+            Json.parseToJsonElement(params.ifBlank { "{}" }).jsonObject
+        } catch (_: IllegalArgumentException) {
+            return CommandResult.badRequest("Invalid JSON params")
+        }
+        return registry.dispatch(method, input)
+    }
+
+    private suspend fun guarded(operation: String, input: JsonObject, block: suspend () -> CommandResult): CommandResult =
+        commands.withLock {
+            try {
+                if (operation in IDLE_ONLY) pauseAutoSession()
+                block()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: IllegalArgumentException) {
+                CommandResult.badRequest(e.message ?: "Invalid parameters")
+            } catch (e: ScannerException) {
+                ScannerEvents.failure(e.code, e.message)
             }
-            if (operation in IDLE_ONLY) pauseAutoSession()
-            val body = when (operation) {
-                "getStatus" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    status()
-                }
-                "trigger", "startContinuous" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    autoSession = false
-                    requireDriver().start(single = operation == "trigger")
-                    buildJsonObject { if (method == "barcodeScanner.trigger") put("status", "scanning") }
-                }
-                "stop" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    requireDriver().stop()
-                    buildJsonObject {}
-                }
-                "getDeviceInfo" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    deviceInfo(requireDriver().productInfo())
-                }
-                "getSymbologies" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    val keys = Cem200Settings.symbologies.values.map { it.first }
-                    val values = requireDriver().read(keys)
-                    JsonObject(Cem200Settings.symbologies.mapValues { (_, entry) -> flag(values[entry.first.toString()]) })
-                }
-                "setSymbologies" -> {
-                    val values = Cem200Settings.parseSymbologies(input)
-                    requireDriver().write(values)
-                    buildJsonObject {}
-                }
-                "getSymbologyOptions" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    val keys = Cem200Settings.options.values.flatMap { it.values }.map { it.id }
-                    val values = requireDriver().read(keys)
-                    JsonObject(Cem200Settings.options.mapValues { (_, options) ->
-                        JsonObject(options.mapValues { (_, option) ->
-                            values[option.id.toString()]?.toIntOrNull()?.let(option::decode) ?: JsonNull
-                        })
-                    })
-                }
-                "setSymbologyOptions" -> {
-                    val values = Cem200Settings.parseOptions(input)
-                    requireDriver().write(values)
-                    buildJsonObject {}
-                }
-                "isBeep" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    val enabled = if (deviceBeepEnabled) JsonPrimitive(readBeep)
-                    else flag(requireDriver().read(listOf(Cem200Settings.Control.GOOD_READ_BEEP)).values.single())
-                    buildJsonObject { put("enabled", enabled) }
-                }
-                "setBeep" -> {
-                    JsonParams.checkKeys(input, setOf("enabled"))
-                    val enabled = JsonParams.boolean(input, "enabled")
-                    if (deviceBeepEnabled) readBeep = enabled
-                    else {
-                        pauseAutoSession()
-                        requireDriver().write(mapOf(Cem200Settings.Control.GOOD_READ_BEEP to if (enabled) 1 else 0))
-                    }
-                    buildJsonObject {}
-                }
-                "beep" -> {
-                    JsonParams.checkKeys(input, setOf("kind"))
-                    val kind = if ("kind" in input) JsonParams.string(input, "kind") else "ok"
-                    require(kind == "ok" || kind == "error") { "kind must be ok or error" }
-                    if (!deviceBeepEnabled) requireDriver().beep(error = kind == "error")
-                    else if (kind == "error") beeper?.errorBeep()
-                    else beeper?.beep()
-                    buildJsonObject {}
-                }
-                else -> return@withLock CommandResult.unsupportedMethod(method)
+        }
+
+    @HalImplements("barcodeScanner.trigger")
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("trigger", "Wait for one barcode until decoded or stopped.", group = "Scanning")
+    @HalExample("Example", "{}")
+    internal suspend fun handleTrigger(input: JsonObject, unified: Boolean): CommandResult =
+        guarded("trigger", input) {
+            val body = run {
+                JsonParams.checkKeys(input, emptySet())
+                autoSession = false
+                requireDriver().start(single = true)
+                buildJsonObject { if (unified) put("status", "scanning") }
             }
             CommandResult.Success(body.toString())
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: IllegalArgumentException) {
-            CommandResult.badRequest(e.message ?: "Invalid parameters")
-        } catch (e: ScannerException) {
-            ScannerEvents.failure(e.code, e.message)
         }
-    }
+
+    @HalImplements("barcodeScanner.stop")
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("stop", "Stop scanning; already idle is a successful no-op.", group = "Scanning")
+    @HalExample("Example", "{}")
+    internal suspend fun handleStop(input: JsonObject): CommandResult =
+        guarded("stop", input) {
+            val body = run {
+                JsonParams.checkKeys(input, emptySet())
+                requireDriver().stop()
+                buildJsonObject {}
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("startContinuous", "Read each barcode presented to the scanner until stop.", group = "Scanning")
+    @HalExample("Example", "{}")
+    internal suspend fun handleStartContinuous(input: JsonObject): CommandResult =
+        guarded("startContinuous", input) {
+            val body = run {
+                JsonParams.checkKeys(input, emptySet())
+                autoSession = false
+                requireDriver().start(single = false)
+                buildJsonObject {  }
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("getStatus", "Session state, keyboard filter setting (enabled does not prove effective filtering), whether the scanner reads whenever it is idle (the setting) and whether the device, not the scanner, beeps. device is null while no scanner is open.", group = "Scanning", output = GetStatusOutput::class)
+    @HalExample("Example", "{}", "{\"state\":\"IDLE\",\"available\":true,\"keyboardFilterEnabled\":true,\"continuous\":false,\"deviceBeep\":true,\"device\":{\"model\":\"NLS-CEM200-SM\",\"serialNumber\":\"MA100001\",\"hardwareVersion\":\"V1.c\",\"firmwareVersion\":\"UJ101.YM.G04.1\",\"decoderVersion\":\"7.2.13-em2x\"}}")
+    internal suspend fun handleGetStatus(input: JsonObject): CommandResult =
+        guarded("getStatus", input) {
+            val body = run {
+                JsonParams.checkKeys(input, emptySet())
+                status()
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("getDeviceInfo", "Read the scanner's model, serial number, hardware, firmware and decoder versions.", group = "Scanning", output = GetDeviceInfoOutput::class)
+    @HalExample("Example", "{}", "{\"model\":\"NLS-CEM200-SM\",\"serialNumber\":\"MA100001\",\"hardwareVersion\":\"V1.c\",\"firmwareVersion\":\"UJ101.YM.G04.1\",\"decoderVersion\":\"7.2.13-em2x\"}")
+    internal suspend fun handleGetDeviceInfo(input: JsonObject): CommandResult =
+        guarded("getDeviceInfo", input) {
+            val body = run {
+                JsonParams.checkKeys(input, emptySet())
+                deviceInfo(requireDriver().productInfo())
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("getSymbologies", "Read which symbologies are enabled; an unknown value is null.", group = "Configuration", output = GetSymbologiesOutput::class)
+    @HalExample("Example", "{}", "{\"EAN13\":true,\"EAN8\":true,\"UPC_A\":true,\"UPC_E\":false,\"CODE128\":true,\"GS1_128\":true,\"CODE39\":true,\"CODE93\":true,\"ITF\":true,\"CODABAR\":false,\"CODE11\":false,\"GS1_DATABAR\":true,\"QR_CODE\":true,\"MICRO_QR\":false,\"DATA_MATRIX\":false,\"PDF417\":false,\"AZTEC\":false}")
+    internal suspend fun handleGetSymbologies(input: JsonObject): CommandResult =
+        guarded("getSymbologies", input) {
+            val body = run {
+                JsonParams.checkKeys(input, emptySet())
+                val keys = Cem200Settings.symbologies.values.map { it.first }
+                val values = requireDriver().read(keys)
+                JsonObject(Cem200Settings.symbologies.mapValues { (_, entry) -> flag(values[entry.first.toString()]) })
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("setSymbologies", "Enable or disable the given symbologies while idle; until the scanner loses power or HAL stops.", group = "Configuration", input = SetSymbologiesInput::class)
+    @HalExample("Example", "{\"EAN13\":true,\"EAN8\":true,\"UPC_A\":true,\"UPC_E\":false,\"CODE128\":true,\"GS1_128\":true,\"CODE39\":true,\"CODE93\":true,\"ITF\":true,\"CODABAR\":false,\"CODE11\":false,\"GS1_DATABAR\":true,\"QR_CODE\":true,\"MICRO_QR\":false,\"DATA_MATRIX\":false,\"PDF417\":false,\"AZTEC\":false}")
+    internal suspend fun handleSetSymbologies(input: JsonObject): CommandResult =
+        guarded("setSymbologies", input) {
+            val body = run {
+                val values = Cem200Settings.parseSymbologies(input)
+                requireDriver().write(values)
+                buildJsonObject {}
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("getSymbologyOptions", "Read the check digit, add-on, ISSN/ISBN, UPC and other options; an unknown value is null.", group = "Configuration", output = GetSymbologyOptionsOutput::class)
+    @HalExample("Example", "{}", "{\"EAN13\":{\"transmitCheckDigit\":true,\"addOn2\":false,\"addOn5\":false,\"requireAddOn\":false,\"convertToIssn\":true,\"convertToIsbn\":true,\"isbnFormat\":\"isbn10\"},\"EAN8\":{\"transmitCheckDigit\":true,\"addOn2\":false,\"addOn5\":false,\"requireAddOn\":false,\"convertToEan13\":false},\"UPC_A\":{\"preamble\":\"system\",\"transmitCheckDigit\":true},\"UPC_E\":{\"preamble\":\"system\",\"transmitCheckDigit\":true},\"CODE39\":{\"checkDigit\":\"none\",\"transmitStartStop\":false,\"fullAscii\":false},\"ITF\":{\"checkDigit\":\"none\"},\"CODABAR\":{\"checkDigit\":\"none\",\"transmitStartStop\":false},\"CODE11\":{\"transmitCheckDigit\":true}}")
+    internal suspend fun handleGetSymbologyOptions(input: JsonObject): CommandResult =
+        guarded("getSymbologyOptions", input) {
+            val body = run {
+                JsonParams.checkKeys(input, emptySet())
+                val keys = Cem200Settings.options.values.flatMap { it.values }.map { it.id }
+                val values = requireDriver().read(keys)
+                JsonObject(Cem200Settings.options.mapValues { (_, options) ->
+                    JsonObject(options.mapValues { (_, option) ->
+                        values[option.id.toString()]?.toIntOrNull()?.let(option::decode) ?: JsonNull
+                    })
+                })
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("setSymbologyOptions", "Change the given options while idle; until the scanner loses power or HAL stops. EAN add-ons read reliably only with requireAddOn.", group = "Configuration", input = SetSymbologyOptionsInput::class)
+    @HalExample("Example", "{\"EAN13\":{\"transmitCheckDigit\":true,\"addOn2\":false,\"addOn5\":false,\"requireAddOn\":false,\"convertToIssn\":true,\"convertToIsbn\":true,\"isbnFormat\":\"isbn10\"},\"EAN8\":{\"transmitCheckDigit\":true,\"addOn2\":false,\"addOn5\":false,\"requireAddOn\":false,\"convertToEan13\":false},\"UPC_A\":{\"preamble\":\"system\",\"transmitCheckDigit\":true},\"UPC_E\":{\"preamble\":\"system\",\"transmitCheckDigit\":true},\"CODE39\":{\"checkDigit\":\"none\",\"transmitStartStop\":false,\"fullAscii\":false},\"ITF\":{\"checkDigit\":\"none\"},\"CODABAR\":{\"checkDigit\":\"none\",\"transmitStartStop\":false},\"CODE11\":{\"transmitCheckDigit\":true}}")
+    internal suspend fun handleSetSymbologyOptions(input: JsonObject): CommandResult =
+        guarded("setSymbologyOptions", input) {
+            val body = run {
+                val values = Cem200Settings.parseOptions(input)
+                requireDriver().write(values)
+                buildJsonObject {}
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("isBeep", "Whether an accepted code beeps.", group = "Configuration", output = IsBeepOutput::class)
+    @HalExample("Example", "{}", "{\"enabled\":true}")
+    internal suspend fun handleIsBeep(input: JsonObject): CommandResult =
+        guarded("isBeep", input) {
+            val body = run {
+                JsonParams.checkKeys(input, emptySet())
+                val enabled = if (deviceBeepEnabled) JsonPrimitive(readBeep)
+                else flag(requireDriver().read(listOf(Cem200Settings.Control.GOOD_READ_BEEP)).values.single())
+                buildJsonObject { put("enabled", enabled) }
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("setBeep", "Beep for accepted codes or not, until the plugin restarts.", group = "Configuration", input = SetBeepInput::class)
+    @HalExample("Example", "{\"enabled\":false}")
+    internal suspend fun handleSetBeep(input: JsonObject): CommandResult =
+        guarded("setBeep", input) {
+            val body = run {
+                JsonParams.checkKeys(input, setOf("enabled"))
+                val enabled = JsonParams.boolean(input, "enabled")
+                if (deviceBeepEnabled) readBeep = enabled
+                else {
+                    pauseAutoSession()
+                    requireDriver().write(mapOf(Cem200Settings.Control.GOOD_READ_BEEP to if (enabled) 1 else 0))
+                }
+                buildJsonObject {}
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("beep", "Play a sound, kind ok (default) or error, on the device's speaker or the scanner as set.", group = "Configuration", input = BeepInput::class)
+    @HalExample("Example", "{\"kind\":\"ok\"}")
+    internal suspend fun handleBeep(input: JsonObject): CommandResult =
+        guarded("beep", input) {
+            val body = run {
+                JsonParams.checkKeys(input, setOf("kind"))
+                val kind = if ("kind" in input) JsonParams.string(input, "kind") else "ok"
+                require(kind == "ok" || kind == "error") { "kind must be ok or error" }
+                if (!deviceBeepEnabled) requireDriver().beep(error = kind == "error")
+                else if (kind == "error") beeper?.errorBeep()
+                else beeper?.beep()
+                buildJsonObject {}
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalEvent("barcode", "Decoded barcode. data is the bytes as UTF-8; rawData has the code's exact bytes, without the AIM id and the terminator the scanner adds.", payload = BarcodePayload::class)
+    @HalEventExample("Example", "{\"data\":\"123\",\"format\":\"CODE128\",\"rawData\":\"MTIz\",\"aimId\":\"]C0\"}")
+    private fun emitBarcode(data: JsonObject) = emit("$ID.barcode", data)
+
+    @HalEvent("stateChanged", "Scanner lifecycle or scan session changed.", payload = StateChangedPayload::class)
+    @HalEventExample("Example", "{\"state\":\"IDLE\"}")
+    private fun emitStateChanged(data: JsonObject) = emit("$ID.stateChanged", data)
+
+    @HalEvent("error", "USB, protocol or configuration failure.", payload = ErrorPayload::class)
+    @HalEventExample("Example", "{\"code\":\"command_timeout\",\"message\":\"The scanner did not answer\"}")
+    private fun emitError(data: JsonObject) = emit("$ID.error", data)
+
 
     private fun emitBarcode(raw: ByteArray, terminator: ByteArray) {
         var end = raw.size
@@ -271,7 +403,7 @@ class NewlandCem200ScannerPlugin internal constructor(
         // Without its check digit an EAN-13 is as long as a UPC-A; only the option HAL wrote tells them apart.
         val ean13Short = driver?.writtenValue(Cem200Settings.EAN13_CHECK_DIGIT) == 1
         val body = ScannerEvents.barcode(raw, start, end, aimId?.let { format(it, end - start, ean13Short) }, aimId)
-        emit("$ID.barcode", body)
+        emitBarcode(body)
         emit("barcodeScanner.onScan", body)
     }
 
@@ -374,52 +506,9 @@ class NewlandCem200ScannerPlugin internal constructor(
         }
     }
 
-    private fun descriptor() = PluginDescriptor(
-        pluginId = ID, name = "Newland: CEM200 USB Scanner", version = version,
-        description = "Newland CEM200 2D barcode scanner accessory, available for the Sunmi CPad (as the Price Checker) and for the Sunmi FLEX 3.",
-        capabilities = getCapabilities(),
-        interfaces = listOf(InterfaceBinding("barcodeScanner", priority = 105)),
-        groups = listOf(
-            DescriptorGroup("Scanning", methods = listOf(
-                method("trigger", "Wait for one barcode until decoded or stopped."),
-                method("stop", "Stop scanning; already idle is a successful no-op."),
-                method("startContinuous", "Read each barcode presented to the scanner until stop."),
-                method("getStatus", "Session state, keyboard filter setting (enabled does not prove effective filtering), whether the scanner reads whenever it is idle (the setting) and whether the device, not the scanner, beeps. device is null while no scanner is open.",
-                    output = "{\"state\":\"IDLE\",\"available\":true,\"keyboardFilterEnabled\":true,\"continuous\":false,\"deviceBeep\":true,\"device\":$EXAMPLE_DEVICE}"),
-                method("getDeviceInfo", "Read the scanner's model, serial number, hardware, firmware and decoder versions.", output = EXAMPLE_DEVICE),
-            )),
-            DescriptorGroup("Configuration", methods = listOf(
-                method("getSymbologies", "Read which symbologies are enabled; an unknown value is null.",
-                    output = Cem200Settings.factorySymbologies.toString()),
-                method("setSymbologies", "Enable or disable the given symbologies while idle; until the scanner loses power or HAL stops.",
-                    params = Cem200Settings.factorySymbologies.toString()),
-                method("getSymbologyOptions", "Read the check digit, add-on, ISSN/ISBN, UPC and other options; an unknown value is null.",
-                    output = Cem200Settings.factoryOptions.toString()),
-                method("setSymbologyOptions", "Change the given options while idle; until the scanner loses power or HAL stops. EAN add-ons read reliably only with requireAddOn.",
-                    params = Cem200Settings.factoryOptions.toString()),
-                method("isBeep", "Whether an accepted code beeps.", output = "{\"enabled\":true}"),
-                method("setBeep", "Beep for accepted codes or not, until the plugin restarts.", params = "{\"enabled\":false}"),
-                method("beep", "Play a sound, kind ok (default) or error, on the device's speaker or the scanner as set.", params = "{\"kind\":\"ok\"}"),
-            )),
-            DescriptorGroup(events = listOf(
-                EventDescriptor("$ID.barcode", "Decoded barcode. data is the bytes as UTF-8; rawData has the code's exact bytes, " +
-                    "without the AIM id and the terminator the scanner adds.", ID,
-                    exampleEvent = "{\"data\":\"123\",\"format\":\"CODE128\",\"rawData\":\"MTIz\",\"aimId\":\"]C0\"}"),
-                EventDescriptor("$ID.stateChanged", "Scanner lifecycle or scan session changed.", ID, exampleEvent = "{\"state\":\"IDLE\"}"),
-                EventDescriptor("$ID.error", "USB, protocol or configuration failure.", ID,
-                    exampleEvent = "{\"code\":\"command_timeout\",\"message\":\"The scanner did not answer\"}"),
-            )),
-        ),
-    )
-
-    private fun method(name: String, description: String, params: String = "{}", output: String = "{}") =
-        ScannerEvents.method(ID, name, description, params, output)
-
     companion object {
         const val ID = "newland.scanner.cem200"
         private const val TAG = "CEM200"
-        private const val EXAMPLE_DEVICE =
-            "{\"model\":\"NLS-CEM200-SM\",\"serialNumber\":\"MA100001\",\"hardwareVersion\":\"V1.c\",\"firmwareVersion\":\"UJ101.YM.G04.1\",\"decoderVersion\":\"7.2.13-em2x\"}"
         private const val SETTING_DISABLE_WHEN_IDLE = "disableWhenIdle"
         private const val SETTING_DEVICE_BEEP = "deviceBeep"
         private val IDLE_ONLY = setOf("trigger", "startContinuous", "setSymbologies", "setSymbologyOptions")

@@ -1,0 +1,34 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "state": {
+            "type": "string",
+            "description": "Scanner state."
+        },
+        "available": {
+            "type": "boolean",
+            "description": "Whether the scanner can accept commands."
+        },
+        "app": {
+            "type": "string",
+            "description": "App."
+        },
+        "illumination": {
+            "type": "boolean",
+            "description": "Illumination."
+        },
+        "deviceBeep": {
+            "type": "boolean",
+            "description": "Device beep."
+        }
+    },
+    "required": [
+        "state",
+        "available",
+        "app",
+        "illumination",
+        "deviceBeep"
+    ]
+}

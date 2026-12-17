@@ -1,0 +1,164 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "EAN13": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "transmitCheckDigit": {
+                    "type": "boolean",
+                    "description": "Transmit check digit."
+                },
+                "addOn2": {
+                    "type": "boolean",
+                    "description": "Add on2."
+                },
+                "addOn5": {
+                    "type": "boolean",
+                    "description": "Add on5."
+                },
+                "requireAddOn": {
+                    "type": "boolean",
+                    "description": "Require add on."
+                },
+                "convertToIssn": {
+                    "type": "boolean",
+                    "description": "Convert to issn."
+                },
+                "convertToIsbn": {
+                    "type": "boolean",
+                    "description": "Convert to isbn."
+                },
+                "isbnFormat": {
+                    "type": "string",
+                    "description": "Isbn format."
+                }
+            },
+            "required": [],
+            "description": "Ean13."
+        },
+        "EAN8": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "transmitCheckDigit": {
+                    "type": "boolean",
+                    "description": "Transmit check digit."
+                },
+                "addOn2": {
+                    "type": "boolean",
+                    "description": "Add on2."
+                },
+                "addOn5": {
+                    "type": "boolean",
+                    "description": "Add on5."
+                },
+                "requireAddOn": {
+                    "type": "boolean",
+                    "description": "Require add on."
+                },
+                "convertToEan13": {
+                    "type": "boolean",
+                    "description": "Convert to ean13."
+                }
+            },
+            "required": [],
+            "description": "Ean8."
+        },
+        "UPC_A": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "preamble": {
+                    "type": "string",
+                    "description": "Preamble."
+                },
+                "transmitCheckDigit": {
+                    "type": "boolean",
+                    "description": "Transmit check digit."
+                }
+            },
+            "required": [],
+            "description": "Upc a."
+        },
+        "UPC_E": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "preamble": {
+                    "type": "string",
+                    "description": "Preamble."
+                },
+                "transmitCheckDigit": {
+                    "type": "boolean",
+                    "description": "Transmit check digit."
+                }
+            },
+            "required": [],
+            "description": "Upc e."
+        },
+        "CODE39": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "checkDigit": {
+                    "type": "string",
+                    "description": "Check digit."
+                },
+                "transmitStartStop": {
+                    "type": "boolean",
+                    "description": "Transmit start stop."
+                },
+                "fullAscii": {
+                    "type": "boolean",
+                    "description": "Full ascii."
+                }
+            },
+            "required": [],
+            "description": "Code39."
+        },
+        "ITF": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "checkDigit": {
+                    "type": "string",
+                    "description": "Check digit."
+                }
+            },
+            "required": [],
+            "description": "Itf."
+        },
+        "CODABAR": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "checkDigit": {
+                    "type": "string",
+                    "description": "Check digit."
+                },
+                "transmitStartStop": {
+                    "type": "boolean",
+                    "description": "Transmit start stop."
+                }
+            },
+            "required": [],
+            "description": "Codabar."
+        },
+        "CODE11": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "transmitCheckDigit": {
+                    "type": "boolean",
+                    "description": "Transmit check digit."
+                }
+            },
+            "required": [],
+            "description": "Code11."
+        }
+    },
+    "required": []
+}

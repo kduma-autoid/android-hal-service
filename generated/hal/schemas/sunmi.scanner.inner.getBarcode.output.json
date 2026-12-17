@@ -1,0 +1,19 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "Name."
+        },
+        "enabled": {
+            "type": "boolean",
+            "description": "Whether the option is enabled."
+        }
+    },
+    "required": [
+        "name",
+        "enabled"
+    ]
+}

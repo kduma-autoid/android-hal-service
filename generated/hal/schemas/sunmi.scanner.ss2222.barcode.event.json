@@ -1,0 +1,29 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "data": {
+            "type": "string",
+            "description": "Decoded data."
+        },
+        "format": {
+            "type": "string",
+            "description": "Decoded barcode format."
+        },
+        "rawData": {
+            "type": "string",
+            "description": "Original scanner data."
+        },
+        "aimId": {
+            "type": "string",
+            "description": "Aim id."
+        }
+    },
+    "required": [
+        "data",
+        "format",
+        "rawData",
+        "aimId"
+    ]
+}

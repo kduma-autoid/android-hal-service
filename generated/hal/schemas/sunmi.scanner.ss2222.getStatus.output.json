@@ -1,0 +1,76 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "state": {
+            "type": "string",
+            "description": "Scanner state."
+        },
+        "available": {
+            "type": "boolean",
+            "description": "Whether the scanner can accept commands."
+        },
+        "keyboardFilterEnabled": {
+            "type": "boolean",
+            "description": "Keyboard filter enabled."
+        },
+        "continuous": {
+            "type": "boolean",
+            "description": "Continuous."
+        },
+        "deviceBeep": {
+            "type": "boolean",
+            "description": "Device beep."
+        },
+        "usbMode": {
+            "type": "string",
+            "description": "Usb mode."
+        },
+        "device": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "model": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Model."
+                },
+                "productId": {
+                    "type": "string",
+                    "description": "Product id."
+                },
+                "hardwareVersion": {
+                    "type": "string",
+                    "description": "Hardware version."
+                },
+                "firmwareVersion": {
+                    "type": "string",
+                    "description": "Firmware version."
+                }
+            },
+            "required": [
+                "model",
+                "productId",
+                "hardwareVersion",
+                "firmwareVersion"
+            ],
+            "description": "Device."
+        }
+    },
+    "required": [
+        "state",
+        "available",
+        "keyboardFilterEnabled",
+        "continuous",
+        "deviceBeep",
+        "usbMode",
+        "device"
+    ]
+}

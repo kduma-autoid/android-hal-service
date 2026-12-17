@@ -1,0 +1,64 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "EAN13": {
+            "type": "boolean",
+            "description": "Ean13."
+        },
+        "EAN8": {
+            "type": "boolean",
+            "description": "Ean8."
+        },
+        "UPC_A": {
+            "type": "boolean",
+            "description": "Upc a."
+        },
+        "UPC_E": {
+            "type": "boolean",
+            "description": "Upc e."
+        },
+        "CODE128": {
+            "type": "boolean",
+            "description": "Code128."
+        },
+        "GS1_128": {
+            "type": "boolean",
+            "description": "Gs1 128."
+        },
+        "CODE39": {
+            "type": "boolean",
+            "description": "Code39."
+        },
+        "ITF": {
+            "type": "boolean",
+            "description": "Itf."
+        },
+        "CODABAR": {
+            "type": "boolean",
+            "description": "Codabar."
+        },
+        "QR_CODE": {
+            "type": "boolean",
+            "description": "Qr code."
+        },
+        "DATA_MATRIX": {
+            "type": "boolean",
+            "description": "Data matrix."
+        },
+        "PDF417": {
+            "type": "boolean",
+            "description": "Pdf417."
+        },
+        "CODE11": {
+            "type": "boolean",
+            "description": "Code11."
+        },
+        "GS1_DATABAR": {
+            "type": "boolean",
+            "description": "Gs1 databar."
+        }
+    },
+    "required": []
+}

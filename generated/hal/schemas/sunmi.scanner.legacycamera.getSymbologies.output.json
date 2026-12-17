@@ -1,0 +1,237 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "EAN13": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Ean13."
+        },
+        "EAN8": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Ean8."
+        },
+        "UPC_A": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Upc a."
+        },
+        "UPC_E": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Upc e."
+        },
+        "CODE128": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Code128."
+        },
+        "CODE39": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Code39."
+        },
+        "CODE93": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Code93."
+        },
+        "ITF": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Itf."
+        },
+        "CODABAR": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Codabar."
+        },
+        "CODE11": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Code11."
+        },
+        "GS1_DATABAR": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Gs1 databar."
+        },
+        "GS1_DATABAR_EXPANDED": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Gs1 databar expanded."
+        },
+        "QR_CODE": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Qr code."
+        },
+        "MICRO_QR": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Micro qr."
+        },
+        "DATA_MATRIX": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Data matrix."
+        },
+        "PDF417": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Pdf417."
+        },
+        "MICRO_PDF417": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Micro pdf417."
+        },
+        "AZTEC": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Aztec."
+        },
+        "HANXIN": {
+            "anyOf": [
+                {
+                    "type": "boolean"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Hanxin."
+        }
+    },
+    "required": [
+        "EAN13",
+        "EAN8",
+        "UPC_A",
+        "UPC_E",
+        "CODE128",
+        "CODE39",
+        "CODE93",
+        "ITF",
+        "CODABAR",
+        "CODE11",
+        "GS1_DATABAR",
+        "GS1_DATABAR_EXPANDED",
+        "QR_CODE",
+        "MICRO_QR",
+        "DATA_MATRIX",
+        "PDF417",
+        "MICRO_PDF417",
+        "AZTEC",
+        "HANXIN"
+    ]
+}

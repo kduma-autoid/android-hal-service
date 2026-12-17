@@ -1,0 +1,70 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "Name."
+        },
+        "minLen": {
+            "type": "integer",
+            "description": "Min len."
+        },
+        "maxLen": {
+            "type": "integer",
+            "description": "Max len."
+        },
+        "checkCharType": {
+            "type": "integer",
+            "description": "Check char type."
+        },
+        "checkCharMode": {
+            "type": "integer",
+            "description": "Check char mode."
+        },
+        "isStartEndType": {
+            "type": "boolean",
+            "description": "Is start end type."
+        },
+        "startEndFormat": {
+            "type": "integer",
+            "description": "Start end format."
+        },
+        "isExtendCode1": {
+            "type": "boolean",
+            "description": "Is extend code1."
+        },
+        "isExtendCode2": {
+            "type": "boolean",
+            "description": "Is extend code2."
+        },
+        "isSystemCharZero": {
+            "type": "boolean",
+            "description": "Is system char zero."
+        },
+        "isExtendToCode": {
+            "type": "boolean",
+            "description": "Is extend to code."
+        },
+        "doubleCode": {
+            "type": "integer",
+            "description": "Double code."
+        },
+        "isMicroCode": {
+            "type": "boolean",
+            "description": "Is micro code."
+        },
+        "inverseCode": {
+            "type": "integer",
+            "description": "Inverse code."
+        },
+        "formatCode": {
+            "type": "integer",
+            "description": "Format code."
+        }
+    },
+    "required": [
+        "name"
+    ]
+}
