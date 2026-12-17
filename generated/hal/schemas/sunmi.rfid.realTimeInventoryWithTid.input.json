@@ -1,0 +1,33 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "scanTime": {
+            "type": "integer",
+            "description": "Scan time."
+        },
+        "btTidLen": {
+            "type": "integer",
+            "description": "Bt tid len."
+        },
+        "btTarget": {
+            "type": "integer",
+            "description": "Bt target."
+        },
+        "btScan": {
+            "type": "integer",
+            "description": "Bt scan."
+        },
+        "btAryEpc": {
+            "type": "string",
+            "description": "Bt ary epc."
+        }
+    },
+    "required": [
+        "scanTime",
+        "btTidLen",
+        "btTarget",
+        "btScan"
+    ]
+}

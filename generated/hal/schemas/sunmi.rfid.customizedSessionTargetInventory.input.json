@@ -1,0 +1,39 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "btSession": {
+            "type": "integer",
+            "description": "Bt session."
+        },
+        "btTarget": {
+            "type": "integer",
+            "description": "Bt target."
+        },
+        "btSL": {
+            "type": "integer",
+            "description": "Bt sl."
+        },
+        "btPhase": {
+            "type": "integer",
+            "description": "Bt phase."
+        },
+        "btPowerSave": {
+            "type": "integer",
+            "description": "Bt power save."
+        },
+        "btRepeat": {
+            "type": "integer",
+            "description": "Bt repeat."
+        }
+    },
+    "required": [
+        "btSession",
+        "btTarget",
+        "btSL",
+        "btPhase",
+        "btPowerSave",
+        "btRepeat"
+    ]
+}

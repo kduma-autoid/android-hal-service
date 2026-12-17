@@ -1,0 +1,24 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "btRegion": {
+            "type": "integer",
+            "description": "Bt region."
+        },
+        "btStart": {
+            "type": "integer",
+            "description": "Bt start."
+        },
+        "btEnd": {
+            "type": "integer",
+            "description": "Bt end."
+        }
+    },
+    "required": [
+        "btRegion",
+        "btStart",
+        "btEnd"
+    ]
+}

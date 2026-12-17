@@ -1,0 +1,70 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "isNew": {
+            "type": "boolean",
+            "description": "Is new."
+        },
+        "epc": {
+            "type": "string",
+            "description": "Epc."
+        },
+        "pc": {
+            "type": "string",
+            "description": "Pc."
+        },
+        "rssi": {
+            "type": "string",
+            "description": "Rssi."
+        },
+        "readCount": {
+            "type": "integer",
+            "description": "Read count."
+        },
+        "time": {
+            "type": "integer",
+            "description": "Time."
+        },
+        "antId": {
+            "type": "integer",
+            "description": "Ant id."
+        },
+        "crc": {
+            "type": "string",
+            "description": "Crc."
+        },
+        "tid": {
+            "type": "string",
+            "description": "Tid."
+        },
+        "freq": {
+            "type": "string",
+            "description": "Freq."
+        },
+        "uid": {
+            "type": "string",
+            "description": "Uid."
+        },
+        "ant1Count": {
+            "type": "integer",
+            "description": "Ant1count."
+        },
+        "ant2Count": {
+            "type": "integer",
+            "description": "Ant2count."
+        },
+        "ant3Count": {
+            "type": "integer",
+            "description": "Ant3count."
+        },
+        "ant4Count": {
+            "type": "integer",
+            "description": "Ant4count."
+        }
+    },
+    "required": [
+        "isNew"
+    ]
+}

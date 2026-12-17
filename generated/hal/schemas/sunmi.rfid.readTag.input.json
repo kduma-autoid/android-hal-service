@@ -1,0 +1,29 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "btMemBank": {
+            "type": "integer",
+            "description": "Bt mem bank."
+        },
+        "btWordAdd": {
+            "type": "integer",
+            "description": "Bt word add."
+        },
+        "btWordCnt": {
+            "type": "integer",
+            "description": "Bt word cnt."
+        },
+        "btAryPassWord": {
+            "type": "string",
+            "description": "Bt ary pass word."
+        }
+    },
+    "required": [
+        "btMemBank",
+        "btWordAdd",
+        "btWordCnt",
+        "btAryPassWord"
+    ]
+}

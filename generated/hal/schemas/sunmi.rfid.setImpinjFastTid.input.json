@@ -1,0 +1,19 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "blnOpen": {
+            "type": "boolean",
+            "description": "Bln open."
+        },
+        "blnSave": {
+            "type": "boolean",
+            "description": "Bln save."
+        }
+    },
+    "required": [
+        "blnOpen",
+        "blnSave"
+    ]
+}

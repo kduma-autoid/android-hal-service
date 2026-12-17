@@ -1,0 +1,44 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "btMaskId": {
+            "type": "integer",
+            "description": "Bt mask id."
+        },
+        "btTarget": {
+            "type": "integer",
+            "description": "Bt target."
+        },
+        "btAction": {
+            "type": "integer",
+            "description": "Bt action."
+        },
+        "btMembank": {
+            "type": "integer",
+            "description": "Bt membank."
+        },
+        "btStartAdd": {
+            "type": "integer",
+            "description": "Bt start add."
+        },
+        "btMaskLen": {
+            "type": "integer",
+            "description": "Bt mask len."
+        },
+        "btAryMaskData": {
+            "type": "string",
+            "description": "Bt ary mask data."
+        }
+    },
+    "required": [
+        "btMaskId",
+        "btTarget",
+        "btAction",
+        "btMembank",
+        "btStartAdd",
+        "btMaskLen",
+        "btAryMaskData"
+    ]
+}

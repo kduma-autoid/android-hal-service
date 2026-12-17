@@ -1,0 +1,221 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$ref": "#/$defs/RfidResponse",
+    "$defs": {
+        "RfidResponse": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "dataCount": {
+                    "type": "integer",
+                    "description": "Data count."
+                },
+                "count": {
+                    "type": "integer",
+                    "description": "Count."
+                },
+                "readRate": {
+                    "type": "integer",
+                    "description": "Read rate."
+                },
+                "commandDuration": {
+                    "type": "integer",
+                    "description": "Command duration."
+                },
+                "startTime": {
+                    "type": "integer",
+                    "description": "Start time."
+                },
+                "endTime": {
+                    "type": "integer",
+                    "description": "End time."
+                },
+                "pc": {
+                    "type": "string",
+                    "description": "Pc."
+                },
+                "epc": {
+                    "type": "string",
+                    "description": "Epc."
+                },
+                "crc": {
+                    "type": "string",
+                    "description": "Crc."
+                },
+                "tid": {
+                    "type": "string",
+                    "description": "Tid."
+                },
+                "data": {
+                    "type": "string",
+                    "description": "Data."
+                },
+                "dataLen": {
+                    "type": "integer",
+                    "description": "Data len."
+                },
+                "epcFilter": {
+                    "type": "string",
+                    "description": "Epc filter."
+                },
+                "readCount": {
+                    "type": "integer",
+                    "description": "Read count."
+                },
+                "rssi": {
+                    "type": "string",
+                    "description": "Rssi."
+                },
+                "uid": {
+                    "type": "string",
+                    "description": "Uid."
+                },
+                "antId": {
+                    "type": "integer",
+                    "description": "Ant id."
+                },
+                "fastTidStatus": {
+                    "type": "integer",
+                    "description": "Fast tid status."
+                },
+                "lockStatus": {
+                    "type": "integer",
+                    "description": "Lock status."
+                },
+                "workAntenna": {
+                    "type": "integer",
+                    "description": "Work antenna."
+                },
+                "outputPower": {
+                    "type": "string",
+                    "description": "Output power."
+                },
+                "frequencyRegion": {
+                    "type": "integer",
+                    "description": "Frequency region."
+                },
+                "frequencyStart": {
+                    "type": "integer",
+                    "description": "Frequency start."
+                },
+                "frequencyEnd": {
+                    "type": "integer",
+                    "description": "Frequency end."
+                },
+                "userDefineChannelQuantity": {
+                    "type": "integer",
+                    "description": "User define channel quantity."
+                },
+                "userDefineStartFrequency": {
+                    "type": "integer",
+                    "description": "User define start frequency."
+                },
+                "userDefineFrequencyInterval": {
+                    "type": "integer",
+                    "description": "User define frequency interval."
+                },
+                "plusMinus": {
+                    "type": "integer",
+                    "description": "Plus minus."
+                },
+                "temperature": {
+                    "type": "integer",
+                    "description": "Temperature."
+                },
+                "gpio1": {
+                    "type": "integer",
+                    "description": "Gpio1."
+                },
+                "gpio2": {
+                    "type": "integer",
+                    "description": "Gpio2."
+                },
+                "antConnectionDetector": {
+                    "type": "integer",
+                    "description": "Ant connection detector."
+                },
+                "readerIdentifier": {
+                    "type": "string",
+                    "description": "Reader identifier."
+                },
+                "rfLinkProfile": {
+                    "type": "integer",
+                    "description": "Rf link profile."
+                },
+                "rfPortReturnLoss": {
+                    "type": "integer",
+                    "description": "Rf port return loss."
+                },
+                "beepMode": {
+                    "type": "integer",
+                    "description": "Beep mode."
+                },
+                "scanType": {
+                    "type": "integer",
+                    "description": "Scan type."
+                },
+                "sn": {
+                    "type": "string",
+                    "description": "Sn."
+                },
+                "firmwareVersion": {
+                    "type": "string",
+                    "description": "Firmware version."
+                },
+                "firmwareMainVersion": {
+                    "type": "string",
+                    "description": "Firmware main version."
+                },
+                "firmwareMinVersion": {
+                    "type": "string",
+                    "description": "Firmware min version."
+                },
+                "batteryVoltage": {
+                    "type": "string",
+                    "description": "Battery voltage."
+                },
+                "batteryRemainingPercent": {
+                    "type": "string",
+                    "description": "Battery remaining percent."
+                },
+                "batteryCharging": {
+                    "type": "string",
+                    "description": "Battery charging."
+                },
+                "batteryChargingNumTimes": {
+                    "type": "string",
+                    "description": "Battery charging num times."
+                },
+                "id": {
+                    "type": "integer",
+                    "description": "Id."
+                },
+                "target": {
+                    "type": "integer",
+                    "description": "Target."
+                },
+                "action": {
+                    "type": "integer",
+                    "description": "Action."
+                },
+                "membank": {
+                    "type": "integer",
+                    "description": "Membank."
+                },
+                "startAddress": {
+                    "type": "integer",
+                    "description": "Start address."
+                },
+                "length": {
+                    "type": "integer",
+                    "description": "Length."
+                },
+                "value": {
+                    "type": "string",
+                    "description": "Value."
+                }
+            },
+            "required": []
+        }
+    }
+}

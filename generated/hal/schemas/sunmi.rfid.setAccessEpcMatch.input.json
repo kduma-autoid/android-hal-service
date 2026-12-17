@@ -1,0 +1,14 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "btAryEpc": {
+            "type": "string",
+            "description": "Bt ary epc."
+        }
+    },
+    "required": [
+        "btAryEpc"
+    ]
+}

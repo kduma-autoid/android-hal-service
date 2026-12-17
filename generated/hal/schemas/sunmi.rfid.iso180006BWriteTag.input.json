@@ -1,0 +1,29 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "btAryUID": {
+            "type": "string",
+            "description": "Bt ary uid."
+        },
+        "btWordAdd": {
+            "type": "integer",
+            "description": "Bt word add."
+        },
+        "btWordCnt": {
+            "type": "integer",
+            "description": "Bt word cnt."
+        },
+        "btAryBuffer": {
+            "type": "string",
+            "description": "Bt ary buffer."
+        }
+    },
+    "required": [
+        "btAryUID",
+        "btWordAdd",
+        "btWordCnt",
+        "btAryBuffer"
+    ]
+}

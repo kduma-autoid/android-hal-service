@@ -1,5 +1,9 @@
 package dev.duma.android.hal.plugins.sunmi.subscreen
 
+import dev.duma.android.hal.contract.toPluginDescriptor
+import dev.duma.android.hal.descriptor.*
+import kotlinx.serialization.json.*
+
 import android.content.Context
 import android.content.Intent
 import android.database.ContentObserver
@@ -10,9 +14,7 @@ import android.provider.Settings
 import com.sunmi.peripheralsdk.SubScreenManager
 import dev.duma.android.hal.contract.BaseHalPlugin
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.EventDescriptor
 import dev.duma.android.hal.contract.HalPluginEventCallback
-import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
 import kotlinx.coroutines.sync.Mutex
@@ -31,6 +33,7 @@ import org.json.JSONObject
  * Changes go through `IUsbScreenInterface.setParameter(sn, OPTION, key, value, str)`.
  * A change to any of those settings sends `sunmi.screen.screensChanged` with the full list.
  */
+@HalPluginSpec("sunmi.screen", "Sunmi: Customer Screen", "Sunmi USB customer screens: connection state and display settings, through the Sunmi USB screen service.", devices = ["sunmi"])
 class SunmiSubScreenPlugin(
     private val context: Context? = null
 ) : BaseHalPlugin() {
@@ -69,64 +72,6 @@ class SunmiSubScreenPlugin(
 
     override fun getCapabilities(): List<String> = listOf("sunmi.screen")
 
-    override fun getDescriptor(): PluginDescriptor = PluginDescriptor.withFlatLists(
-        pluginId = pluginId,
-        name = "Sunmi: Customer Screen",
-        description = "Sunmi USB customer screens: connection state and display settings, through the Sunmi USB screen service.",
-        version = version,
-        capabilities = getCapabilities(),
-        methods = listOf(
-            MethodDescriptor(
-                "sunmi.screen.getScreens",
-                "Get the connected customer screens with their details and settings " +
-                    "(same body as sunmi.screen.screensChanged). A setting the Sunmi service " +
-                    "has not saved yet is null.",
-                "sunmi.screen",
-                exampleParameters = "{}",
-                exampleOutput = SCREENS_EXAMPLE
-            ),
-            MethodDescriptor(
-                "sunmi.screen.setScreenEnabled",
-                "Turn a connected screen's display on or off.",
-                "sunmi.screen",
-                exampleParameters = """{"sn": "MS02P43R40005", "enabled": true}""",
-                exampleOutput = "{}"
-            ),
-            MethodDescriptor(
-                "sunmi.screen.setTouchEnabled",
-                "Turn a connected screen's touch panel on or off. Turning the display on " +
-                    "does not turn touch back on.",
-                "sunmi.screen",
-                exampleParameters = """{"sn": "MS02P43R40005", "enabled": true}""",
-                exampleOutput = "{}"
-            ),
-            MethodDescriptor(
-                "sunmi.screen.setBrightness",
-                "Set a connected screen's brightness, 1-100 (the screen turns 0 into 1).",
-                "sunmi.screen",
-                exampleParameters = """{"sn": "MS02P43R40005", "brightness": 80}""",
-                exampleOutput = "{}"
-            ),
-            MethodDescriptor(
-                "sunmi.screen.setNickname",
-                "Set a connected screen's name (shown on the screen when the Sunmi name " +
-                    "display is on).",
-                "sunmi.screen",
-                exampleParameters = """{"sn": "MS02P43R40005", "nickname": "Customer display 1"}""",
-                exampleOutput = "{}"
-            )
-        ),
-        events = listOf(
-            EventDescriptor(
-                EVENT_SCREENS_CHANGED,
-                "Fired with the full list when a screen is plugged in or unplugged or a " +
-                    "screen setting changes (also when the Sunmi service changes it itself).",
-                "sunmi.screen",
-                exampleEvent = SCREENS_EXAMPLE
-            )
-        )
-    )
-
     override fun initialize(pluginContext: PluginContext) {
         val ctx = context ?: return
         // Binds the usbscreen service used by setParameter.
@@ -141,42 +86,76 @@ class SunmiSubScreenPlugin(
         } catch (_: Exception) { }
     }
 
-    override suspend fun onExecute(method: String, params: String): CommandResult = mutex.withLock {
-        return@withLock try {
-            when (method) {
-                "sunmi.screen.getScreens" -> CommandResult.Success(screensJson())
-                "sunmi.screen.setScreenEnabled" -> {
-                    val json = JSONObject(params)
-                    setOption(json, KEY_SCREEN_SWITCH, if (json.getBoolean("enabled")) 1 else 0)
-                }
-                "sunmi.screen.setTouchEnabled" -> {
-                    val json = JSONObject(params)
-                    setOption(json, KEY_TOUCH_SWITCH, if (json.getBoolean("enabled")) 1 else 0)
-                }
-                "sunmi.screen.setBrightness" -> {
-                    val json = JSONObject(params)
-                    val brightness = json.getInt("brightness")
-                    if (brightness !in 1..100) {
-                        return@withLock CommandResult.badRequest("brightness must be 1-100")
-                    }
-                    setOption(json, KEY_BRIGHTNESS, brightness)
-                }
-                "sunmi.screen.setNickname" -> {
-                    val json = JSONObject(params)
-                    val nickname = json.getString("nickname")
-                    if (nickname.isBlank()) {
-                        return@withLock CommandResult.badRequest("nickname must not be empty")
-                    }
-                    setOption(json, KEY_NICKNAME, 0, nickname)
-                }
-                else -> CommandResult.unsupportedMethod(method)
-            }
+    override fun getDescriptor() = SunmiSubScreenPluginHal.contract.toPluginDescriptor(getCapabilities())
+
+    private val registry by lazy {
+        val routes = SunmiSubScreenPluginHal.routes
+        Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
+            mode = ValidationMode.OBSERVE, development = false,
+            report = { java.util.logging.Logger.getLogger(pluginId).warning(it.toString()) })
+    }
+
+    override suspend fun onExecute(method: String, params: String): CommandResult {
+        val input = try {
+            Json.parseToJsonElement(params.ifBlank { "{}" }).jsonObject
+        } catch (_: IllegalArgumentException) {
+            return CommandResult.badRequest("Invalid JSON params")
+        }
+        return registry.dispatch(method, input)
+    }
+
+    private suspend fun guarded(block: suspend () -> CommandResult): CommandResult = mutex.withLock {
+        try {
+            block()
         } catch (e: org.json.JSONException) {
             CommandResult.badRequest(e.message ?: "Invalid parameters")
         } catch (e: Exception) {
             CommandResult.internalError(e.message ?: "Unknown SDK error")
         }
     }
+
+    @HalCommand("getScreens", "Get the connected customer screens with their details and settings (same body as sunmi.screen.screensChanged). A setting the Sunmi service has not saved yet is null.", output = GetScreensOutput::class)
+    @HalExample("Example", "{}", "{\"screens\":[{\"sn\":\"MS02P43R40005\",\"model\":\"NP511\",\"nickname\":\"Customer display 1\",\"display\":{\"widthPx\":1280,\"heightPx\":800,\"sizeInch\":10.1},\"hasNfc\":true,\"firmware\":{\"app\":\"1.4.13\",\"fw\":\"1.4.13\",\"hw\":\"1.0\",\"resource\":\"1.1.1\",\"uboot\":\"1.2.9\"},\"settings\":{\"screenEnabled\":true,\"touchEnabled\":true,\"brightness\":100}}]}")
+    internal suspend fun handleGetScreens(): CommandResult = guarded {
+        CommandResult.Success(screensJson())
+    }
+
+    @HalCommand("setScreenEnabled", "Turn a connected screen's display on or off.", input = SetScreenEnabledInput::class)
+    @HalExample("Example", "{\"sn\":\"MS02P43R40005\",\"enabled\":true}")
+    internal suspend fun handleSetScreenEnabled(input: JsonObject): CommandResult = guarded {
+        val json = JSONObject(input.toString())
+        setOption(json, KEY_SCREEN_SWITCH, if (json.getBoolean("enabled")) 1 else 0)
+    }
+
+    @HalCommand("setTouchEnabled", "Turn a connected screen's touch panel on or off. Turning the display on does not turn touch back on.", input = SetTouchEnabledInput::class)
+    @HalExample("Example", "{\"sn\":\"MS02P43R40005\",\"enabled\":true}")
+    internal suspend fun handleSetTouchEnabled(input: JsonObject): CommandResult = guarded {
+        val json = JSONObject(input.toString())
+        setOption(json, KEY_TOUCH_SWITCH, if (json.getBoolean("enabled")) 1 else 0)
+    }
+
+    @HalCommand("setBrightness", "Set a connected screen's brightness, 1-100 (the screen turns 0 into 1).", input = SetBrightnessInput::class)
+    @HalExample("Example", "{\"sn\":\"MS02P43R40005\",\"brightness\":80}")
+    internal suspend fun handleSetBrightness(input: JsonObject): CommandResult = guarded {
+        val json = JSONObject(input.toString())
+        val brightness = json.getInt("brightness")
+        if (brightness !in 1..100) {
+            return@guarded CommandResult.badRequest("brightness must be 1-100")
+        }
+        setOption(json, KEY_BRIGHTNESS, brightness)
+    }
+
+    @HalCommand("setNickname", "Set a connected screen's name (shown on the screen when the Sunmi name display is on).", input = SetNicknameInput::class)
+    @HalExample("Example", "{\"sn\":\"MS02P43R40005\",\"nickname\":\"Customer display 1\"}")
+    internal suspend fun handleSetNickname(input: JsonObject): CommandResult = guarded {
+        val json = JSONObject(input.toString())
+        val nickname = json.getString("nickname")
+        if (nickname.isBlank()) {
+            return@guarded CommandResult.badRequest("nickname must not be empty")
+        }
+        setOption(json, KEY_NICKNAME, 0, nickname)
+    }
+
 
     override fun setEventCallback(callback: HalPluginEventCallback?) {
         this.callback = callback
@@ -206,6 +185,8 @@ class SunmiSubScreenPlugin(
         return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
     }
 
+    @HalEvent("screensChanged", "Fired with the full list when a screen is plugged in or unplugged or a screen setting changes (also when the Sunmi service changes it itself).", payload = ScreensChangedPayload::class)
+    @HalEventExample("Example", "{\"screens\":[{\"sn\":\"MS02P43R40005\",\"model\":\"NP511\",\"nickname\":\"Customer display 1\",\"display\":{\"widthPx\":1280,\"heightPx\":800,\"sizeInch\":10.1},\"hasNfc\":true,\"firmware\":{\"app\":\"1.4.13\",\"fw\":\"1.4.13\",\"hw\":\"1.0\",\"resource\":\"1.1.1\",\"uboot\":\"1.2.9\"},\"settings\":{\"screenEnabled\":true,\"touchEnabled\":true,\"brightness\":100}}]}")
     private fun screensJson(): String {
         val screens = JSONArray()
         connectedScreens().forEach { screens.put(screenJson(it)) }

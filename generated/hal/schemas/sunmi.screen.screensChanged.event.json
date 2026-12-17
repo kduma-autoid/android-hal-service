@@ -1,0 +1,223 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "screens": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "sn": {
+                        "type": "string",
+                        "description": "Sn."
+                    },
+                    "model": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Reader model identifier."
+                    },
+                    "nickname": {
+                        "anyOf": [
+                            {
+                                "type": "string"
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Nickname."
+                    },
+                    "display": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "widthPx": {
+                                "anyOf": [
+                                    {
+                                        "type": "integer"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "description": "Width px."
+                            },
+                            "heightPx": {
+                                "anyOf": [
+                                    {
+                                        "type": "integer"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "description": "Height px."
+                            },
+                            "sizeInch": {
+                                "anyOf": [
+                                    {
+                                        "type": "number"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "description": "Size inch."
+                            }
+                        },
+                        "required": [
+                            "widthPx",
+                            "heightPx",
+                            "sizeInch"
+                        ],
+                        "description": "Display."
+                    },
+                    "hasNfc": {
+                        "type": "boolean",
+                        "description": "Has nfc."
+                    },
+                    "firmware": {
+                        "anyOf": [
+                            {
+                                "type": "object",
+                                "additionalProperties": false,
+                                "properties": {
+                                    "app": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string"
+                                            },
+                                            {
+                                                "type": "null"
+                                            }
+                                        ],
+                                        "description": "App."
+                                    },
+                                    "fw": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string"
+                                            },
+                                            {
+                                                "type": "null"
+                                            }
+                                        ],
+                                        "description": "Fw."
+                                    },
+                                    "hw": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string"
+                                            },
+                                            {
+                                                "type": "null"
+                                            }
+                                        ],
+                                        "description": "Hw."
+                                    },
+                                    "resource": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string"
+                                            },
+                                            {
+                                                "type": "null"
+                                            }
+                                        ],
+                                        "description": "Resource."
+                                    },
+                                    "uboot": {
+                                        "anyOf": [
+                                            {
+                                                "type": "string"
+                                            },
+                                            {
+                                                "type": "null"
+                                            }
+                                        ],
+                                        "description": "Uboot."
+                                    }
+                                },
+                                "required": [
+                                    "app",
+                                    "fw",
+                                    "hw",
+                                    "resource",
+                                    "uboot"
+                                ]
+                            },
+                            {
+                                "type": "null"
+                            }
+                        ],
+                        "description": "Reader firmware revision."
+                    },
+                    "settings": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "screenEnabled": {
+                                "anyOf": [
+                                    {
+                                        "type": "boolean"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "description": "Screen enabled."
+                            },
+                            "touchEnabled": {
+                                "anyOf": [
+                                    {
+                                        "type": "boolean"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "description": "Touch enabled."
+                            },
+                            "brightness": {
+                                "anyOf": [
+                                    {
+                                        "type": "integer"
+                                    },
+                                    {
+                                        "type": "null"
+                                    }
+                                ],
+                                "description": "Brightness."
+                            }
+                        },
+                        "required": [
+                            "screenEnabled",
+                            "touchEnabled",
+                            "brightness"
+                        ],
+                        "description": "Settings."
+                    }
+                },
+                "required": [
+                    "sn",
+                    "nickname",
+                    "display",
+                    "hasNfc",
+                    "settings"
+                ]
+            },
+            "description": "Screens."
+        }
+    },
+    "required": [
+        "screens"
+    ]
+}

@@ -1,0 +1,19 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "sn": {
+            "type": "string",
+            "description": "Sn."
+        },
+        "enabled": {
+            "type": "boolean",
+            "description": "Enable background listening."
+        }
+    },
+    "required": [
+        "sn",
+        "enabled"
+    ]
+}

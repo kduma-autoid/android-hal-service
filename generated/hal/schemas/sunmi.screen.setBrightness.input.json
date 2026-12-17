@@ -1,0 +1,21 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "sn": {
+            "type": "string",
+            "description": "Sn."
+        },
+        "brightness": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 100.0,
+            "description": "Brightness."
+        }
+    },
+    "required": [
+        "sn",
+        "brightness"
+    ]
+}

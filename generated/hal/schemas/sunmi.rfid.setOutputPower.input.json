@@ -1,0 +1,29 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "btPower1": {
+            "type": "integer",
+            "description": "Bt power1."
+        },
+        "btPower2": {
+            "type": "integer",
+            "description": "Bt power2."
+        },
+        "btPower3": {
+            "type": "integer",
+            "description": "Bt power3."
+        },
+        "btPower4": {
+            "type": "integer",
+            "description": "Bt power4."
+        }
+    },
+    "required": [
+        "btPower1",
+        "btPower2",
+        "btPower3",
+        "btPower4"
+    ]
+}

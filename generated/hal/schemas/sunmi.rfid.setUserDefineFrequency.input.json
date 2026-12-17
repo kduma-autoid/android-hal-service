@@ -1,0 +1,24 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "btQuantity": {
+            "type": "integer",
+            "description": "Bt quantity."
+        },
+        "btFreqInterval": {
+            "type": "integer",
+            "description": "Bt freq interval."
+        },
+        "nStartFreq": {
+            "type": "integer",
+            "description": "N start freq."
+        }
+    },
+    "required": [
+        "btQuantity",
+        "btFreqInterval",
+        "nStartFreq"
+    ]
+}

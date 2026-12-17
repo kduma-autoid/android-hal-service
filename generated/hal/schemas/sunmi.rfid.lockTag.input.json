@@ -1,0 +1,24 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "btAryPassWord": {
+            "type": "string",
+            "description": "Bt ary pass word."
+        },
+        "btMemBank": {
+            "type": "integer",
+            "description": "Bt mem bank."
+        },
+        "btLockType": {
+            "type": "integer",
+            "description": "Bt lock type."
+        }
+    },
+    "required": [
+        "btAryPassWord",
+        "btMemBank",
+        "btLockType"
+    ]
+}

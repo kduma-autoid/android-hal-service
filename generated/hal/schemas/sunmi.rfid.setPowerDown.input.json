@@ -1,0 +1,19 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "nIdleTime": {
+            "type": "integer",
+            "description": "N idle time."
+        },
+        "btUnit": {
+            "type": "integer",
+            "description": "Bt unit."
+        }
+    },
+    "required": [
+        "nIdleTime",
+        "btUnit"
+    ]
+}
