@@ -11,7 +11,7 @@ try {
   page.on('pageerror', e => errors.push(e.message))
   await page.goto(new URL('client/test.html', root).href)
   await page.evaluate(() => renderPlugins({plugins:[{name:'Fixture',groups:[{
-    methods:[{name:'light.flash',description:'Flash',exampleParameters:'{"color":"blue","onMs":1,"offMs":2}'}]
+    methods:[{name:'light.flash',description:'Flash',examples:[{title:'Flash',input:{color:'blue',onMs:1,offMs:2}}]}]
   }]}]}))
   const editor = page.locator('.method-card textarea').first()
   await page.getByLabel('input.onMs').fill('20')

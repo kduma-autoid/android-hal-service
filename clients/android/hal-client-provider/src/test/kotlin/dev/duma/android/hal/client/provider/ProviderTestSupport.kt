@@ -40,8 +40,8 @@ class TPlugin(
     override fun getCapabilities() = emptyList<String>()
     override fun getDescriptor() = PluginDescriptor.withFlatLists(
         pluginId = pluginId, name = pluginId, version = version, capabilities = emptyList(),
-        methods = listOf(MethodDescriptor("$pluginId.go", "d", pluginId, exampleParameters = "{}", exampleOutput = "{}")),
-        events = listOf(EventDescriptor("$pluginId.ping", "d", pluginId, exampleEvent = "{}")),
+        methods = listOf(MethodDescriptor("$pluginId.go", "d", pluginId, examples = emptyList())),
+        events = listOf(EventDescriptor("$pluginId.ping", "d", pluginId, payload = dev.duma.android.hal.descriptor.Shape(), examples = emptyList())),
     )
     override fun initialize(pluginContext: PluginContext) {
         initCount++; contexts += pluginContext

@@ -1,9 +1,13 @@
 export interface DescribeOptions {
+  /** Full contracts by default. Summary omits examples, errors and field definitions. */
+  mode?: 'summary' | 'full';
   withSuper?: boolean;
   withExperimental?: boolean;
 }
 
 export interface DescribeResponse {
+  schemaVersion?: 1;
+  detail?: 'summary' | 'full';
   plugins: PluginDescriptor[];
   /** Registered interfaces (server-side interface layer). */
   interfaces?: InterfaceDescriptor[];
@@ -89,6 +93,7 @@ export interface InterfaceDescriptor {
 }
 
 export interface PluginDescriptor {
+  models?: Record<string, OperationShape>;
   pluginId: string;
   name: string;
   /** Short summary (1–2 sentences) of what the plugin does and which hardware it needs. Absent when the plugin sets none, or on older servers. */
@@ -120,6 +125,35 @@ export interface DescriptorGroup {
   events: EventDescriptor[];
 }
 
+export interface OperationShape {
+  /** Omitted for objects. */
+  type?: 'OBJECT' | 'STRING' | 'INTEGER' | 'NUMBER' | 'BOOLEAN' | 'MAP' | 'ARRAY' | 'ANY';
+  model?: string;
+  fields?: Array<{
+    name: string;
+    description: string;
+    shape: OperationShape;
+    required?: boolean;
+    defaultValue?: unknown;
+    feature?: string;
+    featureAbove?: number;
+  }>;
+  items?: OperationShape;
+  oneOf?: OperationShape[];
+  nullable?: boolean;
+  open?: boolean;
+  allowedValues?: unknown[];
+  minimum?: number;
+  maximum?: number;
+  minLength?: number;
+  maxLength?: number;
+  minItems?: number;
+  maxItems?: number;
+  pattern?: string;
+  format?: string;
+  unit?: string;
+}
+
 export interface MethodDescriptor {
   name: string;
   description: string;
@@ -127,8 +161,10 @@ export interface MethodDescriptor {
   superRequired?: boolean;
   experimental?: boolean;
   experimentalActive?: boolean;
-  exampleParameters: string;
-  exampleOutput: string;
+  inputs?: OperationShape;
+  outputs?: OperationShape;
+  errors?: Array<{ code: string; type: string; description: string }>;
+  examples?: Array<{ title: string; input: Record<string, unknown>; output?: unknown }>;
 }
 
 export interface EventDescriptor {
@@ -137,7 +173,8 @@ export interface EventDescriptor {
   requiredPermission: string;
   experimental?: boolean;
   experimentalActive?: boolean;
-  exampleEvent: string;
+  payload?: OperationShape;
+  examples?: Array<{ title: string; payload: unknown }>;
 }
 
 export function allMethods(plugin: PluginDescriptor): MethodDescriptor[] {

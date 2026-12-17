@@ -3,6 +3,8 @@
   "describe": {
     "result": {
       "mode": "offline",
+      "schemaVersion": 1,
+      "detail": "full",
       "plugins": [
         {
           "pluginId": "scale",
@@ -43,6 +45,8 @@
   "describeWithInterface": {
     "result": {
       "mode": "offline",
+      "schemaVersion": 1,
+      "detail": "full",
       "plugins": [
         {
           "pluginId": "scale",

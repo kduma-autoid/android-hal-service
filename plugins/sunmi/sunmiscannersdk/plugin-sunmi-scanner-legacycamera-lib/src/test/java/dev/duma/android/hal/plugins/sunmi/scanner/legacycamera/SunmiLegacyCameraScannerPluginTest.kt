@@ -28,8 +28,8 @@ class SunmiLegacyCameraScannerPluginTest {
             setOf("trigger", "stop", "getStatus", "getSymbologies", "setSymbologies", "isIllumination", "setIllumination", "isBeep", "setBeep"),
             methods.keys,
         )
-        fun output(name: String) = Json.parseToJsonElement(methods.getValue(name).exampleOutput).jsonObject
-        fun params(name: String) = Json.parseToJsonElement(methods.getValue(name).exampleParameters).jsonObject
+        fun output(name: String) = Json.parseToJsonElement(methods.getValue(name).examples.first().output.toString()).jsonObject
+        fun params(name: String) = Json.parseToJsonElement(methods.getValue(name).examples.first().input.toString()).jsonObject
         assertEquals(output("getSymbologies"), params("setSymbologies"))
         assertEquals(SunmiLegacyCameraScannerPlugin.SYMBOLOGY_EXTRAS.keys, output("getSymbologies").keys)
         assertEquals(SunmiLegacyCameraScannerPlugin.SYMBOLOGY_EXTRAS.size,
@@ -38,7 +38,7 @@ class SunmiLegacyCameraScannerPluginTest {
         val events = plugin.getDescriptor().allEvents.associateBy { it.name.removePrefix("${plugin.pluginId}.") }
         assertEquals(setOf("barcode", "stateChanged", "error"), events.keys)
         assertEquals(setOf("data", "format", "rawData", "symbology"),
-            Json.parseToJsonElement(events.getValue("barcode").exampleEvent).jsonObject.keys)
+            Json.parseToJsonElement(events.getValue("barcode").examples.first().payload.toString()).jsonObject.keys)
     }
 
     @Test fun `Sunmi's symbol names map to HAL's formats`() {

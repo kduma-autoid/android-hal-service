@@ -76,7 +76,7 @@ class PluginRegistryInitFailoverTest {
         override fun getCapabilities() = listOf(pluginId)
         override fun getDescriptor() = PluginDescriptor.withFlatLists(
             pluginId = pluginId, name = pluginId, version = version, capabilities = getCapabilities(),
-            methods = listOf(MethodDescriptor("vendor.thing.ping", "ping", pluginId, exampleParameters = "{}", exampleOutput = "{}"))
+            methods = listOf(MethodDescriptor("vendor.thing.ping", "ping", pluginId, examples = emptyList()))
         )
         override fun initialize(pluginContext: PluginContext) { initCount.incrementAndGet(); onInit(pluginContext) }
         override suspend fun execute(method: String, params: String) = CommandResult.Success("""{"v":$version}""")

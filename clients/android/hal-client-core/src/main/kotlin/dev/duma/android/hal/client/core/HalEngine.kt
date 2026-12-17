@@ -220,8 +220,9 @@ class HalEngine(
 
     suspend fun getStatus(): HalResult = guarded { executeRemote("system.status", null) }
 
-    suspend fun getDescribe(withSuper: Boolean = false, withExperimental: Boolean = false): HalResult = guarded {
+    suspend fun getDescribe(withSuper: Boolean = false, withExperimental: Boolean = false, summary: Boolean = false): HalResult = guarded {
         val params = buildJsonObject {
+            if (summary) put("mode", "summary")
             put("withSuper", withSuper)
             put("withExperimental", withExperimental)
         }.toString()

@@ -93,7 +93,15 @@ class ServiceCommandHandler(
             "system.describe" -> {
                 val tokenEntity = requireToken(token, callerContext)
                     ?: return CommandResult.unauthorized("Invalid token")
-                CommandResult.Success(handleDescribe(tokenEntity, params))
+                val request = try {
+                    Json.parseToJsonElement(params.ifBlank { "{}" }) as? JsonObject
+                } catch (_: IllegalArgumentException) { null }
+                    ?: return CommandResult.badRequest("Expected a JSON object")
+                val detail = request["mode"] ?: JsonPrimitive("full")
+                if (detail != JsonPrimitive("summary") && detail != JsonPrimitive("full")) {
+                    return CommandResult.badRequest("mode must be summary or full")
+                }
+                CommandResult.Success(handleDescribe(tokenEntity, request, detail == JsonPrimitive("full")))
             }
             "system.interface.setOrder" -> {
                 val tokenEntity = requireToken(token, callerContext)
@@ -337,10 +345,9 @@ class ServiceCommandHandler(
         }.toString()
     }
 
-    private fun handleDescribe(tokenEntity: TokenEntity, params: String): String {
-        val json = try { Json.parseToJsonElement(params) as? JsonObject } catch (_: Exception) { null }
-        val withSuper = json?.get("withSuper")?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false
-        val withExperimental = json?.get("withExperimental")?.jsonPrimitive?.content?.toBooleanStrictOrNull() ?: false
+    private fun handleDescribe(tokenEntity: TokenEntity, json: JsonObject, full: Boolean): String {
+        val withSuper = (json["withSuper"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: false
+        val withExperimental = (json["withExperimental"] as? JsonPrimitive)?.content?.toBooleanStrictOrNull() ?: false
 
         val permissions = tokenEntity.permissionList
         val allDescriptors = pluginRegistry.getSupportedDescriptors()
@@ -399,6 +406,8 @@ class ServiceCommandHandler(
         }
 
         return buildJsonObject {
+            put("schemaVersion", 1)
+            put("detail", if (full) "full" else "summary")
             putJsonArray("plugins") {
                 afterExperimentalFilter.forEach { desc ->
                     val isExpEnabledViaPrefs = experimentalConfig.isPluginEnabled(desc.pluginId)
@@ -406,6 +415,7 @@ class ServiceCommandHandler(
                         isExpEnabledViaPrefs || hasExperimentalPermission(permissions, permission, name)
                     add(buildJsonObject {
                         put("pluginId", desc.pluginId)
+                        if (full && desc.models.isNotEmpty()) put("models", Json.encodeToJsonElement(desc.models))
                         put("name", desc.name)
                         desc.description?.let { put("description", it) }
                         put("version", desc.version)
@@ -441,8 +451,12 @@ class ServiceCommandHandler(
                                                     put("experimental", true)
                                                     put("experimentalActive", active(m.requiredPermission, m.name))
                                                 }
-                                                put("exampleParameters", m.exampleParameters)
-                                                put("exampleOutput", m.exampleOutput)
+                                                if (full) {
+                                                    put("inputs", Json.encodeToJsonElement(m.inputs))
+                                                    m.outputs?.let { put("outputs", Json.encodeToJsonElement(it)) }
+                                                    put("examples", Json.encodeToJsonElement(m.examples))
+                                                    put("errors", Json.encodeToJsonElement(m.errors))
+                                                }
                                             })
                                         }
                                     }
@@ -456,7 +470,10 @@ class ServiceCommandHandler(
                                                     put("experimental", true)
                                                     put("experimentalActive", active(e.requiredPermission, e.name))
                                                 }
-                                                put("exampleEvent", e.exampleEvent)
+                                                if (full) {
+                                                    put("payload", Json.encodeToJsonElement(e.payload))
+                                                    put("examples", Json.encodeToJsonElement(e.examples))
+                                                }
                                             })
                                         }
                                     }
@@ -501,8 +518,12 @@ class ServiceCommandHandler(
                                         put("experimental", true)
                                         put("experimentalActive", active(m.requiredPermission, m.name))
                                     }
-                                    put("exampleParameters", m.exampleParameters)
-                                    put("exampleOutput", m.exampleOutput)
+                                    if (full) {
+                                        put("inputs", Json.encodeToJsonElement(m.inputs))
+                                        m.outputs?.let { put("outputs", Json.encodeToJsonElement(it)) }
+                                        put("examples", Json.encodeToJsonElement(m.examples))
+                                        put("errors", Json.encodeToJsonElement(m.errors))
+                                    }
                                 })
                             }
                         }
@@ -516,7 +537,10 @@ class ServiceCommandHandler(
                                         put("experimental", true)
                                         put("experimentalActive", active(e.requiredPermission, e.name))
                                     }
-                                    put("exampleEvent", e.exampleEvent)
+                                    if (full) {
+                                        put("payload", Json.encodeToJsonElement(e.payload))
+                                        put("examples", Json.encodeToJsonElement(e.examples))
+                                    }
                                 })
                             }
                         }

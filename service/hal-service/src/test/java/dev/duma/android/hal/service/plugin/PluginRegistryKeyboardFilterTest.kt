@@ -41,7 +41,7 @@ class PluginRegistryKeyboardFilterTest {
         override fun getDescriptor() = if (dead) throw IllegalStateException("binder died") else PluginDescriptor.withFlatLists(
             pluginId = pluginId, name = pluginId, version = version, capabilities = getCapabilities(),
             methods = listOf(
-                MethodDescriptor("$pluginId.get", "get", pluginId, exampleParameters = "{}", exampleOutput = "{}"),
+                MethodDescriptor("$pluginId.get", "get", pluginId, examples = emptyList()),
             ),
         )
         override fun initialize(pluginContext: PluginContext) {}

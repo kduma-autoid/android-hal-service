@@ -47,8 +47,8 @@ class ServiceCommandHandlerGateTest {
         val contract = InterfaceContract(
             interfaceId = "combo",
             methods = listOf(
-                MethodDescriptor("combo.read", "read", "read", exampleParameters = "{}", exampleOutput = "{}", experimental = true),
-                MethodDescriptor("combo.write", "write", "write", exampleParameters = "{}", exampleOutput = "{}", experimental = true)
+                MethodDescriptor("combo.read", "read", "read", examples = emptyList(), experimental = true),
+                MethodDescriptor("combo.write", "write", "write", examples = emptyList(), experimental = true)
             )
         )
         val handler = handlerFor("read,write,read.experimental") {
@@ -62,6 +62,18 @@ class ServiceCommandHandlerGateTest {
             .single { it.jsonObject["interfaceId"]!!.jsonPrimitive.content == "combo" }
         val names = iface.jsonObject["methods"]!!.jsonArray.map { it.jsonObject["name"]!!.jsonPrimitive.content }
         assertEquals(listOf("combo.read"), names)
+        val full = Json.parseToJsonElement(body).jsonObject
+        assertEquals("1", full.getValue("schemaVersion").jsonPrimitive.content)
+        assertEquals("full", full.getValue("detail").jsonPrimitive.content)
+        assertTrue("examples" in iface.jsonObject.getValue("methods").jsonArray.single().jsonObject)
+        val result = handler.execute("t", "system.describe", """{"mode":"summary"}""", caller) as CommandResult.Success
+        val summary = Json.parseToJsonElement(result.body!!).jsonObject
+        assertEquals("summary", summary.getValue("detail").jsonPrimitive.content)
+        val brief = summary.getValue("interfaces").jsonArray.single().jsonObject.getValue("methods").jsonArray.single().jsonObject
+        assertEquals("combo.read", brief.getValue("name").jsonPrimitive.content)
+        assertTrue(brief.keys.none { it in listOf("examples", "inputs", "outputs", "errors") })
+        val invalid = handler.execute("t", "system.describe", """{"mode":"bad"}""", caller)
+        assertTrue(invalid is CommandResult.Failure)
     }
 
     @Test
@@ -72,10 +84,10 @@ class ServiceCommandHandlerGateTest {
                 override fun getDescriptor() = PluginDescriptor.withFlatLists(
                     pluginId, "Dual", version, experimental = wholePlugin, capabilities = getCapabilities(),
                     methods = getCapabilities().map {
-                        MethodDescriptor("$it.run", it, it, experimental = !wholePlugin, exampleParameters = "{}", exampleOutput = "{}")
+                        MethodDescriptor("$it.run", it, it, experimental = !wholePlugin, examples = emptyList())
                     },
                     events = getCapabilities().map {
-                        EventDescriptor("$it.done", it, it, experimental = !wholePlugin, exampleEvent = "{}")
+                        EventDescriptor("$it.done", it, it, experimental = !wholePlugin, payload = dev.duma.android.hal.descriptor.Shape(), examples = emptyList())
                     }
                 )
             }
@@ -100,7 +112,7 @@ class ServiceCommandHandlerGateTest {
         val contract = InterfaceContract(
             interfaceId = "duplex", experimental = true,
             methods = listOf("read", "write").map {
-                MethodDescriptor("duplex.$it", it, "duplex", exampleParameters = "{}", exampleOutput = "{}")
+                MethodDescriptor("duplex.$it", it, "duplex", examples = emptyList())
             }
         )
         val handler = handlerFor("duplex,duplex.read.experimental") {
@@ -122,7 +134,7 @@ class ServiceCommandHandlerGateTest {
     private val lightContract = InterfaceContract(
         interfaceId = "light",
         methods = listOf(
-            MethodDescriptor("light.on", "on", "light", exampleParameters = "{}", exampleOutput = "{}")
+            MethodDescriptor("light.on", "on", "light", examples = emptyList())
         )
     )
 
@@ -173,8 +185,7 @@ class ServiceCommandHandlerGateTest {
             requiredPermission = pluginId,
             superRequired = true,
             experimental = true,
-            exampleParameters = "{}",
-            exampleOutput = "{}"
+            examples = emptyList()
         )
 
         override fun isSupported() = true
@@ -295,7 +306,7 @@ class ServiceCommandHandlerGateTest {
         override fun getCapabilities() = listOf(pluginId)
         override fun getDescriptor() = PluginDescriptor.withFlatLists(
             pluginId = pluginId, name = pluginId, version = version, capabilities = listOf(pluginId),
-            methods = listOf(MethodDescriptor("probe.dev.go", "go", pluginId, exampleParameters = "{}", exampleOutput = "{}"))
+            methods = listOf(MethodDescriptor("probe.dev.go", "go", pluginId, examples = emptyList()))
         )
         override fun initialize(pluginContext: PluginContext) {}
         override suspend fun execute(method: String, params: String): CommandResult {
@@ -375,7 +386,7 @@ class ServiceCommandHandlerGateTest {
         // still claims `light`, and describe used to repeat that claim.
         val rival = lightContract.copy(
             version = 99,
-            methods = listOf(MethodDescriptor("light.on", "on", "rival", exampleParameters = "{}", exampleOutput = "{}"))
+            methods = listOf(MethodDescriptor("light.on", "on", "rival", examples = emptyList()))
         )
         for (permissions in listOf("light", "*")) {
             val handler = handlerFor(permissions) {
@@ -433,7 +444,7 @@ class ServiceCommandHandlerGateTest {
         // binding told it `printer` is wired there too.
         val printerContract = InterfaceContract(
             interfaceId = "printer",
-            methods = listOf(MethodDescriptor("printer.cut", "cut", "printer", exampleParameters = "{}", exampleOutput = "{}"))
+            methods = listOf(MethodDescriptor("printer.cut", "cut", "printer", examples = emptyList()))
         )
         val handler = handlerFor("light") {
             it.registerBuiltIn(FakeDefiner(printerContract))
@@ -457,7 +468,7 @@ class ServiceCommandHandlerGateTest {
     fun `describe passes plugin and interface descriptions through only when set`() = runTest {
         val printerContract = InterfaceContract(
             interfaceId = "printer",
-            methods = listOf(MethodDescriptor("printer.cut", "cut", "printer", exampleParameters = "{}", exampleOutput = "{}")),
+            methods = listOf(MethodDescriptor("printer.cut", "cut", "printer", examples = emptyList())),
             description = "Printing on any printer."
         )
         val handler = handlerFor("*") {

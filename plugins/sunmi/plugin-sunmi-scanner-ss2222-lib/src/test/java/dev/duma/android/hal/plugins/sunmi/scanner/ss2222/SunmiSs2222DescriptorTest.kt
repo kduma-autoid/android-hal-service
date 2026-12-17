@@ -33,8 +33,8 @@ class SunmiSs2222DescriptorTest {
     @Test fun `the examples have every key the methods take and return`() = runTest {
         val plugin = SunmiSs2222ScannerPlugin()
         val methods = plugin.getDescriptor().allMethods.associateBy { it.name.removePrefix("${plugin.pluginId}.") }
-        fun output(name: String) = Json.parseToJsonElement(methods.getValue(name).exampleOutput).jsonObject
-        fun params(name: String) = Json.parseToJsonElement(methods.getValue(name).exampleParameters).jsonObject
+        fun output(name: String) = Json.parseToJsonElement(methods.getValue(name).examples.first().output.toString()).jsonObject
+        fun params(name: String) = Json.parseToJsonElement(methods.getValue(name).examples.first().input.toString()).jsonObject
 
         val status = plugin.execute("${plugin.pluginId}.getStatus", "{}") as CommandResult.Success
         assertEquals(Json.parseToJsonElement(status.body!!).jsonObject.keys, output("getStatus").keys)

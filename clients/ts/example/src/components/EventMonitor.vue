@@ -25,7 +25,7 @@ function prettyJson(raw: string | unknown): string {
   }
 }
 
-const exampleEvent = computed(() => prettyJson(props.event.exampleEvent));
+const sampleEvent = computed(() => prettyJson(props.event.examples?.[0]?.payload));
 
 function formatTime(ts: number): string {
   return new Date(ts).toLocaleTimeString();
@@ -34,9 +34,9 @@ function formatTime(ts: number): string {
 
 <template>
   <div class="event-monitor" @click.stop>
-    <div v-if="exampleEvent" class="monitor-section">
+    <div v-if="sampleEvent" class="monitor-section">
       <label class="monitor-label">Example Event</label>
-      <pre class="monitor-pre pre-example">{{ exampleEvent }}</pre>
+      <pre class="monitor-pre pre-example">{{ sampleEvent }}</pre>
     </div>
 
     <div class="monitor-section">

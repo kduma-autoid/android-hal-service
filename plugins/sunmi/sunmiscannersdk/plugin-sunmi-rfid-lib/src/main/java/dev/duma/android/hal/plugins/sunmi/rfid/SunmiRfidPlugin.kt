@@ -125,7 +125,7 @@ class SunmiRfidPlugin(
 
     override fun getCapabilities() = listOf("sunmi.rfid")
 
-    override fun getDescriptor() = SunmiRfidPluginHal.contract.toPluginDescriptor(getCapabilities())
+    override fun getDescriptor() = SunmiRfidPluginHal.contract.toPluginDescriptor(getCapabilities(), RfidResponse.models)
 
     private val registry by lazy {
         val routes = SunmiRfidPluginHal.routes

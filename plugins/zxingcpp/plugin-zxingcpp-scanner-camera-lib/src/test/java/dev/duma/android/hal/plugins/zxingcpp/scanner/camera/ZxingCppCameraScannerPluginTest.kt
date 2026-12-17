@@ -33,12 +33,12 @@ class ZxingCppCameraScannerPluginTest {
                 "isIllumination", "setIllumination", "isPreview", "setPreview", "getDuplicateFilter", "setDuplicateFilter", "isBeep", "setBeep", "beep"),
             methods.keys,
         )
-        val symbologies = Json.parseToJsonElement(methods.getValue("getSymbologies").exampleOutput).jsonObject
+        val symbologies = Json.parseToJsonElement(methods.getValue("getSymbologies").examples.first().output.toString()).jsonObject
         assertEquals(ZxingCppSettings.symbologies.keys, symbologies.keys)
-        assertEquals(symbologies, Json.parseToJsonElement(methods.getValue("setSymbologies").exampleParameters).jsonObject)
+        assertEquals(symbologies, Json.parseToJsonElement(methods.getValue("setSymbologies").examples.first().input.toString()).jsonObject)
         assertEquals(ZxingCppSettings.symbologies.size, ZxingCppSettings.parseSymbologies(symbologies).size)
         assertEquals(setOf("decoderVersion", "cameraId", "facing", "width", "height", "flash"),
-            Json.parseToJsonElement(methods.getValue("getDeviceInfo").exampleOutput).jsonObject.keys)
+            Json.parseToJsonElement(methods.getValue("getDeviceInfo").examples.first().output.toString()).jsonObject.keys)
         assertEquals(setOf("barcode", "stateChanged", "error"), plugin.getDescriptor().allEvents.map { it.name.removePrefix("${plugin.pluginId}.") }.toSet())
     }
 

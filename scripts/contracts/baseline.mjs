@@ -47,9 +47,7 @@ if (file) {
   for (const op of actual) {
     const ref = expected.operations.find(o => o.name === op.name)
     deepStrictEqual(op.requiredPermission, ref.permission)
-    for (const key of ref.event ? ['exampleEvent'] : ['exampleParameters', 'exampleOutput']) {
-      deepStrictEqual(JSON.parse(op[key]), ref[key], op.name + '.' + key)
-    }
+    deepStrictEqual(op.examples, ref.examples, op.name + '.examples')
   }
   console.log({ plugin: descriptor.pluginId, descriptorBytes: bytes.length })
 }

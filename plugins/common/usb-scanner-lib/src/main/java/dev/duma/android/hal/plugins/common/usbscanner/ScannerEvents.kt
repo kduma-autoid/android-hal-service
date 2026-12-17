@@ -2,7 +2,6 @@ package dev.duma.android.hal.plugins.common.usbscanner
 
 import android.util.Base64
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.MethodDescriptor
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -31,15 +30,4 @@ object ScannerEvents {
         }
         return CommandResult.Failure(code, message ?: "Scanner error", type)
     }
-
-    /** `pluginId.name`; a [diagnostic] method is experimental and needs super access. */
-    fun method(
-        pluginId: String,
-        name: String,
-        description: String,
-        params: String = "{}",
-        output: String = "{}",
-        diagnostic: Boolean = false,
-    ) = MethodDescriptor("$pluginId.$name", description, pluginId, superRequired = diagnostic, experimental = diagnostic,
-        exampleParameters = params, exampleOutput = output)
 }

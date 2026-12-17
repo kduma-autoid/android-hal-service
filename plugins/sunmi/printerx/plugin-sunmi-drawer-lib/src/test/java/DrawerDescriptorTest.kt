@@ -14,7 +14,7 @@ class DrawerDescriptorTest {
         val old = SunmiPrinterXDrawerPlugin().getDescriptor()
         assertEquals(listOf("sunmi.printerx.drawer.open", "sunmi.printerx.drawer.isOpen"), old.allMethods.map { it.name })
         assertEquals(listOf("direct", null), CashDrawerApiHandlerHal.routes.map { it.group })
-        assertEquals("""{"printerId":""}""", old.allMethods.last().exampleParameters)
+        assertEquals("""{"printerId":""}""", old.allMethods.last().examples.first().input.toString())
         val file = File(checkNotNull(System.getProperty("hal.export.file")))
         file.parentFile?.mkdirs()
         file.writeText(contractJson.encodeToString(catalog))

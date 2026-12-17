@@ -5,7 +5,7 @@ import kotlinx.serialization.Serializable
 /**
  * Plugin declaration — describes its methods and events organized into groups.
  * Used by Dashboard (API listing), system.describe (client queries available API),
- * broadcast configuration, and AIDL serialization (getDescriptorJson).
+ * broadcast configuration, and AIDL serialization (getDescriptorPayload).
  */
 @Serializable
 data class PluginDescriptor(
@@ -23,7 +23,8 @@ data class PluginDescriptor(
      * Short, human-readable summary shown next to [name]: what the plugin does and which hardware it
      * needs, in one or two sentences. Optional; omitted from JSON when null.
      */
-    val description: String? = null
+    val description: String? = null,
+    val models: Map<String, dev.duma.android.hal.descriptor.Shape> = emptyMap()
 ) {
     companion object {
         fun withFlatLists(
@@ -84,7 +85,7 @@ val PluginDescriptor.isInterfaceDefinerOnly: Boolean
  */
 fun PluginDescriptor.stripExperimental(): PluginDescriptor =
     if (experimental) {
-        copy(experimental = false, groups = emptyList(), definesInterfaces = emptyList(), interfaces = emptyList())
+        copy(experimental = false, groups = emptyList(), models = emptyMap(), definesInterfaces = emptyList(), interfaces = emptyList())
     } else {
         copy(
             groups = groups.map { group ->

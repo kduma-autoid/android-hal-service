@@ -12,17 +12,12 @@ const props = defineProps<{
 }>();
 const { client } = useHalClient();
 
-function prettyJson(raw: string): string {
-  if (!raw) return '';
-  try {
-    return JSON.stringify(JSON.parse(raw), null, 2);
-  } catch {
-    return raw;
-  }
+function prettyJson(value: unknown): string {
+  return JSON.stringify(value, null, 2) ?? '';
 }
 
-const params = ref(prettyJson(props.method.exampleParameters));
-const exampleOutput = ref(prettyJson(props.method.exampleOutput));
+const params = ref(prettyJson(props.method.examples?.[0]?.input));
+const sampleOutput = ref(prettyJson(props.method.examples?.[0]?.output));
 const host = ref<HTMLElement>();
 const editor = ref<HTMLTextAreaElement>();
 const valid = ref(true);
@@ -31,7 +26,7 @@ function attach() {
   form?.destroy();
   form = window.HalForms?.attach(host.value!, editor.value!, props.method.name, {
     features: props.providerFeatures,
-    onOutput: value => { exampleOutput.value = value ?? ''; },
+    onOutput: value => { sampleOutput.value = value ?? ''; },
     onValidity: value => { valid.value = value; },
   });
 }
@@ -65,7 +60,7 @@ async function execute() {
 
 function reset() {
   if (form) form.reset();
-  else params.value = prettyJson(props.method.exampleParameters);
+  else params.value = prettyJson(props.method.examples?.[0]?.input);
   response.value = null;
   responseError.value = false;
 }
@@ -93,9 +88,9 @@ function reset() {
       <label class="executor-label">Response</label>
       <pre class="executor-response" :class="{ 'response-error': responseError, 'response-success': !responseError }">{{ response }}</pre>
     </div>
-    <div v-else-if="exampleOutput" class="executor-section">
+    <div v-else-if="sampleOutput" class="executor-section">
       <label class="executor-label">Example Output</label>
-      <pre class="executor-response response-example">{{ exampleOutput }}</pre>
+      <pre class="executor-response response-example">{{ sampleOutput }}</pre>
     </div>
   </div>
 </template>

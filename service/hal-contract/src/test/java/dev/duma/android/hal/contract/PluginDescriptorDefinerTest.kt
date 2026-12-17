@@ -24,7 +24,7 @@ class PluginDescriptorDefinerTest {
         assertFalse(plugin().isInterfaceDefinerOnly)
         assertFalse(plugin(provides = listOf(InterfaceBinding("scale"))).isInterfaceDefinerOnly)
         assertFalse(plugin(defines = listOf(contract), provides = listOf(InterfaceBinding("scale"))).isInterfaceDefinerOnly)
-        val own = DescriptorGroup(methods = listOf(MethodDescriptor("x.y", "", "x", exampleParameters = "{}", exampleOutput = "{}")))
+        val own = DescriptorGroup(methods = listOf(MethodDescriptor("x.y", "", "x", examples = emptyList())))
         assertFalse(plugin(groups = listOf(own), defines = listOf(contract)).isInterfaceDefinerOnly)
     }
 }
