@@ -1,0 +1,76 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "state": {
+            "type": "string",
+            "description": "Scanner state."
+        },
+        "available": {
+            "type": "boolean",
+            "description": "Whether the scanner can accept commands."
+        },
+        "keyboardFilterEnabled": {
+            "type": "boolean",
+            "description": "Keyboard filter enabled."
+        },
+        "continuous": {
+            "type": "boolean",
+            "description": "Continuous."
+        },
+        "deviceBeep": {
+            "type": "boolean",
+            "description": "Device beep."
+        },
+        "device": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "model": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Model."
+                },
+                "serialNumber": {
+                    "type": "string",
+                    "description": "Serial number."
+                },
+                "hardwareVersion": {
+                    "type": "string",
+                    "description": "Hardware version."
+                },
+                "firmwareVersion": {
+                    "type": "string",
+                    "description": "Firmware version."
+                },
+                "decoderVersion": {
+                    "type": "string",
+                    "description": "Decoder version."
+                }
+            },
+            "required": [
+                "model",
+                "serialNumber",
+                "hardwareVersion",
+                "firmwareVersion",
+                "decoderVersion"
+            ],
+            "description": "Device."
+        }
+    },
+    "required": [
+        "state",
+        "available",
+        "keyboardFilterEnabled",
+        "continuous",
+        "deviceBeep",
+        "device"
+    ]
+}

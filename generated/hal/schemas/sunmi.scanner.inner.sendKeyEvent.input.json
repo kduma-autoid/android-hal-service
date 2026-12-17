@@ -1,0 +1,16 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "action": {
+            "type": "integer",
+            "description": "Action."
+        },
+        "keyCode": {
+            "type": "integer",
+            "description": "Key code."
+        }
+    },
+    "required": []
+}

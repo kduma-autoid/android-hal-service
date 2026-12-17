@@ -1,0 +1,24 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "Name."
+        },
+        "minLen": {
+            "type": "integer",
+            "description": "Min len."
+        },
+        "maxLen": {
+            "type": "integer",
+            "description": "Max len."
+        }
+    },
+    "required": [
+        "name",
+        "minLen",
+        "maxLen"
+    ]
+}

@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -32,10 +33,23 @@ android {
 }
 
 dependencies {
+    ksp(project(":shared:hal-descriptor-ksp"))
+    implementation(project(":shared:hal-descriptors"))
+    testImplementation(libs.kotlin.test)
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
+    implementation(project(":shared:hal-interfaces"))
     implementation(project(":service:hal-contract"))
     implementation(project(":plugins:common:scan-feedback-lib"))
     implementation(project(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-sunmiscannersdk-sdk"))
     implementation(project(":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-common-lib"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)
+}
+
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
+    val descriptor = layout.buildDirectory.file("exports/$name/contract.json")
+    outputs.file(descriptor)
+    systemProperty("hal.export.file", descriptor.get().asFile.absolutePath)
 }

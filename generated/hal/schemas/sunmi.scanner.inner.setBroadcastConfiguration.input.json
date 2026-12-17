@@ -1,0 +1,28 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "action": {
+            "type": "string",
+            "description": "Action."
+        },
+        "dataKey": {
+            "type": "string",
+            "description": "Data key."
+        },
+        "byteKey": {
+            "type": "string",
+            "description": "Byte key."
+        },
+        "startAction": {
+            "type": "string",
+            "description": "Start action."
+        },
+        "endAction": {
+            "type": "string",
+            "description": "End action."
+        }
+    },
+    "required": []
+}

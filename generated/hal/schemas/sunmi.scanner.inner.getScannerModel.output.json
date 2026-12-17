@@ -1,0 +1,19 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "id": {
+            "type": "integer",
+            "description": "Id."
+        },
+        "name": {
+            "type": "string",
+            "description": "Name."
+        }
+    },
+    "required": [
+        "id",
+        "name"
+    ]
+}

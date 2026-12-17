@@ -1,5 +1,8 @@
 package dev.duma.android.hal.plugins.sunmi.scanner.legacycamera
 
+import dev.duma.android.hal.contract.toPluginDescriptor
+import dev.duma.android.hal.descriptor.*
+import kotlinx.serialization.json.*
 import android.content.Context
 import android.content.Intent
 import android.os.Build
@@ -7,10 +10,7 @@ import android.os.Bundle
 import com.sunmi.scanner.sdk.CameraScanner
 import dev.duma.android.hal.contract.BaseHalPlugin
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.DescriptorGroup
-import dev.duma.android.hal.contract.EventDescriptor
 import dev.duma.android.hal.contract.HalPluginEventCallback
-import dev.duma.android.hal.contract.InterfaceBinding
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.contract.PluginSetting
@@ -40,6 +40,8 @@ import kotlinx.serialization.json.put
  * T2 Mini's light is an LED only Sunmi-signed apps may write. One code per trigger. See
  * docs/spec/sunmi-legacy-camera-scanner.md.
  */
+@HalPluginSpec("sunmi.scanner.legacycamera", "Sunmi: Scanner (Legacy Camera)", "Reads one code with Sunmi's own camera scanner app, full screen. For devices where HAL's camera scanner cannot turn on the scan light (T2 Mini).", devices = ["sunmi"])
+@HalProvider("barcodeScanner", 25, [])
 class SunmiLegacyCameraScannerPlugin(private val appContext: Context? = null) : BaseHalPlugin() {
 
     override val pluginId = ID
@@ -103,68 +105,168 @@ class SunmiLegacyCameraScannerPlugin(private val appContext: Context? = null) : 
 
     override fun setEventCallback(callback: HalPluginEventCallback?) { this.callback = callback }
 
-    override fun getDescriptor(): PluginDescriptor = descriptor().let { if (BuildConfig.WITH_EXPERIMENTAL) it else it.stripExperimental() }
 
-    override suspend fun onExecute(method: String, params: String): CommandResult = commands.withLock {
-        try {
-            val input = Json.parseToJsonElement(params.ifBlank { "{}" }) as? JsonObject
-                ?: return@withLock CommandResult.badRequest("Parameters must be a JSON object")
-            val operation = when (method) {
-                "barcodeScanner.trigger" -> "trigger"
-                "barcodeScanner.stop" -> "stop"
-                else -> method.removePrefix("$pluginId.")
+
+    override fun getDescriptor() = SunmiLegacyCameraScannerPluginHal.contract.toPluginDescriptor(getCapabilities()).let {
+        if (BuildConfig.WITH_EXPERIMENTAL) it else it.stripExperimental()
+    }
+
+    private val registry by lazy {
+        val routes = SunmiLegacyCameraScannerPluginHal.routes.implement(
+            dev.duma.android.hal.interfaces.barcodeScanner, SunmiLegacyCameraScannerPluginHal.aliases, emptySet()
+        )
+        Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
+            mode = ValidationMode.OBSERVE, development = BuildConfig.WITH_EXPERIMENTAL,
+            report = { java.util.logging.Logger.getLogger(pluginId).warning(it.toString()) })
+    }
+
+    override suspend fun onExecute(method: String, params: String): CommandResult {
+        val input = try {
+            Json.parseToJsonElement(params.ifBlank { "{}" }).jsonObject
+        } catch (_: IllegalArgumentException) {
+            return CommandResult.badRequest("Invalid JSON params")
+        }
+        return registry.dispatch(method, input)
+    }
+
+    private suspend fun guarded(operation: String, input: JsonObject, block: suspend () -> CommandResult): CommandResult =
+        commands.withLock {
+            try {
+                block()
+            } catch (e: ScannerException) {
+                ScannerEvents.failure(e.code, e.message)
+            } catch (e: IllegalArgumentException) {
+                CommandResult.badRequest(e.message ?: "Invalid parameters")
             }
-            val body: JsonObject = when (operation) {
-                "trigger" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    trigger()?.let { return@withLock it }
-                    buildJsonObject { if (method == "barcodeScanner.trigger") put("status", "scanning") }
-                }
-                "stop" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    session?.finish()
-                    buildJsonObject {}
-                }
-                "getStatus" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    status()
-                }
-                "getSymbologies" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    JsonObject(symbologies.mapValues { JsonPrimitive(it.value) })
-                }
-                "setSymbologies" -> {
-                    val values = parseSymbologies(input)
-                    symbologies.putAll(values)
-                    buildJsonObject {}
-                }
-                "isIllumination" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    buildJsonObject { put("enabled", illumination) }
-                }
-                "setIllumination" -> {
-                    JsonParams.checkKeys(input, setOf("enabled"))
-                    illumination = JsonParams.boolean(input, "enabled")
-                    buildJsonObject {}
-                }
-                "isBeep" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    buildJsonObject { put("enabled", deviceBeep) }
-                }
-                "setBeep" -> {
-                    JsonParams.checkKeys(input, setOf("enabled"))
-                    deviceBeep = JsonParams.boolean(input, "enabled")
-                    buildJsonObject {}
-                }
-                else -> return@withLock CommandResult.unsupportedMethod(method)
+        }
+
+    @HalImplements("barcodeScanner.trigger")
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("trigger", "Opens Sunmi's scanner full screen; one code is read, then it closes (barcode event). Fails with ui_blocked if Android does not let HAL open a window.", group = "Reading")
+    @HalExample("Example", "{}")
+    internal suspend fun handleTrigger(input: JsonObject, unified: Boolean): CommandResult =
+        guarded("trigger", input) {
+            val body = run {
+                JsonParams.checkKeys(input, emptySet())
+                trigger()?.let { return@guarded it }
+                buildJsonObject { if (unified) put("status", "scanning") }
             }
             CommandResult.Success(body.toString())
-        } catch (e: ScannerException) {
-            ScannerEvents.failure(e.code, e.message)
-        } catch (e: IllegalArgumentException) {
-            CommandResult.badRequest(e.message ?: "Invalid parameters")
         }
-    }
+
+    @HalImplements("barcodeScanner.stop")
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("stop", "Closes Sunmi's scanner if it is open.", group = "Reading")
+    @HalExample("Example", "{}")
+    internal suspend fun handleStop(input: JsonObject): CommandResult =
+        guarded("stop", input) {
+            val body = run {
+                JsonParams.checkKeys(input, emptySet())
+                session?.finish()
+                buildJsonObject {}
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("getStatus", "Whether the scanner is open, whether the device has Sunmi's scanner app (and which), and the settings.", group = "Reading", output = GetStatusOutput::class)
+    @HalExample("Example", "{}", "{\"state\":\"IDLE\",\"available\":true,\"app\":\"com.sunmi.scanner\",\"illumination\":true,\"deviceBeep\":true}")
+    internal suspend fun handleGetStatus(input: JsonObject): CommandResult =
+        guarded("getStatus", input) {
+            val body = run {
+                JsonParams.checkKeys(input, emptySet())
+                status()
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("getSymbologies", "Symbologies Sunmi's scanner reads.", group = "Configuration", output = GetSymbologiesOutput::class)
+    @HalExample("Example", "{}", "{\"EAN13\":true,\"EAN8\":true,\"UPC_A\":true,\"UPC_E\":true,\"CODE128\":true,\"CODE39\":true,\"CODE93\":true,\"ITF\":true,\"CODABAR\":true,\"CODE11\":false,\"GS1_DATABAR\":false,\"GS1_DATABAR_EXPANDED\":false,\"QR_CODE\":true,\"MICRO_QR\":false,\"DATA_MATRIX\":true,\"PDF417\":true,\"MICRO_PDF417\":false,\"AZTEC\":true,\"HANXIN\":false}")
+    internal suspend fun handleGetSymbologies(input: JsonObject): CommandResult =
+        guarded("getSymbologies", input) {
+            val body = run {
+                JsonParams.checkKeys(input, emptySet())
+                JsonObject(symbologies.mapValues { JsonPrimitive(it.value) })
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("setSymbologies", "Turns symbologies on or off from the next scan, until the plugin restarts.", group = "Configuration", input = SetSymbologiesInput::class)
+    @HalExample("Example", "{\"EAN13\":true,\"EAN8\":true,\"UPC_A\":true,\"UPC_E\":true,\"CODE128\":true,\"CODE39\":true,\"CODE93\":true,\"ITF\":true,\"CODABAR\":true,\"CODE11\":false,\"GS1_DATABAR\":false,\"GS1_DATABAR_EXPANDED\":false,\"QR_CODE\":true,\"MICRO_QR\":false,\"DATA_MATRIX\":true,\"PDF417\":true,\"MICRO_PDF417\":false,\"AZTEC\":true,\"HANXIN\":false}")
+    internal suspend fun handleSetSymbologies(input: JsonObject): CommandResult =
+        guarded("setSymbologies", input) {
+            val body = run {
+                val values = parseSymbologies(input)
+                symbologies.putAll(values)
+                buildJsonObject {}
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("isIllumination", "Whether Sunmi's scanner turns on the scan light.", group = "Configuration", output = IsIlluminationOutput::class)
+    @HalExample("Example", "{}", "{\"enabled\":true}")
+    internal suspend fun handleIsIllumination(input: JsonObject): CommandResult =
+        guarded("isIllumination", input) {
+            val body = run {
+                JsonParams.checkKeys(input, emptySet())
+                buildJsonObject { put("enabled", illumination) }
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("setIllumination", "Scan light on or off from the next scan, until the plugin restarts; the setting is the default.", group = "Configuration", input = SetIlluminationInput::class)
+    @HalExample("Example", "{\"enabled\":false}")
+    internal suspend fun handleSetIllumination(input: JsonObject): CommandResult =
+        guarded("setIllumination", input) {
+            val body = run {
+                JsonParams.checkKeys(input, setOf("enabled"))
+                illumination = JsonParams.boolean(input, "enabled")
+                buildJsonObject {}
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("isBeep", "Whether Sunmi's scanner beeps for a code.", group = "Configuration", output = IsBeepOutput::class)
+    @HalExample("Example", "{}", "{\"enabled\":true}")
+    internal suspend fun handleIsBeep(input: JsonObject): CommandResult =
+        guarded("isBeep", input) {
+            val body = run {
+                JsonParams.checkKeys(input, emptySet())
+                buildJsonObject { put("enabled", deviceBeep) }
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalError("unavailable", "UNAVAILABLE", "The scanner driver is unavailable.")
+    @HalCommand("setBeep", "Beep on or off from the next scan, until the plugin restarts; the setting is the default.", group = "Configuration", input = SetBeepInput::class)
+    @HalExample("Example", "{\"enabled\":false}")
+    internal suspend fun handleSetBeep(input: JsonObject): CommandResult =
+        guarded("setBeep", input) {
+            val body = run {
+                JsonParams.checkKeys(input, setOf("enabled"))
+                deviceBeep = JsonParams.boolean(input, "enabled")
+                buildJsonObject {}
+            }
+            CommandResult.Success(body.toString())
+        }
+
+    @HalEvent("barcode", "A code was read; symbology is Sunmi's own name for it.", group = "Reading", payload = BarcodePayload::class)
+    @HalEventExample("Example", "{\"data\":\"5901234123457\",\"format\":\"EAN13\",\"rawData\":\"NTkwMTIzNDEyMzQ1Nw==\",\"symbology\":\"EAN-13\"}")
+    private fun emitBarcode(data: JsonObject) = emit("$pluginId.barcode", data)
+
+    @HalEvent("stateChanged", "Sunmi's scanner opened (SCANNING) or closed (IDLE, with why: read, cancelled, stopped, error).", group = "Reading", payload = StateChangedPayload::class)
+    @HalEventExample("Example", "{\"state\":\"IDLE\",\"reason\":\"read\"}")
+    private fun emitStateChanged(data: JsonObject) = emit("$pluginId.stateChanged", data)
+
+    @HalEvent("error", "Sunmi's scanner could not read.", group = "Reading", payload = ErrorPayload::class)
+    @HalEventExample("Example", "{\"code\":\"scanner_error\",\"message\":\"Sunmi's camera scanner app is not installed\"}")
+    private fun emitError(data: JsonObject) = emit("$pluginId.error", data)
+
 
     /** Opens Sunmi's scanner; null when it is open, else the failure. */
     private suspend fun trigger(): CommandResult? {
@@ -191,7 +293,7 @@ class SunmiLegacyCameraScannerPlugin(private val appContext: Context? = null) : 
                 CommandResult.ErrorType.UNAVAILABLE,
             )
         }
-        emit("$pluginId.stateChanged", buildJsonObject { put("state", "SCANNING") })
+        emitStateChanged(buildJsonObject { put("state", "SCANNING") })
         scope.launch {
             val outcome = current.result.await()
             if (LegacyCameraProxyActivity.pending === current) LegacyCameraProxyActivity.pending = null
@@ -200,14 +302,14 @@ class SunmiLegacyCameraScannerPlugin(private val appContext: Context? = null) : 
                 is LegacyCameraProxyActivity.Outcome.Read -> {
                     val raw = outcome.value.toByteArray(Charsets.UTF_8)
                     val body = ScannerEvents.barcode(raw, 0, raw.size, formatOf(outcome.symbology), null)
-                    emit("$pluginId.barcode", JsonObject(body + ("symbology" to JsonPrimitive(outcome.symbology))))
+                    emitBarcode(JsonObject(body + ("symbology" to JsonPrimitive(outcome.symbology))))
                     emit("barcodeScanner.onScan", body)
                 }
                 is LegacyCameraProxyActivity.Outcome.Failed ->
-                    emit("$pluginId.error", buildJsonObject { put("code", "scanner_error"); put("message", outcome.message) })
+                    emitError(buildJsonObject { put("code", "scanner_error"); put("message", outcome.message) })
                 else -> Unit
             }
-            emit("$pluginId.stateChanged", buildJsonObject {
+            emitStateChanged(buildJsonObject {
                 put("state", "IDLE")
                 put("reason", when (outcome) {
                     is LegacyCameraProxyActivity.Outcome.Read -> "read"
@@ -243,67 +345,12 @@ class SunmiLegacyCameraScannerPlugin(private val appContext: Context? = null) : 
         callback?.onEvent(event, body.toString())
     }
 
-    private fun descriptor(): PluginDescriptor {
-        val m = { name: String, description: String, params: String, output: String ->
-            ScannerEvents.method(pluginId, name, description, params, output)
-        }
-        val symbologiesExample = JsonObject(DEFAULT_SYMBOLOGIES.mapValues { JsonPrimitive(it.value) }).toString()
-        return PluginDescriptor(
-            pluginId = pluginId,
-            name = "Sunmi: Scanner (Legacy Camera)",
-            version = version,
-            description = "Reads one code with Sunmi's own camera scanner app, full screen. For devices where HAL's " +
-                "camera scanner cannot turn on the scan light (T2 Mini).",
-            capabilities = getCapabilities(),
-            // Below every headless camera scanner (Sunmi 40, ML Kit 35, zxing-cpp 30): it takes over the screen.
-            interfaces = listOf(InterfaceBinding(interfaceId = "barcodeScanner", priority = PRIORITY)),
-            groups = listOf(
-                DescriptorGroup(
-                    name = "Reading",
-                    methods = listOf(
-                        m("trigger", "Opens Sunmi's scanner full screen; one code is read, then it closes (barcode event). " +
-                            "Fails with ui_blocked if Android does not let HAL open a window.", "{}", "{}"),
-                        m("stop", "Closes Sunmi's scanner if it is open.", "{}", "{}"),
-                        m("getStatus", "Whether the scanner is open, whether the device has Sunmi's scanner app (and which), and the settings.",
-                            "{}", EXAMPLE_STATUS),
-                    ),
-                    events = listOf(
-                        EventDescriptor("$pluginId.barcode", "A code was read; symbology is Sunmi's own name for it.",
-                            pluginId, exampleEvent = EXAMPLE_BARCODE),
-                        EventDescriptor("$pluginId.stateChanged", "Sunmi's scanner opened (SCANNING) or closed (IDLE, with why: read, cancelled, stopped, error).",
-                            pluginId, exampleEvent = """{"state":"IDLE","reason":"read"}"""),
-                        EventDescriptor("$pluginId.error", "Sunmi's scanner could not read.",
-                            pluginId, exampleEvent = """{"code":"scanner_error","message":"Sunmi's camera scanner app is not installed"}"""),
-                    ),
-                ),
-                DescriptorGroup(
-                    name = "Configuration",
-                    methods = listOf(
-                        m("getSymbologies", "Symbologies Sunmi's scanner reads.", "{}", symbologiesExample),
-                        m("setSymbologies", "Turns symbologies on or off from the next scan, until the plugin restarts.",
-                            symbologiesExample, "{}"),
-                        m("isIllumination", "Whether Sunmi's scanner turns on the scan light.", "{}", """{"enabled":true}"""),
-                        m("setIllumination", "Scan light on or off from the next scan, until the plugin restarts; the setting is the default.",
-                            """{"enabled":false}""", "{}"),
-                        m("isBeep", "Whether Sunmi's scanner beeps for a code.", "{}", """{"enabled":true}"""),
-                        m("setBeep", "Beep on or off from the next scan, until the plugin restarts; the setting is the default.",
-                            """{"enabled":false}""", "{}"),
-                    ),
-                ),
-            ),
-        )
-    }
-
     companion object {
         const val ID = "sunmi.scanner.legacycamera"
         private const val PRIORITY = 25
         private const val OPEN_TIMEOUT_MS = 5_000L
         private const val SETTING_ILLUMINATION = "illumination"
         private const val SETTING_DEVICE_BEEP = "deviceBeep"
-        private const val EXAMPLE_STATUS =
-            """{"state":"IDLE","available":true,"app":"com.sunmi.scanner","illumination":true,"deviceBeep":true}"""
-        private const val EXAMPLE_BARCODE =
-            """{"data":"5901234123457","format":"EAN13","rawData":"NTkwMTIzNDEyMzQ1Nw==","symbology":"EAN-13"}"""
 
         /** HAL's symbology names (as the other scanners) → Sunmi's extras. */
         internal val SYMBOLOGY_EXTRAS = linkedMapOf(

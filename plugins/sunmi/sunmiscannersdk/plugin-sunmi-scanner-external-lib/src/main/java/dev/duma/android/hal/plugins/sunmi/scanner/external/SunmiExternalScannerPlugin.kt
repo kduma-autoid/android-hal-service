@@ -1,5 +1,8 @@
 package dev.duma.android.hal.plugins.sunmi.scanner.external
 
+import dev.duma.android.hal.contract.toPluginDescriptor
+import dev.duma.android.hal.descriptor.*
+import kotlinx.serialization.json.*
 import android.content.Context
 import com.sunmi.scanner.connector.InitStatusCallback
 import com.sunmi.scanner.connector.ScanResultCallback
@@ -7,11 +10,8 @@ import com.sunmi.scanner.manager.LittleFlashScanner
 import com.sunmi.sdk.ServiceConnectStatus
 import dev.duma.android.hal.contract.BaseHalPlugin
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.EventDescriptor
 import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.HalPluginEventCallback
-import dev.duma.android.hal.contract.InterfaceBinding
-import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.contract.stripExperimental
@@ -26,6 +26,8 @@ import org.json.JSONObject
  *
  * Scan results are delivered as [EVENT_BARCODE] events.
  */
+@HalPluginSpec("sunmi.scanner.external", "Sunmi: Scanner (External)", "External USB or serial scanner modules for Sunmi devices, through the Sunmi LittleFlashScanner SDK.", devices = ["sunmi"], experimental = true)
+@HalProvider("barcodeScanner", 50, [])
 class SunmiExternalScannerPlugin(
     private val appContext: Context? = null
 ) : BaseHalPlugin() {
@@ -60,7 +62,7 @@ class SunmiExternalScannerPlugin(
             if (barcodeSource != null) {
                 payload.put("rawData", barcodeSource.joinToString("") { "%02x".format(it) })
             }
-            emitEvent(EVENT_BARCODE, payload.toString())
+            emitBarcode(payload.toString())
             // Unified interface event: normalized {data, format, rawData?(base64)}; source set automatically.
             val onScan = JSONObject().put("data", qrResult ?: "").put("format", status ?: "")
             if (barcodeSource != null) {
@@ -82,12 +84,12 @@ class SunmiExternalScannerPlugin(
         val listener = object : ServiceConnectStatus {
             override fun onServiceConnected() {
                 initScanner()
-                emitEvent(EVENT_SERVICE_CONNECTED, "{}")
+                emitServiceConnected("{}")
             }
 
             override fun onServiceDisconnected() {
                 initialized = false
-                emitEvent(EVENT_SERVICE_DISCONNECTED, "{}")
+                emitServiceDisconnected("{}")
             }
         }
         connectionListener = listener
@@ -104,12 +106,12 @@ class SunmiExternalScannerPlugin(
             override fun onSuccess() {
                 initialized = true
                 scanner.setScanResultCallback(scanResultCallback)
-                emitEvent(EVENT_INITIALIZED, "{}")
+                emitInitialized("{}")
             }
 
             override fun onFail(failCode: String?) {
                 initialized = false
-                emitEvent(EVENT_INIT_FAILED, JSONObject().put("message", failCode ?: "Unknown error").toString())
+                emitInitFailed(JSONObject().put("message", failCode ?: "Unknown error").toString())
             }
         })
     }
@@ -120,173 +122,143 @@ class SunmiExternalScannerPlugin(
 
     override fun getCapabilities() = listOf("sunmi.scanner.external")
 
-    override fun getDescriptor() = fullDescriptor().let {
+    override fun getDescriptor() = SunmiExternalScannerPluginHal.contract.toPluginDescriptor(getCapabilities()).let {
         if (BuildConfig.WITH_EXPERIMENTAL) it else it.stripExperimental()
     }
 
-    private fun fullDescriptor() = PluginDescriptor.withFlatLists(
-        pluginId = pluginId,
-        name = "Sunmi: Scanner (External)",
-        description = "External USB or serial scanner modules for Sunmi devices, through the Sunmi LittleFlashScanner SDK.",
-        version = version,
-        experimental = true,
-        capabilities = getCapabilities(),
-        // Provides the unified `scanner` interface (lower priority than the built-in scanner).
-        interfaces = listOf(InterfaceBinding(interfaceId = "barcodeScanner", priority = 50)),
-        methods = listOf(
-            MethodDescriptor(
-                "sunmi.scanner.external.trigger",
-                "Start barcode scan. Result delivered via barcode event.",
-                "sunmi.scanner.external",
-                exampleParameters = """{}""",
-                exampleOutput = """{"status":"scanning"}"""
-            ),
-            MethodDescriptor(
-                "sunmi.scanner.external.stop",
-                "Stop active barcode scan.",
-                "sunmi.scanner.external",
-                exampleParameters = """{}""",
-                exampleOutput = """{}"""
-            ),
-            MethodDescriptor(
-                "sunmi.scanner.external.setParams",
-                "Set scanner parameters as key-value pairs.",
-                "sunmi.scanner.external",
-                exampleParameters = """{"ScanMode":"1","DurationScanMode":"3"}""",
-                exampleOutput = """{}"""
-            ),
-            MethodDescriptor(
-                "sunmi.scanner.external.getVersion",
-                "Get the scanner SDK version string.",
-                "sunmi.scanner.external",
-                exampleParameters = """{}""",
-                exampleOutput = """{"version":"1.0.0"}"""
-            ),
-            MethodDescriptor(
-                "sunmi.scanner.external.getScanEngineVersion",
-                "Request scan engine version (async, logged by SDK).",
-                "sunmi.scanner.external",
-                exampleParameters = """{}""",
-                exampleOutput = """{}"""
-            ),
-            MethodDescriptor(
-                "sunmi.scanner.external.sendData",
-                "Send raw hex-encoded data to the scanner module.",
-                "sunmi.scanner.external",
-                exampleParameters = """{"data":"1b31"}""",
-                exampleOutput = """{}"""
-            ),
-            MethodDescriptor(
-                "sunmi.scanner.external.release",
-                "Release scanner resources and unregister callbacks.",
-                "sunmi.scanner.external",
-                exampleParameters = """{}""",
-                exampleOutput = """{}"""
-            ),
-            MethodDescriptor(
-                "sunmi.scanner.external.isServiceConnected",
-                "Check if the scanner service is connected.",
-                "sunmi.scanner.external",
-                exampleParameters = """{}""",
-                exampleOutput = """{"connected":true}"""
-            )
-        ),
-        events = listOf(
-            EventDescriptor(
-                EVENT_BARCODE,
-                "Fired when a barcode is successfully scanned.",
-                "sunmi.scanner.external",
-                exampleEvent = """{"data":"5901234123457","format":"EAN13","status":"SCAN_SUCCESS","rawData":"35393031323334313233343537"}"""
-            ),
-            EventDescriptor(
-                EVENT_INITIALIZED,
-                "Fired when the external scanner is initialized successfully.",
-                "sunmi.scanner.external",
-                exampleEvent = """{}"""
-            ),
-            EventDescriptor(
-                EVENT_INIT_FAILED,
-                "Fired when scanner initialization fails.",
-                "sunmi.scanner.external",
-                exampleEvent = """{"message":"Device not found"}"""
-            ),
-            EventDescriptor(
-                EVENT_SERVICE_CONNECTED,
-                "Fired when the scanner service becomes available.",
-                "sunmi.scanner.external",
-                exampleEvent = """{}"""
-            ),
-            EventDescriptor(
-                EVENT_SERVICE_DISCONNECTED,
-                "Fired when the scanner service disconnects.",
-                "sunmi.scanner.external",
-                exampleEvent = """{}"""
-            )
+    private val registry by lazy {
+        val routes = SunmiExternalScannerPluginHal.routes.implement(
+            dev.duma.android.hal.interfaces.barcodeScanner, SunmiExternalScannerPluginHal.aliases, emptySet()
         )
-    )
+        Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
+            mode = ValidationMode.OBSERVE, development = BuildConfig.WITH_EXPERIMENTAL,
+            report = { java.util.logging.Logger.getLogger(pluginId).warning(it.toString()) })
+    }
 
-    // --- Execute ---
+    override suspend fun onExecute(method: String, params: String): CommandResult {
+        val input = try {
+            Json.parseToJsonElement(params.ifBlank { "{}" }).jsonObject
+        } catch (_: IllegalArgumentException) {
+            return CommandResult.badRequest("Invalid JSON params")
+        }
+        return registry.dispatch(method, input)
+    }
 
-    override suspend fun onExecute(method: String, params: String): CommandResult = mutex.withLock {
-        val scanner = LittleFlashScanner.getInstance()
-        val json = if (params.isBlank() || params == "{}") JSONObject() else JSONObject(params)
-
+    private suspend fun guarded(block: suspend () -> CommandResult): CommandResult = mutex.withLock {
         return@withLock try {
-            when (method) {
-                "sunmi.scanner.external.trigger", "barcodeScanner.trigger" -> {
-                    if (!initialized) return@withLock CommandResult.Failure("not_initialized", "Scanner not initialized yet")
-                    scanner.start()
-                    CommandResult.Success("""{"status":"scanning"}""")
-                }
-
-                "sunmi.scanner.external.stop", "barcodeScanner.stop" -> {
-                    if (!initialized) return@withLock CommandResult.Failure("not_initialized", "Scanner not initialized yet")
-                    scanner.stop()
-                    CommandResult.Success()
-                }
-
-                "sunmi.scanner.external.setParams" -> {
-                    if (!initialized) return@withLock CommandResult.Failure("not_initialized", "Scanner not initialized yet")
-                    val map = mutableMapOf<String, String>()
-                    json.keys().forEach { key -> map[key] = json.getString(key) }
-                    scanner.setParams(map)
-                    CommandResult.Success()
-                }
-
-                "sunmi.scanner.external.getVersion" -> {
-                    CommandResult.Success(JSONObject().put("version", scanner.version() ?: "unknown").toString())
-                }
-
-                "sunmi.scanner.external.getScanEngineVersion" -> {
-                    scanner.getScanEngineVersion()
-                    CommandResult.Success()
-                }
-
-                "sunmi.scanner.external.sendData" -> {
-                    if (!initialized) return@withLock CommandResult.Failure("not_initialized", "Scanner not initialized yet")
-                    val hex = json.getString("data")
-                    val bytes = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
-                    scanner.sendData(bytes)
-                    CommandResult.Success()
-                }
-
-                "sunmi.scanner.external.release" -> {
-                    initialized = false
-                    scanner.unRegisterScanResultCallback()
-                    scanner.release()
-                    CommandResult.Success()
-                }
-
-                "sunmi.scanner.external.isServiceConnected" -> {
-                    CommandResult.Success(JSONObject().put("connected", ScannerServiceManager.isConnected()).toString())
-                }
-
-                else -> CommandResult.unsupportedMethod(method)
-            }
+            block()
         } catch (e: Exception) {
             CommandResult.internalError(e.message ?: "Unknown SDK error")
         }
     }
+
+    @HalImplements("barcodeScanner.trigger")
+    @HalError("not_initialized", "UNAVAILABLE", "Scanner initialization has not completed.")
+    @HalCommand("trigger", "Start barcode scan. Result delivered via barcode event.", output = TriggerOutput::class)
+    @HalExample("Example", "{}", "{\"status\":\"scanning\"}")
+    internal suspend fun handleTrigger(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = LittleFlashScanner.getInstance()
+            if (!initialized) return@guarded CommandResult.Failure("not_initialized", "Scanner not initialized yet")
+            scanner.start()
+            CommandResult.Success("""{"status":"scanning"}""")
+        }
+
+    @HalImplements("barcodeScanner.stop")
+    @HalError("not_initialized", "UNAVAILABLE", "Scanner initialization has not completed.")
+    @HalCommand("stop", "Stop active barcode scan.")
+    @HalExample("Example", "{}")
+    internal suspend fun handleStop(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = LittleFlashScanner.getInstance()
+            if (!initialized) return@guarded CommandResult.Failure("not_initialized", "Scanner not initialized yet")
+            scanner.stop()
+            CommandResult.Success()
+        }
+
+    @HalError("not_initialized", "UNAVAILABLE", "Scanner initialization has not completed.")
+    @HalCommand("setParams", "Set scanner parameters as key-value pairs.", input = SetParamsInput::class)
+    @HalExample("Example", "{\"ScanMode\":\"1\",\"DurationScanMode\":\"3\"}")
+    internal suspend fun handleSetParams(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = LittleFlashScanner.getInstance()
+            val json = JSONObject(input.toString())
+            if (!initialized) return@guarded CommandResult.Failure("not_initialized", "Scanner not initialized yet")
+            val map = mutableMapOf<String, String>()
+            json.keys().forEach { key -> map[key] = json.getString(key) }
+            scanner.setParams(map)
+            CommandResult.Success()
+        }
+
+    @HalCommand("getVersion", "Get the scanner SDK version string.", output = GetVersionOutput::class)
+    @HalExample("Example", "{}", "{\"version\":\"1.0.0\"}")
+    internal suspend fun handleGetVersion(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = LittleFlashScanner.getInstance()
+            CommandResult.Success(JSONObject().put("version", scanner.version() ?: "unknown").toString())
+        }
+
+    @HalCommand("getScanEngineVersion", "Request scan engine version (async, logged by SDK).")
+    @HalExample("Example", "{}")
+    internal suspend fun handleGetScanEngineVersion(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = LittleFlashScanner.getInstance()
+            scanner.getScanEngineVersion()
+            CommandResult.Success()
+        }
+
+    @HalError("not_initialized", "UNAVAILABLE", "Scanner initialization has not completed.")
+    @HalCommand("sendData", "Send raw hex-encoded data to the scanner module.", input = SendDataInput::class)
+    @HalExample("Example", "{\"data\":\"1b31\"}")
+    internal suspend fun handleSendData(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = LittleFlashScanner.getInstance()
+            val json = JSONObject(input.toString())
+            if (!initialized) return@guarded CommandResult.Failure("not_initialized", "Scanner not initialized yet")
+            val hex = json.getString("data")
+            val bytes = hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray()
+            scanner.sendData(bytes)
+            CommandResult.Success()
+        }
+
+    @HalCommand("release", "Release scanner resources and unregister callbacks.")
+    @HalExample("Example", "{}")
+    internal suspend fun handleRelease(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = LittleFlashScanner.getInstance()
+            initialized = false
+            scanner.unRegisterScanResultCallback()
+            scanner.release()
+            CommandResult.Success()
+        }
+
+    @HalCommand("isServiceConnected", "Check if the scanner service is connected.", output = IsServiceConnectedOutput::class)
+    @HalExample("Example", "{}", "{\"connected\":true}")
+    internal suspend fun handleIsServiceConnected(input: JsonObject): CommandResult =
+        guarded {
+            CommandResult.Success(JSONObject().put("connected", ScannerServiceManager.isConnected()).toString())
+        }
+
+    @HalEvent("barcode", "Fired when a barcode is successfully scanned.", payload = BarcodePayload::class)
+    @HalEventExample("Example", "{\"data\":\"5901234123457\",\"format\":\"EAN13\",\"status\":\"SCAN_SUCCESS\",\"rawData\":\"35393031323334313233343537\"}")
+    private fun emitBarcode(data: String) = emitEvent(EVENT_BARCODE, data)
+
+    @HalEvent("initialized", "Fired when the external scanner is initialized successfully.", payload = InitializedPayload::class)
+    @HalEventExample("Example", "{}")
+    private fun emitInitialized(data: String) = emitEvent(EVENT_INITIALIZED, data)
+
+    @HalEvent("initFailed", "Fired when scanner initialization fails.", payload = InitFailedPayload::class)
+    @HalEventExample("Example", "{\"message\":\"Device not found\"}")
+    private fun emitInitFailed(data: String) = emitEvent(EVENT_INIT_FAILED, data)
+
+    @HalEvent("serviceConnected", "Fired when the scanner service becomes available.", payload = ServiceConnectedPayload::class)
+    @HalEventExample("Example", "{}")
+    private fun emitServiceConnected(data: String) = emitEvent(EVENT_SERVICE_CONNECTED, data)
+
+    @HalEvent("serviceDisconnected", "Fired when the scanner service disconnects.", payload = ServiceDisconnectedPayload::class)
+    @HalEventExample("Example", "{}")
+    private fun emitServiceDisconnected(data: String) = emitEvent(EVENT_SERVICE_DISCONNECTED, data)
+
 
     // --- Helpers ---
 

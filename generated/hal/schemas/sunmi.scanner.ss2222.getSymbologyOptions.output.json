@@ -1,0 +1,353 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "EAN13": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "transmitCheckDigit": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Transmit check digit."
+                },
+                "convertToIssn": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Convert to issn."
+                },
+                "addOn2": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Add on2."
+                },
+                "addOn5": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Add on5."
+                },
+                "requireAddOn": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Require add on."
+                }
+            },
+            "required": [
+                "transmitCheckDigit",
+                "convertToIssn",
+                "addOn2",
+                "addOn5",
+                "requireAddOn"
+            ],
+            "description": "Ean13."
+        },
+        "EAN8": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "transmitCheckDigit": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Transmit check digit."
+                },
+                "addOn2": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Add on2."
+                },
+                "addOn5": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Add on5."
+                },
+                "requireAddOn": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Require add on."
+                }
+            },
+            "required": [
+                "transmitCheckDigit",
+                "addOn2",
+                "addOn5",
+                "requireAddOn"
+            ],
+            "description": "Ean8."
+        },
+        "UPC_A": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "preamble": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Preamble."
+                },
+                "transmitCheckDigit": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Transmit check digit."
+                }
+            },
+            "required": [
+                "preamble",
+                "transmitCheckDigit"
+            ],
+            "description": "Upc a."
+        },
+        "UPC_E": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "preamble": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Preamble."
+                },
+                "transmitCheckDigit": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Transmit check digit."
+                },
+                "convertToUpcA": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Convert to upc a."
+                }
+            },
+            "required": [
+                "preamble",
+                "transmitCheckDigit",
+                "convertToUpcA"
+            ],
+            "description": "Upc e."
+        },
+        "CODE39": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "fullAscii": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Full ascii."
+                },
+                "verifyCheckDigit": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Verify check digit."
+                },
+                "transmitCheckDigit": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Transmit check digit."
+                }
+            },
+            "required": [
+                "fullAscii",
+                "verifyCheckDigit",
+                "transmitCheckDigit"
+            ],
+            "description": "Code39."
+        },
+        "ITF": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "verifyCheckDigit": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Verify check digit."
+                },
+                "transmitCheckDigit": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Transmit check digit."
+                }
+            },
+            "required": [
+                "verifyCheckDigit",
+                "transmitCheckDigit"
+            ],
+            "description": "Itf."
+        },
+        "CODABAR": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "stripStartStop": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Strip start stop."
+                }
+            },
+            "required": [
+                "stripStartStop"
+            ],
+            "description": "Codabar."
+        },
+        "CODE11": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "checkDigits": {
+                    "anyOf": [
+                        {
+                            "type": "string"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Check digits."
+                },
+                "transmitCheckDigit": {
+                    "anyOf": [
+                        {
+                            "type": "boolean"
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Transmit check digit."
+                }
+            },
+            "required": [
+                "checkDigits",
+                "transmitCheckDigit"
+            ],
+            "description": "Code11."
+        }
+    },
+    "required": [
+        "EAN13",
+        "EAN8",
+        "UPC_A",
+        "UPC_E",
+        "CODE39",
+        "ITF",
+        "CODABAR",
+        "CODE11"
+    ]
+}

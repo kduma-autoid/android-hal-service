@@ -1,5 +1,8 @@
 package dev.duma.android.hal.plugins.sunmi.scanner.inner
 
+import dev.duma.android.hal.contract.toPluginDescriptor
+import dev.duma.android.hal.descriptor.*
+import kotlinx.serialization.json.*
 import android.content.Context
 import android.view.KeyEvent
 import com.sunmi.scanner.entity.CodeEnable
@@ -14,11 +17,8 @@ import com.sunmi.scanner.sdk.InnerScanner
 import com.sunmi.sdk.ServiceConnectStatus
 import dev.duma.android.hal.contract.BaseHalPlugin
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.EventDescriptor
 import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.HalPluginEventCallback
-import dev.duma.android.hal.contract.InterfaceBinding
-import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.plugins.common.feedback.Beeper
@@ -39,6 +39,8 @@ import org.json.JSONObject
  * Scan results are delivered as events; trigger/stop return immediately.
  * Configuration get/set methods use SunmiHelper to generate SDK commands.
  */
+@HalPluginSpec("sunmi.scanner.inner", "Sunmi: Scanner (Built-in)", "Built-in barcode scanner of Sunmi devices, through the Sunmi InnerScanner SDK.", devices = ["sunmi"])
+@HalProvider("barcodeScanner", 100, [])
 class SunmiInnerScannerPlugin(
     private val appContext: Context? = null
 ) : BaseHalPlugin() {
@@ -78,7 +80,7 @@ class SunmiInnerScannerPlugin(
                 payload.put("rawData", android.util.Base64.encodeToString(rawData, android.util.Base64.NO_WRAP))
             }
             val payloadStr = payload.toString()
-            emitEvent(EVENT_BARCODE, payloadStr)
+            emitBarcode(payloadStr)
             // Also emit the unified interface event; source is set to this pluginId automatically.
             emitEvent(EVENT_ON_SCAN, payloadStr)
         }
@@ -114,11 +116,11 @@ class SunmiInnerScannerPlugin(
             override fun onServiceConnected() {
                 InnerScanner.getInstance().registerDecodeCallback(CALLBACK_KEY, decodeCallback)
                 updateAvailability()
-                emitEvent(EVENT_SERVICE_CONNECTED, "{}")
+                emitServiceConnected("{}")
             }
 
             override fun onServiceDisconnected() {
-                emitEvent(EVENT_SERVICE_DISCONNECTED, "{}")
+                emitServiceDisconnected("{}")
             }
         }
         connectionListener = listener
@@ -126,8 +128,8 @@ class SunmiInnerScannerPlugin(
 
         broadcastReceiver = ScannerBroadcastReceiver(
             onScan = { _, _ -> /* barcode already handled by decodeCallback */ },
-            onScanStart = { emitEvent(EVENT_SCAN_START, "{}") },
-            onScanStop = { emitEvent(EVENT_SCAN_STOP, "{}") }
+            onScanStart = { emitScanStart("{}") },
+            onScanStop = { emitScanStop("{}") }
         ).also { it.register(ctx) }
     }
 
@@ -137,297 +139,664 @@ class SunmiInnerScannerPlugin(
 
     override fun getCapabilities() = listOf("sunmi.scanner.inner")
 
-    override fun getDescriptor() = PluginDescriptor.withFlatLists(
-        pluginId = pluginId,
-        name = "Sunmi: Scanner (Built-in)",
-        description = "Built-in barcode scanner of Sunmi devices, through the Sunmi InnerScanner SDK.",
-        version = version,
-        capabilities = getCapabilities(),
-        methods = buildMethodList(),
-        events = buildEventList(),
-        // Provides the unified `scanner` interface (built-in scanner → highest priority default).
-        interfaces = listOf(InterfaceBinding(interfaceId = "barcodeScanner", priority = 100))
-    )
+    override fun getDescriptor() = SunmiInnerScannerPluginHal.contract.toPluginDescriptor(getCapabilities())
 
-    // --- Execute ---
+    private val registry by lazy {
+        val routes = SunmiInnerScannerPluginHal.routes.implement(
+            dev.duma.android.hal.interfaces.barcodeScanner, SunmiInnerScannerPluginHal.aliases, emptySet()
+        )
+        Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
+            mode = ValidationMode.OBSERVE, development = false,
+            report = { java.util.logging.Logger.getLogger(pluginId).warning(it.toString()) })
+    }
 
-    override suspend fun onExecute(method: String, params: String): CommandResult = mutex.withLock {
-        val scanner = InnerScanner.getInstance()
-        val json = if (params.isBlank() || params == "{}") JSONObject() else JSONObject(params)
+    override suspend fun onExecute(method: String, params: String): CommandResult {
+        val input = try {
+            Json.parseToJsonElement(params.ifBlank { "{}" }).jsonObject
+        } catch (_: IllegalArgumentException) {
+            return CommandResult.badRequest("Invalid JSON params")
+        }
+        return registry.dispatch(method, input)
+    }
 
+    private suspend fun guarded(block: suspend () -> CommandResult): CommandResult = mutex.withLock {
         return@withLock try {
-            when (method) {
-                // --- Core scan control (native + unified `scanner` interface aliases) ---
-                "sunmi.scanner.inner.trigger", "barcodeScanner.trigger" -> { scanner.scan(); CommandResult.Success("""{"status":"scanning"}""") }
-                "sunmi.scanner.inner.stop", "barcodeScanner.stop" -> { scanner.stop(); CommandResult.Success() }
-                "sunmi.scanner.inner.sendCommand" -> { scanner.sendCommand(json.getString("command")); CommandResult.Success() }
-                "sunmi.scanner.inner.sendQuery" -> querySetting(scanner, json.getString("query"))
-                "sunmi.scanner.inner.sendKeyEvent" -> {
-                    scanner.sendKeyEvent(KeyEvent(json.optInt("action", KeyEvent.ACTION_DOWN), json.optInt("keyCode", KeyEvent.KEYCODE_UNKNOWN)))
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.clearConfig" -> { scanner.clearConfig(); CommandResult.Success() }
-                "sunmi.scanner.inner.isServiceConnected" -> CommandResult.Success(JSONObject().put("connected", ScannerServiceManager.isConnected()).toString())
-
-                // --- Scanner model ---
-                "sunmi.scanner.inner.getScannerModel" -> {
-                    val id = scanner.getScannerModel()
-                    CommandResult.Success(JSONObject().put("id", id).put("name", ScannerService.scannerIdToName(id)).toString())
-                }
-                "sunmi.scanner.inner.setScannerModel" -> {
-                    scanner.setScannerModel(json.getInt("model"))
-                    updateAvailability()
-                    CommandResult.Success()
-                }
-
-                // --- Output configuration ---
-                "sunmi.scanner.inner.getOutputType" -> queryServiceSetting { ss ->
-                    CommandResult.Success(
-                        JSONObject()
-                            .put("mode", ss.mOutType)
-                            .put("interval", ss.mOutCharInterval)
-                            .put("tab", ss.mOutAutoAdd?.getOrNull(0)?.let { it == 1 })
-                            .put("enter", ss.mOutAutoAdd?.getOrNull(1)?.let { it == 1 })
-                            .put("asEvent", ss.mOutAutoAdd?.getOrNull(2)?.let { it == 1 })
-                            .put("space", ss.mOutAutoAdd?.getOrNull(3)?.let { it == 1 })
-                            .toString()
-                    )
-                }
-                "sunmi.scanner.inner.setOutputType" -> {
-                    scanner.sendCommand(SunmiHelper.setOutType(json.getInt("mode")))
-                    val tab = if (json.has("tab")) (if (json.getBoolean("tab")) 1 else 0) else -1
-                    val enter = if (json.has("enter")) (if (json.getBoolean("enter")) 1 else 0) else -1
-                    val asEvent = if (json.has("asEvent")) (if (json.getBoolean("asEvent")) 1 else 0) else -1
-                    val space = if (json.has("space")) (if (json.getBoolean("space")) 1 else 0) else -1
-                    scanner.sendCommand(SunmiHelper.setOutAutoAdd(intArrayOf(tab, enter, asEvent, space)))
-                    if (json.has("interval")) scanner.sendCommand(SunmiHelper.setOutCharInterval(json.getInt("interval")))
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.getOutputEncodingCode" -> queryServiceSetting { ss ->
-                    CommandResult.Success(JSONObject().put("encoding", ss.mOutCodeCharSet).toString())
-                }
-                "sunmi.scanner.inner.setOutputEncodingCode" -> {
-                    scanner.sendCommand(SunmiHelper.setOutCode(json.getInt("encoding")))
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.getScanResultCodeID" -> queryServiceSetting { ss ->
-                    CommandResult.Success(JSONObject().put("type", ss.mOutCodeID).toString())
-                }
-                "sunmi.scanner.inner.setScanResultCodeID" -> {
-                    scanner.sendCommand(SunmiHelper.setSetOutCodeID(json.getInt("type")))
-                    CommandResult.Success()
-                }
-
-                // --- Broadcast ---
-                "sunmi.scanner.inner.isOutputBroadcastEnabled" -> queryServiceSetting { ss ->
-                    CommandResult.Success(JSONObject().put("enabled", ss.mOutBroadcast == 1).toString())
-                }
-                "sunmi.scanner.inner.setOutputBroadcastEnabled" -> {
-                    scanner.sendCommand(SunmiHelper.setOutBroadcast(if (json.getBoolean("enabled")) 1 else 0))
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.getBroadcastConfiguration" -> queryServiceSetting { ss ->
-                    CommandResult.Success(
-                        JSONObject()
-                            .put("action", ss.mBroadcastAction)
-                            .put("dataKey", ss.mDataKey)
-                            .put("byteKey", ss.mByteKey)
-                            .put("startAction", ss.mStartDecodeAction)
-                            .put("endAction", ss.mEndDecodeAction)
-                            .toString()
-                    )
-                }
-                "sunmi.scanner.inner.setBroadcastConfiguration" -> {
-                    if (json.has("action")) scanner.sendCommand(SunmiHelper.setOutBroadcastAction(json.getString("action")))
-                    if (json.has("dataKey")) scanner.sendCommand(SunmiHelper.setOutBroadcastDataKey(json.getString("dataKey")))
-                    if (json.has("byteKey")) scanner.sendCommand(SunmiHelper.setOutBroadcastByteKey(json.getString("byteKey")))
-                    if (json.has("startAction")) scanner.sendCommand(SunmiHelper.setStartDecodeBroadcastAction(json.getString("startAction").ifEmpty { " " }))
-                    if (json.has("endAction")) scanner.sendCommand(SunmiHelper.setEndDecodeBroadcastAction(json.getString("endAction").ifEmpty { " " }))
-                    CommandResult.Success()
-                }
-
-                // --- Trigger ---
-                "sunmi.scanner.inner.getTriggerMethod" -> queryServiceSetting { ss ->
-                    CommandResult.Success(
-                        JSONObject()
-                            .put("mode", ss.mTriggerMethod)
-                            .put("timeout", ss.mTriggerTimeOut)
-                            .put("sleep", ss.mContinuousTime)
-                            .toString()
-                    )
-                }
-                "sunmi.scanner.inner.setTriggerMethod" -> {
-                    val mode = json.getInt("mode")
-                    scanner.sendCommand(SunmiHelper.setTriggerMethod(mode))
-                    scanner.sendCommand(SunmiHelper.setScanTriggerModel(mode))
-                    if (json.has("timeout")) {
-                        val timeout = json.getInt("timeout")
-                        scanner.sendCommand(SunmiHelper.setScanTriggerTimeOut(timeout))
-                        scanner.sendCommand(SunmiHelper.setTriggerOverTime(if (mode == 2) timeout else 5000))
-                    }
-                    if (json.has("sleep")) scanner.sendCommand(SunmiHelper.setTriggerContinuousTime(json.getInt("sleep")))
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.setTrigger" -> {
-                    val enabled = json.optBoolean("enabled", true)
-                    appContext?.sendBroadcast(android.content.Intent("com.sunmi.scanner.ACTION_TRIGGER_CONTROL").putExtra("enable", enabled))
-                    CommandResult.Success()
-                }
-
-                // --- Beep / Vibrate ---
-                "sunmi.scanner.inner.isBeep" -> queryServiceSetting { ss ->
-                    CommandResult.Success(JSONObject().put("enabled", ss.mTips?.getOrNull(0)?.let { it == 1 } ?: true).toString())
-                }
-                "sunmi.scanner.inner.setBeep" -> {
-                    queryServiceSettingDirect { ss ->
-                        val vibrate = ss.mTips?.getOrNull(1) ?: 1
-                        scanner.sendCommand(SunmiHelper.setTips(intArrayOf(if (json.getBoolean("enabled")) 1 else 0, vibrate)))
-                    }
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.isVibrate" -> queryServiceSetting { ss ->
-                    CommandResult.Success(JSONObject().put("enabled", ss.mTips?.getOrNull(1)?.let { it == 1 } ?: true).toString())
-                }
-                "sunmi.scanner.inner.setVibrate" -> {
-                    queryServiceSettingDirect { ss ->
-                        val beepVal = ss.mTips?.getOrNull(0) ?: 1
-                        scanner.sendCommand(SunmiHelper.setTips(intArrayOf(beepVal, if (json.getBoolean("enabled")) 1 else 0)))
-                    }
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.beep" -> { beeper?.beep(); CommandResult.Success() }
-                "sunmi.scanner.inner.vibrate" -> { beeper?.vibrate(); CommandResult.Success() }
-
-                // --- Flash / Scene / Center / Virtual button ---
-                "sunmi.scanner.inner.isFlash" -> queryResultSetting(SunmiHelper.SET_FLASH_CONTROL) { value ->
-                    CommandResult.Success(JSONObject().put("enabled", value == "1" || value == "true").toString())
-                }
-                "sunmi.scanner.inner.setFlash" -> {
-                    scanner.sendCommand(SunmiHelper.setFlashControl(if (json.getBoolean("enabled")) 1 else 0))
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.getCenterFlagScan" -> queryServiceSetting { ss ->
-                    CommandResult.Success(JSONObject().put("mode", ss.mCenterFlagScan).toString())
-                }
-                "sunmi.scanner.inner.setCenterFlagScan" -> {
-                    scanner.sendCommand(SunmiHelper.setCenterFlagScan(json.getInt("mode")))
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.getScene" -> queryResultSetting(SunmiHelper.SET_SCAN_SPECIFIC_SCENE) { value ->
-                    CommandResult.Success(JSONObject().put("scene", try { value.toInt() } catch (_: Exception) { 0 }).toString())
-                }
-                "sunmi.scanner.inner.setScene" -> {
-                    scanner.sendCommand(SunmiHelper.setSetScanSpecificScene(json.getInt("scene")))
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.switchSpecialScene" -> {
-                    scanner.switchSpecialScene(json.getInt("scene"))
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.isVirtualFloatingScanButton" -> queryServiceSetting { ss ->
-                    CommandResult.Success(JSONObject().put("enabled", ss.mTrigger?.getOrNull(0)?.let { it == 1 } ?: false).toString())
-                }
-                "sunmi.scanner.inner.setVirtualFloatingScanButton" -> {
-                    scanner.sendCommand(SunmiHelper.setScanTrigger(intArrayOf(if (json.getBoolean("enabled")) 1 else 0)))
-                    CommandResult.Success()
-                }
-
-                // --- Prefix / Suffix ---
-                "sunmi.scanner.inner.getPrefix" -> queryServiceSetting { ss ->
-                    CommandResult.Success(
-                        JSONObject()
-                            .put("content", if (ss.mPrefix == 1) ss.mPrefixContext else JSONObject.NULL)
-                            .toString()
-                    )
-                }
-                "sunmi.scanner.inner.setPrefix" -> {
-                    val content = json.optString("content", "").ifEmpty { null }
-                    scanner.sendCommand(SunmiHelper.setPrefix(if (content != null) 1 else 0))
-                    scanner.sendCommand(SunmiHelper.setPrefixContext(content ?: ScannerService.FIX_NULL))
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.getSuffix" -> queryServiceSetting { ss ->
-                    CommandResult.Success(
-                        JSONObject()
-                            .put("content", if (ss.mSuffix == 1) ss.mSuffixContext else JSONObject.NULL)
-                            .toString()
-                    )
-                }
-                "sunmi.scanner.inner.setSuffix" -> {
-                    val content = json.optString("content", "").ifEmpty { null }
-                    scanner.sendCommand(SunmiHelper.setSuffix(if (content != null) 1 else 0))
-                    scanner.sendCommand(SunmiHelper.setSuffixContext(content ?: ScannerService.FIX_NULL))
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.getPrefixCharactersRemoved" -> queryServiceSetting { ss ->
-                    CommandResult.Success(JSONObject().put("length", ss.mPrefixCount).toString())
-                }
-                "sunmi.scanner.inner.setPrefixCharactersRemoved" -> {
-                    scanner.sendCommand(SunmiHelper.setPrefixCount(json.getInt("length")))
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.getSuffixCharactersRemoved" -> queryServiceSetting { ss ->
-                    CommandResult.Success(JSONObject().put("length", ss.mSuffixCount).toString())
-                }
-                "sunmi.scanner.inner.setSuffixCharactersRemoved" -> {
-                    scanner.sendCommand(SunmiHelper.setSuffixCount(json.getInt("length")))
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.isRemoveGroupSeparator" -> queryServiceSetting { ss ->
-                    CommandResult.Success(JSONObject().put("enabled", ss.mRemoveGroupChar == 1).toString())
-                }
-                "sunmi.scanner.inner.setRemoveGroupSeparator" -> {
-                    scanner.sendCommand(SunmiHelper.setRemoveGroupChar(if (json.getBoolean("enabled")) 1 else 0))
-                    CommandResult.Success()
-                }
-
-                // --- Advanced Formatting ---
-                "sunmi.scanner.inner.isAdvancedFormatEnabled" -> queryServiceSetting { ss ->
-                    CommandResult.Success(JSONObject().put("enabled", ss.mAdvancedFormat == 1).toString())
-                }
-                "sunmi.scanner.inner.setAdvancedFormatEnabled" -> {
-                    scanner.sendCommand(SunmiHelper.setAdvancedFormat(if (json.getBoolean("enabled")) 1 else 0))
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.getAdvancedFormats" -> queryAdvancedFormats()
-                "sunmi.scanner.inner.setAdvancedFormats" -> {
-                    scanner.sendCommand(SunmiHelper.setAdvancedFormatClear(1))
-                    val formats = json.getJSONObject("formats")
-                    formats.keys().forEach { key ->
-                        scanner.sendCommand(SunmiHelper.setAdvancedFormatAdd(arrayOf(key, formats.getString(key))))
-                    }
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.addAdvancedFormat" -> {
-                    scanner.sendCommand(SunmiHelper.setAdvancedFormatAdd(arrayOf(json.getString("search"), json.getString("replacement"))))
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.removeAdvancedFormat" -> {
-                    scanner.sendCommand(SunmiHelper.setAdvancedFormatRemove(json.getString("search")))
-                    CommandResult.Success()
-                }
-                "sunmi.scanner.inner.clearAdvancedFormats" -> {
-                    scanner.sendCommand(SunmiHelper.setAdvancedFormatClear(1))
-                    CommandResult.Success()
-                }
-
-                // --- Barcode symbologies ---
-                "sunmi.scanner.inner.getBarcodesList" -> queryBarcodesList()
-                "sunmi.scanner.inner.getBarcode" -> queryBarcode(json.getString("name"))
-                "sunmi.scanner.inner.setBarcode" -> {
-                    val cmd = SunmiHelper.setCodeEnable(json.getString("name"), json.getBoolean("enabled"))
-                    if (cmd.isNullOrEmpty()) CommandResult.badRequest("Unknown barcode type: ${json.getString("name")}")
-                    else { scanner.sendCommand(cmd); CommandResult.Success() }
-                }
-                "sunmi.scanner.inner.getBarcodeConfig" -> queryBarcodeConfig(json.getString("name"))
-                "sunmi.scanner.inner.setBarcodeConfig" -> setBarcodeConfig(scanner, json)
-
-                else -> CommandResult.unsupportedMethod(method)
-            }
+            block()
         } catch (e: Exception) {
             CommandResult.internalError(e.message ?: "Unknown SDK error")
         }
     }
+
+    @HalImplements("barcodeScanner.trigger")
+    @HalCommand("trigger", "Start barcode scan. Result delivered via barcode event.", output = TriggerOutput::class)
+    @HalExample("Example", "{}", "{\"status\":\"scanning\"}")
+    internal suspend fun handleTrigger(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            scanner.scan(); CommandResult.Success("""{"status":"scanning"}""")
+        }
+
+    @HalImplements("barcodeScanner.stop")
+    @HalCommand("stop", "Stop active barcode scan.")
+    @HalExample("Example", "{}")
+    internal suspend fun handleStop(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            scanner.stop(); CommandResult.Success()
+        }
+
+    @HalCommand("sendCommand", "Send a raw configuration command to the scanner service.", input = SendCommandInput::class)
+    @HalExample("Example", "{\"command\":\"{\\\"EXTRA_SCAN_POWER\\\":1}\"}")
+    internal suspend fun handleSendCommand(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.sendCommand(json.getString("command")); CommandResult.Success()
+        }
+
+    @HalCommand("sendQuery", "Query scanner configuration. Returns typed response.", input = SendQueryInput::class, output = SendQueryOutput::class)
+    @HalExample("Example", "{\"query\":\"sunmi001000\"}", "{\"type\":\"ServiceSetting\",\"data\":{}}")
+    internal suspend fun handleSendQuery(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            querySetting(scanner, json.getString("query"))
+        }
+
+    @HalCommand("sendKeyEvent", "Simulate a hardware key event on the scanner.", input = SendKeyEventInput::class)
+    @HalExample("Example", "{\"action\":0,\"keyCode\":0}")
+    internal suspend fun handleSendKeyEvent(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.sendKeyEvent(KeyEvent(json.optInt("action", KeyEvent.ACTION_DOWN), json.optInt("keyCode", KeyEvent.KEYCODE_UNKNOWN)))
+            CommandResult.Success()
+        }
+
+    @HalCommand("clearConfig", "Reset scanner configuration to defaults.")
+    @HalExample("Example", "{}")
+    internal suspend fun handleClearConfig(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            scanner.clearConfig(); CommandResult.Success()
+        }
+
+    @HalCommand("isServiceConnected", "Check if the scanner service is connected.", output = IsServiceConnectedOutput::class)
+    @HalExample("Example", "{}", "{\"connected\":true}")
+    internal suspend fun handleIsServiceConnected(input: JsonObject): CommandResult =
+        guarded {
+            CommandResult.Success(JSONObject().put("connected", ScannerServiceManager.isConnected()).toString())
+        }
+
+    @HalCommand("getScannerModel", "Get scanner model identifier and name.", output = GetScannerModelOutput::class)
+    @HalExample("Example", "{}", "{\"id\":101,\"name\":\"SUPER_N1365_Y1825\"}")
+    internal suspend fun handleGetScannerModel(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val id = scanner.getScannerModel()
+            CommandResult.Success(JSONObject().put("id", id).put("name", ScannerService.scannerIdToName(id)).toString())
+        }
+
+    @HalCommand("setScannerModel", "Set the active scanner model identifier.", input = SetScannerModelInput::class)
+    @HalExample("Example", "{\"model\":100}")
+    internal suspend fun handleSetScannerModel(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.setScannerModel(json.getInt("model"))
+            updateAvailability()
+            CommandResult.Success()
+        }
+
+    @HalCommand("getOutputType", "Get output mode and related options.", output = GetOutputTypeOutput::class)
+    @HalExample("Example", "{}", "{\"mode\":2,\"interval\":0,\"tab\":false,\"enter\":true,\"space\":false}")
+    internal suspend fun handleGetOutputType(input: JsonObject): CommandResult =
+        guarded {
+            queryServiceSetting { ss ->
+                                CommandResult.Success(
+                                    JSONObject()
+                                        .put("mode", ss.mOutType)
+                                        .put("interval", ss.mOutCharInterval)
+                                        .put("tab", ss.mOutAutoAdd?.getOrNull(0)?.let { it == 1 })
+                                        .put("enter", ss.mOutAutoAdd?.getOrNull(1)?.let { it == 1 })
+                                        .put("asEvent", ss.mOutAutoAdd?.getOrNull(2)?.let { it == 1 })
+                                        .put("space", ss.mOutAutoAdd?.getOrNull(3)?.let { it == 1 })
+                                        .toString()
+                                )
+                            }
+        }
+
+    @HalCommand("setOutputType", "Set output mode and options.", input = SetOutputTypeInput::class)
+    @HalExample("Example", "{\"mode\":2,\"enter\":true,\"tab\":false}")
+    internal suspend fun handleSetOutputType(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.sendCommand(SunmiHelper.setOutType(json.getInt("mode")))
+            val tab = if (json.has("tab")) (if (json.getBoolean("tab")) 1 else 0) else -1
+            val enter = if (json.has("enter")) (if (json.getBoolean("enter")) 1 else 0) else -1
+            val asEvent = if (json.has("asEvent")) (if (json.getBoolean("asEvent")) 1 else 0) else -1
+            val space = if (json.has("space")) (if (json.getBoolean("space")) 1 else 0) else -1
+            scanner.sendCommand(SunmiHelper.setOutAutoAdd(intArrayOf(tab, enter, asEvent, space)))
+            if (json.has("interval")) scanner.sendCommand(SunmiHelper.setOutCharInterval(json.getInt("interval")))
+            CommandResult.Success()
+        }
+
+    @HalCommand("getOutputEncodingCode", "Get output character encoding.", output = GetOutputEncodingCodeOutput::class)
+    @HalExample("Example", "{}", "{\"encoding\":0}")
+    internal suspend fun handleGetOutputEncodingCode(input: JsonObject): CommandResult =
+        guarded {
+            queryServiceSetting { ss ->
+                                CommandResult.Success(JSONObject().put("encoding", ss.mOutCodeCharSet).toString())
+                            }
+        }
+
+    @HalCommand("setOutputEncodingCode", "Set output character encoding.", input = SetOutputEncodingCodeInput::class)
+    @HalExample("Example", "{\"encoding\":0}")
+    internal suspend fun handleSetOutputEncodingCode(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.sendCommand(SunmiHelper.setOutCode(json.getInt("encoding")))
+            CommandResult.Success()
+        }
+
+    @HalCommand("getScanResultCodeID", "Get scan result code ID variant.", output = GetScanResultCodeIDOutput::class)
+    @HalExample("Example", "{}", "{\"type\":0}")
+    internal suspend fun handleGetScanResultCodeID(input: JsonObject): CommandResult =
+        guarded {
+            queryServiceSetting { ss ->
+                                CommandResult.Success(JSONObject().put("type", ss.mOutCodeID).toString())
+                            }
+        }
+
+    @HalCommand("setScanResultCodeID", "Set scan result code ID variant.", input = SetScanResultCodeIDInput::class)
+    @HalExample("Example", "{\"type\":1}")
+    internal suspend fun handleSetScanResultCodeID(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.sendCommand(SunmiHelper.setSetOutCodeID(json.getInt("type")))
+            CommandResult.Success()
+        }
+
+    @HalCommand("isOutputBroadcastEnabled", "Check if output broadcast is enabled.", output = IsOutputBroadcastEnabledOutput::class)
+    @HalExample("Example", "{}", "{\"enabled\":true}")
+    internal suspend fun handleIsOutputBroadcastEnabled(input: JsonObject): CommandResult =
+        guarded {
+            queryServiceSetting { ss ->
+                                CommandResult.Success(JSONObject().put("enabled", ss.mOutBroadcast == 1).toString())
+                            }
+        }
+
+    @HalCommand("setOutputBroadcastEnabled", "Enable or disable output broadcast.", input = SetOutputBroadcastEnabledInput::class)
+    @HalExample("Example", "{\"enabled\":true}")
+    internal suspend fun handleSetOutputBroadcastEnabled(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.sendCommand(SunmiHelper.setOutBroadcast(if (json.getBoolean("enabled")) 1 else 0))
+            CommandResult.Success()
+        }
+
+    @HalCommand("getBroadcastConfiguration", "Get broadcast action and key configuration.", output = GetBroadcastConfigurationOutput::class)
+    @HalExample("Example", "{}", "{\"action\":\"com.sunmi.scanner.ACTION_DATA_CODE_RECEIVED\",\"dataKey\":\"data\",\"byteKey\":\"source_byte\"}")
+    internal suspend fun handleGetBroadcastConfiguration(input: JsonObject): CommandResult =
+        guarded {
+            queryServiceSetting { ss ->
+                                CommandResult.Success(
+                                    JSONObject()
+                                        .put("action", ss.mBroadcastAction)
+                                        .put("dataKey", ss.mDataKey)
+                                        .put("byteKey", ss.mByteKey)
+                                        .put("startAction", ss.mStartDecodeAction)
+                                        .put("endAction", ss.mEndDecodeAction)
+                                        .toString()
+                                )
+                            }
+        }
+
+    @HalCommand("setBroadcastConfiguration", "Set broadcast action and key configuration.", input = SetBroadcastConfigurationInput::class)
+    @HalExample("Example", "{\"action\":\"com.sunmi.scanner.ACTION_DATA_CODE_RECEIVED\",\"dataKey\":\"data\"}")
+    internal suspend fun handleSetBroadcastConfiguration(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            if (json.has("action")) scanner.sendCommand(SunmiHelper.setOutBroadcastAction(json.getString("action")))
+            if (json.has("dataKey")) scanner.sendCommand(SunmiHelper.setOutBroadcastDataKey(json.getString("dataKey")))
+            if (json.has("byteKey")) scanner.sendCommand(SunmiHelper.setOutBroadcastByteKey(json.getString("byteKey")))
+            if (json.has("startAction")) scanner.sendCommand(SunmiHelper.setStartDecodeBroadcastAction(json.getString("startAction").ifEmpty { " " }))
+            if (json.has("endAction")) scanner.sendCommand(SunmiHelper.setEndDecodeBroadcastAction(json.getString("endAction").ifEmpty { " " }))
+            CommandResult.Success()
+        }
+
+    @HalCommand("getTriggerMethod", "Get trigger mode, timeout, and sleep interval.", output = GetTriggerMethodOutput::class)
+    @HalExample("Example", "{}", "{\"mode\":0,\"timeout\":5000,\"sleep\":500}")
+    internal suspend fun handleGetTriggerMethod(input: JsonObject): CommandResult =
+        guarded {
+            queryServiceSetting { ss ->
+                                CommandResult.Success(
+                                    JSONObject()
+                                        .put("mode", ss.mTriggerMethod)
+                                        .put("timeout", ss.mTriggerTimeOut)
+                                        .put("sleep", ss.mContinuousTime)
+                                        .toString()
+                                )
+                            }
+        }
+
+    @HalCommand("setTriggerMethod", "Set trigger mode, timeout, and sleep interval.", input = SetTriggerMethodInput::class)
+    @HalExample("Example", "{\"mode\":0,\"timeout\":5000}")
+    internal suspend fun handleSetTriggerMethod(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            val mode = json.getInt("mode")
+            scanner.sendCommand(SunmiHelper.setTriggerMethod(mode))
+            scanner.sendCommand(SunmiHelper.setScanTriggerModel(mode))
+            if (json.has("timeout")) {
+                val timeout = json.getInt("timeout")
+                scanner.sendCommand(SunmiHelper.setScanTriggerTimeOut(timeout))
+                scanner.sendCommand(SunmiHelper.setTriggerOverTime(if (mode == 2) timeout else 5000))
+            }
+            if (json.has("sleep")) scanner.sendCommand(SunmiHelper.setTriggerContinuousTime(json.getInt("sleep")))
+            CommandResult.Success()
+        }
+
+    @HalCommand("setTrigger", "Enable or disable the physical trigger button.", input = SetTriggerInput::class)
+    @HalExample("Example", "{\"enabled\":true}")
+    internal suspend fun handleSetTrigger(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            val enabled = json.optBoolean("enabled", true)
+            appContext?.sendBroadcast(android.content.Intent("com.sunmi.scanner.ACTION_TRIGGER_CONTROL").putExtra("enable", enabled))
+            CommandResult.Success()
+        }
+
+    @HalCommand("isBeep", "Check if beep on scan is enabled.", output = IsBeepOutput::class)
+    @HalExample("Example", "{}", "{\"enabled\":true}")
+    internal suspend fun handleIsBeep(input: JsonObject): CommandResult =
+        guarded {
+            queryServiceSetting { ss ->
+                                CommandResult.Success(JSONObject().put("enabled", ss.mTips?.getOrNull(0)?.let { it == 1 } ?: true).toString())
+                            }
+        }
+
+    @HalCommand("setBeep", "Enable or disable beep on scan.", input = SetBeepInput::class)
+    @HalExample("Example", "{\"enabled\":true}")
+    internal suspend fun handleSetBeep(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            queryServiceSettingDirect { ss ->
+                val vibrate = ss.mTips?.getOrNull(1) ?: 1
+                scanner.sendCommand(SunmiHelper.setTips(intArrayOf(if (json.getBoolean("enabled")) 1 else 0, vibrate)))
+            }
+            CommandResult.Success()
+        }
+
+    @HalCommand("isVibrate", "Check if vibration on scan is enabled.", output = IsVibrateOutput::class)
+    @HalExample("Example", "{}", "{\"enabled\":true}")
+    internal suspend fun handleIsVibrate(input: JsonObject): CommandResult =
+        guarded {
+            queryServiceSetting { ss ->
+                                CommandResult.Success(JSONObject().put("enabled", ss.mTips?.getOrNull(1)?.let { it == 1 } ?: true).toString())
+                            }
+        }
+
+    @HalCommand("setVibrate", "Enable or disable vibration on scan.", input = SetVibrateInput::class)
+    @HalExample("Example", "{\"enabled\":true}")
+    internal suspend fun handleSetVibrate(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            queryServiceSettingDirect { ss ->
+                val beepVal = ss.mTips?.getOrNull(0) ?: 1
+                scanner.sendCommand(SunmiHelper.setTips(intArrayOf(beepVal, if (json.getBoolean("enabled")) 1 else 0)))
+            }
+            CommandResult.Success()
+        }
+
+    @HalCommand("beep", "Play a beep sound.")
+    @HalExample("Example", "{}")
+    internal suspend fun handleBeep(input: JsonObject): CommandResult =
+        guarded {
+            beeper?.beep(); CommandResult.Success()
+        }
+
+    @HalCommand("vibrate", "Trigger a short vibration.")
+    @HalExample("Example", "{}")
+    internal suspend fun handleVibrate(input: JsonObject): CommandResult =
+        guarded {
+            beeper?.vibrate(); CommandResult.Success()
+        }
+
+    @HalCommand("isFlash", "Check if illumination flash is enabled.", output = IsFlashOutput::class)
+    @HalExample("Example", "{}", "{\"enabled\":true}")
+    internal suspend fun handleIsFlash(input: JsonObject): CommandResult =
+        guarded {
+            queryResultSetting(SunmiHelper.SET_FLASH_CONTROL) { value ->
+                                CommandResult.Success(JSONObject().put("enabled", value == "1" || value == "true").toString())
+                            }
+        }
+
+    @HalCommand("setFlash", "Enable or disable illumination flash.", input = SetFlashInput::class)
+    @HalExample("Example", "{\"enabled\":true}")
+    internal suspend fun handleSetFlash(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.sendCommand(SunmiHelper.setFlashControl(if (json.getBoolean("enabled")) 1 else 0))
+            CommandResult.Success()
+        }
+
+    @HalCommand("getCenterFlagScan", "Get center decoding mode (0=disabled, 1=centerOnly, 2=centerFirst).", output = GetCenterFlagScanOutput::class)
+    @HalExample("Example", "{}", "{\"mode\":0}")
+    internal suspend fun handleGetCenterFlagScan(input: JsonObject): CommandResult =
+        guarded {
+            queryServiceSetting { ss ->
+                                CommandResult.Success(JSONObject().put("mode", ss.mCenterFlagScan).toString())
+                            }
+        }
+
+    @HalCommand("setCenterFlagScan", "Set center decoding mode.", input = SetCenterFlagScanInput::class)
+    @HalExample("Example", "{\"mode\":1}")
+    internal suspend fun handleSetCenterFlagScan(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.sendCommand(SunmiHelper.setCenterFlagScan(json.getInt("mode")))
+            CommandResult.Success()
+        }
+
+    @HalCommand("getScene", "Get active specific scene optimization.", output = GetSceneOutput::class)
+    @HalExample("Example", "{}", "{\"scene\":0}")
+    internal suspend fun handleGetScene(input: JsonObject): CommandResult =
+        guarded {
+            queryResultSetting(SunmiHelper.SET_SCAN_SPECIFIC_SCENE) { value ->
+                                CommandResult.Success(JSONObject().put("scene", try { value.toInt() } catch (_: Exception) { 0 }).toString())
+                            }
+        }
+
+    @HalCommand("setScene", "Set specific scene optimization.", input = SetSceneInput::class)
+    @HalExample("Example", "{\"scene\":1}")
+    internal suspend fun handleSetScene(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.sendCommand(SunmiHelper.setSetScanSpecificScene(json.getInt("scene")))
+            CommandResult.Success()
+        }
+
+    @HalCommand("switchSpecialScene", "Switch scanner to a special scene mode via SDK.", input = SwitchSpecialSceneInput::class)
+    @HalExample("Example", "{\"scene\":1}")
+    internal suspend fun handleSwitchSpecialScene(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.switchSpecialScene(json.getInt("scene"))
+            CommandResult.Success()
+        }
+
+    @HalCommand("isVirtualFloatingScanButton", "Check if the virtual floating scan button is visible.", output = IsVirtualFloatingScanButtonOutput::class)
+    @HalExample("Example", "{}", "{\"enabled\":false}")
+    internal suspend fun handleIsVirtualFloatingScanButton(input: JsonObject): CommandResult =
+        guarded {
+            queryServiceSetting { ss ->
+                                CommandResult.Success(JSONObject().put("enabled", ss.mTrigger?.getOrNull(0)?.let { it == 1 } ?: false).toString())
+                            }
+        }
+
+    @HalCommand("setVirtualFloatingScanButton", "Show or hide the virtual floating scan button.", input = SetVirtualFloatingScanButtonInput::class)
+    @HalExample("Example", "{\"enabled\":true}")
+    internal suspend fun handleSetVirtualFloatingScanButton(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.sendCommand(SunmiHelper.setScanTrigger(intArrayOf(if (json.getBoolean("enabled")) 1 else 0)))
+            CommandResult.Success()
+        }
+
+    @HalCommand("getPrefix", "Get the current scan result prefix.", output = GetPrefixOutput::class)
+    @HalExample("Example", "{}", "{\"content\":\"PRE-\"}")
+    internal suspend fun handleGetPrefix(input: JsonObject): CommandResult =
+        guarded {
+            queryServiceSetting { ss ->
+                                CommandResult.Success(
+                                    JSONObject()
+                                        .put("content", if (ss.mPrefix == 1) ss.mPrefixContext else JSONObject.NULL)
+                                        .toString()
+                                )
+                            }
+        }
+
+    @HalCommand("setPrefix", "Set or clear the scan result prefix.", input = SetPrefixInput::class)
+    @HalExample("Example", "{\"content\":\"PRE-\"}")
+    internal suspend fun handleSetPrefix(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            val content = json.optString("content", "").ifEmpty { null }
+            scanner.sendCommand(SunmiHelper.setPrefix(if (content != null) 1 else 0))
+            scanner.sendCommand(SunmiHelper.setPrefixContext(content ?: ScannerService.FIX_NULL))
+            CommandResult.Success()
+        }
+
+    @HalCommand("getSuffix", "Get the current scan result suffix.", output = GetSuffixOutput::class)
+    @HalExample("Example", "{}", "{\"content\":\"-SUF\"}")
+    internal suspend fun handleGetSuffix(input: JsonObject): CommandResult =
+        guarded {
+            queryServiceSetting { ss ->
+                                CommandResult.Success(
+                                    JSONObject()
+                                        .put("content", if (ss.mSuffix == 1) ss.mSuffixContext else JSONObject.NULL)
+                                        .toString()
+                                )
+                            }
+        }
+
+    @HalCommand("setSuffix", "Set or clear the scan result suffix.", input = SetSuffixInput::class)
+    @HalExample("Example", "{\"content\":\"-SUF\"}")
+    internal suspend fun handleSetSuffix(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            val content = json.optString("content", "").ifEmpty { null }
+            scanner.sendCommand(SunmiHelper.setSuffix(if (content != null) 1 else 0))
+            scanner.sendCommand(SunmiHelper.setSuffixContext(content ?: ScannerService.FIX_NULL))
+            CommandResult.Success()
+        }
+
+    @HalCommand("getPrefixCharactersRemoved", "Get number of prefix characters removed from scan result.", output = GetPrefixCharactersRemovedOutput::class)
+    @HalExample("Example", "{}", "{\"length\":0}")
+    internal suspend fun handleGetPrefixCharactersRemoved(input: JsonObject): CommandResult =
+        guarded {
+            queryServiceSetting { ss ->
+                                CommandResult.Success(JSONObject().put("length", ss.mPrefixCount).toString())
+                            }
+        }
+
+    @HalCommand("setPrefixCharactersRemoved", "Set number of prefix characters to remove (0-20).", input = SetPrefixCharactersRemovedInput::class)
+    @HalExample("Example", "{\"length\":2}")
+    internal suspend fun handleSetPrefixCharactersRemoved(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.sendCommand(SunmiHelper.setPrefixCount(json.getInt("length")))
+            CommandResult.Success()
+        }
+
+    @HalCommand("getSuffixCharactersRemoved", "Get number of suffix characters removed from scan result.", output = GetSuffixCharactersRemovedOutput::class)
+    @HalExample("Example", "{}", "{\"length\":0}")
+    internal suspend fun handleGetSuffixCharactersRemoved(input: JsonObject): CommandResult =
+        guarded {
+            queryServiceSetting { ss ->
+                                CommandResult.Success(JSONObject().put("length", ss.mSuffixCount).toString())
+                            }
+        }
+
+    @HalCommand("setSuffixCharactersRemoved", "Set number of suffix characters to remove (0-20).", input = SetSuffixCharactersRemovedInput::class)
+    @HalExample("Example", "{\"length\":2}")
+    internal suspend fun handleSetSuffixCharactersRemoved(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.sendCommand(SunmiHelper.setSuffixCount(json.getInt("length")))
+            CommandResult.Success()
+        }
+
+    @HalCommand("isRemoveGroupSeparator", "Check if group separator removal is enabled.", output = IsRemoveGroupSeparatorOutput::class)
+    @HalExample("Example", "{}", "{\"enabled\":false}")
+    internal suspend fun handleIsRemoveGroupSeparator(input: JsonObject): CommandResult =
+        guarded {
+            queryServiceSetting { ss ->
+                                CommandResult.Success(JSONObject().put("enabled", ss.mRemoveGroupChar == 1).toString())
+                            }
+        }
+
+    @HalCommand("setRemoveGroupSeparator", "Enable or disable group separator removal.", input = SetRemoveGroupSeparatorInput::class)
+    @HalExample("Example", "{\"enabled\":true}")
+    internal suspend fun handleSetRemoveGroupSeparator(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.sendCommand(SunmiHelper.setRemoveGroupChar(if (json.getBoolean("enabled")) 1 else 0))
+            CommandResult.Success()
+        }
+
+    @HalCommand("isAdvancedFormatEnabled", "Check if advanced formatting is enabled.", output = IsAdvancedFormatEnabledOutput::class)
+    @HalExample("Example", "{}", "{\"enabled\":false}")
+    internal suspend fun handleIsAdvancedFormatEnabled(input: JsonObject): CommandResult =
+        guarded {
+            queryServiceSetting { ss ->
+                                CommandResult.Success(JSONObject().put("enabled", ss.mAdvancedFormat == 1).toString())
+                            }
+        }
+
+    @HalCommand("setAdvancedFormatEnabled", "Enable or disable advanced formatting.", input = SetAdvancedFormatEnabledInput::class)
+    @HalExample("Example", "{\"enabled\":true}")
+    internal suspend fun handleSetAdvancedFormatEnabled(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.sendCommand(SunmiHelper.setAdvancedFormat(if (json.getBoolean("enabled")) 1 else 0))
+            CommandResult.Success()
+        }
+
+    @HalCommand("getAdvancedFormats", "Get all advanced format search/replace pairs.", output = GetAdvancedFormatsOutput::class)
+    @HalExample("Example", "{}", "{\"formats\":{\"search1\":\"replace1\"}}")
+    internal suspend fun handleGetAdvancedFormats(input: JsonObject): CommandResult =
+        guarded {
+            queryAdvancedFormats()
+        }
+
+    @HalCommand("setAdvancedFormats", "Replace all advanced format pairs.", input = SetAdvancedFormatsInput::class)
+    @HalExample("Example", "{\"formats\":{\"old\":\"new\"}}")
+    internal suspend fun handleSetAdvancedFormats(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.sendCommand(SunmiHelper.setAdvancedFormatClear(1))
+            val formats = json.getJSONObject("formats")
+            formats.keys().forEach { key ->
+                scanner.sendCommand(SunmiHelper.setAdvancedFormatAdd(arrayOf(key, formats.getString(key))))
+            }
+            CommandResult.Success()
+        }
+
+    @HalCommand("addAdvancedFormat", "Add an advanced format search/replace pair.", input = AddAdvancedFormatInput::class)
+    @HalExample("Example", "{\"search\":\"old\",\"replacement\":\"new\"}")
+    internal suspend fun handleAddAdvancedFormat(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.sendCommand(SunmiHelper.setAdvancedFormatAdd(arrayOf(json.getString("search"), json.getString("replacement"))))
+            CommandResult.Success()
+        }
+
+    @HalCommand("removeAdvancedFormat", "Remove an advanced format pair by search key.", input = RemoveAdvancedFormatInput::class)
+    @HalExample("Example", "{\"search\":\"old\"}")
+    internal suspend fun handleRemoveAdvancedFormat(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            scanner.sendCommand(SunmiHelper.setAdvancedFormatRemove(json.getString("search")))
+            CommandResult.Success()
+        }
+
+    @HalCommand("clearAdvancedFormats", "Remove all advanced format pairs.")
+    @HalExample("Example", "{}")
+    internal suspend fun handleClearAdvancedFormats(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            scanner.sendCommand(SunmiHelper.setAdvancedFormatClear(1))
+            CommandResult.Success()
+        }
+
+    @HalCommand("getBarcodesList", "Get all barcode symbologies with enabled/disabled status.", output = GetBarcodesListOutput::class)
+    @HalExample("Example", "{}", "{\"barcodes\":[{\"name\":\"QR Code\",\"enabled\":true}]}")
+    internal suspend fun handleGetBarcodesList(input: JsonObject): CommandResult =
+        guarded {
+            queryBarcodesList()
+        }
+
+    @HalCommand("getBarcode", "Get enabled/disabled status of a specific barcode type.", input = GetBarcodeInput::class, output = GetBarcodeOutput::class)
+    @HalExample("Example", "{\"name\":\"QR Code\"}", "{\"name\":\"QR Code\",\"enabled\":true}")
+    internal suspend fun handleGetBarcode(input: JsonObject): CommandResult =
+        guarded {
+            val json = JSONObject(input.toString())
+            queryBarcode(json.getString("name"))
+        }
+
+    @HalCommand("setBarcode", "Enable or disable a specific barcode type.", input = SetBarcodeInput::class)
+    @HalExample("Example", "{\"name\":\"QR Code\",\"enabled\":true}")
+    internal suspend fun handleSetBarcode(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            val cmd = SunmiHelper.setCodeEnable(json.getString("name"), json.getBoolean("enabled"))
+            if (cmd.isNullOrEmpty()) CommandResult.badRequest("Unknown barcode type: ${json.getString("name")}")
+            else { scanner.sendCommand(cmd); CommandResult.Success() }
+        }
+
+    @HalCommand("getBarcodeConfig", "Get detailed configuration for a barcode symbology.", input = GetBarcodeConfigInput::class, output = GetBarcodeConfigOutput::class)
+    @HalExample("Example", "{\"name\":\"Code 128\"}", "{\"name\":\"Code 128\",\"minLen\":0,\"maxLen\":255}")
+    internal suspend fun handleGetBarcodeConfig(input: JsonObject): CommandResult =
+        guarded {
+            val json = JSONObject(input.toString())
+            queryBarcodeConfig(json.getString("name"))
+        }
+
+    @HalCommand("setBarcodeConfig", "Set configuration fields for a barcode symbology.", input = SetBarcodeConfigInput::class)
+    @HalExample("Example", "{\"name\":\"Code 128\",\"minLen\":4,\"maxLen\":40}")
+    internal suspend fun handleSetBarcodeConfig(input: JsonObject): CommandResult =
+        guarded {
+            val scanner = InnerScanner.getInstance()
+            val json = JSONObject(input.toString())
+            setBarcodeConfig(scanner, json)
+        }
+
+    @HalEvent("barcode", "Fired when a barcode is successfully scanned.", payload = BarcodePayload::class)
+    @HalEventExample("Example", "{\"data\":\"5901234123457\",\"format\":\"EAN13\"}")
+    private fun emitBarcode(data: String) = emitEvent(EVENT_BARCODE, data)
+
+    @HalEvent("scanStart", "Fired when scanning starts.", payload = ScanStartPayload::class)
+    @HalEventExample("Example", "{}")
+    private fun emitScanStart(data: String) = emitEvent(EVENT_SCAN_START, data)
+
+    @HalEvent("scanStop", "Fired when scanning stops.", payload = ScanStopPayload::class)
+    @HalEventExample("Example", "{}")
+    private fun emitScanStop(data: String) = emitEvent(EVENT_SCAN_STOP, data)
+
+    @HalEvent("serviceConnected", "Fired when the scanner service becomes available.", payload = ServiceConnectedPayload::class)
+    @HalEventExample("Example", "{}")
+    private fun emitServiceConnected(data: String) = emitEvent(EVENT_SERVICE_CONNECTED, data)
+
+    @HalEvent("serviceDisconnected", "Fired when the scanner service disconnects.", payload = ServiceDisconnectedPayload::class)
+    @HalEventExample("Example", "{}")
+    private fun emitServiceDisconnected(data: String) = emitEvent(EVENT_SERVICE_DISCONNECTED, data)
+
 
     // --- Query helpers ---
 
@@ -669,74 +1038,4 @@ class SunmiInnerScannerPlugin(
     }
 
     // --- Descriptor builders ---
-
-    private fun buildMethodList() = listOf(
-        MethodDescriptor("sunmi.scanner.inner.trigger", "Start barcode scan. Result delivered via barcode event.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"status":"scanning"}"""),
-        MethodDescriptor("sunmi.scanner.inner.stop", "Stop active barcode scan.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.sendCommand", "Send a raw configuration command to the scanner service.", "sunmi.scanner.inner", exampleParameters = """{"command":"{\"EXTRA_SCAN_POWER\":1}"}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.sendQuery", "Query scanner configuration. Returns typed response.", "sunmi.scanner.inner", exampleParameters = """{"query":"sunmi001000"}""", exampleOutput = """{"type":"ServiceSetting","data":{}}"""),
-        MethodDescriptor("sunmi.scanner.inner.sendKeyEvent", "Simulate a hardware key event on the scanner.", "sunmi.scanner.inner", exampleParameters = """{"action":0,"keyCode":0}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.clearConfig", "Reset scanner configuration to defaults.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.isServiceConnected", "Check if the scanner service is connected.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"connected":true}"""),
-        MethodDescriptor("sunmi.scanner.inner.getScannerModel", "Get scanner model identifier and name.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"id":101,"name":"SUPER_N1365_Y1825"}"""),
-        MethodDescriptor("sunmi.scanner.inner.setScannerModel", "Set the active scanner model identifier.", "sunmi.scanner.inner", exampleParameters = """{"model":100}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.getOutputType", "Get output mode and related options.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"mode":2,"interval":0,"tab":false,"enter":true,"space":false}"""),
-        MethodDescriptor("sunmi.scanner.inner.setOutputType", "Set output mode and options.", "sunmi.scanner.inner", exampleParameters = """{"mode":2,"enter":true,"tab":false}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.getOutputEncodingCode", "Get output character encoding.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"encoding":0}"""),
-        MethodDescriptor("sunmi.scanner.inner.setOutputEncodingCode", "Set output character encoding.", "sunmi.scanner.inner", exampleParameters = """{"encoding":0}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.getScanResultCodeID", "Get scan result code ID variant.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"type":0}"""),
-        MethodDescriptor("sunmi.scanner.inner.setScanResultCodeID", "Set scan result code ID variant.", "sunmi.scanner.inner", exampleParameters = """{"type":1}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.isOutputBroadcastEnabled", "Check if output broadcast is enabled.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"enabled":true}"""),
-        MethodDescriptor("sunmi.scanner.inner.setOutputBroadcastEnabled", "Enable or disable output broadcast.", "sunmi.scanner.inner", exampleParameters = """{"enabled":true}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.getBroadcastConfiguration", "Get broadcast action and key configuration.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"action":"com.sunmi.scanner.ACTION_DATA_CODE_RECEIVED","dataKey":"data","byteKey":"source_byte"}"""),
-        MethodDescriptor("sunmi.scanner.inner.setBroadcastConfiguration", "Set broadcast action and key configuration.", "sunmi.scanner.inner", exampleParameters = """{"action":"com.sunmi.scanner.ACTION_DATA_CODE_RECEIVED","dataKey":"data"}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.getTriggerMethod", "Get trigger mode, timeout, and sleep interval.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"mode":0,"timeout":5000,"sleep":500}"""),
-        MethodDescriptor("sunmi.scanner.inner.setTriggerMethod", "Set trigger mode, timeout, and sleep interval.", "sunmi.scanner.inner", exampleParameters = """{"mode":0,"timeout":5000}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.setTrigger", "Enable or disable the physical trigger button.", "sunmi.scanner.inner", exampleParameters = """{"enabled":true}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.isBeep", "Check if beep on scan is enabled.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"enabled":true}"""),
-        MethodDescriptor("sunmi.scanner.inner.setBeep", "Enable or disable beep on scan.", "sunmi.scanner.inner", exampleParameters = """{"enabled":true}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.isVibrate", "Check if vibration on scan is enabled.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"enabled":true}"""),
-        MethodDescriptor("sunmi.scanner.inner.setVibrate", "Enable or disable vibration on scan.", "sunmi.scanner.inner", exampleParameters = """{"enabled":true}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.beep", "Play a beep sound.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.vibrate", "Trigger a short vibration.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.isFlash", "Check if illumination flash is enabled.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"enabled":true}"""),
-        MethodDescriptor("sunmi.scanner.inner.setFlash", "Enable or disable illumination flash.", "sunmi.scanner.inner", exampleParameters = """{"enabled":true}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.getCenterFlagScan", "Get center decoding mode (0=disabled, 1=centerOnly, 2=centerFirst).", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"mode":0}"""),
-        MethodDescriptor("sunmi.scanner.inner.setCenterFlagScan", "Set center decoding mode.", "sunmi.scanner.inner", exampleParameters = """{"mode":1}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.getScene", "Get active specific scene optimization.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"scene":0}"""),
-        MethodDescriptor("sunmi.scanner.inner.setScene", "Set specific scene optimization.", "sunmi.scanner.inner", exampleParameters = """{"scene":1}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.switchSpecialScene", "Switch scanner to a special scene mode via SDK.", "sunmi.scanner.inner", exampleParameters = """{"scene":1}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.isVirtualFloatingScanButton", "Check if the virtual floating scan button is visible.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"enabled":false}"""),
-        MethodDescriptor("sunmi.scanner.inner.setVirtualFloatingScanButton", "Show or hide the virtual floating scan button.", "sunmi.scanner.inner", exampleParameters = """{"enabled":true}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.getPrefix", "Get the current scan result prefix.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"content":"PRE-"}"""),
-        MethodDescriptor("sunmi.scanner.inner.setPrefix", "Set or clear the scan result prefix.", "sunmi.scanner.inner", exampleParameters = """{"content":"PRE-"}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.getSuffix", "Get the current scan result suffix.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"content":"-SUF"}"""),
-        MethodDescriptor("sunmi.scanner.inner.setSuffix", "Set or clear the scan result suffix.", "sunmi.scanner.inner", exampleParameters = """{"content":"-SUF"}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.getPrefixCharactersRemoved", "Get number of prefix characters removed from scan result.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"length":0}"""),
-        MethodDescriptor("sunmi.scanner.inner.setPrefixCharactersRemoved", "Set number of prefix characters to remove (0-20).", "sunmi.scanner.inner", exampleParameters = """{"length":2}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.getSuffixCharactersRemoved", "Get number of suffix characters removed from scan result.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"length":0}"""),
-        MethodDescriptor("sunmi.scanner.inner.setSuffixCharactersRemoved", "Set number of suffix characters to remove (0-20).", "sunmi.scanner.inner", exampleParameters = """{"length":2}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.isRemoveGroupSeparator", "Check if group separator removal is enabled.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"enabled":false}"""),
-        MethodDescriptor("sunmi.scanner.inner.setRemoveGroupSeparator", "Enable or disable group separator removal.", "sunmi.scanner.inner", exampleParameters = """{"enabled":true}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.isAdvancedFormatEnabled", "Check if advanced formatting is enabled.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"enabled":false}"""),
-        MethodDescriptor("sunmi.scanner.inner.setAdvancedFormatEnabled", "Enable or disable advanced formatting.", "sunmi.scanner.inner", exampleParameters = """{"enabled":true}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.getAdvancedFormats", "Get all advanced format search/replace pairs.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"formats":{"search1":"replace1"}}"""),
-        MethodDescriptor("sunmi.scanner.inner.setAdvancedFormats", "Replace all advanced format pairs.", "sunmi.scanner.inner", exampleParameters = """{"formats":{"old":"new"}}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.addAdvancedFormat", "Add an advanced format search/replace pair.", "sunmi.scanner.inner", exampleParameters = """{"search":"old","replacement":"new"}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.removeAdvancedFormat", "Remove an advanced format pair by search key.", "sunmi.scanner.inner", exampleParameters = """{"search":"old"}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.clearAdvancedFormats", "Remove all advanced format pairs.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.getBarcodesList", "Get all barcode symbologies with enabled/disabled status.", "sunmi.scanner.inner", exampleParameters = """{}""", exampleOutput = """{"barcodes":[{"name":"QR Code","enabled":true}]}"""),
-        MethodDescriptor("sunmi.scanner.inner.getBarcode", "Get enabled/disabled status of a specific barcode type.", "sunmi.scanner.inner", exampleParameters = """{"name":"QR Code"}""", exampleOutput = """{"name":"QR Code","enabled":true}"""),
-        MethodDescriptor("sunmi.scanner.inner.setBarcode", "Enable or disable a specific barcode type.", "sunmi.scanner.inner", exampleParameters = """{"name":"QR Code","enabled":true}""", exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.scanner.inner.getBarcodeConfig", "Get detailed configuration for a barcode symbology.", "sunmi.scanner.inner", exampleParameters = """{"name":"Code 128"}""", exampleOutput = """{"name":"Code 128","minLen":0,"maxLen":255}"""),
-        MethodDescriptor("sunmi.scanner.inner.setBarcodeConfig", "Set configuration fields for a barcode symbology.", "sunmi.scanner.inner", exampleParameters = """{"name":"Code 128","minLen":4,"maxLen":40}""", exampleOutput = """{}"""),
-    )
-
-    private fun buildEventList() = listOf(
-        EventDescriptor(EVENT_BARCODE, "Fired when a barcode is successfully scanned.", "sunmi.scanner.inner", exampleEvent = """{"data":"5901234123457","format":"EAN13"}"""),
-        EventDescriptor(EVENT_SCAN_START, "Fired when scanning starts.", "sunmi.scanner.inner", exampleEvent = """{}"""),
-        EventDescriptor(EVENT_SCAN_STOP, "Fired when scanning stops.", "sunmi.scanner.inner", exampleEvent = """{}"""),
-        EventDescriptor(EVENT_SERVICE_CONNECTED, "Fired when the scanner service becomes available.", "sunmi.scanner.inner", exampleEvent = """{}"""),
-        EventDescriptor(EVENT_SERVICE_DISCONNECTED, "Fired when the scanner service disconnects.", "sunmi.scanner.inner", exampleEvent = """{}"""),
-    )
 }

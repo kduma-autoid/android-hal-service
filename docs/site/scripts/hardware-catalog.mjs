@@ -124,6 +124,11 @@ export function catalog(source) {
   const manifest = join(source, 'generated/hal/catalog.json')
   const generated = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')).contracts : []
   const migrated = new Map([
+    ['SunmiSs2222ScannerPlugin', 'sunmi.scanner.ss2222'],
+    ['SunmiLegacyCameraScannerPlugin', 'sunmi.scanner.legacycamera'],
+    ['SunmiInnerScannerPlugin', 'sunmi.scanner.inner'],
+    ['SunmiExternalScannerPlugin', 'sunmi.scanner.external'],
+    ['NewlandCem200ScannerPlugin', 'newland.scanner.cem200'],
     ['DemoBetaPlugin', 'demo.beta'],
     ['DemoAlphaPlugin', 'demo.alpha'],
     ['DemoInterface', 'demo'],

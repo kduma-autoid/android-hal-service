@@ -1,0 +1,19 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "data": {
+            "type": "string",
+            "description": "Decoded data."
+        },
+        "format": {
+            "type": "string",
+            "description": "Decoded barcode format."
+        }
+    },
+    "required": [
+        "data",
+        "format"
+    ]
+}
