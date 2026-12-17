@@ -15,4 +15,4 @@ HAL Service gives Android apps access to peripherals through a shared catalog of
 
 For hardware that needs to run in your app process, see [Embedded plugins](/guides/embedded-plugins). You can inspect a connected device interactively in the [web demo](https://hal.duma.dev/).
 
-The examples target HAL Service and SDK **0.0.18**. [Browse documentation versions](/releases).
+The examples target HAL Service and SDK **__HAL_VERSION__**. [Browse documentation versions](/releases).

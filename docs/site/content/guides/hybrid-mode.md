@@ -12,4 +12,4 @@ In `AUTO` mode, use `localRoute(method, pluginId)` or `localRoutePrefix(prefix, 
 
 `getDescribe()` returns the merged catalog when both sides are available. A local-only response uses `offline` mode and may include `remoteError`. Expo and Capacitor also expose this catalog through `getDescribe()`. A raw Kotlin `execute("system.describe")` call goes to HAL Service.
 
-If several processes use the same hardware, expose the plugin as `SHARED` so HAL can coordinate ownership. [Hybrid routing and ownership (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v0.0.18/docs/spec/android-client-sdk.md#routing-hybrydowy)
+If several processes use the same hardware, expose the plugin as `SHARED` so HAL can coordinate ownership. [Hybrid routing and ownership (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v__HAL_VERSION__/docs/spec/android-client-sdk.md#routing-hybrydowy)

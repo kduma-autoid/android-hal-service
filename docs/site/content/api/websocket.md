@@ -19,4 +19,4 @@ Connect to `ws://localhost:8400/ws` or its WSS equivalent. Send messages as JSON
 
 In a command response, `provider` identifies the plugin that handled the interface command. An event's `source` identifies its emitter. Authenticate and restore subscriptions for every new session. A single rejected pattern causes the entire `subscribe` frame to fail.
 
-[Authentication example](/getting-started/first-command) · [WebSocket protocol specification (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v0.0.18/docs/spec/protocol-ws.md)
+[Authentication example](/getting-started/first-command) · [WebSocket protocol specification (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v__HAL_VERSION__/docs/spec/protocol-ws.md)

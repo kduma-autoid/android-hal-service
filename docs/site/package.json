@@ -6,9 +6,15 @@
     "dev": "vitepress dev",
     "build": "vitepress build",
     "preview": "vitepress preview",
-    "api:ts": "node scripts/typedoc.mjs"
+    "api:ts": "node scripts/typedoc.mjs",
+    "hardware": "node scripts/hardware.mjs",
+    "predev": "npm run hardware",
+    "prebuild": "npm run hardware",
+    "test": "node --test scripts/hardware-catalog.test.mjs"
   },
   "devDependencies": {
+    "@ast-grep/lang-kotlin": "0.0.8",
+    "@ast-grep/napi": "0.51.4",
     "@types/node": "22.20.8",
     "typedoc": "0.28.20",
     "typescript": "5.7.3",

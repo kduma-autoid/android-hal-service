@@ -2,7 +2,7 @@
 
 Call `system.describe` to discover the commands, events, and interfaces available on a device. Each example requests the `printer` and `barcodeScanner` permissions. Approve the request on the Android device if prompted.
 
-You can reuse this client in the [scanning](/getting-started/first-event) and [printing](/hardware/printers) examples. Run the Kotlin calls in a coroutine and use callbacks in Java. `context` is an Android context, such as the application context.
+You can reuse this client in the [scanning](/getting-started/first-event) and [printing](/hardware/interfaces/printer) examples. Run the Kotlin calls in a coroutine and use callbacks in Java. `context` is an Android context, such as the application context.
 
 ::: code-group
 

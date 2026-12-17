@@ -28,4 +28,4 @@ The HTTP response body contains the result directly, such as the catalog object.
 
 Check the HTTP status before interpreting the JSON. Missing or rejected tokens return `401`. Insufficient permissions return `403`. Use a separate [WebSocket channel](/api/websocket) for events.
 
-[Token request example](/getting-started/first-command) · [Error codes (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v0.0.18/docs/spec/error-codes.md)
+[Token request example](/getting-started/first-command) · [Error codes (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v__HAL_VERSION__/docs/spec/error-codes.md)

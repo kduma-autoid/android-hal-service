@@ -32,4 +32,4 @@ export async function listenForScans(baseUrl: string): Promise<() => Promise<voi
 }
 ```
 
-[Demo source](https://github.com/kduma-autoid/android-hal-service/tree/v0.0.18/clients/ts/example)
+[Demo source](https://github.com/kduma-autoid/android-hal-service/tree/v__HAL_VERSION__/clients/ts/example)

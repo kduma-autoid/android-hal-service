@@ -1,6 +1,4 @@
-# Printers
-
-The `printer` interface supports several ways to print. Check `system.describe` for the features advertised by the device’s provider. Possible features include `escpos`, `tspl`, `zpl`, `image`, and `cut`. Raw commands accept base64-encoded bytes in the corresponding printer language.
+Raw commands accept base64-encoded bytes in the printer language. Check the selected provider’s features before sending a print job.
 
 ## `printer.printEscPos` {#printer-printescpos}
 

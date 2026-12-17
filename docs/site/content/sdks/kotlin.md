@@ -1,6 +1,6 @@
 # Android Kotlin
 
-Add the Maven dependency `dev.duma.android.hal:hal-client:0.0.18` as shown in [Installation](/getting-started/installation). The SDK uses Binder and [AIDL v2](/api/aidl). The library manifest declares visibility of the HAL Service package.
+Add the Maven dependency `dev.duma.android.hal:hal-client:__HAL_VERSION__` as shown in [Installation](/getting-started/installation). The SDK uses Binder and [AIDL v2](/api/aidl). The library manifest declares visibility of the HAL Service package.
 
 Create a client with `HalClient.builder(context)`. The default `HalMode.AUTO` connects to HAL Service and can use embedded plugins if the app has installed a host. The connection opens on demand. Call `connect()` to open it early.
 

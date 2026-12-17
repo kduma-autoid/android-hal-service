@@ -22,7 +22,7 @@ features:
     linkText: Installation guide
   - title: Send a command
     details: See the same print command in five SDKs and over HTTP and WebSocket.
-    link: /hardware/printers#printer-printescpos
+    link: /hardware/interfaces/printer#printer-printescpos
     linkText: Printing example
   - title: Explore the API
     details: Look up SDK signatures and message formats, or browse a previous release.

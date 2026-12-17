@@ -20,4 +20,4 @@ suspend fun loadCatalog(context: Context): String? {
 }
 ```
 
-[Complete Android example](https://github.com/kduma-autoid/android-hal-service/tree/v0.0.18/clients/android/example) · [Event subscription with Flow](/getting-started/first-event)
+[Complete Android example](https://github.com/kduma-autoid/android-hal-service/tree/v__HAL_VERSION__/clients/android/example) · [Event subscription with Flow](/getting-started/first-event)

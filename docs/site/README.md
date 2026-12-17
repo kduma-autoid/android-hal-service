@@ -13,6 +13,15 @@ npm --prefix docs/site run dev
 
 VitePress prints the local URL under `/docs/`. The dev server previews the guides. Generated references and release archives are available after a full build and local assembly of the Pages tree.
 
+## Hardware catalog
+
+Both `npm run dev` and `npm run build` regenerate Hardware before starting VitePress. Run `npm run hardware` in this directory after editing Kotlin or a hardware example, and `npm test` to check descriptor extraction. The local source defaults to the repository root. The Pages build sets `HAL_SOURCE` to a worktree at the release tag. This keeps plugin availability, SDK versions and source links aligned with each archive.
+
+- Edit examples in `hardware/<interfaceId or pluginId>.md`. The build combines these optional fragments with generated pages and navigation. It replaces `content/hardware/` on every run.
+- `scripts/hardware-catalog.mjs` reads Kotlin syntax trees in `plugins/**/src/main/`. Contract-only plugins appear alongside their interface. Other plugins are grouped by the `sunmi.` prefix. The build checks the registrations in `HalService.kt` and validates interface bindings and feature keys.
+- The reader supports the descriptor constructors and helper patterns used by this repository. Extend it and its tests for new computed metadata, inheritance patterns or method factories. It cannot discover external APKs or determine device availability. Use `system.describe` on the device for that.
+- Use `__HAL_VERSION__` in Markdown for versioned package coordinates and repository links. VitePress substitutes the selected release before highlighting code.
+
 ## Full build
 
 The build uses Node 22, pnpm 9, Java 21, `rsync`, and the Android SDK platform `android-36`. Configure `ANDROID_HOME` or `ANDROID_SDK_ROOT` and use a checkout with the full Git history and release tags.
@@ -37,13 +46,13 @@ find "$preview/docs/versions" -mindepth 2 -maxdepth 2 -name index.html -printf '
 npx --yes http-server "$preview" -p 4173 -c-1 --ext html
 ```
 
-Open `http://localhost:4173/docs/`. To check an archive deep link, open `/docs/versions/v0.0.18/hardware/printers`, reload the page, and click the logo.
+Open `http://localhost:4173/docs/`. To check an archive deep link, open `/docs/versions/v0.0.18/hardware/interfaces/printer`, reload the page, and click the logo.
 
 ## Releases and Pages
 
 The **Developer documentation** workflow builds on pull requests, documentation changes on `main`, tag pushes, and successful **Release** workflow runs. The last trigger handles tags pushed by `GITHUB_TOKEN`.
 
-The current site combines guides from `main` with API references from the latest stable tag reachable from `main`. Starting with v0.0.18, the workflow builds each archive from the guides and sources at the corresponding tag. The first tag predates the site, so the first publication supplies the guides for that archive. Published archives stay at their original paths. Update guides and examples before tagging a release that changes the API.
+The current site combines guides from `main` with API references from the latest stable tag reachable from `main`. Starting with v0.0.18, the workflow builds each archive from the guides and sources at the corresponding tag. For tags that predate the site, the first publication supplies the guides and reads the hardware catalog and API references from each tag. Published archives stay at their original paths. Update guides and examples before tagging a release that changes the API.
 
 GitHub Pages serves the `gh-pages` branch. The documentation publisher replaces the current site under `docs/`, adds missing archives, and updates the version index. The demo is at `https://hal.duma.dev/` and the documentation is at `https://hal.duma.dev/docs/`. The script retries its push if another workflow updates the branch. The existing demo publisher preserves subdirectories with `keep_files: true`.
 

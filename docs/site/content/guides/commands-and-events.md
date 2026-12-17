@@ -12,4 +12,4 @@ A command returns a response to a specific request. An event arrives asynchronou
 
 Event data and its source are separate values. In TypeScript, read `meta?.source`. In Kotlin and Java, read it from `HalEvent`. In WebSocket, read the frame's `source` field.
 
-[Error codes (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v0.0.18/docs/spec/error-codes.md)
+[Error codes (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v__HAL_VERSION__/docs/spec/error-codes.md)

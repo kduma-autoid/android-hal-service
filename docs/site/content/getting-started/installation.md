@@ -17,15 +17,15 @@ JavaScript, Expo, and Capacitor packages are available from the HAL registry. Ad
 ::: code-group
 
 ```sh [TypeScript]
-npm install @kduma-autoid/hal-client@0.0.18
+npm install @kduma-autoid/hal-client@__HAL_VERSION__
 ```
 
 ```sh [Expo]
-npx expo install @kduma-autoid/hal-client-expo@0.0.18
+npx expo install @kduma-autoid/hal-client-expo@__HAL_VERSION__
 ```
 
 ```sh [Capacitor]
-npm install @kduma-autoid/hal-client-capacitor@0.0.18
+npm install @kduma-autoid/hal-client-capacitor@__HAL_VERSION__
 ```
 
 :::
@@ -43,7 +43,7 @@ maven {
 }
 
 // app/build.gradle.kts, inside dependencies
-implementation("dev.duma.android.hal:hal-client:0.0.18")
+implementation("dev.duma.android.hal:hal-client:__HAL_VERSION__")
 ```
 
 Complete the Android setup for [Expo](/sdks/expo) or [Capacitor](/sdks/capacitor) before building your app. You can also use the HTTP and WebSocket protocols without installing an SDK.

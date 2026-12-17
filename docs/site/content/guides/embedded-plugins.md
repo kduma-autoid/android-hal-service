@@ -26,7 +26,7 @@ class PosApplication : Application() {
 }
 ```
 
-Register `PosApplication` in the manifest. For `SHARED` exposure, also add `hal-client-provider` and declare the provider service with a unique `plugin.id`. [Host specification and example manifest (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v0.0.18/docs/spec/embedded-plugins.md)
+Register `PosApplication` in the manifest. For `SHARED` exposure, also add `hal-client-provider` and declare the provider service with a unique `plugin.id`. [Host specification and example manifest (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v__HAL_VERSION__/docs/spec/embedded-plugins.md)
 
 ## Expo and Capacitor
 
@@ -35,4 +35,4 @@ Each `embeddedPlugins` entry specifies an `artifact` and a fully qualified `plug
 - **Expo** accepts the list in the options for `@kduma-autoid/hal-client-expo`. Run prebuild after editing the configuration.
 - **Capacitor** accepts the list under `plugins.HalClient`. Run `cap sync android` with the hook from [Capacitor setup](/sdks/capacitor).
 
-Rebuild the app after changing the list. [Mobile configuration examples (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v0.0.18/docs/spec/mobile-integrations.md)
+Rebuild the app after changing the list. [Mobile configuration examples (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v__HAL_VERSION__/docs/spec/mobile-integrations.md)

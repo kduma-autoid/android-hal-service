@@ -37,12 +37,12 @@ generate_reference() {
 
 build_site() {
   local docs_site=$1 base=$2 tag=$3 destination=$4 references=$5
-  DOCS_BASE="$base" DOCS_VERSION="${tag#v}" npm --prefix "$docs_site" run build
+  HAL_SOURCE="$source" DOCS_BASE="$base" DOCS_VERSION="${tag#v}" npm --prefix "$docs_site" run build
   mkdir -p "$destination"
   rsync -a --delete "$docs_site/.vitepress/dist/" "$destination/"
   mkdir -p "$destination/reference"
   cp -a "$references/typescript" "$references/android" "$destination/reference/"
-  for page in index.html hardware/printers.html reference/typescript/index.html reference/android/index.html hal-mark.svg; do
+  for page in index.html hardware/interfaces/printer.html hardware/plugins/sunmi/nfc.html reference/typescript/index.html reference/android/index.html hal-mark.svg; do
     test -s "$destination/$page"
   done
 }
@@ -54,8 +54,8 @@ generate_reference "$site" /docs/ "$latest"
 build_site "$site" /docs/ "$latest" "$output/site" "$site/.generated"
 git -C "$repo" worktree remove --force "$source"
 
-# Published snapshots are immutable. The initial tag predates the site, so its
-# reference comes from the tag and its guides from the checkout that adds docs.
+# Published snapshots are immutable. For releases predating the site, pair the
+# guides from this checkout with the contracts and SDK sources at the tag.
 for tag in "${tags[@]}"; do
   if [[ -n "${PAGES_REF:-}" ]] && git -C "$repo" cat-file -e "$PAGES_REF:docs/versions/$tag/index.html" 2>/dev/null; then
     continue
@@ -64,12 +64,8 @@ for tag in "${tags[@]}"; do
   snapshot_site="$source/docs/site"
   if [[ -f "$snapshot_site/package-lock.json" ]]; then
     npm --prefix "$snapshot_site" ci --no-audit --no-fund
-  elif [[ "$tag" == "$minimum_version" ]]; then
-    snapshot_site="$site"
   else
-    echo "Tag $tag predates the site. Skipping its guide archive."
-    git -C "$repo" worktree remove --force "$source"
-    continue
+    snapshot_site="$site"
   fi
   base="/docs/versions/$tag/"
   generate_reference "$snapshot_site" "$base" "$tag"

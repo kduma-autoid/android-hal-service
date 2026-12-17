@@ -18,4 +18,4 @@ Send the token in `Authorization: Bearer <token>` over HTTP. In raw WebSocket an
 
 `unauthorized` means the service rejected the token. `forbidden` means the token lacks permission for the operation. With a service key or `autoRequestToken` enabled, the SDK can renew the token and retry once if the service rejected the request before it reached the plugin. If renewal is manual, respond to the `expired` state by letting the user request a new token.
 
-[Authentication specification (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v0.0.18/docs/spec/auth.md) · [Error codes (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v0.0.18/docs/spec/error-codes.md)
+[Authentication specification (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v__HAL_VERSION__/docs/spec/auth.md) · [Error codes (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v__HAL_VERSION__/docs/spec/error-codes.md)

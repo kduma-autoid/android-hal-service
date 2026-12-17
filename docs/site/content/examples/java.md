@@ -19,4 +19,4 @@ client.requestTokenAsync(
 );
 ```
 
-[Java demo activity](https://github.com/kduma-autoid/android-hal-service/blob/v0.0.18/clients/android/example/src/main/java/dev/duma/android/hal/client/example/JavaDemoActivity.java) · [Android Java SDK](/sdks/java)
+[Java demo activity](https://github.com/kduma-autoid/android-hal-service/blob/v__HAL_VERSION__/clients/android/example/src/main/java/dev/duma/android/hal/client/example/JavaDemoActivity.java) · [Android Java SDK](/sdks/java)

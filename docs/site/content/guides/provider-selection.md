@@ -14,4 +14,4 @@ The same permission applies with the suffix. For events, `@source` filters the e
 
 HAL may discover multiple implementations with the same `pluginId`, such as a built-in copy and one from a bundle APK. It selects an active implementation for the logical plugin. In the catalog, `sourceId` distinguishes those copies.
 
-[Interface selection rules (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v0.0.18/docs/spec/interfaces.md) · [Plugin source selection (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v0.0.18/docs/spec/plugin-sources.md)
+[Interface selection rules (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v__HAL_VERSION__/docs/spec/interfaces.md) · [Plugin source selection (Polish)](https://github.com/kduma-autoid/android-hal-service/blob/v__HAL_VERSION__/docs/spec/plugin-sources.md)

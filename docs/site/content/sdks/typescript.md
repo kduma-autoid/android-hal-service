@@ -12,7 +12,7 @@ Set `baseUrl` to the service address, such as `http://localhost:8400`. Omit the 
 
 ## WebSocket-only client
 
-In 0.0.18, connect the WebSocket-only client before requesting a token.
+In __HAL_VERSION__, connect the WebSocket-only client before requesting a token.
 
 ```ts
 import { createWsHalClient } from '@kduma-autoid/hal-client/ws';

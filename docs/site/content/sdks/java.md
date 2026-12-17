@@ -1,6 +1,6 @@
 # Android Java
 
-Use the Maven dependency `dev.duma.android.hal:hal-client:0.0.18`. [Configure the Maven repository](/getting-started/installation).
+Use the Maven dependency `dev.duma.android.hal:hal-client:__HAL_VERSION__`. [Configure the Maven repository](/getting-started/installation).
 
 Start with `HalClient.builder(context)`, then use callback-based methods such as `requestTokenAsync`, `executeAsync`, and `getDescribeAsync`. Callbacks run on the main thread by default. Use the builder's `callbackExecutor` option to set a different executor.
 

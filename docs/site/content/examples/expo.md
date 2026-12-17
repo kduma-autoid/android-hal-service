@@ -17,4 +17,4 @@ async function loadCatalog() {
 }
 ```
 
-[Complete Expo example](https://github.com/kduma-autoid/android-hal-service/tree/v0.0.18/clients/ts/examples/expo) · [Printing example](/hardware/printers#printer-printescpos)
+[Complete Expo example](https://github.com/kduma-autoid/android-hal-service/tree/v__HAL_VERSION__/clients/ts/examples/expo) · [Printing example](/hardware/interfaces/printer#printer-printescpos)

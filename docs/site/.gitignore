@@ -4,3 +4,4 @@ node_modules/
 dokka/.gradle/
 dokka/build/
 .generated/
+content/hardware/
