@@ -47,6 +47,10 @@ internal class PermissionCoordinator(
     private var refreshJob: Job? = null
     private var timeout: Job? = null
     private var dispatch: Job? = null
+    private var usbSettling = false
+    @Volatile private var dispatchingUsb: PermissionQueue.Request? = null
+    private var submittedUsb: PermissionQueue.Request? = null
+    private var usbRecovery: Job? = null
     private var batch = false
     private var screen: ((Prompt) -> Unit)? = null
 
@@ -89,7 +93,12 @@ internal class PermissionCoordinator(
 
     fun focus(launcher: ((Prompt) -> Unit)?) {
         screen = launcher
-        if (launcher != null) {
+        if (launcher == null) {
+            // Time spent behind a system window never counts as quiet foreground time.
+            cancelDispatch()
+            usbRecovery?.cancel()
+        } else {
+            watchSubmittedUsb()
             refresh()
             usbOwners.forEach { (key, sources) ->
                 val device = targets[key]?.device ?: return@forEach
@@ -149,13 +158,16 @@ internal class PermissionCoordinator(
                 sources.add(source)
                 val actual = if (state == PermissionState.Missing && previous?.row?.state in remembered)
                     previous!!.row.state else state
+                if (previous == null || (previous.row.state != actual && actual == PermissionState.Granted)) {
+                    settleUsb()
+                }
                 updateUsb(key, device, sources, actual)
                 if (state == PermissionState.Missing && previous != null && previous.row.state != PermissionState.Granted) {
                     render()
                     return@launch
                 }
                 when (actual) {
-                    PermissionState.Missing -> if (previous == null || previous.row.state == PermissionState.Granted) queue.enqueue(key)
+                    PermissionState.Missing -> if (timedOutUsb.isEmpty()) queue.enqueue(key)
                     PermissionState.Granted -> {
                         finish(key, actual)
                         if (previous?.row?.state != actual) sources.filter { it !== source }.forEach { reconcile(it, device) }
@@ -182,12 +194,13 @@ internal class PermissionCoordinator(
         if (!sources.remove(source)) return
         val old = targets.getValue(key)
         if (sources.isEmpty()) {
+            settleUsb()
             usbOwners.remove(key)
             discard(key)
         } else {
             if (old.owner === source) {
                 finish(key, PermissionState.NotApplicable)
-                if (old.row.state == PermissionState.Missing) queue.enqueue(key)
+                if (old.row.state == PermissionState.Missing && timedOutUsb.isEmpty()) queue.enqueue(key)
             }
             updateUsb(key, old.device!!, sources, old.row.state)
         }
@@ -240,7 +253,10 @@ internal class PermissionCoordinator(
 
     fun requestAll() {
         batch = true
-        targets.values.filter { !it.settings && it.row.actionable }.forEach { queue.enqueue(it.key) }
+        // Android can bring the unanswered dialog back when asked about a different device.
+        targets.values.filter { !it.settings && it.row.actionable }
+            .sortedByDescending { it.device != null && it.row.state == PermissionState.TimedOut }
+            .forEach { queue.enqueue(it.key) }
         render()
         advance()
     }
@@ -267,11 +283,46 @@ internal class PermissionCoordinator(
         return slot.candidates.none { it.state == CandidateState.INSPECTING || it.state == CandidateState.ACTIVATING }
     }
 
-    /** A short gap allows a just-closed system window to give focus back to HAL. */
+    private fun cancelDispatch() {
+        dispatchingUsb = null
+        dispatch?.cancel()
+        dispatch = null
+    }
+
+    // A scanner switching USB modes (e.g. SS2222 HID to DATA) can trigger Android's
+    // own attach chooser after a successful grant. Restart the gap on each bus change.
+    private fun settleUsb() {
+        usbSettling = true
+        cancelDispatch()
+    }
+
+    // UsbManager accepts requests even when SystemUI never shows the dialog, or when
+    // an attach chooser buries it. While a dialog has focus only the hard deadline runs.
+    private fun watchSubmittedUsb() {
+        usbRecovery?.cancel()
+        val request = submittedUsb ?: return
+        if (screen == null) return
+        usbRecovery = scope.launch {
+            delay(USB_QUIET_MS)
+            checkUnanswered(request)
+        }
+    }
+
+    private suspend fun checkUnanswered(request: PermissionQueue.Request) {
+        if (queue.active !== request) return
+        val target = targets[request.key] ?: return
+        if (target.device != null) {
+            reconcile(target.owner!!, target.device)
+            delay(500) // Allow the owner's grant report to reach the main dispatcher.
+        }
+        result(request.id, PermissionState.TimedOut)
+    }
+
     private fun advance() {
         if (screen == null || queue.active != null || dispatch?.isActive == true) return
         dispatch = scope.launch {
-            delay(if (batch) 2_000 else 350)
+            delay(if (batch || usbSettling) USB_QUIET_MS else 350)
+            usbSettling = false
             dispatch = null
             if (screen == null) return@launch
             val request = queue.begin { key -> targets[key]?.let(::ready) == true }
@@ -280,31 +331,46 @@ internal class PermissionCoordinator(
                 return@launch
             }
             val target = targets.getValue(request.key)
-            timedOutUsb.remove(request.key)
             render()
-            timeout = scope.launch deadline@{
+            timeout = scope.launch {
                 delay(60_000)
-                if (queue.active !== request) return@deadline
-                if (target.device != null) {
-                    reconcile(target.owner!!, target.device)
-                    delay(500)
-                }
-                result(request.id, PermissionState.TimedOut)
+                checkUnanswered(request)
             }
             try {
-                if (target.device != null) {
-                    val owner = target.owner!!
-                    val accepted = withContext(io) {
-                        owner.current(registry) && owner.plugin.requestUsbPermission(target.device, request.id)
-                    }
-                    if (!accepted) result(request.id, PermissionState.Restricted)
-                } else {
-                    launchActivity(request, target)
-                }
+                if (target.device != null) launchUsb(request, target, target.device)
+                else launchActivity(request, target)
             } catch (_: Exception) {
                 if (isActive) result(request.id, PermissionState.Restricted)
             }
         }
+    }
+
+    private suspend fun launchUsb(request: PermissionQueue.Request, target: Target, device: String) {
+        val owner = target.owner!!
+        dispatchingUsb = request
+        val accepted = withContext(io) {
+            // The IO dispatcher may have been busy while HAL lost focus or the device changed.
+            val current = owner.current(registry)
+            if (dispatchingUsb !== request) null else current && owner.plugin.requestUsbPermission(device, request.id)
+        }
+        if (queue.active !== request) return
+        dispatchingUsb = null
+        when (accepted) {
+            null -> defer(request)
+            false -> result(request.id, PermissionState.Restricted)
+            true -> {
+                timedOutUsb.remove(request.key)
+                submittedUsb = request
+                watchSubmittedUsb()
+            }
+        }
+    }
+
+    private fun defer(request: PermissionQueue.Request) {
+        timeout?.cancel()
+        queue.defer(request)
+        render()
+        advance()
     }
 
     private suspend fun launchActivity(request: PermissionQueue.Request, target: Target) {
@@ -331,10 +397,7 @@ internal class PermissionCoordinator(
         val launch = screen
         if (launch == null || !ready(target)) {
             // Lost focus during a Binder call. Keep the turn for the next visible window.
-            timeout?.cancel()
-            queue.defer(request)
-            render()
-            advance()
+            defer(request)
             return
         }
         launch(Prompt(request.id, target, intent))
@@ -357,21 +420,33 @@ internal class PermissionCoordinator(
     }
 
     private fun finish(key: String, state: PermissionState) {
-        timedOutUsb.remove(key)
+        // Skipping a queued retry does not invalidate an earlier, still-live system dialog.
+        if (state != PermissionState.Missing) timedOutUsb.remove(key)
         queue.active?.takeIf { it.key == key }?.let {
-            if (state == PermissionState.TimedOut && targets[key]?.device != null) timedOutUsb[key] = it.id
+            dispatchingUsb = null
+            submittedUsb = null
+            usbRecovery?.cancel()
+            if (state == PermissionState.TimedOut && targets[key]?.device != null) {
+                timedOutUsb[key] = it.id
+                // No decision: release waiting rows for manual retry instead of launching
+                // another request against a potentially still-live SystemUI task.
+                batch = false
+                queue.stop()
+            }
             timeout?.cancel()
         }
         queue.finish(key, state)
     }
 
     fun close() {
+        cancelDispatch()
         scope.cancel()
         queue.stop(includeActive = true)
         screen = null
     }
 
     private companion object {
+        const val USB_QUIET_MS = 2_000L
         val remembered = setOf(PermissionState.Denied, PermissionState.SettingsRequired, PermissionState.Restricted, PermissionState.TimedOut)
     }
 }

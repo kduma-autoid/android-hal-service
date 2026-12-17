@@ -18,6 +18,7 @@ import dev.duma.android.hal.service.plugin.PluginRegistry
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
 import org.junit.After
@@ -40,7 +41,11 @@ class PermissionCoordinatorTest {
     private val clock = TestCoroutineScheduler()
     private val dispatcher = StandardTestDispatcher(clock)
     private var rows = emptyList<PermissionRow>()
-    private val coordinator = PermissionCoordinator(app, registry, dispatcher, dispatcher) { snapshot, _ -> rows = snapshot }
+    private var onPending: () -> Unit = {}
+    private val coordinator = PermissionCoordinator(app, registry, dispatcher, StandardTestDispatcher(clock)) { snapshot, _ ->
+        rows = snapshot
+        if (snapshot.any { it.state == PermissionState.Pending }) onPending()
+    }
     private val prompts = mutableListOf<Prompt>()
     private val launches = mutableListOf<Pair<String, String>>()
 
@@ -118,22 +123,22 @@ class PermissionCoordinatorTest {
         val devices = (1..4).map { Device("reader$it") }
         load(*devices.toTypedArray())
         devices.forEach { it.usb(it.pluginId, PermissionState.Missing) }
-        clock.advanceTimeBy(1_000)
+        clock.advanceTimeBy(2_100)
         assertTrue(launches.isEmpty())
         focus()
         devices.forEachIndexed { index, d ->
-            clock.advanceTimeBy(1_000)
+            clock.advanceTimeBy(2_100)
             assertEquals(index + 1, launches.size)
             assertEquals(d.pluginId, launches.last().first)
             assertEquals(PermissionState.Pending, row(d.pluginId).state)
             val outcome = if (index == 1) PermissionState.Denied else PermissionState.Granted
             d.usb(d.pluginId, outcome, launches.last().second)
         }
-        clock.advanceTimeBy(1_000)
+        clock.advanceTimeBy(2_100)
         assertEquals(4, launches.size)
         assertTrue(row("reader2").problem)
         coordinator.request(row("reader2").key)
-        clock.advanceTimeBy(1_000)
+        clock.advanceTimeBy(2_100)
         assertEquals(5, launches.size)
         assertNotEquals(launches[1].second, launches.last().second)
         devices[1].usb("reader2", PermissionState.Granted, launches.last().second)
@@ -148,7 +153,7 @@ class PermissionCoordinatorTest {
         a.usb("same", PermissionState.Missing)
         b.usb("same", PermissionState.Missing)
         focus()
-        clock.advanceTimeBy(1_000)
+        clock.advanceTimeBy(2_100)
         assertEquals(setOf("alpha", "beta"), row("same").pluginIds)
         val camera = row(CAMERA)
         assertEquals(setOf("alpha", "beta"), camera.pluginIds)
@@ -159,7 +164,7 @@ class PermissionCoordinatorTest {
         clock.advanceTimeBy(5_000)
         assertTrue(prompts.isEmpty())
         focus()
-        clock.advanceTimeBy(1_000)
+        clock.advanceTimeBy(2_100)
         val prompt = prompts.single()
         assertEquals(app.packageName, prompt.intent?.creatorPackage)
         coordinator.result("stale", PermissionState.Denied)
@@ -167,6 +172,123 @@ class PermissionCoordinatorTest {
         coordinator.result(prompt.attempt, PermissionState.Denied)
         assertEquals(PermissionState.Denied, row(CAMERA).state)
         assertFalse(row(CAMERA).problem)
+    }
+
+    @Test fun modeSwitchAndAttachChooserRestartTheQuietPeriodBeforeNextDevice() {
+        val scanner = Device("scanner")
+        val card = Device("card")
+        load(scanner, card)
+        focus()
+        scanner.usb("hid", PermissionState.Missing)
+        card.usb("serial", PermissionState.Missing)
+        clock.advanceTimeBy(2_100)
+        scanner.usb("hid", PermissionState.Granted, launches.single().second)
+        clock.advanceTimeBy(800)
+        scanner.usb("hid", PermissionState.NotApplicable)
+        clock.advanceTimeBy(1_400)
+        assertEquals(1, launches.size)
+        coordinator.focus(null) // Android asks whether to always open the scanner in DATA mode.
+        scanner.usb("data", PermissionState.Granted)
+        clock.advanceTimeBy(5_000)
+        focus()
+        clock.advanceTimeBy(1_700)
+        coordinator.focus(null)
+        clock.advanceTimeBy(100)
+        focus()
+        clock.advanceTimeBy(500)
+        assertEquals(1, launches.size)
+        clock.advanceTimeBy(1_600)
+        assertEquals(listOf("hid", "serial"), launches.map { it.first })
+    }
+
+    @Test fun losingFocusBeforeTheIoWorkerRunsDefersTheUsbCall() {
+        val a = Device("reader")
+        load(a)
+        focus()
+        onPending = {
+            // Post the focus event ahead of the IO dispatch for this request.
+            CoroutineScope(dispatcher).launch { coordinator.focus(null) }
+        }
+        a.usb("serial", PermissionState.Missing)
+        clock.advanceTimeBy(3_000)
+        assertTrue(launches.isEmpty())
+        assertEquals(PermissionState.Queued, row("serial").state)
+        onPending = {}
+        focus()
+        clock.advanceTimeBy(2_100)
+        assertEquals("serial", launches.single().first)
+    }
+
+    @Test fun hiddenDialogReleasesWaitingRowsAndRetryGetsANewAttempt() {
+        val a = Device("reader")
+        load(a)
+        focus()
+        a.usb("serial", PermissionState.Missing)
+        a.usb("next", PermissionState.Missing)
+        clock.advanceTimeBy(2_100)
+        val old = launches.single().second
+        coordinator.focus(null)
+        clock.advanceTimeBy(15_000)
+        assertEquals(PermissionState.Pending, row("serial").state)
+        focus()
+        clock.advanceTimeBy(2_200)
+        coordinator.focus(null) // The system dialog regained focus during the grant check.
+        clock.advanceTimeBy(1_000)
+        assertEquals(PermissionState.Pending, row("serial").state)
+        focus()
+        clock.advanceTimeBy(3_000)
+        assertEquals(PermissionState.TimedOut, row("serial").state)
+        assertTrue(row("serial").actionable)
+        assertEquals(PermissionState.Missing, row("next").state)
+        a.usb("late-attach", PermissionState.Missing)
+        clock.advanceTimeBy(65_000)
+        assertEquals(PermissionState.Missing, row("late-attach").state)
+        assertEquals(1, launches.size)
+        coordinator.requestAll()
+        clock.advanceTimeBy(2_100)
+        assertEquals("serial", launches.last().first)
+        assertNotEquals(old, launches.last().second)
+        a.usb("serial", PermissionState.Denied, old)
+        clock.runCurrent()
+        assertEquals(PermissionState.Pending, row("serial").state)
+        a.usb("serial", PermissionState.Granted, launches.last().second)
+        clock.advanceTimeBy(2_100)
+        assertEquals("next", launches.last().first)
+    }
+
+    @Test fun requestThatNeverTakesFocusCanBeRetriedDirectly() {
+        val a = Device("reader")
+        load(a)
+        focus()
+        a.usb("serial", PermissionState.Missing)
+        clock.advanceTimeBy(5_000)
+        assertEquals(PermissionState.TimedOut, row("serial").state)
+        coordinator.request(row("serial").key)
+        clock.advanceTimeBy(500)
+        assertEquals(2, launches.size)
+        assertNotEquals(launches.first().second, launches.last().second)
+    }
+
+    @Test fun hardDeadlineWhileSystemHasFocusDoesNotStartAnotherDialogOnReturn() {
+        val a = Device("reader")
+        load(a)
+        focus()
+        a.usb("serial", PermissionState.Missing)
+        a.usb("next", PermissionState.Missing)
+        clock.advanceTimeBy(2_100)
+        coordinator.focus(null)
+        clock.advanceTimeBy(59_000)
+        assertEquals(PermissionState.Pending, row("serial").state)
+        clock.advanceTimeBy(2_000)
+        assertEquals(PermissionState.TimedOut, row("serial").state)
+        focus()
+        clock.advanceTimeBy(3_000)
+        coordinator.request(row("serial").key)
+        coordinator.skip(row("serial").key)
+        a.usb("serial", PermissionState.Granted, launches.single().second)
+        clock.runCurrent()
+        assertEquals(PermissionState.Granted, row("serial").state)
+        assertEquals(PermissionState.Missing, row("next").state)
     }
 
     @Test fun timeoutAndLateResultCannotFinishAnotherAttachment() {
@@ -179,7 +301,7 @@ class PermissionCoordinatorTest {
         val old = launches.single().second
         a.usb("port", PermissionState.NotApplicable)
         a.usb("port", PermissionState.Missing)
-        clock.advanceTimeBy(1_000)
+        clock.advanceTimeBy(2_100)
         assertEquals(2, launches.size)
         a.usb("port", PermissionState.Denied, old)
         a.usb("port", PermissionState.Granted, old)
@@ -195,7 +317,7 @@ class PermissionCoordinatorTest {
         load(a)
         focus()
         a.usb("port", PermissionState.Missing)
-        clock.advanceTimeBy(1_000)
+        clock.advanceTimeBy(2_100)
         a.onRefresh = { a.usb("port", PermissionState.Granted, launches.single().second) }
         clock.advanceTimeBy(61_000)
         assertEquals(PermissionState.Granted, row("port").state)
@@ -240,7 +362,7 @@ class PermissionCoordinatorTest {
         load(a)
         focus()
         a.usb("port", PermissionState.Missing)
-        clock.advanceTimeBy(1_000)
+        clock.advanceTimeBy(2_100)
         val waiting = CoroutineScope(dispatcher).async { a.context.ensureRuntimePermission(CAMERA) }
         clock.advanceTimeBy(100)
         assertEquals(PermissionState.Queued, row(CAMERA).state)
@@ -257,12 +379,12 @@ class PermissionCoordinatorTest {
         load(a)
         focus()
         a.usb("port", PermissionState.Missing)
-        clock.advanceTimeBy(1_000)
+        clock.advanceTimeBy(2_100)
         val old = a.context
         registry.initializeAll(app, EventBus())
         a.usb("new", PermissionState.Missing)
         old.reportUsbPermission("port", PermissionState.Denied, launches.single().second)
-        clock.advanceTimeBy(1_000)
+        clock.advanceTimeBy(2_100)
         assertEquals("new", launches.last().first)
         assertEquals(PermissionState.Pending, rows.single { it.permission == "usb" }.state)
     }
@@ -275,7 +397,7 @@ class PermissionCoordinatorTest {
         clock.runCurrent()
         coordinator.skip(row("first").key)
         focus()
-        clock.advanceTimeBy(1_000)
+        clock.advanceTimeBy(2_100)
         assertEquals("second", launches.single().first)
         coordinator.requestAll()
         coordinator.stop()

@@ -30,9 +30,16 @@ separate steps. A refusal or timeout on a required device is reported in Needs a
 A missing optional camera grant does not mean hardware failure.
 
 The coordinator waits for the selected implementation and a focused HAL window before dispatch.
-It rechecks the actual grant, correlates responses to the request and the plugin initialization,
-and rechecks unanswered USB requests after 60 seconds. Missing replies do not trigger repeated
-automatic dialogs. A plugin process dying or losing selection invalidates its requests.
+After USB discovery, a grant or a disconnect, HAL waits for two seconds of uninterrupted focus.
+This gives Android time to show its own attach chooser when a scanner switches USB modes.
+
+If HAL keeps or regains focus for two seconds without a USB decision, it checks the grant again
+and allows another half second for the driver's reply. While Android keeps focus, the normal
+60-second deadline applies. If the grant is still missing and no decision arrived, HAL shows
+**No response** and releases the remaining rows for manual action. Use **Retry** on that device
+or **Grant missing permissions** to resume with the unanswered device first. Android may bring
+the original dialog back. HAL checks the actual grant and correlates replies to the attempt and
+plugin initialization. A plugin process dying or losing selection invalidates its requests.
 
 See the [v4 plugin contract](plugin-contract.md#android-permissions-contract-v4) for declaring a
 new permission. Rebuild HAL and each bundle or provider app together for full coordination.
