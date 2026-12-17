@@ -16,13 +16,27 @@ plugins {
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    // Vendor publications contain a POM and one AAR. Gradle's optional AAR probe
+    // can return 404 for HEAD even when GET succeeds, then fall back to a missing JAR.
+    components {
+        all {
+            if (id.group == "dev.duma.android.hal.vendor") {
+                val aar = "${id.name}-${id.version}.aar"
+                allVariants {
+                    withFiles {
+                        removeAllFiles()
+                        addFile(aar)
+                    }
+                }
+            }
+        }
+    }
     repositories {
-        google()
-        mavenCentral()
-        // HAL libraries (dev.duma.android.hal, dev.duma.android.hal.vendor) now live in the Serverless
-        // Registry. Read order: private registry (needs a read credential; skipped when none is configured),
-        // public read-only host, then GitHub Packages.
+        // Only the HAL registries serve these groups. A failure at Maven Central must
+        // not prevent Gradle from reaching them.
         val halGroups = listOf("dev.duma.android.hal", "dev.duma.android.hal.vendor")
+        google { content { halGroups.forEach { excludeGroup(it) } } }
+        mavenCentral { content { halGroups.forEach { excludeGroup(it) } } }
         val registryUrl = (System.getenv("REGISTRY_URL")?.takeIf { it.isNotBlank() }
             ?: providers.gradleProperty("registry.url").orNull?.takeIf { it.isNotBlank() }
             ?: "https://registry.caston.pl").trimEnd('/')
@@ -47,20 +61,6 @@ dependencyResolutionManagement {
         maven {
             name = "HalRegistryPublic"
             url = uri("https://hal-registry.duma.dev/maven")
-            content { halGroups.forEach { includeGroup(it) } }
-        }
-        // Last fallback, kept until the migration to the registry is verified (scripts/registry-migration,
-        // docs/spec/distribution.md): historical versions stay resolvable if a registry grant is missing.
-        // Remove together with the GitHub Packages publishing leftovers once `verify` reports a complete copy.
-        maven {
-            name = "GitHubPackages"
-            url = uri("https://maven.pkg.github.com/kduma-autoid/android-hal-service")
-            credentials {
-                username = System.getenv("GITHUB_ACTOR")
-                    ?: providers.gradleProperty("gpr.user").orNull ?: ""
-                password = System.getenv("GITHUB_TOKEN")
-                    ?: providers.gradleProperty("gpr.key").orNull ?: ""
-            }
             content { halGroups.forEach { includeGroup(it) } }
         }
     }

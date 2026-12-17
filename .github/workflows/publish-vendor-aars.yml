@@ -31,9 +31,6 @@ jobs:
 
       - name: Stage vendor AARs
         run: ./gradlew :vendor:publishAllPublicationsToRegistryStagingRepository
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_ACTOR: ${{ github.actor }}
 
       - name: Install sreg
         run: scripts/registry/install-sreg.sh

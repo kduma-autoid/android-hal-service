@@ -74,12 +74,13 @@ fi
 {
   cat <<GRADLE
 repositories {
-    google()
-    mavenCentral()
+    val halGroups = listOf("dev.duma.android.hal", "dev.duma.android.hal.vendor")
+    google { content { halGroups.forEach { excludeGroup(it) } } }
+    mavenCentral { content { halGroups.forEach { excludeGroup(it) } } }
     maven {
         url = uri("${repo_url}")
         ${creds}
-        content { includeGroupByRegex("dev\\\\.duma\\\\.android\\\\.hal(\\\\.vendor)?") }
+        content { halGroups.forEach { includeGroup(it) } }
     }
 }
 
