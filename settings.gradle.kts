@@ -21,7 +21,7 @@ dependencyResolutionManagement {
         mavenCentral()
         // HAL libraries (dev.duma.android.hal, dev.duma.android.hal.vendor) now live in the Serverless
         // Registry. Read order: private registry (needs a read credential; skipped when none is configured),
-        // public read-only host, then GitHub Packages.
+        // public read-only host.
         val halGroups = listOf("dev.duma.android.hal", "dev.duma.android.hal.vendor")
         val registryUrl = (System.getenv("REGISTRY_URL")?.takeIf { it.isNotBlank() }
             ?: providers.gradleProperty("registry.url").orNull?.takeIf { it.isNotBlank() }
@@ -47,20 +47,6 @@ dependencyResolutionManagement {
         maven {
             name = "HalRegistryPublic"
             url = uri("https://hal-registry.duma.dev/maven")
-            content { halGroups.forEach { includeGroup(it) } }
-        }
-        // Last fallback, kept until the migration to the registry is verified (scripts/registry-migration,
-        // docs/spec/distribution.md): historical versions stay resolvable if a registry grant is missing.
-        // Remove together with the GitHub Packages publishing leftovers once `verify` reports a complete copy.
-        maven {
-            name = "GitHubPackages"
-            url = uri("https://maven.pkg.github.com/kduma-autoid/android-hal-service")
-            credentials {
-                username = System.getenv("GITHUB_ACTOR")
-                    ?: providers.gradleProperty("gpr.user").orNull ?: ""
-                password = System.getenv("GITHUB_TOKEN")
-                    ?: providers.gradleProperty("gpr.key").orNull ?: ""
-            }
             content { halGroups.forEach { includeGroup(it) } }
         }
     }

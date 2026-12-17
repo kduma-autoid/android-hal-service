@@ -14,7 +14,6 @@ Wynika z planu, rozdz. 16 i 18.5.
 | Publiczne APK po nadaniu dostępu | `https://hal-registry.duma.dev/generic/hal-service%2F<applicationId>/<wersja>` |
 | Publiczny npm | `https://hal-registry.duma.dev/npm/` |
 | Prywatny Maven / npm | `https://registry.caston.pl/maven`, `https://registry.caston.pl/npm/` |
-| GitHub Packages (historia, ostatni fallback do czasu weryfikacji migracji) | `https://maven.pkg.github.com/kduma-autoid/android-hal-service`, `https://npm.pkg.github.com` |
 
 Adres głównego rejestru konfiguruje się przez `REGISTRY_URL` (zmienna środowiskowa, właściwość Gradle
 `registry.url`, zmienna repozytorium GitHub `REGISTRY_URL`). Domyślnie `https://registry.caston.pl`.
@@ -139,15 +138,13 @@ Nie commituj sekretów do repozytorium.
 
 ### 3.3. Ten projekt (`settings.gradle.kts`)
 
-Repozytoria odczytu, w kolejności: prywatny rejestr (`REGISTRY_URL`, domyślnie `https://registry.caston.pl`, ścieżka
-`/maven`; pomijany, gdy brak poświadczeń), publiczny `https://hal-registry.duma.dev/maven`, na końcu GitHub Packages.
-Wszystkie ograniczone filtrem treści do grup `dev.duma.android.hal` i `dev.duma.android.hal.vendor`.
+Gradle pobiera biblioteki HAL z prywatnego rejestru (`REGISTRY_URL`, domyślnie
+`https://registry.caston.pl`, ścieżka `/maven`), a następnie z publicznego
+`https://hal-registry.duma.dev/maven`. Bez poświadczeń pomija prywatny rejestr.
+Oba wpisy obejmują tylko grupy `dev.duma.android.hal` i `dev.duma.android.hal.vendor`.
 
-Poświadczenia: `REGISTRY_TOKEN` (`projekt:sekret`, rozdzielany na login i hasło) albo `REGISTRY_USER` + `REGISTRY_TOKEN`
-(sekret samodzielnie) albo właściwości Gradle `registry.user` / `registry.token`.
-GitHub Packages pozostaje ostatnim fallbackiem **do czasu zweryfikowanej migracji** (sekcja 6); potem usuwa się go
-z `settings.gradle.kts`. Do tego czasu job `publish-android` (build.yml) ma `packages: read`, żeby `GITHUB_TOKEN`
-mógł odczytać ten fallback; uprawnienie usuwa się razem z nim.
+Prywatny rejestr przyjmuje `REGISTRY_TOKEN` w formacie `projekt:sekret`, parę `REGISTRY_USER`
+i `REGISTRY_TOKEN` (sam sekret) lub właściwości Gradle `registry.user` i `registry.token`.
 
 ### 3.4. npm — dostęp publiczny
 
@@ -316,17 +313,21 @@ Zasady:
   `--skip-existing` jest przekazywane do `sreg` dopiero po porównaniu sum;
 - Maven: jedno wywołanie `sreg` na wersję artefaktu, z odtworzonym drzewem Maven 2 bez plików sum kontrolnych;
 - npm: tarballe rosnąco wg semver, z `--tag` odpowiadającym oryginalnemu dist-tagowi;
-- dotychczasowe paczki w GitHub Packages pozostają nietknięte.
+- narzędzie migracyjne ma wyłącznie dostęp do odczytu w GitHub Packages.
 
-## 6. Przełączenie
+## 6. Przełączenie na Serverless Registry
 
-1. Wykonaj migrację (sekcja 5); `verify --deep` kończy się kodem 0, raport bez pozycji „Wymagają uwagi".
-2. Właściciel ustawia publiczny dostęp dla `hal-registry.duma.dev`.
-3. Uruchom workflow **Verify Registry** (z `public=true`) — sekcja 7.
-4. Dopiero wtedy wydanie przez nowy proces (`release.yml` -> `build.yml`) jest uznane za gotowe. Pierwsze wydanie
-   zweryfikuj: `publish-maven.sh`/`publish-npm.sh` zakończone sukcesem, krok „Verify" zielony.
-5. Po okresie obserwacji usuń repozytorium GitHub Packages z `settings.gradle.kts` (komentarz przy nim to opisuje).
-   Same paczki w GitHub Packages pozostają zachowane.
+Historia obejmuje 46 wersji Maven i 154 wersje npm. W dziewięciu wersjach
+`plugin-sunmi-sunmiperipher-sdk` (0.0.0–0.0.5 oraz 0.0.7–0.0.9) poprawiono POM i Gradle Module
+Metadata. Lokalną zależność `sunmiperipher_sdk_v1.0.2` zastąpił artefakt
+`dev.duma.android.hal.vendor:sunmiperipher-sdk:1.0.2` z identycznym plikiem AAR.
+Porównanie z oryginalnymi metadanymi wykaże różnice w tych 18 plikach.
+
+W projektach korzystających ze starych adresów GitHub Packages zaktualizuj konfigurację
+Maven i npm zgodnie z sekcją 3. Sprawdź też adresy archiwów w plikach blokady zależności.
+Przed usunięciem kopii z GitHuba sprawdź sumy kontrolne, uruchom pełny build bez GitHub Packages
+i wykonaj **Verify Registry** z `public=true` (sekcja 7). W GitHub Releases zachowaj APK oraz
+wszystkie AAR bez identycznego odpowiednika w tej samej wersji Maven.
 
 ## 7. Weryfikacja przed przełączeniem (plan 16.2, 18.5)
 

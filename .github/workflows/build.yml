@@ -213,7 +213,6 @@ jobs:
       label: ${{ steps.version.outputs.label }}
     permissions:
       contents: read
-      packages: read    # GitHub Packages fallback in settings.gradle.kts; remove together with it
 
     steps:
       - name: Checkout repository
@@ -246,9 +245,6 @@ jobs:
       # environment, and release packaging can run several memory-intensive tasks at once.
       - name: Run unit tests
         run: ./gradlew --no-daemon test
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_ACTOR: ${{ github.actor }}
 
       # minSdk is 24, so an API that only exists on newer levels must be guarded. Lint's NewApi check
       # (an error by default) catches an unguarded one, which otherwise crashes the HAL on old devices.
@@ -269,9 +265,6 @@ jobs:
           :service:transport:transport-intent:lintDebug
           :service:transport:transport-ktor-core:lintDebug
           :service:transport:transport-ws:lintDebug
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_ACTOR: ${{ github.actor }}
 
       - name: Build Android packages
         timeout-minutes: 25
@@ -280,8 +273,6 @@ jobs:
           JAVA_TOOL_OPTIONS: -XX:+ExitOnOutOfMemoryError
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_ACTOR: ${{ github.actor }}
 
       - name: Collect APKs
         run: |
@@ -338,9 +329,6 @@ jobs:
       # sreg alone. Staging runs on every build so a broken publication (POM, javadoc, metadata) shows up in PRs.
       - name: Stage Maven publications
         run: scripts/ci/stage-maven.sh
-        env:
-          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
-          GITHUB_ACTOR: ${{ github.actor }}
 
       - name: Test registry scripts
         run: python3 -I -m unittest discover -s scripts/registry/tests
