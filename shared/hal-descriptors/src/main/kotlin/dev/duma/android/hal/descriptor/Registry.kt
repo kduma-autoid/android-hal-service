@@ -63,3 +63,16 @@ class Registry<H, R>(
         return policy.run { route.invoke(receiver, input) }
     }
 }
+
+/** Attach the definer's schema to each explicitly declared provider implementation. */
+fun <H, R> List<Registration<H, R>>.implement(
+    contract: Contract, aliases: Map<String, String>, features: Set<String>
+): List<Registration<H, R>> {
+    require(contract.isInterface)
+    val required = contract.methods.filter { it.feature == null || it.feature in features }
+    require(required.map { it.name }.toSet() == aliases.keys) { "Incomplete bindings for ${contract.id}" }
+    return this + required.map { command ->
+        val target = single { it.command.name == aliases.getValue(command.name) }
+        Registration(command, target.group, target.invoke)
+    }
+}
