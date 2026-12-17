@@ -1,12 +1,10 @@
 package dev.duma.android.hal.plugins.generic.demo
 
+import dev.duma.android.hal.contract.toInterfaceContract
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.EventDescriptor
 import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.HalPluginEventCallback
 import dev.duma.android.hal.contract.InterfaceContract
-import dev.duma.android.hal.contract.InterfaceFeature
-import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
 
@@ -41,48 +39,6 @@ class DemoInterface : HalPlugin {
     override fun setEventCallback(callback: HalPluginEventCallback?) {}
 
     companion object {
-        private const val PERMISSION = "demo"
-
-        val DEMO_CONTRACT = InterfaceContract(
-            interfaceId = "demo",
-            version = 1,
-            description = "Demo interface for trying out provider selection; no hardware needed.",
-            methods = listOf(
-                MethodDescriptor(
-                    "demo.echo",
-                    "Echo text back. Each provider transforms it differently (Alpha uppercases, Beta reverses).",
-                    PERMISSION,
-                    exampleParameters = """{"text":"Hello"}""",
-                    exampleOutput = """{"result":"HELLO"}"""
-                ),
-                MethodDescriptor(
-                    "demo.ping",
-                    "Ping the active provider. The handler is reported in the response header, not the body.",
-                    PERMISSION,
-                    exampleParameters = "{}",
-                    exampleOutput = """{"pong":true}"""
-                ),
-                MethodDescriptor(
-                    "demo.emit",
-                    "Ask the provider to emit a demo.notice event (to test event subscriptions).",
-                    PERMISSION,
-                    exampleParameters = """{"message":"ping"}""",
-                    exampleOutput = """{"emitted":true}"""
-                )
-            ),
-            events = listOf(
-                EventDescriptor(
-                    "demo.notice",
-                    "Notice emitted by a demo provider in response to demo.emit. The emitting provider " +
-                        "is carried in the event header (source), not in the body.",
-                    PERMISSION,
-                    exampleEvent = """{"message":"ping"}"""
-                )
-            ),
-            features = listOf(
-                InterfaceFeature("uppercase", "Provider uppercases echoed text."),
-                InterfaceFeature("reverse", "Provider reverses echoed text.")
-            )
-        )
+        val DEMO_CONTRACT = BaseDemoPluginHal.contract.toInterfaceContract()
     }
 }

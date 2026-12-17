@@ -100,6 +100,481 @@
             "isInterface": true
         },
         {
+            "id": "demo",
+            "name": "Demo",
+            "description": "Demo interface for trying out provider selection.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "demo.echo",
+                    "description": "Echo text transformed by the selected provider.",
+                    "requiredPermission": "demo",
+                    "examples": [
+                        {
+                            "title": "Uppercase",
+                            "input": {
+                                "text": "Hello"
+                            },
+                            "output": {
+                                "result": "HELLO"
+                            }
+                        },
+                        {
+                            "title": "Reverse",
+                            "input": {
+                                "text": "Hello"
+                            },
+                            "output": {
+                                "result": "olleH"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "text",
+                                "description": "Text to transform.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false,
+                                "defaultValue": ""
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "result",
+                                "description": "Transformed text.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "name": "demo.ping",
+                    "description": "Check provider availability.",
+                    "requiredPermission": "demo",
+                    "examples": [
+                        {
+                            "title": "Ping",
+                            "input": {},
+                            "output": {
+                                "pong": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "pong",
+                                "description": "The provider responded.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "name": "demo.emit",
+                    "description": "Ask the provider to emit a demo.notice event.",
+                    "requiredPermission": "demo",
+                    "examples": [
+                        {
+                            "title": "Send",
+                            "input": {
+                                "message": "ping"
+                            },
+                            "output": {
+                                "emitted": true
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "message",
+                                "description": "Text to emit.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false,
+                                "defaultValue": ""
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "emitted",
+                                "description": "The notice was emitted.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ],
+            "events": [
+                {
+                    "name": "demo.notice",
+                    "description": "Notice emitted by the selected provider.",
+                    "requiredPermission": "demo",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "message",
+                                "description": "Text sent by the provider.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Notice",
+                            "payload": {
+                                "message": "ping"
+                            }
+                        }
+                    ]
+                }
+            ],
+            "isInterface": true,
+            "features": {
+                "uppercase": "Provider uppercases echoed text.",
+                "reverse": "Provider reverses echoed text."
+            }
+        },
+        {
+            "id": "demo.alpha",
+            "name": "[Demo] Alpha (uppercase)",
+            "description": "Demo provider of the demo interface (uppercase).",
+            "version": 1,
+            "methods": [],
+            "bindings": [
+                {
+                    "interfaceId": "demo",
+                    "priority": 100,
+                    "features": [
+                        "uppercase"
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "demo.beta",
+            "name": "[Demo] Beta (reverse)",
+            "description": "Demo provider of the demo interface (reverse).",
+            "version": 1,
+            "methods": [],
+            "bindings": [
+                {
+                    "interfaceId": "demo",
+                    "priority": 50,
+                    "features": [
+                        "reverse"
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "dymo.m10",
+            "name": "Dymo M10: USB Scale",
+            "description": "Reads weight from the Dymo M10 USB postal scale. Works on any device with USB host support.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "dymo.m10.getWeight",
+                    "description": "The latest reading: grams, the displayed value + unit (g/oz), the scale's own status and stable — computed by the plugin (no change of 1 g or more for 500 ms, no error status). Fails with unavailable before the first reading.",
+                    "requiredPermission": "dymo.m10",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "grams": 1250,
+                                "value": 1250,
+                                "unit": "g",
+                                "status": "stable",
+                                "stable": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "grams",
+                                "description": "Weight in grams, independent of the display unit.",
+                                "shape": {
+                                    "type": "NUMBER"
+                                }
+                            },
+                            {
+                                "name": "value",
+                                "description": "Displayed weight.",
+                                "shape": {
+                                    "type": "NUMBER"
+                                }
+                            },
+                            {
+                                "name": "unit",
+                                "description": "Display unit (g or oz).",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "stable",
+                                "description": "True when the weight has settled without a device error.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The scale is disconnected, inaccessible or has no reading."
+                        }
+                    ],
+                    "group": "Scale"
+                },
+                {
+                    "name": "dymo.m10.getInfo",
+                    "description": "Connection state, USB permission and the latest reading (null before the first one).",
+                    "requiredPermission": "dymo.m10",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "name": "Dymo M10",
+                                "connected": true,
+                                "permission": true,
+                                "reading": {
+                                    "grams": 1250,
+                                    "value": 1250,
+                                    "unit": "g",
+                                    "status": "stable",
+                                    "stable": true
+                                }
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "name",
+                                "description": "Device name.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "connected",
+                                "description": "Whether the device is connected.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "permission",
+                                "description": "Whether USB permission has been granted.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "reading",
+                                "description": "Latest scale reading, null until the first report.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "grams",
+                                            "description": "Weight in grams, independent of the display unit.",
+                                            "shape": {
+                                                "type": "NUMBER"
+                                            }
+                                        },
+                                        {
+                                            "name": "value",
+                                            "description": "Displayed weight.",
+                                            "shape": {
+                                                "type": "NUMBER"
+                                            }
+                                        },
+                                        {
+                                            "name": "unit",
+                                            "description": "Display unit (g or oz).",
+                                            "shape": {
+                                                "type": "STRING"
+                                            }
+                                        },
+                                        {
+                                            "name": "status",
+                                            "description": "Device status.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            }
+                                        },
+                                        {
+                                            "name": "stable",
+                                            "description": "True when the weight has settled without a device error.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            }
+                                        }
+                                    ],
+                                    "nullable": true
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Scale"
+                }
+            ],
+            "events": [
+                {
+                    "name": "dymo.m10.attached",
+                    "description": "The scale was plugged in.",
+                    "requiredPermission": "dymo.m10",
+                    "payload": {},
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {}
+                        }
+                    ],
+                    "group": "Device"
+                },
+                {
+                    "name": "dymo.m10.detached",
+                    "description": "The scale was unplugged.",
+                    "requiredPermission": "dymo.m10",
+                    "payload": {},
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {}
+                        }
+                    ],
+                    "group": "Device"
+                },
+                {
+                    "name": "dymo.m10.weight",
+                    "description": "A new reading: the weight moved by 1 g or more (stable=false), settled (stable=true) or the scale's status or unit changed. Also emitted as scale.onWeight.",
+                    "requiredPermission": "dymo.m10",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "grams",
+                                "description": "Weight in grams, independent of the display unit.",
+                                "shape": {
+                                    "type": "NUMBER"
+                                }
+                            },
+                            {
+                                "name": "value",
+                                "description": "Displayed weight.",
+                                "shape": {
+                                    "type": "NUMBER"
+                                }
+                            },
+                            {
+                                "name": "unit",
+                                "description": "Display unit (g or oz).",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "stable",
+                                "description": "True when the weight has settled without a device error.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "grams": 1250,
+                                "value": 1250,
+                                "unit": "g",
+                                "status": "stable",
+                                "stable": true
+                            }
+                        }
+                    ],
+                    "group": "Scale"
+                },
+                {
+                    "name": "dymo.m10.status",
+                    "description": "The scale's status changed — including to \"offline\" when it stopped sending readings for 3 s (switched off, or another app took the USB interface) and back. Also emitted as scale.onStatus.",
+                    "requiredPermission": "dymo.m10",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "previous",
+                                "description": "Previous device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "status": "stable",
+                                "previous": "inMotion"
+                            }
+                        }
+                    ],
+                    "group": "Scale"
+                }
+            ],
+            "bindings": [
+                {
+                    "interfaceId": "scale",
+                    "priority": 100
+                }
+            ]
+        },
+        {
             "id": "light",
             "name": "Light",
             "description": "Control a status light using the selected provider.",
@@ -367,6 +842,270 @@
             "features": {
                 "multiFlash": "Cycle through multiple colors.",
                 "timeout": "Automatic release after a delay."
+            }
+        },
+        {
+            "id": "magneticCardReader",
+            "name": "Magnetic Card Reader",
+            "description": "Magnetic stripe card reading, and writing where the reader supports it.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "magneticCardReader.getInfo",
+                    "description": "Reader name and connection state.",
+                    "requiredPermission": "magneticCardReader",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "name": "MSR605X",
+                                "connected": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "name",
+                                "description": "Device name.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "connected",
+                                "description": "Whether the device is connected.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "model",
+                                "description": "Reader model identifier.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "firmware",
+                                "description": "Reader firmware revision.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                },
+                                "required": false
+                            }
+                        ]
+                    }
+                },
+                {
+                    "name": "magneticCardReader.read",
+                    "description": "Wait (up to timeoutMs) for a card swipe and return its tracks. Also emitted as magneticCardReader.onSwipe.",
+                    "requiredPermission": "magneticCardReader",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "timeoutMs": 15000
+                            },
+                            "output": {
+                                "track1": "B4111111111111111^DOE/JOHN^2512101123400001",
+                                "track2": "4111111111111111=25121011234000010001",
+                                "track3": ""
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "timeoutMs",
+                                "description": "Maximum time to wait for a swipe, in milliseconds.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 1.0,
+                                    "maximum": 120000.0
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "track1",
+                                "description": "Data for the first track.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "track2",
+                                "description": "Data for the second track.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "track3",
+                                "description": "Data for the third track.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            }
+                        ]
+                    },
+                    "feature": "read"
+                },
+                {
+                    "name": "magneticCardReader.cancel",
+                    "description": "Abort a pending magneticCardReader.read / write.",
+                    "requiredPermission": "magneticCardReader",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "cancelled": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "cancelled",
+                                "description": "Whether a pending operation was cancelled.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "feature": "read"
+                },
+                {
+                    "name": "magneticCardReader.write",
+                    "description": "Wait (up to timeoutMs) for a card swipe and encode the given tracks (data without sentinels).",
+                    "requiredPermission": "magneticCardReader",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "track1": "B4111111111111111^DOE/JOHN^2512101123400001",
+                                "track2": "4111111111111111=2512101",
+                                "timeoutMs": 15000
+                            },
+                            "output": {
+                                "status": "ok"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "track1",
+                                "description": "Data for the first track.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "track2",
+                                "description": "Data for the second track.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "timeoutMs",
+                                "description": "Maximum time to wait for a swipe, in milliseconds.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 1.0,
+                                    "maximum": 120000.0
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "track3",
+                                "description": "Data for the third track.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "feature": "write"
+                }
+            ],
+            "events": [
+                {
+                    "name": "magneticCardReader.onSwipe",
+                    "description": "A card was swiped and read. The emitting reader is carried in the event header (source), so clients can filter with magneticCardReader.onSwipe@<providerId>.",
+                    "requiredPermission": "magneticCardReader",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "track1",
+                                "description": "Data for the first track.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "track2",
+                                "description": "Data for the second track.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "track3",
+                                "description": "Data for the third track.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "track1": "B4111111111111111^DOE/JOHN^2512101123400001",
+                                "track2": "4111111111111111=25121011234000010001",
+                                "track3": ""
+                            }
+                        }
+                    ]
+                }
+            ],
+            "isInterface": true,
+            "features": {
+                "read": "On-demand reads: the reader can be asked to wait for a swipe (passive readers only emit onSwipe).",
+                "write": "The device can encode magnetic stripe cards."
             }
         },
         {
@@ -1232,6 +1971,1440 @@
                     "priority": 35
                 }
             ]
+        },
+        {
+            "id": "msr605x",
+            "name": "MSR605X: Magnetic Card Reader/Writer",
+            "description": "Reads and writes magnetic stripe cards with the MSR605X USB reader/writer. Works on any device with USB host support.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "msr605x.getInfo",
+                    "description": "Connection state, USB permission, model, firmware and whether background listening is on.",
+                    "requiredPermission": "msr605x",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "connected": true,
+                                "permission": true,
+                                "model": "3",
+                                "firmware": "REVH2.39",
+                                "listening": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "connected",
+                                "description": "Whether the device is connected.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "permission",
+                                "description": "Whether USB permission has been granted.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "model",
+                                "description": "Reader model identifier.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "firmware",
+                                "description": "Reader firmware revision.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "listening",
+                                "description": "Background listening is enabled.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Device"
+                },
+                {
+                    "name": "msr605x.read",
+                    "description": "Wait for a card swipe and read the ISO 7811 tracks. Tracks are returned without sentinels; \"\" = empty track, null = read error.",
+                    "requiredPermission": "msr605x",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "timeoutMs": 15000
+                            },
+                            "output": {
+                                "status": "ok",
+                                "track1": "B4111111111111111^DOE/JOHN^2512101123400001",
+                                "track2": "4111111111111111=25121011234000010001",
+                                "track3": ""
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "timeoutMs",
+                                "description": "Maximum time to wait for a swipe, in milliseconds.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 1.0,
+                                    "maximum": 120000.0
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "track1",
+                                "description": "Data for the first track.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "track2",
+                                "description": "Data for the second track.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "track3",
+                                "description": "Data for the third track.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No card was swiped within the requested time."
+                        },
+                        {
+                            "code": "cancelled",
+                            "type": "CANCELLED",
+                            "description": "The pending operation was cancelled."
+                        }
+                    ],
+                    "group": "Card"
+                },
+                {
+                    "name": "msr605x.readRaw",
+                    "description": "Wait for a card swipe and read raw track data (hex).",
+                    "requiredPermission": "msr605x",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "timeoutMs": 15000
+                            },
+                            "output": {
+                                "status": "ok",
+                                "track1": "a2c4...",
+                                "track2": "",
+                                "track3": ""
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "timeoutMs",
+                                "description": "Maximum time to wait for a swipe, in milliseconds.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 1.0,
+                                    "maximum": 120000.0
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "track1",
+                                "description": "Data for the first track.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "track2",
+                                "description": "Data for the second track.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "track3",
+                                "description": "Data for the third track.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No card was swiped within the requested time."
+                        },
+                        {
+                            "code": "cancelled",
+                            "type": "CANCELLED",
+                            "description": "The pending operation was cancelled."
+                        }
+                    ],
+                    "group": "Card"
+                },
+                {
+                    "name": "msr605x.write",
+                    "description": "Wait for a card swipe and write ISO 7811 tracks (data without sentinels). Omitted tracks are left untouched.",
+                    "requiredPermission": "msr605x",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "track1": "B4111111111111111^DOE/JOHN^2512101123400001",
+                                "track2": "4111111111111111=2512101",
+                                "timeoutMs": 15000
+                            },
+                            "output": {
+                                "status": "ok"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "track1",
+                                "description": "Data for the first track.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "track2",
+                                "description": "Data for the second track.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "timeoutMs",
+                                "description": "Maximum time to wait for a swipe, in milliseconds.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 1.0,
+                                    "maximum": 120000.0
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "track3",
+                                "description": "Data for the third track.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No card was swiped within the requested time."
+                        },
+                        {
+                            "code": "cancelled",
+                            "type": "CANCELLED",
+                            "description": "The pending operation was cancelled."
+                        }
+                    ],
+                    "group": "Card"
+                },
+                {
+                    "name": "msr605x.writeRaw",
+                    "description": "Wait for a card swipe and write raw track data (hex). Switches the device to 8 bits per character first.",
+                    "requiredPermission": "msr605x",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "track1": "a2c4e6",
+                                "timeoutMs": 15000
+                            },
+                            "output": {
+                                "status": "ok"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "track1",
+                                "description": "Data for the first track.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "timeoutMs",
+                                "description": "Maximum time to wait for a swipe, in milliseconds.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 1.0,
+                                    "maximum": 120000.0
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "track2",
+                                "description": "Data for the second track.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "track3",
+                                "description": "Data for the third track.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No card was swiped within the requested time."
+                        },
+                        {
+                            "code": "cancelled",
+                            "type": "CANCELLED",
+                            "description": "The pending operation was cancelled."
+                        }
+                    ],
+                    "group": "Card"
+                },
+                {
+                    "name": "msr605x.erase",
+                    "description": "Wait for a card swipe and erase the given tracks.",
+                    "requiredPermission": "msr605x",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "tracks": [
+                                    1,
+                                    2,
+                                    3
+                                ],
+                                "timeoutMs": 15000
+                            },
+                            "output": {
+                                "status": "ok"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "tracks",
+                                "description": "Track numbers to erase.",
+                                "shape": {
+                                    "type": "ARRAY",
+                                    "items": {
+                                        "type": "INTEGER",
+                                        "minimum": 1.0,
+                                        "maximum": 3.0
+                                    },
+                                    "minItems": 1
+                                }
+                            },
+                            {
+                                "name": "timeoutMs",
+                                "description": "Maximum time to wait for a swipe, in milliseconds.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 1.0,
+                                    "maximum": 120000.0
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No card was swiped within the requested time."
+                        },
+                        {
+                            "code": "cancelled",
+                            "type": "CANCELLED",
+                            "description": "The pending operation was cancelled."
+                        }
+                    ],
+                    "group": "Card"
+                },
+                {
+                    "name": "msr605x.setCoercivity",
+                    "description": "Set write coercivity: \"hi\" (Hi-Co) or \"lo\" (Lo-Co).",
+                    "requiredPermission": "msr605x",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "mode": "hi"
+                            },
+                            "output": {
+                                "mode": "hi"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "mode",
+                                "description": "Coercivity setting (hi or lo).",
+                                "shape": {
+                                    "type": "STRING",
+                                    "allowedValues": [
+                                        "hi",
+                                        "lo"
+                                    ]
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "mode",
+                                "description": "Coercivity setting (hi or lo).",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Settings"
+                },
+                {
+                    "name": "msr605x.getCoercivity",
+                    "description": "Get the current write coercivity.",
+                    "requiredPermission": "msr605x",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "mode": "hi"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "mode",
+                                "description": "Coercivity setting (hi or lo).",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            }
+                        ],
+                        "nullable": true
+                    },
+                    "group": "Settings"
+                },
+                {
+                    "name": "msr605x.setBpi",
+                    "description": "Set bits per inch (210 or 75) for the given tracks.",
+                    "requiredPermission": "msr605x",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "track1": 210,
+                                "track2": 75,
+                                "track3": 210
+                            },
+                            "output": {
+                                "track1": 210,
+                                "track2": 75,
+                                "track3": 210
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "track1",
+                                "description": "Bits per inch (75 or 210) for track 1.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "track2",
+                                "description": "Bits per inch (75 or 210) for track 2.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "track3",
+                                "description": "Bits per inch (75 or 210) for track 3.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "track1",
+                                "description": "Bits per inch (75 or 210) for track 1.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "track2",
+                                "description": "Bits per inch (75 or 210) for track 2.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "track3",
+                                "description": "Bits per inch (75 or 210) for track 3.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "group": "Settings"
+                },
+                {
+                    "name": "msr605x.setBpc",
+                    "description": "Set bits per character (5-8) for all three tracks.",
+                    "requiredPermission": "msr605x",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "track1": 7,
+                                "track2": 5,
+                                "track3": 5
+                            },
+                            "output": {
+                                "track1": 7,
+                                "track2": 5,
+                                "track3": 5
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "track1",
+                                "description": "Bits per character for track 1.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "track2",
+                                "description": "Bits per character for track 2.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "track3",
+                                "description": "Bits per character for track 3.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "track1",
+                                "description": "Bits per character for track 1.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "track2",
+                                "description": "Bits per character for track 2.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "track3",
+                                "description": "Bits per character for track 3.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Settings"
+                },
+                {
+                    "name": "msr605x.setLeadingZeros",
+                    "description": "Set leading zeros (0-255) for tracks 1&3 and track 2.",
+                    "requiredPermission": "msr605x",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "track13": 61,
+                                "track2": 22
+                            },
+                            "output": {
+                                "track13": 61,
+                                "track2": 22
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "track13",
+                                "description": "Leading zeros for tracks 1 and 3.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "track2",
+                                "description": "Data for the second track.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "track13",
+                                "description": "Leading zeros for tracks 1 and 3.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "track2",
+                                "description": "Data for the second track.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Settings"
+                },
+                {
+                    "name": "msr605x.getLeadingZeros",
+                    "description": "Get the leading-zero settings.",
+                    "requiredPermission": "msr605x",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "track13": 61,
+                                "track2": 22
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "track13",
+                                "description": "Leading zeros for tracks 1 and 3.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "track2",
+                                "description": "Data for the second track.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Settings"
+                },
+                {
+                    "name": "msr605x.setLed",
+                    "description": "Set the LEDs: off, green, yellow (green+yellow), red or all.",
+                    "requiredPermission": "msr605x",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "led": "green"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "led",
+                                "description": "Select an indicator, all indicators or off.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "allowedValues": [
+                                        "off",
+                                        "all",
+                                        "green",
+                                        "yellow",
+                                        "red"
+                                    ]
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Device"
+                },
+                {
+                    "name": "msr605x.commTest",
+                    "description": "Run the device communication test.",
+                    "requiredPermission": "msr605x",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "ok": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "ok",
+                                "description": "Communication test result.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Device"
+                },
+                {
+                    "name": "msr605x.reset",
+                    "description": "Reset the device; hard reset also aborts a pending operation.",
+                    "requiredPermission": "msr605x",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "hard": false
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "hard",
+                                "description": "Perform a hardware reset.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "group": "Device"
+                },
+                {
+                    "name": "msr605x.cancel",
+                    "description": "Abort a pending swipe wait (read/write/erase).",
+                    "requiredPermission": "msr605x",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "cancelled": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "cancelled",
+                                "description": "Whether a pending operation was cancelled.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Card"
+                },
+                {
+                    "name": "msr605x.setListening",
+                    "description": "Turn background listening on or off until restart (the default comes from the plugin's \"listen automatically\" setting). While listening every swipe is reported as msr605x.swipe / magneticCardReader.onSwipe; other commands pause it briefly.",
+                    "requiredPermission": "msr605x",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "enabled": true
+                            },
+                            "output": {
+                                "listening": true
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable background listening.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "listening",
+                                "description": "Background listening is enabled.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Device"
+                }
+            ],
+            "events": [
+                {
+                    "name": "msr605x.attached",
+                    "description": "The MSR605X was plugged in.",
+                    "requiredPermission": "msr605x",
+                    "payload": {},
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {}
+                        }
+                    ],
+                    "group": "Device"
+                },
+                {
+                    "name": "msr605x.detached",
+                    "description": "The MSR605X was unplugged.",
+                    "requiredPermission": "msr605x",
+                    "payload": {},
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {}
+                        }
+                    ],
+                    "group": "Device"
+                },
+                {
+                    "name": "msr605x.swipe",
+                    "description": "A card was swiped: while listening in the background (the default) or during msr605x.read / magneticCardReader.read.",
+                    "requiredPermission": "msr605x",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "track1",
+                                "description": "Data for the first track.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "track2",
+                                "description": "Data for the second track.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "track3",
+                                "description": "Data for the third track.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "status": "ok",
+                                "track1": "B4111111111111111^DOE/JOHN^2512101123400001",
+                                "track2": "4111111111111111=25121011234000010001",
+                                "track3": ""
+                            }
+                        }
+                    ],
+                    "group": "Card"
+                }
+            ],
+            "bindings": [
+                {
+                    "interfaceId": "magneticCardReader",
+                    "priority": 100,
+                    "features": [
+                        "read",
+                        "write"
+                    ]
+                }
+            ]
+        },
+        {
+            "id": "printer",
+            "name": "Printer",
+            "description": "Raw ESC/POS, TSPL and ZPL printing, images and paper cutting on whichever printer is available.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "printer.printEscPos",
+                    "description": "Sends raw ESC/POS command bytes (base64) to the printer. Only on providers advertising the 'escpos' feature.",
+                    "requiredPermission": "printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "data": "G0A="
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "data",
+                                "description": "Base64 encoded printer commands.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "feature": "escpos"
+                },
+                {
+                    "name": "printer.printTspl",
+                    "description": "Sends raw TSPL command bytes (base64) to the printer. Only on providers advertising the 'tspl' feature.",
+                    "requiredPermission": "printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "data": "U0laRSA0LDM="
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "data",
+                                "description": "Base64 encoded printer commands.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "feature": "tspl"
+                },
+                {
+                    "name": "printer.printZpl",
+                    "description": "Sends raw ZPL command bytes (base64) to the printer. Only on providers advertising the 'zpl' feature.",
+                    "requiredPermission": "printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "data": "XlhBXlha"
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "data",
+                                "description": "Base64 encoded printer commands.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "feature": "zpl"
+                },
+                {
+                    "name": "printer.printImage",
+                    "description": "Prints a bitmap (base64 PNG/JPEG) with optional style. Only on providers advertising the 'image' feature.",
+                    "requiredPermission": "printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "bitmap": "iVBORw0KGgo=",
+                                "style": {
+                                    "algorithm": "BINARIZATION",
+                                    "value": 200
+                                }
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "bitmap",
+                                "description": "Base64 encoded PNG or JPEG.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "style",
+                                "description": "Image rendering options.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "algorithm",
+                                            "description": "Bitmap conversion algorithm.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "value",
+                                            "description": "Bitmap conversion threshold.",
+                                            "shape": {
+                                                "type": "NUMBER"
+                                            },
+                                            "required": false
+                                        }
+                                    ],
+                                    "open": true
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "feature": "image"
+                },
+                {
+                    "name": "printer.cut",
+                    "description": "Cuts the paper. On providers whose hardware only supports a combined feed+cut, this feeds and cuts. Only on providers advertising the 'cut' feature.",
+                    "requiredPermission": "printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {}
+                        }
+                    ],
+                    "outputs": {},
+                    "feature": "cut"
+                }
+            ],
+            "isInterface": true,
+            "features": {
+                "escpos": "Supports raw ESC/POS command bytes.",
+                "tspl": "Supports raw TSPL command bytes.",
+                "zpl": "Supports raw ZPL command bytes.",
+                "image": "Supports bitmap/image printing.",
+                "cut": "Supports cutting the paper."
+            }
+        },
+        {
+            "id": "scale",
+            "name": "Scale",
+            "description": "Weight readings from a connected scale.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "scale.getInfo",
+                    "description": "Scale name, connection state and the latest reading (null before the first one).",
+                    "requiredPermission": "scale",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "name": "Dymo M10",
+                                "connected": true,
+                                "reading": {
+                                    "grams": 1250,
+                                    "value": 1250,
+                                    "unit": "g",
+                                    "status": "stable",
+                                    "stable": true
+                                }
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "name",
+                                "description": "Device name.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "connected",
+                                "description": "Whether the device is connected.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "reading",
+                                "description": "Latest scale reading, null until the first report.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "grams",
+                                            "description": "Weight in grams, independent of the display unit.",
+                                            "shape": {
+                                                "type": "NUMBER"
+                                            }
+                                        },
+                                        {
+                                            "name": "value",
+                                            "description": "Displayed weight.",
+                                            "shape": {
+                                                "type": "NUMBER"
+                                            }
+                                        },
+                                        {
+                                            "name": "unit",
+                                            "description": "Display unit (g or oz).",
+                                            "shape": {
+                                                "type": "STRING"
+                                            }
+                                        },
+                                        {
+                                            "name": "status",
+                                            "description": "Device status.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            }
+                                        },
+                                        {
+                                            "name": "stable",
+                                            "description": "True when the weight has settled without a device error.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            }
+                                        },
+                                        {
+                                            "name": "permission",
+                                            "description": "Whether USB permission has been granted.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        }
+                                    ],
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "permission",
+                                "description": "Whether USB permission has been granted.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            }
+                        ]
+                    }
+                },
+                {
+                    "name": "scale.getWeight",
+                    "description": "The latest reading: grams, the displayed value + unit, the scale's own status and the provider-computed stable flag. Fails with unavailable before the first reading.",
+                    "requiredPermission": "scale",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "grams": 1250,
+                                "value": 1250,
+                                "unit": "g",
+                                "status": "stable",
+                                "stable": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "grams",
+                                "description": "Weight in grams, independent of the display unit.",
+                                "shape": {
+                                    "type": "NUMBER"
+                                }
+                            },
+                            {
+                                "name": "value",
+                                "description": "Displayed weight.",
+                                "shape": {
+                                    "type": "NUMBER"
+                                }
+                            },
+                            {
+                                "name": "unit",
+                                "description": "Display unit (g or oz).",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "stable",
+                                "description": "True when the weight has settled without a device error.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    }
+                }
+            ],
+            "events": [
+                {
+                    "name": "scale.onWeight",
+                    "description": "A new reading: the weight moved (by 1 g or more; stable=false), settled (stable=true) or the scale's status changed.",
+                    "requiredPermission": "scale",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "grams",
+                                "description": "Weight in grams, independent of the display unit.",
+                                "shape": {
+                                    "type": "NUMBER"
+                                }
+                            },
+                            {
+                                "name": "value",
+                                "description": "Displayed weight.",
+                                "shape": {
+                                    "type": "NUMBER"
+                                }
+                            },
+                            {
+                                "name": "unit",
+                                "description": "Display unit (g or oz).",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "stable",
+                                "description": "True when the weight has settled without a device error.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "grams": 1250,
+                                "value": 1250,
+                                "unit": "g",
+                                "status": "stable",
+                                "stable": true
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "scale.onStatus",
+                    "description": "The status reported by the scale changed, or became \"offline\" (no readings — getWeight is unavailable until they resume).",
+                    "requiredPermission": "scale",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "previous",
+                                "description": "Previous device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "status": "stable",
+                                "previous": "inMotion"
+                            }
+                        }
+                    ]
+                }
+            ],
+            "isInterface": true
         },
         {
             "id": "sunmi.nfc",

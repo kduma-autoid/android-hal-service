@@ -21,6 +21,7 @@ data class Violation(val method: String, val path: String, val reason: String)
 class Registration<H, R>(
     val command: Command,
     val group: String? = null,
+    val interfaceHandler: (suspend (H, JsonObject) -> R)? = null,
     val invoke: suspend (H, JsonObject) -> R
 )
 
@@ -73,6 +74,6 @@ fun <H, R> List<Registration<H, R>>.implement(
     require(required.map { it.name }.toSet() == aliases.keys) { "Incomplete bindings for ${contract.id}" }
     return this + required.map { command ->
         val target = single { it.command.name == aliases.getValue(command.name) }
-        Registration(command, target.group, target.invoke)
+        Registration(command, target.group, invoke = target.interfaceHandler ?: target.invoke)
     }
 }

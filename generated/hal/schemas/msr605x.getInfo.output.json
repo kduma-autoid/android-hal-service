@@ -1,0 +1,46 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "connected": {
+            "type": "boolean",
+            "description": "Whether the device is connected."
+        },
+        "permission": {
+            "type": "boolean",
+            "description": "Whether USB permission has been granted."
+        },
+        "model": {
+            "anyOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Reader model identifier."
+        },
+        "firmware": {
+            "anyOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Reader firmware revision."
+        },
+        "listening": {
+            "type": "boolean",
+            "description": "Background listening is enabled."
+        }
+    },
+    "required": [
+        "connected",
+        "permission",
+        "listening"
+    ]
+}

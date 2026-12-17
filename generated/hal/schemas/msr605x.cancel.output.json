@@ -1,0 +1,14 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "cancelled": {
+            "type": "boolean",
+            "description": "Whether a pending operation was cancelled."
+        }
+    },
+    "required": [
+        "cancelled"
+    ]
+}

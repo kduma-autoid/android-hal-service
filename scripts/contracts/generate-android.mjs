@@ -100,6 +100,6 @@ function render(c) {
   return [...header, ...types.values(), ...body, '}', ''].join('\n')
 }
 mkdirSync(out, { recursive: true })
-const files = new Map(catalog.contracts.map(c => [pascal(c.id) + 'Client.kt', render(c)]))
+const files = new Map(catalog.contracts.filter(c => c.methods.length || c.events?.length).map(c => [pascal(c.id) + 'Client.kt', render(c)]))
 for (const file of readdirSync(out)) if (file.endsWith('Client.kt') && !files.has(file)) unlinkSync(join(out, file))
 for (const [file, text] of files) writeFileSync(join(out, file), text)

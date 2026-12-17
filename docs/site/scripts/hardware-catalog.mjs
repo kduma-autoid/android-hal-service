@@ -124,6 +124,14 @@ export function catalog(source) {
   const manifest = join(source, 'generated/hal/catalog.json')
   const generated = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')).contracts : []
   const migrated = new Map([
+    ['DemoBetaPlugin', 'demo.beta'],
+    ['DemoAlphaPlugin', 'demo.alpha'],
+    ['DemoInterface', 'demo'],
+    ['Msr605xPlugin', 'msr605x'],
+    ['DymoM10Plugin', 'dymo.m10'],
+    ['MagneticCardReaderInterface', 'magneticCardReader'],
+    ['PrinterInterface', 'printer'],
+    ['ScaleInterface', 'scale'],
     ['SunmiNfcPlugin', 'sunmi.nfc'],
     ['BarcodeScannerInterface', 'barcodeScanner'],
     ['MlKitCameraScannerPlugin', 'mlkit.scanner.camera'],
