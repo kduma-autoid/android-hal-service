@@ -12,7 +12,7 @@ import java.util.concurrent.atomic.AtomicInteger
 /**
  * One active USB device per plugin. The host schedules dialogs across packages, but only the
  * owning package can launch one or check its grant. A legacy host leaves scheduling to us.
- * Host requests are dispatched asynchronously, after the report that queued them returns.
+ * The host lists missing grants and dispatches a request when the operator selects the device.
  */
 class UsbPermissionGate(
     private val context: Context,

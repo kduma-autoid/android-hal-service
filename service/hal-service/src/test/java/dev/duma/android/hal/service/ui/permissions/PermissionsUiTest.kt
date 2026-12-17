@@ -57,9 +57,6 @@ class PermissionsUiTest {
         assertTrue(ui.visibleSetupRows(true).isEmpty())
         assertEquals(ui.rows, ui.visibleSetupRows(false))
         assertTrue(ui.queueActive)
-        assertFalse(ui.canRequestAll)
-        assertFalse(ui.copy(permissions = listOf(camera.copy(settingsOnly = true))).canRequestAll)
-        assertTrue(ui.copy(permissions = listOf(camera)).canRequestAll)
     }
 
     @Test fun `only required failures enter the problem group and driver errors survive missing permission rows`() {
@@ -100,25 +97,23 @@ class PermissionsUiTest {
     @Test fun `first camera use offers a dialog and permanent refusal offers system settings only`() {
         val row = camera.copy(required = false)
         val initial = SettingsViewModel.map(good.copy(device = good.device.copy(permissions = listOf(row))), PreviewHalState.about)
-        assertTrue(initial.canRequestAll)
         assertEquals(R.string.settings_action_allow, permissionAction(initial.permissions.single().state))
         assertNull(accessStatus("ml", initial.permissions, UnavailableReason.None))
         assertEquals(R.string.permission_retry, permissionAction(PermissionState.Denied))
         assertEquals(R.string.permission_settings, permissionAction(PermissionState.SettingsRequired))
         assertEquals(R.string.permission_settings, permissionAction(PermissionState.Missing, settingsOnly = true))
-        assertFalse(initial.copy(permissions = listOf(row.copy(state = PermissionState.SettingsRequired))).canRequestAll)
     }
 
-    @Test fun `queued retries supersede stale USB refusal and stop is available only for waiting items`() {
+    @Test fun `queued retries supersede stale USB refusal and pending requests keep setup active`() {
         val queued = usb.copy(state = PermissionState.Queued)
         val current = good.copy(device = good.device.copy(permissions = listOf(queued)))
         val ui = SettingsViewModel.map(current, PreviewHalState.about)
         assertEquals(PluginStatus.PermissionPending, accessStatus("scanner", ui.permissions, UnavailableReason.UsbPermissionDenied))
         assertEquals(PluginStatus.PermissionMissing, accessStatus("scanner", listOf(usb), UnavailableReason.UsbPermissionPending))
-        assertTrue(ui.hasQueued)
-        assertFalse(ui.copy(permissions = listOf(usb.copy(state = PermissionState.Pending))).hasQueued)
+        assertTrue(ui.queueActive)
+        assertTrue(ui.copy(permissions = listOf(usb.copy(state = PermissionState.Pending))).queueActive)
+        assertFalse(ui.copy(permissions = listOf(usb)).queueActive)
         val notifications = SettingsViewModel.map(PreviewHalState.setupNeeded, PreviewHalState.about)
-        assertTrue(notifications.copy(notificationState = PermissionState.Queued).hasQueued)
-        assertFalse(notifications.copy(notificationState = PermissionState.SettingsRequired).canRequestAll)
+        assertTrue(notifications.copy(notificationState = PermissionState.Queued).queueActive)
     }
 }

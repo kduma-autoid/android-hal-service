@@ -4,8 +4,6 @@
         <item quantity="one">%d élément à configurer</item>
         <item quantity="other">%d éléments à configurer</item>
     </plurals>
-    <string name="permission_request_all">Accorder les autorisations manquantes</string>
-    <string name="permission_stop">Arrêter la file</string>
     <string name="permission_skip">Ignorer</string>
     <string name="permission_retry">Réessayer</string>
     <string name="permission_settings">Ouvrir les paramètres</string>

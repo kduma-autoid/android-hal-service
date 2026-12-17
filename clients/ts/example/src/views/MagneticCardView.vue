@@ -434,8 +434,8 @@ watch(
   </div>
   <div v-else-if="!reader" class="banner banner-warning">
     No magnetic card reader is available — the <code>magneticCardReader</code> interface has no provider.
-    Plug in an MSR605X (and accept the USB permission prompt), or enable the experimental plugins in the
-    service settings.
+    Plug in an MSR605X and grant it USB access in HAL settings, or enable the experimental plugins
+    in the service settings.
   </div>
   <template v-else>
     <div class="banner banner-info backend-bar">

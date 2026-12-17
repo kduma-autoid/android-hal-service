@@ -329,8 +329,8 @@ watch(
     <router-link to="/interfaces">Go to Interfaces</router-link> to enable one.
   </div>
   <div v-else-if="!scale" class="banner banner-warning">
-    No scale is available — the <code>scale</code> interface has no provider. Plug in a Dymo M10 (and accept
-    the USB permission prompt); on non-Sunmi builds install the Dymo plugin APK.
+    No scale is available — the <code>scale</code> interface has no provider. Plug in a Dymo M10 and grant it
+    USB access in HAL settings. On non-Sunmi builds install the Dymo plugin APK.
   </div>
   <template v-else>
     <div class="banner banner-info backend-bar">

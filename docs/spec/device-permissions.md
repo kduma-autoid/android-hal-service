@@ -10,9 +10,9 @@ decision. Switching views leaves the queue unchanged. Tap a row to see why the p
 needed and which package owns it. Use the action button to grant, retry, skip or open settings.
 
 - **USB** is per package and attached device. CEM200, SS2222, Dymo M10, MSR605x and Sunmi Card
-  join one queue. With HAL visible, answer each prompt once. If you decline, the remaining devices
-  still get their turn. Retry a declined device from its row without restarting HAL or reconnecting
-  the cable. A disconnect ends that attachment. Android's own attach chooser and remembered
+  appear in the list when detected. Tap **Allow** beside the device you want to use. Starting HAL,
+  connecting a device or answering a prompt leaves other devices alone. Retry a declined device
+  from its row without restarting HAL or reconnecting the cable. Android's own attach chooser and remembered
   “always open” behavior remain under system control.
 - **Runtime permissions** are per package. ML Kit, ZXing and Sunmi camera scanners in one APK share
   one camera grant. A separate bundle gets its own Android prompt under its own app name.
@@ -23,10 +23,10 @@ needed and which package owns it. Use the action button to grant, retry, skip or
   Return to HAL to refresh. If policies prevent access, ask the device administrator to allow the
   relevant settings page and the plugin application in kiosk mode.
 
-**Grant missing permissions** includes optional runtime permissions and missing USB grants with
-a direct dialog. Skip individual waiting rows or stop the remaining requests. A visible system
-prompt must be answered or dismissed in Android. Permissions that require a settings page are
-separate steps. A refusal or timeout on a required device is reported in Needs attention.
+Choose permissions individually in any order. You can leave any row untouched. If you tap
+several actions in quick succession, HAL opens one dialog at a time. Use **Skip** to cancel
+an action still waiting in the queue. Answer or dismiss a visible system prompt in Android.
+A refusal or timeout on a required device is reported in Needs attention.
 A missing optional camera grant does not mean hardware failure.
 
 The coordinator waits for the selected implementation and a focused HAL window before dispatch.
@@ -36,11 +36,9 @@ This gives Android time to show its own attach chooser when a scanner switches U
 If HAL keeps or regains focus for two seconds without a USB decision, it checks the grant again
 and allows another half second for the driver's reply. While Android keeps focus, the normal
 60-second deadline applies. If the grant is still missing and no decision arrived, HAL shows
-**No response** and releases the remaining rows for manual action. Use **Retry** on that device
-or **Grant missing permissions** to resume with the unanswered device first, then the remaining
-USB devices and finally the runtime permissions. Android may bring the original dialog back.
-HAL checks the actual grant and correlates replies to the attempt and
-plugin initialization. A plugin process dying or losing selection invalidates its requests.
+**No response** and releases the remaining rows for manual action. Tap **Retry** on the unanswered
+device. Android may bring the original dialog back. HAL checks the actual grant and correlates
+replies to the attempt and plugin initialization. A plugin process dying or losing selection invalidates its requests.
 
 See the [v4 plugin contract](plugin-contract.md#android-permissions-contract-v4) for declaring a
 new permission. Rebuild HAL and each bundle or provider app together for full coordination.

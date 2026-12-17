@@ -4,8 +4,6 @@
         <item quantity="one">%d elemento por configurar</item>
         <item quantity="other">%d elementos por configurar</item>
     </plurals>
-    <string name="permission_request_all">Conceder permisos pendientes</string>
-    <string name="permission_stop">Detener cola</string>
     <string name="permission_skip">Omitir</string>
     <string name="permission_retry">Reintentar</string>
     <string name="permission_settings">Abrir ajustes</string>

@@ -46,7 +46,7 @@ class ReportedFailure(cause: Throwable) :
     ScannerException((cause as? ScannerException)?.code ?: "connect_failed", cause.message ?: "Could not open the scanner", cause)
 
 /**
- * Finds the one USB scanner [matches] accepts, asks for permission, opens it through [connector], follows hot-plug and
+ * Finds the one USB scanner [matches] accepts, waits for permission, opens it through [connector], follows hot-plug and
  * closes it again. One scanner at a time: two attached are reported, not guessed between.
  *
  * Closing restores the scanner in the background, so the caller (often the main thread) waits at most

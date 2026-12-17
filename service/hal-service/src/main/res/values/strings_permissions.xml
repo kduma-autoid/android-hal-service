@@ -1,7 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="permission_request_all">Grant missing permissions</string>
-    <string name="permission_stop">Stop queue</string>
     <string name="permission_skip">Skip</string>
     <string name="permission_retry">Retry</string>
     <string name="permission_settings">Open settings</string>

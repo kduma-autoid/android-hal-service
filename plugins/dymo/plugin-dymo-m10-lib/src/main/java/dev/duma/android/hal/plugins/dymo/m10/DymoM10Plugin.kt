@@ -37,7 +37,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * Ported from kduma-OSS/CS-usb-scale-counter.
  *
  * The scale is hot-pluggable: the plugin reports itself available only while it is attached *and*
- * the app holds USB permission for it (requested automatically when the scale is detected). While
+ * the app holds USB permission for it. The operator grants access in HAL settings. While
  * available, a background loop reads the scale's reports and turns them into readings and events
  * via [ScaleState] — which also computes the `stable` flag, as the scale's own status says `stable`
  * nearly all the time.

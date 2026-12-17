@@ -48,7 +48,7 @@ import kotlin.coroutines.cancellation.CancellationException
  * `getInfo`, `sunmi.card.openSunmiSettings`) — then nothing competes for the reader.
  *
  * Available while the reader is attached, the app holds USB permission for it and the module
- * answered as a card reader (1A86:7523 is a generic CH340 id). Permission is requested automatically.
+ * answered as a card reader (1A86:7523 is a generic CH340 id). The operator grants access in HAL settings.
  *
  * Provides the `magneticCardReader` interface as a passive provider: only `getInfo` and the
  * `magneticCardReader.onSwipe` event (no `read`/`write` features).

@@ -51,7 +51,6 @@ internal class PermissionCoordinator(
     @Volatile private var dispatchingUsb: PermissionQueue.Request? = null
     private var submittedUsb: PermissionQueue.Request? = null
     private var usbRecovery: Job? = null
-    private var batch = false
     private var screen: ((Prompt) -> Unit)? = null
 
     fun register(id: String, generation: Long, plugin: HalPlugin, pkg: String) {
@@ -162,17 +161,10 @@ internal class PermissionCoordinator(
                     settleUsb()
                 }
                 updateUsb(key, device, sources, actual)
-                if (state == PermissionState.Missing && previous != null && previous.row.state != PermissionState.Granted) {
-                    render()
-                    return@launch
-                }
-                when (actual) {
-                    PermissionState.Missing -> if (timedOutUsb.isEmpty()) queue.enqueue(key)
-                    PermissionState.Granted -> {
-                        finish(key, actual)
-                        if (previous?.row?.state != actual) sources.filter { it !== source }.forEach { reconcile(it, device) }
-                    }
-                    else -> finish(key, actual)
+                // Discovery only populates the list. A missing grant never starts a dialog.
+                if (state != PermissionState.Missing) finish(key, actual)
+                if (state == PermissionState.Granted && previous?.row?.state != state) {
+                    sources.filter { it !== source }.forEach { reconcile(it, device) }
                 }
             }
             render()
@@ -198,10 +190,7 @@ internal class PermissionCoordinator(
             usbOwners.remove(key)
             discard(key)
         } else {
-            if (old.owner === source) {
-                finish(key, PermissionState.NotApplicable)
-                if (old.row.state == PermissionState.Missing && timedOutUsb.isEmpty()) queue.enqueue(key)
-            }
+            if (old.owner === source) finish(key, PermissionState.NotApplicable)
             updateUsb(key, old.device!!, sources, old.row.state)
         }
     }
@@ -251,24 +240,12 @@ internal class PermissionCoordinator(
         advance()
     }
 
-    fun requestAll() {
-        batch = true
-        // Android can bring the unanswered dialog back when asked about a different device.
-        targets.values.filter { !it.settings && it.row.actionable }
-            .sortedWith(compareByDescending<Target> { it.device != null }
-                .thenByDescending { it.device != null && it.row.state == PermissionState.TimedOut })
-            .forEach { queue.enqueue(it.key) }
-        render()
-        advance()
-    }
-
     fun skip(key: String) {
         if (queue.state(key) == PermissionState.Queued) finish(key, PermissionState.Missing)
         render()
     }
 
     fun stop() {
-        batch = false
         queue.stop()
         render()
     }
@@ -322,13 +299,13 @@ internal class PermissionCoordinator(
     private fun advance() {
         if (screen == null || queue.active != null || dispatch?.isActive == true) return
         dispatch = scope.launch {
-            delay(if (batch || usbSettling) USB_QUIET_MS else 350)
+            delay(if (usbSettling) USB_QUIET_MS else 350)
             usbSettling = false
             dispatch = null
             if (screen == null) return@launch
             val request = queue.begin { key -> targets[key]?.let(::ready) == true }
             if (request == null) {
-                if (targets.keys.any { queue.state(it) == PermissionState.Queued }) advance() else batch = false
+                if (targets.keys.any { queue.state(it) == PermissionState.Queued }) advance()
                 return@launch
             }
             val target = targets.getValue(request.key)
@@ -431,7 +408,6 @@ internal class PermissionCoordinator(
                 timedOutUsb[key] = it.id
                 // No decision: release waiting rows for manual retry instead of launching
                 // another request against a potentially still-live SystemUI task.
-                batch = false
                 queue.stop()
             }
             timeout?.cancel()

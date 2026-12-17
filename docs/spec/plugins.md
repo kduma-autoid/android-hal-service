@@ -220,7 +220,7 @@ Do tego `dymo.m10.attached` /
 `dymo.m10.detached`.
 
 **USB i dostępność:** plugin jest dostępny tylko gdy waga jest podłączona **i** aplikacja ma uprawnienie USB
-(zgłoszenie do kolejki HAL przy wykryciu). Błąd stanu wagi (np. `overWeight`) nie zmienia dostępności. Odłączenie →
+(użytkownik wybiera wagę w [ustawieniach HAL](device-permissions.md)). Błąd stanu wagi (np. `overWeight`) nie zmienia dostępności. Odłączenie →
 `detached`, `available = false`, ostatni odczyt jest czyszczony. Pętla odczytu (`UsbScaleTransport`, timeout
 250 ms) po błędzie otwiera urządzenie ponownie co 1 s. Raporty: `adb shell setprop log.tag.DymoM10 DEBUG`.
 
@@ -276,7 +276,7 @@ feature report), `UsbHidTransport` (odpowiedzi z interrupt IN; komendy zawsze ja
 endpointu OUT i ignoruje `SET_REPORT(Output)` z report id 0, tak jak sterownik referencyjny na macOS), `Msr605xPlugin`.
 
 **USB i uprawnienia:** plugin jest dostępny (`setPluginAvailable`) tylko gdy MSR605X jest podłączony **i**
-aplikacja ma uprawnienie USB. Przy starcie i przy `ACTION_USB_DEVICE_ATTACHED` zgłasza urządzenie do kolejki HAL.
+aplikacja ma uprawnienie USB. Przy starcie i przy `ACTION_USB_DEVICE_ATTACHED` dodaje urządzenie do listy w ustawieniach HAL.
 Komenda bez uprawnienia zwraca `unavailable`. Po odmowie operator może ponowić prośbę w ustawieniach HAL.
 
 **Nasłuchiwanie w tle (domyślnie włączone):** MSR605X czyta kartę tylko po uzbrojeniu komendą odczytu
@@ -371,8 +371,8 @@ Przy `false` Peripheral Manager przy starcie wyłącza `CardService` i `MsrManag
 `openSunmiSettings` nie ma czego otworzyć. To ustawienie firmware, którego aplikacja nie zmieni.
 
 **USB i dostępność:** plugin jest dostępny, gdy czytnik jest podłączony, aplikacja ma uprawnienie USB
-i moduł odpowiedział na `R 0x22` jak czytnik kart. Dostęp do USB obsługuje [kolejka HAL](device-permissions.md)
-wspólna z MSR605X, wagą i skanerami. Wtyczka deklaruje filtr urządzenia `1A86:7523`
+i moduł odpowiedział na `R 0x22` jak czytnik kart. Dostęp do USB użytkownik nadaje w [ustawieniach HAL](device-permissions.md)
+osobno dla każdego urządzenia. Wtyczka deklaruje filtr urządzenia `1A86:7523`
 (`SunmiCardUsbAttachActivity`), więc dialog oferuje „zawsze”. Na CPad po restarcie system nadał
 uprawnienie aplikacjom z tym filtrem sam, bez dialogu. Ponowna instalacja aplikacji kasuje jej uprawnienie USB.
 

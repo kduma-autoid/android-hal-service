@@ -76,7 +76,7 @@ trybów: [`sunmi-ss2222-protocol.md`](sunmi-ss2222-protocol.md).
 - Wyłączenie ustawienia przy otwartym skanerze przełącza go od razu na `0E`, włączenie – na `0C`.
 - Jeśli HAL zostanie zabity bez zamknięcia, skaner zostaje w trybie danych (bez klawiatury) do ponownego
   startu HAL albo odłączenia zasilania.
-- Każda tożsamość USB to dla Androida osobne urządzenie, więc HAL prosi o uprawnienie także dla `AF99:8001`.
+- Android traktuje każdą tożsamość USB jako osobne urządzenie. W ustawieniach HAL nadaj dostęp także dla `AF99:8001`.
   Biblioteka rejestruje `Ss2222UsbAttachActivity` (bez interfejsu) z filtrem `USB_DEVICE_ATTACHED` dla obu
   tożsamości: wybór „Zawsze otwieraj” w systemowym oknie sprawia, że kolejne podłączenia i przełączenia
   dostają uprawnienie automatycznie.
@@ -273,7 +273,7 @@ Wyparcie wersji wbudowanej przez bundle nie daje starym callbackom kontroli nad 
 
 Przy statusie `UNAVAILABLE` logcat z tagiem `SS2222` pokazuje przejścia stanów oraz kod i opis
 błędu inicjalizacji, bez treści skanowanych kodów. `permission_denied` oznacza brak zgody Androida
-na USB; ponowne uruchomienie usługi HAL lub odłączenie i podłączenie skanera ponawia żądanie zgody.
+na USB. Aby ponowić prośbę, wybierz **Ponów** przy skanerze w [ustawieniach HAL](device-permissions.md).
 Wariant `development` dodatkowo loguje czas wysłania i zakończenia komend, metadane odpowiedzi SSI
 oraz powód ich przyjęcia lub odrzucenia. Przy rozpoczęciu komendy i jej timeoutcie zapisuje stan
 wątku USB, liczniki odczytów i wiek ostatniego raportu; porównanie pozwala odróżnić brak odbioru od

@@ -86,7 +86,6 @@ object DevicePermissions {
     }
 
     fun request(key: String) { coordinator?.request(key) }
-    fun requestAll() { coordinator?.requestAll() }
     fun skip(key: String) { coordinator?.skip(key) }
     fun stop() { coordinator?.stop() }
 }

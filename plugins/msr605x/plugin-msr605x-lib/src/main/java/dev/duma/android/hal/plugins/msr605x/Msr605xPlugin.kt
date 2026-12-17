@@ -47,8 +47,8 @@ import kotlin.coroutines.cancellation.CancellationException
  * directly over USB HID. Ported from the `msr605x.py` driver.
  *
  * The reader is hot-pluggable: the plugin reports itself available only while the device is
- * attached *and* the app holds USB permission for it. Permission is requested automatically when
- * the reader is detected — there is no API method for it.
+ * attached *and* the app holds USB permission for it. The operator grants access in HAL settings.
+ * No client API method can open the permission dialog.
  *
  * The MSR605X only reads a card after it was armed with a read command, one swipe per command.
  * By default the plugin keeps it armed in the background ("listening") and reports every swipe as

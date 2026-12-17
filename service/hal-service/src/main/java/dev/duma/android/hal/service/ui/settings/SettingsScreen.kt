@@ -71,7 +71,6 @@ import dev.duma.android.hal.service.ui.components.StatusLabel
 import dev.duma.android.hal.service.ui.permissions.SetupPermission
 import dev.duma.android.hal.service.ui.permissions.PermissionFilters
 import dev.duma.android.hal.service.ui.permissions.PermissionList
-import dev.duma.android.hal.service.ui.permissions.QueueControls
 import dev.duma.android.hal.service.ui.shell.Breakpoints
 import dev.duma.android.hal.service.ui.shell.HalTopBar
 import dev.duma.android.hal.service.ui.shell.LocalComfortable
@@ -253,8 +252,7 @@ private fun SettingsPage(
         }
         when (group) {
             SettingsGroup.DeviceSetup -> {
-                item(key = "permissions-queue") {
-                    QueueControls(state)
+                item(key = "permission-filters") {
                     PermissionFilters(state, missingOnly) { missingOnly = it }
                     if (rows.isNotEmpty()) SectionHeader(stringResource(R.string.app_name), top = 8.dp)
                     if (missingOnly && state.missing == 0) {

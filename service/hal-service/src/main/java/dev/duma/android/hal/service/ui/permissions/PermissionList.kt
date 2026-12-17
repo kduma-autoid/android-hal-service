@@ -22,13 +22,11 @@ import androidx.compose.material.icons.outlined.ExpandMore
 import androidx.compose.material.icons.outlined.RadioButtonUnchecked
 import androidx.compose.material.icons.outlined.Schedule
 import androidx.compose.material.icons.outlined.Warning
-import androidx.compose.material3.Button
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.ProvideTextStyle
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -57,20 +55,6 @@ import dev.duma.android.hal.service.ui.settings.SetupStatus
 import dev.duma.android.hal.service.ui.shell.LocalComfortable
 import dev.duma.android.hal.service.ui.state.SetupRow
 import dev.duma.android.hal.service.ui.theme.HalTheme
-
-@Composable
-internal fun QueueControls(state: SettingsUiState) {
-    val modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp).heightIn(min = 48.dp)
-    if (state.hasQueued) {
-        OutlinedButton(onClick = { DevicePermissions.stop() }, modifier = modifier) {
-            Text(stringResource(R.string.permission_stop))
-        }
-    } else if (!state.queueActive && state.canRequestAll) {
-        Button(onClick = { DevicePermissions.requestAll() }, modifier = modifier) {
-            Text(stringResource(R.string.permission_request_all))
-        }
-    }
-}
 
 @Composable
 @OptIn(androidx.compose.foundation.layout.ExperimentalLayoutApi::class)

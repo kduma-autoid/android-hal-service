@@ -30,7 +30,6 @@ import dev.duma.android.hal.service.ui.components.CenteredColumn
 import dev.duma.android.hal.service.ui.permissions.SetupPermission
 import dev.duma.android.hal.service.ui.components.SectionHeader
 import dev.duma.android.hal.service.ui.permissions.PermissionList
-import dev.duma.android.hal.service.ui.permissions.QueueControls
 import dev.duma.android.hal.service.ui.settings.SettingsUiState
 import dev.duma.android.hal.service.ui.settings.SetupStatus
 import dev.duma.android.hal.service.ui.state.SetupRow
@@ -93,7 +92,6 @@ fun OnboardingScreen(
                     modifier = Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
                 )
                 Column {
-                    QueueControls(state)
                     SectionHeader(stringResource(R.string.app_name), top = 12.dp)
                     for (ui in state.rows) key(ui.row) {
                         SetupPermission(ui, state, onSetup)

@@ -4,8 +4,6 @@
         <item quantity="one">%d Einstellung fehlt</item>
         <item quantity="other">%d Einstellungen fehlen</item>
     </plurals>
-    <string name="permission_request_all">Fehlende Berechtigungen erteilen</string>
-    <string name="permission_stop">Warteschlange stoppen</string>
     <string name="permission_skip">Überspringen</string>
     <string name="permission_retry">Erneut</string>
     <string name="permission_settings">Einstellungen öffnen</string>

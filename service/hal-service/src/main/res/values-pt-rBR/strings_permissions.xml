@@ -4,8 +4,6 @@
         <item quantity="one">%d item a configurar</item>
         <item quantity="other">%d itens a configurar</item>
     </plurals>
-    <string name="permission_request_all">Conceder permissões pendentes</string>
-    <string name="permission_stop">Parar fila</string>
     <string name="permission_skip">Pular</string>
     <string name="permission_retry">Tentar de novo</string>
     <string name="permission_settings">Abrir configurações</string>

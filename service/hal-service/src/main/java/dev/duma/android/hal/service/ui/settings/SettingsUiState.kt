@@ -40,16 +40,12 @@ data class SettingsUiState(
 
     val missing: Int get() = visibleSetupRows(true).size + visiblePermissions(true).size
 
-    val notificationInQueue: Boolean get() = notifications?.status == SetupStatus.Missing &&
-        (notificationState == PermissionState.Queued || notificationState == PermissionState.Pending)
+    val queueActive: Boolean get() =
+        (notifications?.status == SetupStatus.Missing && notificationState.inProgress) ||
+            permissions.any { it.state.inProgress }
 
-    val hasQueued: Boolean get() = (notificationInQueue && notificationState == PermissionState.Queued) ||
-        permissions.any { it.state == PermissionState.Queued }
-
-    val queueActive: Boolean get() = hasQueued || notificationInQueue || permissions.any { it.state == PermissionState.Pending }
-
-    val canRequestAll: Boolean get() = (notifications?.status == SetupStatus.Missing && notificationState != PermissionState.SettingsRequired) ||
-        permissions.any { it.actionable && !it.settingsOnly && it.state != PermissionState.SettingsRequired }
+    private val PermissionState.inProgress: Boolean get() =
+        this == PermissionState.Queued || this == PermissionState.Pending
 }
 
 data class SettingsCallbacks(
