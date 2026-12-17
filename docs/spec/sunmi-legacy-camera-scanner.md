@@ -6,6 +6,11 @@ działał `sunmi.scanner.camera`, zanim dostał dekoder bez UI (commit `b53c712b
 buildach HAL `sunmi` (`stable` i `development`) oraz w bundlach `plugin-sunmi-sunmiscannersdk-bundle` i
 `plugin-sunmi-bundle`.
 
+Sterownik wymaga urządzenia Sunmi, na którym Android zgłasza kamerę (`FEATURE_CAMERA_ANY`) i może uruchomić
+aplikację skanującą Sunmi. Na urządzeniu bez kamery HAL pokazuje sterownik w sekcji „Nieobsługiwane na tym
+urządzeniu”. Nie można go wybrać ani uruchomić. HAL pomija go przy automatycznym wyborze skanera i na liście
+providerów `barcodeScanner` w API.
+
 Po co, skoro jest [`sunmi.scanner.camera`](sunmi-camera-scanner.md): na T2 Mini HAL nie może włączyć światła skanera.
 Kamera T2 Mini (`SunmiUsbCamera`, HAL1, tylna, 640×480) nie ma lampy, a światło to osobna dioda
 `/sys/class/leds/aw9106_led/brightness`. SELinux pozwala na zapis tylko aplikacjom z podpisem Sunmi; zwykła aplikacja
@@ -30,7 +35,8 @@ Obie czytają te same extras. Światło (`IS_OPEN_LIGHT`) obie włączają tak s
 Aplikacja gasi diodę, gdy traci ekran. Zabicie jej procesu (`am force-stop`) zostawia diodę zapaloną, a przycisk
 Wstecz w jej ekranie nie działa z adb. Dlatego `stop` zamyka ją przez `finishActivity` z aktywności pośredniczącej.
 
-`getStatus.app` mówi, która aplikacja się otworzy (`null`, gdy żadna: plugin jest wtedy niedostępny).
+`getStatus.app` wskazuje wykrytą aplikację (`null`, gdy żadnej nie znaleziono). O dostępności skanera informuje
+`getStatus.available`, które uwzględnia również markę urządzenia i obecność kamery.
 
 ## Otwieranie z tła
 
@@ -50,7 +56,7 @@ aplikacjami”), `trigger` kończy się błędem `ui_blocked`.
 | `isIllumination` / `setIllumination` | `{}` / `{"enabled":false}` | światło, od następnego skanu, do restartu pluginu |
 | `isBeep` / `setBeep` | `{}` / `{"enabled":false}` | dźwięk aplikacji Sunmi, jw. |
 
-Błędy `trigger`: `unavailable` (nie Sunmi albo brak aplikacji), `busy` (już otwarta), `ui_blocked`.
+Błędy `trigger`: `unavailable` (inna marka urządzenia, brak kamery lub aplikacji Sunmi), `busy` (już otwarta), `ui_blocked`.
 
 Symbologie mają nazwy jak w pozostałych skanerach i odpowiadają extras Sunmi (`EAN13` → `IS_EAN_13_ENABLE`, `ITF` →
 `IS_INTERLEAVED_2_OF_5_ENABLE`, `GS1_DATABAR` → `IS_DATABAR_ENABLE` itd.). Domyślnie wyłączone: `CODE11`,

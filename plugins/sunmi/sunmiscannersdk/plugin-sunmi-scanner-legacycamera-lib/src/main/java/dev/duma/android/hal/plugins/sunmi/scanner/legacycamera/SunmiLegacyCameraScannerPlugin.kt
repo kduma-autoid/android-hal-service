@@ -2,6 +2,7 @@ package dev.duma.android.hal.plugins.sunmi.scanner.legacycamera
 
 import android.content.Context
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
 import com.sunmi.scanner.sdk.CameraScanner
@@ -57,7 +58,9 @@ class SunmiLegacyCameraScannerPlugin(private val appContext: Context? = null) : 
 
     override fun isSupported(): Boolean {
         val ctx = context ?: return false
-        return Build.BRAND.equals("SUNMI", ignoreCase = true) && scannerIntent(ctx).resolveActivity(ctx.packageManager) != null
+        return Build.BRAND.equals("SUNMI", ignoreCase = true) &&
+            ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_ANY) &&
+            scannerApp(ctx) != null
     }
 
     override fun getCapabilities() = listOf(pluginId)
@@ -169,7 +172,9 @@ class SunmiLegacyCameraScannerPlugin(private val appContext: Context? = null) : 
     /** Opens Sunmi's scanner; null when it is open, else the failure. */
     private suspend fun trigger(): CommandResult? {
         val ctx = context
-        if (ctx == null || !isSupported()) return CommandResult.unavailable("Sunmi's camera scanner app is not on this device")
+        if (ctx == null || !isSupported()) {
+            return CommandResult.unavailable("Scanning requires a Sunmi device with a camera and Sunmi's scanner app")
+        }
         if (session?.result?.isCompleted == false) return ScannerEvents.failure("busy", "Sunmi's camera scanner is already open")
         val current = LegacyCameraProxyActivity.Session(extras())
         session = current
@@ -264,7 +269,7 @@ class SunmiLegacyCameraScannerPlugin(private val appContext: Context? = null) : 
                         m("trigger", "Opens Sunmi's scanner full screen; one code is read, then it closes (barcode event). " +
                             "Fails with ui_blocked if Android does not let HAL open a window.", "{}", "{}"),
                         m("stop", "Closes Sunmi's scanner if it is open.", "{}", "{}"),
-                        m("getStatus", "Whether the scanner is open, whether the device has Sunmi's scanner app (and which), and the settings.",
+                        m("getStatus", "Scanner state, availability, detected Sunmi scanner app and settings.",
                             "{}", EXAMPLE_STATUS),
                     ),
                     events = listOf(
@@ -365,10 +370,8 @@ class SunmiLegacyCameraScannerPlugin(private val appContext: Context? = null) : 
             (value as? JsonPrimitive)?.takeIf { !it.isString }?.booleanOrNull
                 ?: throw IllegalArgumentException("$key must be true or false")
 
-        private fun scannerIntent(ctx: Context): Intent = CameraScanner.getCameraScannerIntent(ctx)
-
         /** The package that would open, e.g. com.sunmi.scanner; null if none. */
         private fun scannerApp(ctx: Context): String? =
-            scannerIntent(ctx).resolveActivity(ctx.packageManager)?.packageName
+            CameraScanner.getCameraScannerIntent(ctx).resolveActivity(ctx.packageManager)?.packageName
     }
 }
