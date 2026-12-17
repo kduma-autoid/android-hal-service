@@ -1,0 +1,56 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "width": {
+            "type": "integer",
+            "description": "Width."
+        },
+        "height": {
+            "type": "integer",
+            "description": "Height."
+        },
+        "posX": {
+            "type": "integer",
+            "description": "Pos x."
+        },
+        "posY": {
+            "type": "integer",
+            "description": "Pos y."
+        },
+        "label": {
+            "type": "boolean",
+            "description": "Label."
+        },
+        "printerId": {
+            "type": "string",
+            "description": "Printer identifier. Omit to select the default printer."
+        },
+        "align": {
+            "type": "string",
+            "description": "Align."
+        },
+        "renderColor": {
+            "type": "string",
+            "description": "Render color."
+        },
+        "reverse": {
+            "type": "boolean",
+            "description": "Reverse."
+        },
+        "mirror": {
+            "type": "boolean",
+            "description": "Mirror."
+        },
+        "back": {
+            "type": "boolean",
+            "description": "Back."
+        },
+        "tear": {
+            "type": "boolean",
+            "description": "Tear."
+        }
+    },
+    "required": []
+}

@@ -1,0 +1,42 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "path": {
+            "type": "string",
+            "description": "File path on the Android device."
+        },
+        "copies": {
+            "type": "integer",
+            "description": "Copies."
+        },
+        "duplex": {
+            "type": "string",
+            "description": "Duplex."
+        },
+        "rotate": {
+            "type": "string",
+            "description": "Rotate."
+        },
+        "collate": {
+            "type": "boolean",
+            "description": "Collate."
+        },
+        "pageStart": {
+            "type": "integer",
+            "description": "Page start."
+        },
+        "pageEnd": {
+            "type": "integer",
+            "description": "Page end."
+        },
+        "printerId": {
+            "type": "string",
+            "description": "Printer identifier. Omit to select the default printer."
+        }
+    },
+    "required": [
+        "path"
+    ]
+}

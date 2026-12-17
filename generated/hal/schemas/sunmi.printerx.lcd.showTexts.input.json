@@ -1,0 +1,29 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "texts": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "Texts."
+        },
+        "align": {
+            "type": "array",
+            "items": {
+                "type": "integer"
+            },
+            "description": "Align."
+        },
+        "printerId": {
+            "type": "string",
+            "description": "Printer identifier. Omit to select the default printer."
+        }
+    },
+    "required": [
+        "texts",
+        "align"
+    ]
+}

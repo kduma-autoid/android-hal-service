@@ -1,0 +1,54 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "bitmap": {
+            "type": "string",
+            "description": "Base64 encoded image."
+        },
+        "style": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+                "algorithm": {
+                    "type": "string",
+                    "description": "Algorithm."
+                },
+                "value": {
+                    "type": "number",
+                    "description": "Bitmap conversion threshold."
+                },
+                "align": {
+                    "type": "string",
+                    "description": "Align."
+                },
+                "posX": {
+                    "type": "integer",
+                    "description": "Pos x."
+                },
+                "posY": {
+                    "type": "integer",
+                    "description": "Pos y."
+                },
+                "width": {
+                    "type": "integer",
+                    "description": "Width."
+                },
+                "height": {
+                    "type": "integer",
+                    "description": "Height."
+                }
+            },
+            "required": [],
+            "description": "Rendering style."
+        },
+        "printerId": {
+            "type": "string",
+            "description": "Printer identifier. Omit to select the default printer."
+        }
+    },
+    "required": [
+        "bitmap"
+    ]
+}

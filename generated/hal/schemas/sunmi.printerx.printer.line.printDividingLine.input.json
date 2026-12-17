@@ -1,0 +1,22 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "style": {
+            "type": "string",
+            "description": "Rendering style."
+        },
+        "offset": {
+            "type": "integer",
+            "description": "Offset."
+        },
+        "printerId": {
+            "type": "string",
+            "description": "Printer identifier. Omit to select the default printer."
+        }
+    },
+    "required": [
+        "style"
+    ]
+}

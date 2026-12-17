@@ -1,0 +1,26 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "resultCode": {
+            "type": "integer",
+            "description": "Printer result code."
+        },
+        "message": {
+            "anyOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Message returned by the printer."
+        }
+    },
+    "required": [
+        "resultCode",
+        "message"
+    ]
+}
