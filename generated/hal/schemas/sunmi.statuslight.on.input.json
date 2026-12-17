@@ -1,0 +1,23 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "color": {
+            "type": "string",
+            "enum": [
+                "red",
+                "green",
+                "blue",
+                "yellow",
+                "cyan",
+                "magenta",
+                "white"
+            ],
+            "description": "Light color."
+        }
+    },
+    "required": [
+        "color"
+    ]
+}

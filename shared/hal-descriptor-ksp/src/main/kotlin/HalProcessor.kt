@@ -62,6 +62,7 @@ private class Processor(private val env: SymbolProcessorEnvironment) : SymbolPro
         val names = mutableSetOf<String>()
         val routes = mutableListOf<String>()
         val eventSources = mutableListOf<String>()
+        val aliases = sortedMapOf<String, String>()
         val resultTypes = mutableSetOf<String>()
         fun full(a: KSAnnotation): String {
             val relative = a.str("name")
@@ -74,6 +75,13 @@ private class Processor(private val env: SymbolProcessorEnvironment) : SymbolPro
             val a = fn.all("HalCommand").single()
             val key = full(a)
             require(Modifier.PRIVATE !in fn.modifiers && Modifier.PROTECTED !in fn.modifiers) { "$key must be accessible" }
+            for (alias in fn.all("HalImplements")) {
+                val method = alias.str("method")
+                require(aliases.put(method, key) == null) { "Duplicate implementation $method" }
+                require(plugin.all("HalProvider").any { method.startsWith(it.str("interfaceId") + ".") }) {
+                    "No provider binding for $method"
+                }
+            }
             val parameter = fn.parameters.singleOrNull()?.type?.resolve()?.declaration?.qualifiedName?.asString()
             require(fn.parameters.isEmpty() || parameter == "kotlinx.serialization.json.JsonObject") { "$key accepts zero arguments or a JsonObject" }
             resultTypes += requireNotNull(fn.returnType?.resolve()?.declaration?.qualifiedName?.asString())
@@ -125,6 +133,8 @@ private class Processor(private val env: SymbolProcessorEnvironment) : SymbolPro
             out.appendLine("  val routes: List<Registration<$name, $result>> = listOf(")
             routes.forEach { out.appendLine("    $it,") }
             out.appendLine("  )")
+            val bindings = aliases.entries.joinToString { (alias, native) -> alias.literal() + " to " + native.literal() }
+            out.appendLine("  val aliases = mapOf<String, String>($bindings)")
             out.appendLine("  val contract = ${expr(base)}.copy(methods = routes.map { it.command },")
             out.appendLine("    events = listOf(${eventSources.joinToString()}))")
             out.appendLine("}")

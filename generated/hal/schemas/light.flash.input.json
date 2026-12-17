@@ -1,0 +1,46 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "color": {
+            "type": "string",
+            "enum": [
+                "red",
+                "green",
+                "blue",
+                "yellow",
+                "cyan",
+                "magenta",
+                "white"
+            ],
+            "description": "Light color."
+        },
+        "timeoutMs": {
+            "type": "integer",
+            "minimum": 0.0,
+            "x-hal-unit": "ms",
+            "description": "Release automatically after this duration. Zero disables auto-release.",
+            "default": 0,
+            "x-hal-feature": "timeout",
+            "x-hal-feature-above": 0.0
+        },
+        "onMs": {
+            "type": "integer",
+            "minimum": 0.0,
+            "x-hal-unit": "ms",
+            "description": "Duration of each pulse."
+        },
+        "offMs": {
+            "type": "integer",
+            "minimum": 0.0,
+            "x-hal-unit": "ms",
+            "description": "Delay between pulses."
+        }
+    },
+    "required": [
+        "color",
+        "onMs",
+        "offMs"
+    ]
+}

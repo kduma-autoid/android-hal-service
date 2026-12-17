@@ -2,12 +2,15 @@ package dev.duma.android.hal.plugins.sunmi.tms.led
 
 import android.content.Context
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.DescriptorGroup
-import dev.duma.android.hal.contract.InterfaceBinding
-import dev.duma.android.hal.contract.MethodDescriptor
+import dev.duma.android.hal.contract.toPluginDescriptor
+import dev.duma.android.hal.descriptor.*
+import dev.duma.android.hal.interfaces.*
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.jsonObject
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.plugins.sunmi.tms.base.BaseTmsPlugin
 import dev.duma.android.hal.plugins.sunmi.tms.led.handler.RgbLedHandler
+import dev.duma.android.hal.plugins.sunmi.tms.led.handler.RgbLedHandlerHal
 import dev.duma.android.hal.plugins.sunmi.tms.support.RgbLedSupport
 
 /**
@@ -31,42 +34,17 @@ class SunmiTmsLedPlugin(context: Context? = null) : BaseTmsPlugin(context) {
 
     override fun getCapabilities() = listOf("sunmi.tms.led")
 
-    override fun getDescriptor() = PluginDescriptor(
-        pluginId = pluginId,
-        name = "Sunmi: Status Light (Built-in)",
-        description = "Built-in status light. Currently built only into the Sunmi CPad.",
-        version = version,
-        capabilities = getCapabilities(),
-        groups = listOf(
-            DescriptorGroup(
-                name = "RGB LED",
-                methods = buildLedMethods(),
-            ),
-        ),
-        // Provides the unified `light` interface. The external status light is preferred over it
-        // (lower priority). Supports the timeoutMs option (auto-release) but not multiFlash.
-        interfaces = listOf(
-            InterfaceBinding(interfaceId = "light", priority = 50, features = listOf("timeout"))
-        )
-    )
-
-    override suspend fun onExecute(method: String, params: String): CommandResult = guardedExecute {
-        rgbLedHandler.handle(method, params)
+    private val spec = RgbLedHandlerHal.contract
+    private val router by lazy {
+        val features = spec.bindings.single().features
+        Registry(rgbLedHandler, RgbLedHandlerHal.routes.implement(light, RgbLedHandlerHal.aliases, features),
+            { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) }, ValidationMode.OBSERVE,
+            { android.util.Log.w("HAL.LED", it.toString()) }, features = features)
     }
 
-    private fun buildLedMethods() = listOf(
-        MethodDescriptor("sunmi.tms.led.on",
-            "Turns on the RGB LED with a steady color. color: 1-7 or red/green/blue/yellow/cyan/magenta/white. timeoutMs>0 auto-releases LED control.",
-            "sunmi.tms.led",
-            exampleParameters = """{"color":"green","timeoutMs":0}""",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.led.flash",
-            "Blinks the RGB LED in a single color. color: 1-7 or a color name. onMs/offMs are the blink timings. timeoutMs>0 auto-releases LED control.",
-            "sunmi.tms.led",
-            exampleParameters = """{"color":"green","onMs":500,"offMs":500,"timeoutMs":0}""",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.led.off", "Turns off the RGB LED indicator", "sunmi.tms.led",
-            exampleParameters = "{}",
-            exampleOutput = """{}"""),
-    )
+    override fun getDescriptor() = spec.toPluginDescriptor(getCapabilities())
+
+    override suspend fun onExecute(method: String, params: String): CommandResult = guardedExecute {
+        router.dispatch(method, Json.parseToJsonElement(params.ifBlank { "{}" }).jsonObject)
+    }
 }

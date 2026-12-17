@@ -2,6 +2,276 @@
     "schemaVersion": 1,
     "contracts": [
         {
+            "id": "light",
+            "name": "Light",
+            "description": "Control a status light using the selected provider.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "light.on",
+                    "description": "Turn the light on.",
+                    "requiredPermission": "light",
+                    "examples": [
+                        {
+                            "title": "Steady green",
+                            "input": {
+                                "color": "green",
+                                "timeoutMs": 0
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "color",
+                                "description": "Light color.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "allowedValues": [
+                                        "red",
+                                        "green",
+                                        "blue",
+                                        "yellow",
+                                        "cyan",
+                                        "magenta",
+                                        "white"
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "timeoutMs",
+                                "description": "Release automatically after this duration. Zero disables auto-release.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 0.0,
+                                    "unit": "ms"
+                                },
+                                "required": false,
+                                "defaultValue": 0,
+                                "feature": "timeout",
+                                "featureAbove": 0.0
+                            }
+                        ]
+                    }
+                },
+                {
+                    "name": "light.off",
+                    "description": "Turn the light off.",
+                    "requiredPermission": "light",
+                    "examples": [
+                        {
+                            "title": "Off",
+                            "input": {}
+                        }
+                    ]
+                },
+                {
+                    "name": "light.flash",
+                    "description": "Blink a single color.",
+                    "requiredPermission": "light",
+                    "examples": [
+                        {
+                            "title": "Green pulse",
+                            "input": {
+                                "color": "green",
+                                "onMs": 500,
+                                "offMs": 500,
+                                "timeoutMs": 0
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "color",
+                                "description": "Light color.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "allowedValues": [
+                                        "red",
+                                        "green",
+                                        "blue",
+                                        "yellow",
+                                        "cyan",
+                                        "magenta",
+                                        "white"
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "timeoutMs",
+                                "description": "Release automatically after this duration. Zero disables auto-release.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 0.0,
+                                    "unit": "ms"
+                                },
+                                "required": false,
+                                "defaultValue": 0,
+                                "feature": "timeout",
+                                "featureAbove": 0.0
+                            },
+                            {
+                                "name": "onMs",
+                                "description": "Duration of each pulse.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 0.0,
+                                    "unit": "ms"
+                                }
+                            },
+                            {
+                                "name": "offMs",
+                                "description": "Delay between pulses.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 0.0,
+                                    "unit": "ms"
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "name": "light.multiFlash",
+                    "description": "Cycle through a sequence of colors.",
+                    "requiredPermission": "light",
+                    "examples": [
+                        {
+                            "title": "Individual timings",
+                            "input": {
+                                "steps": [
+                                    {
+                                        "color": "red",
+                                        "onMs": 500,
+                                        "offMs": 300
+                                    },
+                                    {
+                                        "color": "green",
+                                        "onMs": 500,
+                                        "offMs": 300
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "title": "Shared timings",
+                            "input": {
+                                "colors": [
+                                    "red",
+                                    "green"
+                                ],
+                                "onMs": 500,
+                                "offMs": 300
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "oneOf": [
+                            {
+                                "fields": [
+                                    {
+                                        "name": "steps",
+                                        "description": "Individual pulse timings.",
+                                        "shape": {
+                                            "type": "ARRAY",
+                                            "items": {
+                                                "fields": [
+                                                    {
+                                                        "name": "color",
+                                                        "description": "Light color.",
+                                                        "shape": {
+                                                            "type": "STRING",
+                                                            "allowedValues": [
+                                                                "red",
+                                                                "green",
+                                                                "blue",
+                                                                "yellow",
+                                                                "cyan",
+                                                                "magenta",
+                                                                "white"
+                                                            ]
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "onMs",
+                                                        "description": "Duration of each pulse.",
+                                                        "shape": {
+                                                            "type": "INTEGER",
+                                                            "minimum": 0.0,
+                                                            "unit": "ms"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "offMs",
+                                                        "description": "Delay between pulses.",
+                                                        "shape": {
+                                                            "type": "INTEGER",
+                                                            "minimum": 0.0,
+                                                            "unit": "ms"
+                                                        }
+                                                    }
+                                                ]
+                                            },
+                                            "minItems": 1
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                "fields": [
+                                    {
+                                        "name": "colors",
+                                        "description": "Sequence with common timings.",
+                                        "shape": {
+                                            "type": "ARRAY",
+                                            "items": {
+                                                "type": "STRING",
+                                                "allowedValues": [
+                                                    "red",
+                                                    "green",
+                                                    "blue",
+                                                    "yellow",
+                                                    "cyan",
+                                                    "magenta",
+                                                    "white"
+                                                ]
+                                            },
+                                            "minItems": 1
+                                        }
+                                    },
+                                    {
+                                        "name": "onMs",
+                                        "description": "Duration of each pulse.",
+                                        "shape": {
+                                            "type": "INTEGER",
+                                            "minimum": 0.0,
+                                            "unit": "ms"
+                                        }
+                                    },
+                                    {
+                                        "name": "offMs",
+                                        "description": "Delay between pulses.",
+                                        "shape": {
+                                            "type": "INTEGER",
+                                            "minimum": 0.0,
+                                            "unit": "ms"
+                                        }
+                                    }
+                                ]
+                            }
+                        ]
+                    },
+                    "feature": "multiFlash"
+                }
+            ],
+            "isInterface": true,
+            "features": {
+                "multiFlash": "Cycle through multiple colors.",
+                "timeout": "Automatic release after a delay."
+            }
+        },
+        {
             "id": "sunmi.printerx.drawer",
             "name": "Sunmi: Cash Drawer",
             "description": "Opens the cash drawer connected to a Sunmi printer and reports whether it is open.",
@@ -114,6 +384,432 @@
                 }
             ],
             "family": "PrinterX",
+            "devices": [
+                "sunmi"
+            ]
+        },
+        {
+            "id": "sunmi.statuslight",
+            "name": "Sunmi: Status Light (External)",
+            "description": "External USB status light for Sunmi CPad and FLEX 3.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "sunmi.statuslight.on",
+                    "description": "Turn on a steady color.",
+                    "requiredPermission": "sunmi.statuslight",
+                    "examples": [
+                        {
+                            "title": "Default",
+                            "input": {
+                                "color": "red"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "color",
+                                "description": "Light color.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "allowedValues": [
+                                        "red",
+                                        "green",
+                                        "blue",
+                                        "yellow",
+                                        "cyan",
+                                        "magenta",
+                                        "white"
+                                    ]
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "name": "sunmi.statuslight.off",
+                    "description": "Turn off the light.",
+                    "requiredPermission": "sunmi.statuslight",
+                    "examples": [
+                        {
+                            "title": "Default",
+                            "input": {}
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.statuslight.flash",
+                    "description": "Blink a single color.",
+                    "requiredPermission": "sunmi.statuslight",
+                    "examples": [
+                        {
+                            "title": "Default",
+                            "input": {
+                                "color": "red",
+                                "onMs": 500,
+                                "offMs": 500
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "color",
+                                "description": "Light color.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "allowedValues": [
+                                        "red",
+                                        "green",
+                                        "blue",
+                                        "yellow",
+                                        "cyan",
+                                        "magenta",
+                                        "white"
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "onMs",
+                                "description": "Duration of each pulse.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 0.0,
+                                    "unit": "ms"
+                                }
+                            },
+                            {
+                                "name": "offMs",
+                                "description": "Delay between pulses.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 0.0,
+                                    "unit": "ms"
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "name": "sunmi.statuslight.multiFlash",
+                    "description": "Cycle through multiple colors.",
+                    "requiredPermission": "sunmi.statuslight",
+                    "examples": [
+                        {
+                            "title": "Individual timings",
+                            "input": {
+                                "steps": [
+                                    {
+                                        "color": "red",
+                                        "onMs": 500,
+                                        "offMs": 300
+                                    },
+                                    {
+                                        "color": "green",
+                                        "onMs": 500,
+                                        "offMs": 300
+                                    }
+                                ]
+                            }
+                        },
+                        {
+                            "title": "Shared timings",
+                            "input": {
+                                "colors": [
+                                    "red",
+                                    "green"
+                                ],
+                                "onMs": 500,
+                                "offMs": 300
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "oneOf": [
+                            {
+                                "fields": [
+                                    {
+                                        "name": "steps",
+                                        "description": "Individual pulse timings.",
+                                        "shape": {
+                                            "type": "ARRAY",
+                                            "items": {
+                                                "fields": [
+                                                    {
+                                                        "name": "color",
+                                                        "description": "Light color.",
+                                                        "shape": {
+                                                            "type": "STRING",
+                                                            "allowedValues": [
+                                                                "red",
+                                                                "green",
+                                                                "blue",
+                                                                "yellow",
+                                                                "cyan",
+                                                                "magenta",
+                                                                "white"
+                                                            ]
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "onMs",
+                                                        "description": "Duration of each pulse.",
+                                                        "shape": {
+                                                            "type": "INTEGER",
+                                                            "minimum": 0.0,
+                                                            "unit": "ms"
+                                                        }
+                                                    },
+                                                    {
+                                                        "name": "offMs",
+                                                        "description": "Delay between pulses.",
+                                                        "shape": {
+                                                            "type": "INTEGER",
+                                                            "minimum": 0.0,
+                                                            "unit": "ms"
+                                                        }
+                                                    }
+                                                ]
+                                            },
+                                            "minItems": 1
+                                        }
+                                    }
+                                ]
+                            },
+                            {
+                                "fields": [
+                                    {
+                                        "name": "colors",
+                                        "description": "Sequence with common timings.",
+                                        "shape": {
+                                            "type": "ARRAY",
+                                            "items": {
+                                                "type": "STRING",
+                                                "allowedValues": [
+                                                    "red",
+                                                    "green",
+                                                    "blue",
+                                                    "yellow",
+                                                    "cyan",
+                                                    "magenta",
+                                                    "white"
+                                                ]
+                                            },
+                                            "minItems": 1
+                                        }
+                                    },
+                                    {
+                                        "name": "onMs",
+                                        "description": "Duration of each pulse.",
+                                        "shape": {
+                                            "type": "INTEGER",
+                                            "minimum": 0.0,
+                                            "unit": "ms"
+                                        }
+                                    },
+                                    {
+                                        "name": "offMs",
+                                        "description": "Delay between pulses.",
+                                        "shape": {
+                                            "type": "INTEGER",
+                                            "minimum": 0.0,
+                                            "unit": "ms"
+                                        }
+                                    }
+                                ]
+                            }
+                        ]
+                    }
+                }
+            ],
+            "bindings": [
+                {
+                    "interfaceId": "light",
+                    "priority": 100,
+                    "features": [
+                        "multiFlash"
+                    ]
+                }
+            ],
+            "family": "Sunmi Peripheral",
+            "devices": [
+                "sunmi"
+            ]
+        },
+        {
+            "id": "sunmi.tms.led",
+            "name": "Sunmi: Status Light (Built-in)",
+            "description": "Built-in RGB indicator controlled by the Sunmi Customer API on CPad.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "sunmi.tms.led.on",
+                    "description": "Turn on a preset color by name or number (1–7).",
+                    "requiredPermission": "sunmi.tms.led",
+                    "examples": [
+                        {
+                            "title": "Green",
+                            "input": {
+                                "color": "green",
+                                "timeoutMs": 0
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "color",
+                                "description": "Light color.",
+                                "shape": {
+                                    "oneOf": [
+                                        {
+                                            "type": "STRING",
+                                            "allowedValues": [
+                                                "red",
+                                                "green",
+                                                "blue",
+                                                "yellow",
+                                                "cyan",
+                                                "magenta",
+                                                "white",
+                                                "1",
+                                                "2",
+                                                "3",
+                                                "4",
+                                                "5",
+                                                "6",
+                                                "7"
+                                            ]
+                                        },
+                                        {
+                                            "type": "INTEGER",
+                                            "minimum": 1.0,
+                                            "maximum": 7.0
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "timeoutMs",
+                                "description": "Release automatically after this duration. Zero disables auto-release.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 0.0,
+                                    "unit": "ms"
+                                },
+                                "required": false,
+                                "defaultValue": 0
+                            }
+                        ]
+                    },
+                    "group": "RGB LED"
+                },
+                {
+                    "name": "sunmi.tms.led.flash",
+                    "description": "Blink a preset color.",
+                    "requiredPermission": "sunmi.tms.led",
+                    "examples": [
+                        {
+                            "title": "Green pulse",
+                            "input": {
+                                "color": "green",
+                                "onMs": 500,
+                                "offMs": 500,
+                                "timeoutMs": 0
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "color",
+                                "description": "Light color.",
+                                "shape": {
+                                    "oneOf": [
+                                        {
+                                            "type": "STRING",
+                                            "allowedValues": [
+                                                "red",
+                                                "green",
+                                                "blue",
+                                                "yellow",
+                                                "cyan",
+                                                "magenta",
+                                                "white",
+                                                "1",
+                                                "2",
+                                                "3",
+                                                "4",
+                                                "5",
+                                                "6",
+                                                "7"
+                                            ]
+                                        },
+                                        {
+                                            "type": "INTEGER",
+                                            "minimum": 1.0,
+                                            "maximum": 7.0
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "timeoutMs",
+                                "description": "Release automatically after this duration. Zero disables auto-release.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 0.0,
+                                    "unit": "ms"
+                                },
+                                "required": false,
+                                "defaultValue": 0
+                            },
+                            {
+                                "name": "onMs",
+                                "description": "Duration of each pulse.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 0.0,
+                                    "unit": "ms"
+                                }
+                            },
+                            {
+                                "name": "offMs",
+                                "description": "Delay between pulses.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 0.0,
+                                    "unit": "ms"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "RGB LED"
+                },
+                {
+                    "name": "sunmi.tms.led.off",
+                    "description": "Turn off the built-in light.",
+                    "requiredPermission": "sunmi.tms.led",
+                    "examples": [
+                        {
+                            "title": "Off",
+                            "input": {}
+                        }
+                    ],
+                    "group": "RGB LED"
+                }
+            ],
+            "bindings": [
+                {
+                    "interfaceId": "light",
+                    "priority": 50,
+                    "features": [
+                        "timeout"
+                    ]
+                }
+            ],
+            "family": "TMS",
             "devices": [
                 "sunmi"
             ]

@@ -11,10 +11,14 @@ import com.sunmi.peripheralsdk.Color
 import com.sunmi.peripheralsdk.StatusLightManager
 import dev.duma.android.hal.contract.BaseHalPlugin
 import dev.duma.android.hal.contract.CommandResult
+import dev.duma.android.hal.contract.toPluginDescriptor
+import dev.duma.android.hal.descriptor.*
+import dev.duma.android.hal.interfaces.*
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.HalPluginEventCallback
-import dev.duma.android.hal.contract.InterfaceBinding
-import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
 import kotlinx.coroutines.sync.Mutex
@@ -35,6 +39,9 @@ import org.json.JSONObject
  *                registration via tryRegisterPlugin); the plugin will be non-functional
  *                until a Context is available.
  */
+@HalPluginSpec("sunmi.statuslight", "Sunmi: Status Light (External)",
+    "External USB status light for Sunmi CPad and FLEX 3.", family = "Sunmi Peripheral", devices = ["sunmi"])
+@HalProvider("light", 100, ["multiFlash"])
 class SunmiStatusLightPlugin(
     private val context: Context? = null
 ) : BaseHalPlugin() {
@@ -79,50 +86,15 @@ class SunmiStatusLightPlugin(
 
     override fun getCapabilities(): List<String> = listOf("sunmi.statuslight")
 
-    override fun getDescriptor(): PluginDescriptor = PluginDescriptor.withFlatLists(
-        pluginId = pluginId,
-        name = "Sunmi: Status Light (External)",
-        description = "External status light: a USB accessory sold separately for the Sunmi CPad or Sunmi FLEX 3.",
-        version = version,
-        capabilities = getCapabilities(),
-        methods = listOf(
-            MethodDescriptor(
-                "sunmi.statuslight.on",
-                "Turns the status LED on with a steady color. Supported colors: red, green, blue, yellow, magenta, cyan, white.",
-                "sunmi.statuslight",
-                exampleParameters = """{"color": "red"}""",
-                exampleOutput = """{}"""
-            ),
-            MethodDescriptor(
-                "sunmi.statuslight.off",
-                "Turns off the status LED.",
-                "sunmi.statuslight",
-                exampleParameters = "{}",
-                exampleOutput = """{}"""
-            ),
-            MethodDescriptor(
-                "sunmi.statuslight.flash",
-                "Blinks the status LED in a single color. NOTE: Hardware support limited — effect stops automatically when app exits.",
-                "sunmi.statuslight",
-                exampleParameters = """{"color": "red", "onMs": 500, "offMs": 500}""",
-                exampleOutput = """{}"""
-            ),
-            MethodDescriptor(
-                "sunmi.statuslight.multiFlash",
-                "Cycles the status LED through multiple colors. Accepts either {steps:[{color,onMs,offMs}]} or {colors:[...],onMs,offMs}. NOTE: Hardware support limited — effect stops automatically when app exits.",
-                "sunmi.statuslight",
-                exampleParameters = """{"steps": [{"color":"red","onMs":500,"offMs":300},{"color":"green","onMs":500,"offMs":300}]}""",
-                exampleOutput = """{}"""
-            )
-        ),
-        events = emptyList(),
-        // Provides the unified `light` interface. Preferred over the built-in light (higher priority),
-        // so a connected external light wins on a CPad.
-        // Supports multiFlash but not the timeoutMs option (timeoutMs > 0 is rejected as bad_request).
-        interfaces = listOf(
-            InterfaceBinding(interfaceId = "light", priority = 100, features = listOf("multiFlash"))
-        )
-    )
+    private val spec = SunmiStatusLightPluginHal.contract
+    override fun getDescriptor() = spec.toPluginDescriptor(getCapabilities())
+
+    private val router by lazy {
+        val features = spec.bindings.single().features
+        Registry(this, SunmiStatusLightPluginHal.routes.implement(light, SunmiStatusLightPluginHal.aliases, features),
+            { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) }, ValidationMode.OBSERVE,
+            { android.util.Log.w("HAL.StatusLight", it.toString()) }, features = features)
+    }
 
     override fun initialize(pluginContext: PluginContext) {
         this.pluginContext = pluginContext
@@ -159,63 +131,74 @@ class SunmiStatusLightPlugin(
         "timeoutMs is not supported by sunmi.statuslight (the light has no auto-release)"
     )
 
-    override suspend fun onExecute(method: String, params: String): CommandResult = mutex.withLock {
-        return@withLock try {
-            // Operation is the last dotted segment, so native "sunmi.statuslight.*" and unified
-            // "light.*" interface methods share one dispatch.
-            when (method.substringAfterLast('.')) {
-                "on" -> {
-                    val json = JSONObject(params)
-                    if (json.optLong("timeoutMs", 0) > 0) return@withLock timeoutUnsupported()
-                    val color = parseColor(json.getString("color"))
-                        ?: return@withLock CommandResult.badRequest("Unknown color value")
-                    StatusLightManager.setColor(color)
-                    CommandResult.Success()
-                }
-                "off" -> {
-                    StatusLightManager.turnOff()
-                    CommandResult.Success()
-                }
-                "flash" -> {
-                    val json = JSONObject(params)
-                    if (json.optLong("timeoutMs", 0) > 0) return@withLock timeoutUnsupported()
-                    val color = parseColor(json.getString("color"))
-                        ?: return@withLock CommandResult.badRequest("Unknown color value")
-                    val onMs = json.getInt("onMs")
-                    val offMs = json.getInt("offMs")
-                    StatusLightManager.setFlashing(color, onMs, offMs)
-                    CommandResult.Success()
-                }
-                "multiFlash" -> {
-                    val json = JSONObject(params)
-                    val colors: Array<Color>
-                    val onMsArr: IntArray
-                    val offMsArr: IntArray
-                    if (json.has("steps")) {
-                        val stepsArr = json.getJSONArray("steps")
-                        colors = Array(stepsArr.length()) {
-                            val step = stepsArr.getJSONObject(it)
-                            parseColor(step.getString("color"))
-                                ?: return@withLock CommandResult.badRequest("Unknown color: ${step.getString("color")}")
-                        }
-                        onMsArr = IntArray(stepsArr.length()) { stepsArr.getJSONObject(it).getInt("onMs") }
-                        offMsArr = IntArray(stepsArr.length()) { stepsArr.getJSONObject(it).getInt("offMs") }
-                    } else {
-                        val colorsArr = json.getJSONArray("colors")
-                        val onMs = json.getInt("onMs")
-                        val offMs = json.getInt("offMs")
-                        colors = Array(colorsArr.length()) {
-                            parseColor(colorsArr.getString(it))
-                                ?: return@withLock CommandResult.badRequest("Unknown color: ${colorsArr.getString(it)}")
-                        }
-                        onMsArr = IntArray(colorsArr.length()) { onMs }
-                        offMsArr = IntArray(colorsArr.length()) { offMs }
-                    }
-                    StatusLightManager.setMultiFlashing(colors, onMsArr, offMsArr)
-                    CommandResult.Success()
-                }
-                else -> CommandResult.unsupportedMethod(method)
+    @HalCommand("on", "Turn on a steady color.", input = ExternalSteady::class)
+    @HalImplements("light.on")
+    @HalExample("Default", """{"color":"red"}""")
+    internal fun on(input: JsonObject): CommandResult {
+        val json = JSONObject(input.toString())
+        if (json.optLong("timeoutMs", 0) > 0) return timeoutUnsupported()
+        val color = parseColor(json.getString("color"))
+            ?: return CommandResult.badRequest("Unknown color value")
+        StatusLightManager.setColor(color)
+        return CommandResult.Success()
+    }
+
+    @HalCommand("off", "Turn off the light.")
+    @HalImplements("light.off")
+    @HalExample("Default", """{}""")
+    internal fun off(): CommandResult {
+        StatusLightManager.turnOff()
+        return CommandResult.Success()
+    }
+
+    @HalCommand("flash", "Blink a single color.", input = ExternalFlash::class)
+    @HalImplements("light.flash")
+    @HalExample("Default", """{"color":"red","onMs":500,"offMs":500}""")
+    internal fun flash(input: JsonObject): CommandResult {
+        val json = JSONObject(input.toString())
+        if (json.optLong("timeoutMs", 0) > 0) return timeoutUnsupported()
+        val color = parseColor(json.getString("color"))
+            ?: return CommandResult.badRequest("Unknown color value")
+        val onMs = json.getInt("onMs")
+        val offMs = json.getInt("offMs")
+        StatusLightManager.setFlashing(color, onMs, offMs)
+        return CommandResult.Success()
+    }
+
+    @HalCommand("multiFlash", "Cycle through multiple colors.", input = MultiFlash::class, examples = FlashExamples::class)
+    @HalImplements("light.multiFlash")
+    internal fun multiFlash(input: JsonObject): CommandResult {
+        val json = JSONObject(input.toString())
+        val colors: Array<Color>
+        val onMsArr: IntArray
+        val offMsArr: IntArray
+        if (json.has("steps")) {
+            val stepsArr = json.getJSONArray("steps")
+            colors = Array(stepsArr.length()) {
+                val step = stepsArr.getJSONObject(it)
+                parseColor(step.getString("color"))
+                    ?: return CommandResult.badRequest("Unknown color: ${step.getString("color")}")
             }
+            onMsArr = IntArray(stepsArr.length()) { stepsArr.getJSONObject(it).getInt("onMs") }
+            offMsArr = IntArray(stepsArr.length()) { stepsArr.getJSONObject(it).getInt("offMs") }
+        } else {
+            val colorsArr = json.getJSONArray("colors")
+            val onMs = json.getInt("onMs")
+            val offMs = json.getInt("offMs")
+            colors = Array(colorsArr.length()) {
+                parseColor(colorsArr.getString(it))
+                    ?: return CommandResult.badRequest("Unknown color: ${colorsArr.getString(it)}")
+            }
+            onMsArr = IntArray(colorsArr.length()) { onMs }
+            offMsArr = IntArray(colorsArr.length()) { offMs }
+        }
+        StatusLightManager.setMultiFlashing(colors, onMsArr, offMsArr)
+        return CommandResult.Success()
+    }
+
+    override suspend fun onExecute(method: String, params: String): CommandResult = mutex.withLock {
+        try {
+            router.dispatch(method, Json.parseToJsonElement(params.ifBlank { "{}" }).jsonObject)
         } catch (e: IllegalStateException) {
             CommandResult.unavailable(e.message ?: "Device not initialized")
         } catch (e: IllegalArgumentException) {
