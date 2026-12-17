@@ -1,0 +1,31 @@
+name: HAL contract checks
+on:
+  pull_request:
+    branches: [main, docs/developer-documentation, 'contracts/**', 'codegen/**', 'migrate/**']
+    paths: ['.github/workflows/contracts.yml', 'scripts/contracts/**', 'shared/**', 'service/**', 'plugins/**', 'clients/**', 'docs/site/**', 'generated/**', '**/*.gradle.kts']
+permissions:
+  contents: read
+concurrency:
+  group: contracts-${{ github.event.number }}
+  cancel-in-progress: true
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 35
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36.1" "build-tools;36.0.0"'
+      - run: npm --prefix docs/site ci --no-audit --no-fund
+      - run: npm --prefix docs/site test
+      - run: ./gradlew :plugins:mlkit:plugin-mlkit-scanner-camera-lib:testDebugUnitTest --tests '*DescriptorExportTest'
+      - run: node scripts/contracts/baseline.mjs plugins/mlkit/plugin-mlkit-scanner-camera-lib/build/exports/testDebugUnitTest/mlkit.scanner.camera.json

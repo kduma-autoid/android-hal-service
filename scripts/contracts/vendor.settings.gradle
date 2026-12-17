@@ -1,0 +1,26 @@
+// Contract CI is read-only. Resolve the exact AARs tracked by the checkout
+// without requiring publication credentials or a pre-existing remote package.
+gradle.settingsEvaluated { settings ->
+    def root = settings.settingsDir
+    def repository = new File(root, 'build/contract-vendor')
+    def module = 'dev.duma.android.hal.vendor'
+    def manifest = new File(root, 'vendor/build.gradle.kts').text
+    def coordinates = manifest =~ /artifactId = "([^"]+)",\s+version = "([^"]+)",\s+filePath = "([^"]+)"/
+    if (!coordinates.count) throw new GradleException('No vendor coordinates in vendor/build.gradle.kts')
+    coordinates.each { match, artifact, version, path ->
+        def directory = new File(repository, "${module.replace('.', '/')}/$artifact/$version")
+        directory.mkdirs()
+        new File(directory, "${artifact}-${version}.aar").bytes = new File(root, "vendor/$path").bytes
+        new File(directory, "${artifact}-${version}.pom").text = """<project>
+          <modelVersion>4.0.0</modelVersion>
+          <groupId>$module</groupId><artifactId>$artifact</artifactId>
+          <version>$version</version><packaging>aar</packaging>
+        </project>"""
+    }
+    settings.dependencyResolutionManagement.repositories {
+        exclusiveContent {
+            forRepository { maven { name = 'HalContractVendor'; url = repository.toURI() } }
+            filter { includeGroup(module) }
+        }
+    }
+}
