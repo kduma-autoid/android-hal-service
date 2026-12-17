@@ -1,0 +1,23 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "Name."
+        },
+        "certData": {
+            "type": "string",
+            "description": "Cert data."
+        },
+        "password": {
+            "type": "string",
+            "description": "Password."
+        }
+    },
+    "required": [
+        "name",
+        "certData"
+    ]
+}

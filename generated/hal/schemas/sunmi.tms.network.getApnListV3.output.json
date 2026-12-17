@@ -1,0 +1,35 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "result": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "_id": {
+                        "type": "integer",
+                        "description": " id."
+                    },
+                    "name": {
+                        "type": "string",
+                        "description": "Name."
+                    },
+                    "apn": {
+                        "type": "string",
+                        "description": "Apn."
+                    }
+                },
+                "required": [
+                    "_id",
+                    "name",
+                    "apn"
+                ]
+            },
+            "description": "Lists APNs (v3), optionally filtered"
+        }
+    },
+    "required": []
+}

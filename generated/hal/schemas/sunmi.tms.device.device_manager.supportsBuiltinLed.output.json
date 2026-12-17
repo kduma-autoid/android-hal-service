@@ -1,0 +1,18 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "result": {
+            "type": "boolean",
+            "description": "Reports built-in RGB LED support (CPad). status: supported | unsupported | invalid_rom | no_service | <code>"
+        },
+        "status": {
+            "type": "string",
+            "description": "Status."
+        }
+    },
+    "required": [
+        "status"
+    ]
+}

@@ -1,0 +1,23 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "ssid": {
+            "type": "string",
+            "description": "Ssid."
+        },
+        "preSharedKey": {
+            "type": "string",
+            "description": "Pre shared key."
+        },
+        "networkId": {
+            "type": "integer",
+            "description": "Network id."
+        }
+    },
+    "required": [
+        "ssid",
+        "networkId"
+    ]
+}

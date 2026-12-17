@@ -1,0 +1,12 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "result": {
+            "type": "string",
+            "description": "Takes device screenshot. Returns base64-encoded PNG."
+        }
+    },
+    "required": []
+}

@@ -1,13 +1,17 @@
 package dev.duma.android.hal.plugins.sunmi.tms.network
 
+import dev.duma.android.hal.contract.toPluginDescriptor
+import dev.duma.android.hal.descriptor.*
+import kotlinx.serialization.json.*
+
 import android.content.Context
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.contract.stripExperimental
-import dev.duma.android.hal.plugins.sunmi.tms.network.handler.NetworkManagerHandler
+import dev.duma.android.hal.plugins.sunmi.tms.network.handler.*
 import dev.duma.android.hal.plugins.sunmi.tms.base.BaseTmsPlugin
 
+@HalPluginSpec("sunmi.tms.network", "Sunmi: TMS (Network)", "Network control, such as mobile data per SIM slot, through the Sunmi TMS service.", devices = ["sunmi"], experimental = true)
 class SunmiTmsNetworkPlugin(context: Context? = null) : BaseTmsPlugin(context) {
 
     override val pluginId = "sunmi.tms.network"
@@ -17,178 +21,38 @@ class SunmiTmsNetworkPlugin(context: Context? = null) : BaseTmsPlugin(context) {
 
     override fun getCapabilities() = listOf("sunmi.tms.network")
 
-    override fun getDescriptor() = fullDescriptor().let {
+    private val registry by lazy {
+        Registry(this, nativeRoutes(), { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
+            mode = ValidationMode.OBSERVE, development = BuildConfig.WITH_EXPERIMENTAL,
+            report = { java.util.logging.Logger.getLogger(pluginId).warning(it.toString()) },
+            defaultPolicy = ExecutionPolicy { guardedExecute(it) })
+    }
+
+    override fun getDescriptor() = spec.toPluginDescriptor(getCapabilities()).let {
         if (BuildConfig.WITH_EXPERIMENTAL) it else it.stripExperimental()
     }
 
-    private fun fullDescriptor() = PluginDescriptor.withFlatLists(
-        pluginId = pluginId,
-        name = "Sunmi: TMS (Network)",
-        description = "Network control, such as mobile data per SIM slot, through the Sunmi TMS service.",
-        version = version,
-        experimental = true,
-        capabilities = getCapabilities(),
-        methods = buildMethodList(),
-    )
-
-    override suspend fun onExecute(method: String, params: String): CommandResult = guardedExecute {
-        networkHandler.handle(method, params)
+    override suspend fun onExecute(method: String, params: String): CommandResult {
+        val input = try {
+            Json.parseToJsonElement(params.ifBlank { "{}" }).jsonObject
+        } catch (_: IllegalArgumentException) {
+            return CommandResult.badRequest("Invalid JSON params")
+        }
+        return registry.dispatch(method, input)
     }
 
-    private fun buildMethodList() = listOf(
-        MethodDescriptor("sunmi.tms.network.enableMobileNetwork", "Enables or disables mobile data for SIM slot", "sunmi.tms.network",
-            exampleParameters = """{"slotIdx":0,"enable":true}""",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.getDefaultDataSlotIndex", "Gets default data SIM card slot index", "sunmi.tms.network",
-            exampleParameters = "{}",
-            exampleOutput = """{"result":0}"""),
-        MethodDescriptor("sunmi.tms.network.setDefaultDataSlotIndex", "Sets default data SIM card slot", "sunmi.tms.network",
-            superRequired = true,
-            exampleParameters = """{"slotIndex":0}""",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.setMobileDataLocked", "Locks or unlocks mobile data button in settings", "sunmi.tms.network",
-            superRequired = true,
-            exampleParameters = """{"locked":true}""",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.getMobileDataStatus", "Gets overall mobile data on/off status", "sunmi.tms.network",
-            exampleParameters = "{}",
-            exampleOutput = """{"result":true}"""),
-        MethodDescriptor("sunmi.tms.network.getMobileDataStatusBySlot", "Gets mobile data status for specific slot", "sunmi.tms.network",
-            exampleParameters = """{"slotIndex":0}""",
-            exampleOutput = """{"result":true}"""),
-        MethodDescriptor("sunmi.tms.network.getDataRoamingEnabled", "Gets data roaming status for slot", "sunmi.tms.network",
-            exampleParameters = """{"slotIndex":0}""",
-            exampleOutput = """{"result":false}"""),
-        MethodDescriptor("sunmi.tms.network.setDataRoamingEnabled", "Sets data roaming for slot", "sunmi.tms.network",
-            exampleParameters = """{"slotIndex":0,"enable":true}""",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.isActiveSlotIndex", "Checks if SIM slot is active", "sunmi.tms.network",
-            exampleParameters = """{"slotIndex":0}""",
-            exampleOutput = """{"result":true}"""),
-        MethodDescriptor("sunmi.tms.network.enableWIFI", "Enables or disables Wi-Fi", "sunmi.tms.network",
-            exampleParameters = """{"isEnable":true}""",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.connectWifiSsid", "Connects to saved Wi-Fi network. Async.", "sunmi.tms.network",
-            exampleParameters = """{"ssid":"MyWifi"}""",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.removeWifiSsid", "Removes saved Wi-Fi network. Async.", "sunmi.tms.network",
-            exampleParameters = """{"ssid":"MyWifi"}""",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.forgetSavedWifi", "Forgets all saved Wi-Fi networks", "sunmi.tms.network",
-            exampleParameters = "{}",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.addNetwork", "Saves Wi-Fi SSID. Returns networkId.", "sunmi.tms.network",
-            exampleParameters = """{"ssid":"MyWifi","preSharedKey":"password123"}""",
-            exampleOutput = """{"result":1}"""),
-        MethodDescriptor("sunmi.tms.network.updateNetwork", "Modifies saved Wi-Fi. Returns networkId.", "sunmi.tms.network",
-            exampleParameters = """{"ssid":"MyWifi","preSharedKey":"newpass","networkId":1}""",
-            exampleOutput = """{"result":1}"""),
-        MethodDescriptor("sunmi.tms.network.removeNetwork", "Deletes saved Wi-Fi by networkId", "sunmi.tms.network",
-            exampleParameters = """{"networkId":1}""",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.getConfiguredNetworks", "Gets all saved Wi-Fi networks", "sunmi.tms.network",
-            exampleParameters = "{}",
-            exampleOutput = """{"result":[{"ssid":"MyWifi","networkId":1}]}"""),
-        MethodDescriptor("sunmi.tms.network.addWifiSsidByWifiConfiguration", "Adds Wi-Fi via full WifiConfigurationInfo. Async.", "sunmi.tms.network",
-            exampleParameters = """{"ssid":"MyWifi","pwd":"password123","security_type":3}""",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.setWifiStaticIp", "Sets Wi-Fi static IP or DHCP. Async.", "sunmi.tms.network",
-            exampleParameters = """{"status":true,"ipAddr":"192.168.1.2","gateway":"192.168.1.1","networkPrefixLength":24,"dns1":"8.8.8.8","dns2":"8.8.4.4","reconnect":false}""",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.resetNetworkSettings", "Resets all network configurations (Wi-Fi, BT, Mobile)", "sunmi.tms.network",
-            superRequired = true,
-            exampleParameters = "{}",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.installWlanCertificate", "Installs WLAN certificate from base64 data", "sunmi.tms.network",
-            superRequired = true,
-            exampleParameters = """{"name":"cert","certData":"<base64>","password":""}""",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.setCustomNtpServer", "Sets custom NTP server", "sunmi.tms.network",
-            exampleParameters = """{"server":"pool.ntp.org"}""",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.getCustomNtpServer", "Gets configured NTP server address", "sunmi.tms.network",
-            exampleParameters = "{}",
-            exampleOutput = """{"result":"pool.ntp.org"}"""),
-        MethodDescriptor("sunmi.tms.network.turnOnWifiHotspot", "Enables Wi-Fi hotspot", "sunmi.tms.network",
-            exampleParameters = """{"ssid":"HotspotName","preShareKey":"pass12345","keyManagement":1}""",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.turnOffWifiHotspot", "Disables Wi-Fi hotspot", "sunmi.tms.network",
-            exampleParameters = "{}",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.isWifiHotspotEnable", "Checks if Wi-Fi hotspot is enabled", "sunmi.tms.network",
-            exampleParameters = "{}",
-            exampleOutput = """{"result":false}"""),
-        MethodDescriptor("sunmi.tms.network.showWifiHotspotSettings", "Opens hotspot settings menu", "sunmi.tms.network",
-            exampleParameters = "{}",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.disableWifiHotspotAndHideSettings", "Disables hotspot and hides its settings", "sunmi.tms.network",
-            superRequired = true,
-            exampleParameters = "{}",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.enableEthernet", "Enables or disables Ethernet", "sunmi.tms.network",
-            exampleParameters = """{"enable":true}""",
-            exampleOutput = """{}"""),
-        MethodDescriptor("sunmi.tms.network.getTrafficOfEachApp", "Gets per-app network data usage (networkType: 0=mobile, 1=wifi)", "sunmi.tms.network",
-            exampleParameters = """{"networkType":0,"startTime":1700000000000,"endTime":1700086400000}""",
-            exampleOutput = """{"result":[{"packageName":"com.example.app","uid":10001,"rxBytes":1024,"txBytes":512,"rxPackets":10,"txPackets":5,"beginTimeStamp":1700000000000,"endTimeStamp":1700086400000}]}"""),
-        MethodDescriptor("sunmi.tms.network.queryTrafficUsageSummary", "Gets total device data usage (networkType: 0=mobile, 1=wifi)", "sunmi.tms.network",
-            exampleParameters = """{"networkType":0,"startTime":1700000000000,"endTime":1700086400000}""",
-            exampleOutput = """{"result":{"rxBytes":10240,"txBytes":5120,"rxPackets":100,"txPackets":50,"beginTimeStamp":1700000000000,"endTimeStamp":1700086400000}}"""),
-        MethodDescriptor("sunmi.tms.network.getCurrentApnV3", "Gets the current APN (v3)", "sunmi.tms.network",
-            exampleParameters = "{}",
-            exampleOutput = """{"result":{"name":"Internet","apn":"internet","mcc":"260","mnc":"01","type":"default"}}"""),
-        MethodDescriptor("sunmi.tms.network.queryPreferApnBySlotIndex", "Gets the preferred APN for a SIM slot (v3)", "sunmi.tms.network",
-            exampleParameters = """{"slotIndex":0}""",
-            exampleOutput = """{"result":{"name":"Internet","apn":"internet"}}"""),
-        MethodDescriptor("sunmi.tms.network.getApnListV3", "Lists APNs (v3), optionally filtered", "sunmi.tms.network",
-            exampleParameters = """{"filter":{"numeric":"26001"}}""",
-            exampleOutput = """{"result":[{"_id":1,"name":"Internet","apn":"internet"}]}"""),
-        MethodDescriptor("sunmi.tms.network.addApnV3", "Adds one or more APNs (v3). Returns result code.", "sunmi.tms.network",
-            superRequired = true,
-            exampleParameters = """{"apns":[{"name":"Internet","apn":"internet","mcc":"260","mnc":"01","type":"default"}]}""",
-            exampleOutput = """{"result":0}"""),
-        MethodDescriptor("sunmi.tms.network.updateApnV3", "Updates an APN (v3). Returns result code.", "sunmi.tms.network",
-            superRequired = true,
-            exampleParameters = """{"apn":{"_id":1,"name":"Internet","apn":"internet"}}""",
-            exampleOutput = """{"result":0}"""),
-        MethodDescriptor("sunmi.tms.network.deleteApnV3", "Deletes an APN (v3). Returns result code.", "sunmi.tms.network",
-            superRequired = true,
-            exampleParameters = """{"apn":{"_id":1}}""",
-            exampleOutput = """{"result":0}"""),
-        MethodDescriptor("sunmi.tms.network.setApnV3", "Sets the active APN by id (v3). Returns result code.", "sunmi.tms.network",
-            superRequired = true,
-            exampleParameters = """{"apnId":1}""",
-            exampleOutput = """{"result":0}"""),
-        MethodDescriptor("sunmi.tms.network.setPreferApnBySlotIndex", "Sets the preferred APN for a SIM slot. Returns result code.", "sunmi.tms.network",
-            superRequired = true,
-            exampleParameters = """{"slotIndex":0,"apnId":1}""",
-            exampleOutput = """{"result":0}"""),
-        MethodDescriptor("sunmi.tms.network.addSsidToWifiSsidWhiteList", "Adds SSIDs to the Wi-Fi SSID white list. Returns result code.", "sunmi.tms.network",
-            superRequired = true,
-            exampleParameters = """{"ssids":["MyWifi","OfficeWifi"]}""",
-            exampleOutput = """{"result":0}"""),
-        MethodDescriptor("sunmi.tms.network.removeSsidFromWifiSsidWhiteList", "Removes SSIDs from the Wi-Fi SSID white list. Returns result code.", "sunmi.tms.network",
-            superRequired = true,
-            exampleParameters = """{"ssids":["MyWifi"]}""",
-            exampleOutput = """{"result":0}"""),
-        MethodDescriptor("sunmi.tms.network.getWifiSsidWhiteList", "Gets the Wi-Fi SSID white list", "sunmi.tms.network",
-            exampleParameters = "{}",
-            exampleOutput = """{"result":["MyWifi","OfficeWifi"]}"""),
-        MethodDescriptor("sunmi.tms.network.enableWifiSsidWhiteList", "Enables or disables the Wi-Fi SSID white list. Returns result code.", "sunmi.tms.network",
-            superRequired = true,
-            exampleParameters = """{"enable":true}""",
-            exampleOutput = """{"result":0}"""),
-        MethodDescriptor("sunmi.tms.network.isWifiSsidWhiteListEnabled", "Checks whether the Wi-Fi SSID white list is enabled", "sunmi.tms.network",
-            exampleParameters = "{}",
-            exampleOutput = """{"result":0}"""),
-        MethodDescriptor("sunmi.tms.network.requestRouteToIp", "Adds or removes a static route to an IP. Returns result code.", "sunmi.tms.network",
-            exampleParameters = """{"ip":"10.0.0.1","type":0,"enable":true}""",
-            exampleOutput = """{"result":0}"""),
-        MethodDescriptor("sunmi.tms.network.getRequestRouteIps", "Gets the currently requested static route IPs", "sunmi.tms.network",
-            exampleParameters = "{}",
-            exampleOutput = """{"result":{"10.0.0.1":0}}"""),
-        MethodDescriptor("sunmi.tms.network.setDataAutoSwitch", "Enables or disables automatic data switching. Returns result code.", "sunmi.tms.network",
-            exampleParameters = """{"enable":true}""",
-            exampleOutput = """{"result":0}"""),
-    )
+    companion object {
+        private fun <H> Registration<H, CommandResult>.bind(
+            receiver: SunmiTmsNetworkPlugin.() -> H
+        ) = Registration<SunmiTmsNetworkPlugin, CommandResult>(command, group) { plugin, input ->
+            invoke(plugin.receiver(), input)
+        }
+
+        private fun nativeRoutes() =
+            NetworkManagerHandlerHal.routes.map { it.bind { networkHandler } }
+
+        internal val spec = SunmiTmsNetworkPluginHal.contract.copy(
+            methods = nativeRoutes().map { it.command }
+        )
+    }
 }

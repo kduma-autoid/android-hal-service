@@ -16,15 +16,15 @@ serialized on the Android library's unit test classpath, without an emulator.
 
 Each TSV row records a kind, owner, name, permission, experimental status and super access.
 Provider rows record plugin, interface, priority and features. The reference deliberately
-excludes demo entries. Review diffs before accepting an API change with
-`node scripts/contracts/baseline.mjs --write`. The regular check is read-only.
+excludes demo entries. Keep this snapshot immutable. Record new operations in `additions.tsv` for review.
+The migration adds the two software installation error callbacks already emitted by TMS.
 
 ## Building the annotation-based catalog
 
 Run `./gradlew validateHalDescriptors generateHalCatalog generateHalSchemas` after changing a migrated module.
 The exporter consumes only the declared modules' host-test artifacts, validates their union, writes
 `generated/hal/catalog.json` and per-operation JSON Schema, and prints additions, removals and edits.
-Check in these files with the declarations. The catalog covers migrated plugins only during the transition.
+Check in these files with the declarations. The coverage check compares every original operation against the generated catalog.
 The four device and stability projections live under the exporter's build directory.
 
 Run `scripts/contracts/check-negative.sh` to verify that compilation rejects duplicate HAL names.

@@ -1,0 +1,27 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "result": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "name": {
+                    "type": "string",
+                    "description": "Name."
+                },
+                "apn": {
+                    "type": "string",
+                    "description": "Apn."
+                }
+            },
+            "required": [
+                "name",
+                "apn"
+            ],
+            "description": "Gets the preferred APN for a SIM slot (v3)"
+        }
+    },
+    "required": []
+}

@@ -1,0 +1,2 @@
+event	sunmi.tms.software	sunmi.tms.software.installError	sunmi.tms.software	true	false
+event	sunmi.tms.software	sunmi.tms.software.uninstallError	sunmi.tms.software	true	false

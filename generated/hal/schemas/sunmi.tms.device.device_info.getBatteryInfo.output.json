@@ -1,0 +1,42 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "result": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "batteryLevel": {
+                    "type": "integer",
+                    "description": "Battery level."
+                },
+                "batteryStatus": {
+                    "type": "integer",
+                    "description": "Battery status."
+                },
+                "batteryHealth": {
+                    "type": "integer",
+                    "description": "Battery health."
+                },
+                "batteryCycleCount": {
+                    "type": "integer",
+                    "description": "Battery cycle count."
+                },
+                "isSupportBattery": {
+                    "type": "integer",
+                    "description": "Is support battery."
+                }
+            },
+            "required": [
+                "batteryLevel",
+                "batteryStatus",
+                "batteryHealth",
+                "batteryCycleCount",
+                "isSupportBattery"
+            ],
+            "description": "Gets detailed battery information (level, status, capacity, health, cycle count, etc.)"
+        }
+    },
+    "required": []
+}

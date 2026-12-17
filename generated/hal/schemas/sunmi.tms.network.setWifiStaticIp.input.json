@@ -1,0 +1,38 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "status": {
+            "type": "boolean",
+            "description": "Status."
+        },
+        "ipAddr": {
+            "type": "string",
+            "description": "Ip addr."
+        },
+        "gateway": {
+            "type": "string",
+            "description": "Gateway."
+        },
+        "networkPrefixLength": {
+            "type": "integer",
+            "description": "Network prefix length."
+        },
+        "dns1": {
+            "type": "string",
+            "description": "Dns1."
+        },
+        "dns2": {
+            "type": "string",
+            "description": "Dns2."
+        },
+        "reconnect": {
+            "type": "boolean",
+            "description": "Reconnect."
+        }
+    },
+    "required": [
+        "status"
+    ]
+}

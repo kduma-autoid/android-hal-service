@@ -1,0 +1,24 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "intervalType": {
+            "type": "integer",
+            "description": "Interval type."
+        },
+        "beginTime": {
+            "type": "integer",
+            "description": "Begin time."
+        },
+        "endTime": {
+            "type": "integer",
+            "description": "End time."
+        }
+    },
+    "required": [
+        "intervalType",
+        "beginTime",
+        "endTime"
+    ]
+}

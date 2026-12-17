@@ -1,0 +1,12 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "result": {
+            "type": "integer",
+            "description": "Enables or disables the Wi-Fi SSID white list. Returns result code."
+        }
+    },
+    "required": []
+}

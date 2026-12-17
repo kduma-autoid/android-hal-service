@@ -1,0 +1,47 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "apns": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "name": {
+                        "type": "string",
+                        "description": "Name."
+                    },
+                    "apn": {
+                        "type": "string",
+                        "description": "Apn."
+                    },
+                    "mcc": {
+                        "type": "string",
+                        "description": "Mcc."
+                    },
+                    "mnc": {
+                        "type": "string",
+                        "description": "Mnc."
+                    },
+                    "type": {
+                        "type": "string",
+                        "description": "Type."
+                    }
+                },
+                "required": [
+                    "name",
+                    "apn",
+                    "mcc",
+                    "mnc",
+                    "type"
+                ]
+            },
+            "description": "Apns."
+        }
+    },
+    "required": [
+        "apns"
+    ]
+}

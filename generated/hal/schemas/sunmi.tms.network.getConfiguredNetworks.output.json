@@ -1,0 +1,30 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "result": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "ssid": {
+                        "type": "string",
+                        "description": "Ssid."
+                    },
+                    "networkId": {
+                        "type": "integer",
+                        "description": "Network id."
+                    }
+                },
+                "required": [
+                    "ssid",
+                    "networkId"
+                ]
+            },
+            "description": "Gets all saved Wi-Fi networks"
+        }
+    },
+    "required": []
+}

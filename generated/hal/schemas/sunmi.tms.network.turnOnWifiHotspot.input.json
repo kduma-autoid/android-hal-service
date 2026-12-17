@@ -1,0 +1,24 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "ssid": {
+            "type": "string",
+            "description": "Ssid."
+        },
+        "preShareKey": {
+            "type": "string",
+            "description": "Pre share key."
+        },
+        "keyManagement": {
+            "type": "integer",
+            "description": "Key management."
+        }
+    },
+    "required": [
+        "ssid",
+        "preShareKey",
+        "keyManagement"
+    ]
+}

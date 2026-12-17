@@ -1,0 +1,24 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "apn": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "_id": {
+                    "type": "integer",
+                    "description": " id."
+                }
+            },
+            "required": [
+                "_id"
+            ],
+            "description": "Apn."
+        }
+    },
+    "required": [
+        "apn"
+    ]
+}

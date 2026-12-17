@@ -1,0 +1,24 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "ip": {
+            "type": "string",
+            "description": "Ip."
+        },
+        "type": {
+            "type": "integer",
+            "description": "Type."
+        },
+        "enable": {
+            "type": "boolean",
+            "description": "Enable this option."
+        }
+    },
+    "required": [
+        "ip",
+        "type",
+        "enable"
+    ]
+}

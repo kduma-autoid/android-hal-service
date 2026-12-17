@@ -1,0 +1,15 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "result": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "Gets list of all kiosk apps. Note: call with 300ms delay after addAppToKioskList."
+        }
+    },
+    "required": []
+}
