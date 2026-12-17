@@ -74,6 +74,7 @@ if (providers.environmentVariable("GITHUB_EVENT_NAME").orNull == "pull_request")
 rootProject.name = "HAL Service"
 
 include(":shared:hal-routing-core")
+include(":shared:hal-descriptors")
 
 include(":clients:android:hal-client-contract")
 include(":clients:android:hal-client-core")

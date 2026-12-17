@@ -29,3 +29,4 @@ jobs:
       - run: npm --prefix docs/site test
       - run: ./gradlew :plugins:mlkit:plugin-mlkit-scanner-camera-lib:testDebugUnitTest --tests '*DescriptorExportTest'
       - run: node scripts/contracts/baseline.mjs plugins/mlkit/plugin-mlkit-scanner-camera-lib/build/exports/testDebugUnitTest/mlkit.scanner.camera.json
+      - run: ./gradlew :shared:hal-descriptors:test
