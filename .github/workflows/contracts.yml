@@ -2,7 +2,7 @@ name: HAL contract checks
 on:
   pull_request:
     branches: [main, docs/developer-documentation, 'contracts/**', 'codegen/**', 'migrate/**']
-    paths: ['.github/workflows/contracts.yml', 'scripts/contracts/**', 'shared/**', 'service/**', 'plugins/**', 'clients/**', 'docs/site/**', 'generated/**', '**/*.gradle.kts']
+    paths: ['.github/workflows/contracts.yml', 'scripts/contracts/**', 'shared/**', 'service/**', 'plugins/**', 'clients/**', 'client/**', 'docs/site/**', 'generated/**', '**/*.gradle.kts']
 permissions:
   contents: read
 concurrency:
@@ -39,3 +39,7 @@ jobs:
       - run: node scripts/contracts/generate-android.mjs
       - run: test -z "$(git status --porcelain -- clients/android/hal-client/src/main/kotlin/dev/duma/android/hal/client/hardware)"
       - run: ./gradlew :clients:android:hal-client:testDebugUnitTest --tests '*HardwareTest' --tests '*HardwareJavaTest'
+      - run: npm --prefix scripts/contracts/forms ci --no-audit --no-fund
+      - run: npm --prefix scripts/contracts/forms run build
+      - run: git diff --exit-code -- client/hal-forms.js
+      - run: node scripts/contracts/forms/test.mjs

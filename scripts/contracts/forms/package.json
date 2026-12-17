@@ -1,0 +1,13 @@
+{
+  "name": "hal-form-builder",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "node build.mjs"
+  },
+  "devDependencies": {
+    "ajv": "8.17.1",
+    "esbuild": "0.25.12",
+    "playwright-core": "1.56.1"
+  }
+}
