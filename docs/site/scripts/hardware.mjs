@@ -1,3 +1,4 @@
+import { contractDetails } from './operation.mjs'
 import { existsSync, mkdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { dirname, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -8,6 +9,8 @@ const source = resolve(process.env.HAL_SOURCE || join(site, '../..'))
 const { interfaces, plugins } = catalog(source)
 const version = process.env.DOCS_VERSION || readFileSync(join(source, 'gradle.properties'), 'utf8')
   .match(/^projectVersion=(.+)$/m)[1]
+const manifest = join(source, 'generated/hal/catalog.json')
+const models = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')).models ?? {} : {}
 const output = join(site, 'content/hardware')
 const sunmi = { name: 'Sunmi', url: '/hardware/plugins/sunmi/', items: [], sections: [] }
 const other = { name: 'Other plugins', url: '/hardware/plugins/other/', items: [], sections: [] }
@@ -76,8 +79,9 @@ function operation(item, op) {
     '#### ' + code(op.name) + ' {#api-' + op.name.toLowerCase().replaceAll('.', '-') + '}',
     escape(op.description),
     '<div class="hal-access">Permission <code>' + escape(op.permission) + '</code> ' + badges + '</div>',
+    ...(op.examples ? contractDetails(item, op, models, escape, code) : [
     '<details' + open + '><summary>' + summary + '</summary>',
-    '<div class="hal-samples">', ...samples, '</div>', '</details>', '</div>',
+    '<div class="hal-samples">', ...samples, '</div>', '</details>']), '</div>',
   ].join('\n\n')
 }
 
