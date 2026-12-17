@@ -255,6 +255,10 @@ jobs:
       # environment, and release packaging can run several memory-intensive tasks at once.
       - name: Run unit tests
         run: ./gradlew --no-daemon test
+        env:
+          # Robolectric downloads Android runtimes outside Gradle's dependency cache.
+          # Use Google's Maven Central mirror for these large test-only downloads.
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
 
       # minSdk is 24, so an API that only exists on newer levels must be guarded. Lint's NewApi check
       # (an error by default) catches an unguarded one, which otherwise crashes the HAL on old devices.
