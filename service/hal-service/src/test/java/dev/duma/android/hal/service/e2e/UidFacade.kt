@@ -7,21 +7,42 @@ import android.content.Intent
 import android.content.ServiceConnection
 import android.os.Binder
 import android.os.IBinder
+import android.os.Process
 import dev.duma.android.hal.client.contract.HalPayload
 import dev.duma.android.hal.client.contract.IHalCallback
 import dev.duma.android.hal.client.contract.IHalService
 import dev.duma.android.hal.client.contract.IHalSession
+import dev.duma.android.hal.service.e2e.E2EBinderShadow.Companion.asUid
+import org.robolectric.annotation.Implementation
+import org.robolectric.annotation.Implements
 import org.robolectric.shadows.ShadowBinder
 
 /**
- * Gives every session the linux uid of the app that opened it.
- *
- * On a device `Binder.getCallingUid()` is per transaction. Robolectric has ONE global value, and HAL's AIDL session
- * checks it on every call (`callerIsOwner`), so two apps in one JVM cannot both be right at once by merely setting it.
- * This wrapper stands between the clients and the real transport binder: [openSession] runs as the uid chosen by
- * [uidForNext] (the test sets it just before an app connects), and the returned session sets that uid around each of
- * its calls. The calls are oneway and only enqueue work, so holding the lock for them is short.
+ * Robolectric's global calling UID leaks a client identity to HAL workers that start before
+ * the AIDL call returns. Only the thread handling that transaction should see the client.
  */
+@Implements(Binder::class)
+class E2EBinderShadow : ShadowBinder() {
+    companion object {
+        private val caller = ThreadLocal<Int>()
+
+        @JvmStatic
+        @Implementation(methodName = "getCallingUid")
+        fun transactionUid(): Int = caller.get() ?: Process.myUid()
+
+        fun <T> asUid(uid: Int, block: () -> T): T {
+            val previous = caller.get()
+            caller.set(uid)
+            try {
+                return block()
+            } finally {
+                if (previous == null) caller.remove() else caller.set(previous)
+            }
+        }
+    }
+}
+
+/** Each session keeps the UID of the app that opened it, including on reconnect. */
 internal class UidAwareService(private val real: IHalService, private val uidForNext: () -> Int) : IHalService.Stub() {
     override fun getProtocolVersion(): Int = real.protocolVersion
 
@@ -39,20 +60,6 @@ internal class UidAwareService(private val real: IHalService, private val uidFor
         override fun unsubscribe(requestId: Long, events: Array<out String?>?) = asUid(uid) { real.unsubscribe(requestId, events) }
         override fun cancel(requestId: Long) = asUid(uid) { real.cancel(requestId) }
         override fun close() = asUid(uid) { real.close() }
-    }
-
-    companion object {
-        private val lock = Any()
-
-        fun <T> asUid(uid: Int, block: () -> T): T = synchronized(lock) {
-            val previous = Binder.getCallingUid()
-            ShadowBinder.setCallingUid(uid)
-            try {
-                block()
-            } finally {
-                ShadowBinder.setCallingUid(previous)
-            }
-        }
     }
 }
 
