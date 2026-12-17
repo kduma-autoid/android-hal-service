@@ -231,6 +231,10 @@ jobs:
 
       - name: Setup Gradle
         uses: gradle/actions/setup-gradle@v6
+        with:
+          # Start a separate Gradle cache after switching repositories. Reusing
+          # vendor files from GitHub Packages triggers HEAD checks that return 404.
+          cache-provider: basic
 
       - name: Determine version label
         id: version
