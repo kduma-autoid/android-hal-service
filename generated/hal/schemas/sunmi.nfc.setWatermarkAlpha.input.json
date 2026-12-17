@@ -1,0 +1,203 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "$defs": {
+        "NfcModule": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "sn": {
+                    "type": "string",
+                    "description": "Module serial number."
+                },
+                "type": {
+                    "type": "string",
+                    "enum": [
+                        "host",
+                        "ext",
+                        "accessory",
+                        "subScreen",
+                        "unknown"
+                    ],
+                    "description": "Module type."
+                },
+                "selected": {
+                    "type": "boolean",
+                    "description": "Whether this is the active reader."
+                },
+                "hasWatermark": {
+                    "type": "boolean",
+                    "description": "Whether this module can show a watermark."
+                },
+                "location": {
+                    "anyOf": [
+                        {
+                            "type": "object",
+                            "additionalProperties": false,
+                            "properties": {
+                                "displayId": {
+                                    "type": "integer",
+                                    "description": "Android display ID."
+                                },
+                                "displayWidthPx": {
+                                    "type": "integer",
+                                    "x-hal-unit": "px",
+                                    "description": "Display width."
+                                },
+                                "displayHeightPx": {
+                                    "type": "integer",
+                                    "x-hal-unit": "px",
+                                    "description": "Display height."
+                                },
+                                "rotationDegrees": {
+                                    "type": "integer",
+                                    "x-hal-unit": "degrees",
+                                    "description": "Current display rotation."
+                                },
+                                "rect": {
+                                    "type": "object",
+                                    "additionalProperties": false,
+                                    "properties": {
+                                        "x": {
+                                            "type": "integer",
+                                            "x-hal-unit": "px",
+                                            "description": "Antenna rectangle x in display pixels."
+                                        },
+                                        "y": {
+                                            "type": "integer",
+                                            "x-hal-unit": "px",
+                                            "description": "Antenna rectangle y in display pixels."
+                                        },
+                                        "width": {
+                                            "type": "integer",
+                                            "x-hal-unit": "px",
+                                            "description": "Antenna rectangle width in display pixels."
+                                        },
+                                        "height": {
+                                            "type": "integer",
+                                            "x-hal-unit": "px",
+                                            "description": "Antenna rectangle height in display pixels."
+                                        }
+                                    },
+                                    "required": [
+                                        "x",
+                                        "y",
+                                        "width",
+                                        "height"
+                                    ],
+                                    "description": "Antenna rectangle in the current rotation."
+                                },
+                                "estimated": {
+                                    "type": "boolean",
+                                    "description": "Whether the location is estimated."
+                                }
+                            },
+                            "required": [
+                                "displayId",
+                                "displayWidthPx",
+                                "displayHeightPx",
+                                "rotationDegrees",
+                                "rect",
+                                "estimated"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Built-in reader location on the main display, when known."
+                },
+                "locationUnavailableReason": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "notBuiltIn",
+                                "missingLocation",
+                                "invalidLocation",
+                                "settingsUnreadable",
+                                "displayUnavailable",
+                                "unsupportedDisplayMetrics"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Why no location is available."
+                }
+            },
+            "required": [
+                "sn",
+                "type",
+                "selected",
+                "hasWatermark",
+                "location",
+                "locationUnavailableReason"
+            ]
+        },
+        "NfcSnapshot": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "state": {
+                    "type": "string",
+                    "enum": [
+                        "initializing",
+                        "ready",
+                        "unavailable"
+                    ],
+                    "description": "Initialization state."
+                },
+                "controller": {
+                    "type": "string",
+                    "enum": [
+                        "builtin",
+                        "external",
+                        "unknown"
+                    ],
+                    "description": "Active controller."
+                },
+                "watermarkAlpha": {
+                    "anyOf": [
+                        {
+                            "type": "integer",
+                            "minimum": 0.0,
+                            "maximum": 100.0
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Shared watermark level if available."
+                },
+                "modules": {
+                    "type": "array",
+                    "items": {
+                        "$ref": "#/$defs/NfcModule"
+                    },
+                    "description": "Available readers."
+                }
+            },
+            "required": [
+                "state",
+                "controller",
+                "watermarkAlpha",
+                "modules"
+            ]
+        }
+    },
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "alpha": {
+            "type": "integer",
+            "minimum": 0.0,
+            "maximum": 100.0,
+            "x-hal-unit": "%",
+            "description": "Watermark level."
+        }
+    },
+    "required": [
+        "alpha"
+    ]
+}
