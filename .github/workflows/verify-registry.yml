@@ -11,7 +11,7 @@ on:
         type: boolean
         default: false
       version:
-        description: 'Maven version to verify (default: projectVersion from gradle.properties)'
+        description: 'Maven and NuGet version to verify (default: projectVersion from gradle.properties)'
         required: false
         type: string
   workflow_call:

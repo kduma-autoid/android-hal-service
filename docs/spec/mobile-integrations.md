@@ -1,4 +1,15 @@
-# Integracje mobilne: Expo i Capacitor
+# Integracje mobilne: Expo, Capacitor i .NET MAUI
+
+## .NET for Android i MAUI
+
+[Klient C#](../../clients/dotnet/README.md) korzysta z publicznego API asynchronicznego `hal-client`.
+Natywne SDK obsługuje tokeny, ponowne łączenie, routing oraz katalog offline. Dla aplikacji osadzających
+pluginy zadanie MSBuild generuje `HalGeneratedPlugins.java` i manifest usług w katalogu pośrednim.
+`HalBridgeInitProvider` instaluje pluginy przed uruchomieniem aplikacji, tak jak w integracjach JS.
+[Przykład MAUI](../../clients/dotnet/example/README.md) zawiera prywatny interfejs demo i współdzielony
+plugin `demo.alpha`. APK jest dostępny w wydaniu jako `example-maui-<wersja>.apk`.
+
+## Expo i Capacitor
 
 Aplikacje Expo (React Native) i Capacitor używają HAL przez ten sam klient TypeScript co aplikacje
 webowe (`HalClient` z `@kduma-autoid/hal-client`), ale na Androidzie z transportem **natywnym**: wywołania

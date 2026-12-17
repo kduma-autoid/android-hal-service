@@ -6,7 +6,8 @@ Read-only: only GET requests. Python 3 standard library only.
   verify_registry.py maven [--staging DIR] [--version V]
   verify_registry.py npm   [--workspace DIR] [--pack-dir DIR]
   verify_registry.py generic --apk-dir DIR [--version V] (compare each application manifest to its signed APKs)
-  verify_registry.py all   (maven + npm)
+  verify_registry.py nuget [--version V] [--pack-dir DIR] (download and compare the .NET SDK)
+  verify_registry.py all   (maven + npm + NuGet for releases after 0.0.19)
   verify_registry.py check-staging --staging DIR (compare Maven publications to the Gradle module list, offline)
   verify_registry.py list  (print the required Maven group:artifact:version lines, no network)
   verify_registry.py token (print a fresh `_:gh.<jwt>` read token from the GitHub OIDC token; for Gradle/npm steps)
@@ -48,6 +49,7 @@ from pathlib import Path
 
 HAL_GROUP_PREFIX = "dev.duma.android.hal"
 NPM_SCOPE_PREFIX = "@kduma-autoid/"
+NUGET_ID = "KDuma.AutoId.Hal.Client"
 DEFAULT_REGISTRY = "https://registry.caston.pl"
 DEFAULT_PUBLIC = "https://hal-registry.duma.dev"
 CHECKSUM_SUFFIXES = (".md5", ".sha1", ".sha256", ".sha512")
@@ -405,6 +407,28 @@ class Verifier:
         if not self.errors:
             self.log(f"ok    generic {name}@{version}: {len(local)} matching APKs")
 
+    def check_nuget(self, registry: str, version: str, pack_dir: Path | None) -> None:
+        name = NUGET_ID.lower()
+        label = f"NuGet {NUGET_ID}@{version}"
+        base = f"{registry}/nuget/flat/{name}"
+        status, body = self.http.get(f"{base}/index.json", self.auth)
+        if status != 200:
+            self.fail(f"{label}: index unavailable (HTTP {status})", status == 404)
+            return
+        if version not in json.loads(body).get("versions", []):
+            self.fail(f"{label}: version missing in the registry", True)
+            return
+        status, data = self.http.get(f"{base}/{version}/{name}.{version}.nupkg", self.auth)
+        if status != 200 or not data:
+            self.fail(f"{label}: package unavailable (HTTP {status})", status == 404)
+            return
+        if pack_dir is not None:
+            local = pack_dir / f"{NUGET_ID}.{version}.nupkg"
+            if not local.is_file() or sha256_file(local) != hashlib.sha256(data).hexdigest():
+                self.fail(f"{label}: missing local package or SHA-256 mismatch")
+                return
+        self.log(f"ok    {label}")
+
     # -- npm
     def check_npm(self, packages, pack_dir: Path | None) -> None:
         packuments: dict[str, dict | None] = {}
@@ -536,7 +560,7 @@ def workspace_packages(workspace: Path):
 
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    p.add_argument("target", choices=["maven", "npm", "generic", "all", "list", "check-staging", "token"])
+    p.add_argument("target", choices=["maven", "npm", "nuget", "generic", "all", "list", "check-staging", "token"])
     p.add_argument("--registry", default=os.environ.get("REGISTRY_URL") or DEFAULT_REGISTRY)
     p.add_argument("--token", default=os.environ.get("REGISTRY_TOKEN"), help="project:secret (default $REGISTRY_TOKEN)")
     p.add_argument("--auth", choices=["auto", "token", "oidc"], default="auto",
@@ -548,9 +572,9 @@ def build_parser() -> argparse.ArgumentParser:
                    help="verify the public read host without credentials (default %s)" % DEFAULT_PUBLIC)
     p.add_argument("--staging", type=Path, help="local Maven staging repository (default: discover from the repo)")
     p.add_argument("--apk-dir", type=Path, help="signed APKs for generic verification")
-    p.add_argument("--version", help="Maven or generic version for discovery from the repo (default projectVersion)")
+    p.add_argument("--version", help="Maven, NuGet or generic version for discovery from the repo (default projectVersion)")
     p.add_argument("--workspace", type=Path, help="pnpm workspace root (default clients/ts)")
-    p.add_argument("--pack-dir", type=Path, help="directory with locally packed tarballs to compare against")
+    p.add_argument("--pack-dir", type=Path, help="directory with locally packed tarballs or NuGet packages to compare against")
     p.add_argument("--group", action="append", default=[], help="only verify this exact groupId (repeatable; no prefix match)")
     p.add_argument("--no-external", action="store_true", help="do not check non-HAL dependencies on Google/Central")
     return p
@@ -641,6 +665,11 @@ def main(argv=None, http=None, log=print, sleep=time.sleep, monotonic=time.monot
         if args.target == "generic":
             for name, files in expected_apks.items():
                 v.check_apks(base, name, version, files)
+        if args.target in ("nuget", "all"):
+            sdk_version = args.version or read_project_version(root)
+            # The two releases predating the .NET SDK remain independently verifiable.
+            if args.target == "nuget" or sdk_version not in ("0.0.18", "0.0.19"):
+                v.check_nuget(base, sdk_version, args.pack_dir)
         if args.target in ("npm", "all"):
             packages = workspace_packages(args.workspace or root / "clients" / "ts")
             if not packages:

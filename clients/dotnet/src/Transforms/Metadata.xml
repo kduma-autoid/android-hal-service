@@ -1,0 +1,3 @@
+<metadata>
+  <attr path="/api/package[@name='dev.duma.android.hal.dotnet']" name="managedName">KDuma.AutoId.Hal.Client.Native</attr>
+</metadata>

@@ -375,7 +375,17 @@ class HalClient internal constructor(
         launchOp(onSuccess, onError) { getStatus() }
 
     fun getDescribeAsync(onSuccess: Consumer<HalResult>, onError: Consumer<HalException>): Cancellable =
-        launchOp(onSuccess, onError) { getDescribe() }
+        getDescribeAsync(null, onSuccess, onError)
+
+    /** Merged catalog with the same JSON flags as a system.describe command. */
+    fun getDescribeAsync(
+        paramsJson: String?,
+        onSuccess: Consumer<HalResult>,
+        onError: Consumer<HalException>,
+    ): Cancellable = launchOp(onSuccess, onError) {
+        val (withSuper, withExperimental) = parseDescribeFlags(paramsJson)
+        getDescribe(withSuper, withExperimental)
+    }
 
     /**
      * Listens to events matching [pattern] until the returned [Subscription] is closed. [onError] is called

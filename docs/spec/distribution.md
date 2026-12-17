@@ -1,6 +1,6 @@
 # Dystrybucja paczek i migracja
 
-Specyfikacja dystrybucji APK oraz bibliotek HAL (Android/Maven i TypeScript/npm), konfiguracji klientów,
+Specyfikacja dystrybucji APK oraz bibliotek HAL (Android/Maven, .NET/NuGet i TypeScript/npm), konfiguracji klientów,
 przebiegu wydania, migracji historii z GitHub Packages oraz weryfikacji przed przełączeniem.
 Wynika z planu, rozdz. 16 i 18.5.
 
@@ -12,6 +12,8 @@ Wynika z planu, rozdz. 16 i 18.5.
 | Publiczny katalog | `https://hal-registry.duma.dev/` |
 | Publiczny Maven | `https://hal-registry.duma.dev/maven` |
 | Publiczne APK po nadaniu dostępu | `https://hal-registry.duma.dev/generic/hal-service%2F<applicationId>/<wersja>` |
+| Publiczny NuGet | `https://hal-registry.duma.dev/nuget/index.json` |
+| Prywatny NuGet | `https://registry.caston.pl/nuget/index.json` |
 | Publiczny npm | `https://hal-registry.duma.dev/npm/` |
 | Prywatny Maven / npm | `https://registry.caston.pl/maven`, `https://registry.caston.pl/npm/` |
 
@@ -29,12 +31,17 @@ a `npm publish` nie jest używany.
 
 ## 2. Współrzędne paczek
 
+- NuGet: `KDuma.AutoId.Hal.Client` w wersji `projectVersion`. Przed pierwszą publikacją włącz
+  ekosystem `nuget` w rejestrze i nadaj projektowi OIDC uprawnienia `publish` i `read` do
+  `nuget:kduma.autoid.hal.client`. Włącz też publiczny odczyt tej paczki dla instalacji bez tokenu.
+  Aplikacje z osadzonymi pluginami korzystają dodatkowo z Maven.
+
 - Maven: `dev.duma.android.hal:<artifactId>:<projectVersion>`, `artifactId` = nazwa projektu Gradle.
   Biblioteki producentów urządzeń: `dev.duma.android.hal.vendor:<artifactId>:<wersja AAR>`.
 - Publikowane moduły Androida klienta: `hal-client`, `hal-client-core`, `hal-client-aidl`, `hal-client-contract`,
   `hal-client-routing`, `hal-client-embedded`, `hal-client-provider`, `hal-client-bridge`, a ponadto
   `hal-routing-core` (`shared/`), `hal-contract` oraz plugin demonstracyjny `plugin-generic-demo-lib`
-  (wymagany przez przykłady Expo i Capacitora).
+  (wymagany przez przykłady Expo, Capacitora i MAUI).
 - Biblioteki z `:plugins:` są publikowane domyślnie, również moduły pomocnicze i warianty
   `stable` / `development`. Aby wyłączyć moduł, dodaj `publishLibrary=false` w jego `gradle.properties`.
   Biblioteka publiczna musi mieć komplet dostępnych zależności. Nazwa projektu musi być unikalna,
@@ -165,6 +172,12 @@ i `REGISTRY_TOKEN` (sam sekret) lub właściwości Gradle `registry.user` i `reg
 `REGISTRY_TOKEN` = `projekt:sekret`. Wygodnie: `sreg auth npm --write .npmrc` dopisuje linię z tokenem
 (linię `@kduma-autoid:registry=` trzeba dodać ręcznie).
 
+### .NET for Android i MAUI
+
+[Instrukcja instalacji biblioteki](../../clients/dotnet/README.md) opisuje źródło NuGet,
+wymagane narzędzia i deklaracje pluginów w projekcie. Zachowaj nuget.org dla bibliotek zależnych.
+Przykład MAUI ma identyfikator `dev.duma.android.hal.example.maui` i osobny pakiet generic.
+
 ## 4. Przebieg wydania (nowe wersje)
 
 1. Ręcznie uruchamiany **Release** (`release.yml`) podbija wersję w `gradle.properties` i `package.json`, commit,
@@ -183,6 +196,12 @@ i `REGISTRY_TOKEN` (sam sekret) lub właściwości Gradle `registry.user` i `reg
    `sreg maven publish --from-dir … --coords g:a --version v`.
    Zadanie obejmuje biblioteki Android/JVM grupy `dev.duma.android.hal`; biblioteki producentów (`:vendor`)
    publikuje wyłącznie `publish-vendor-aars.yml` (patrz pkt 7).
+   Równoległe zadanie `build-dotnet` uruchamia `scripts/ci/build-dotnet.sh`. Buduje natywny adapter,
+   uruchamia testy, tworzy paczkę NuGet i kompiluje przykład MAUI z tej paczki oraz lokalnego Maven.
+   Artefakt `dotnet-sdk` zawiera plik `.nupkg`. Zadanie `publish-android` podpisuje
+   `example-maui-<wersja>.apk` z pozostałymi przykładami. Na tagu, po publikacji Maven,
+   `scripts/registry/publish_nuget.py` uruchamia `sreg nuget publish --archive` i porównuje SHA-256
+   pobranej paczki z lokalną, również przy ponowieniu wydania.
 3. Zadanie `publish-npm`: instalacja, build, testy, potem `scripts/registry/publish-npm.sh`: `pnpm pack` każdego
    publicznego pakietu (zamienia `workspace:*` na konkretną wersję; skrypt odrzuca tarball, w którym została
    specyfikacja `workspace:`/`link:`/`file:`), następnie `sreg npm publish --archive … [--tag …]`.
@@ -291,7 +310,7 @@ pasujących plików zamiast pobierać APK, usuń `/-/download` z adresu API.
 | `scripts/registry/check-release-version.sh` | tag wydania = `projectVersion` = wersje publicznych pakietów npm |
 | `python3 -I scripts/registry/publish_apks.py` | `[--dry-run] WERSJA KATALOG`, podział APK przez `aapt2` (Build Tools 37.0.0 w `ANDROID_HOME` lub `PATH` przy braku `ANDROID_HOME`), publikacja generic dla zgodnego tagu przez OIDC i kontrola manifestów |
 | `scripts/registry/publish-npm.sh` | `pnpm pack` + `sreg npm publish --archive`; te same opcje, plus `--tag` |
-| `scripts/registry/verify_registry.py` | weryfikacja Maven i npm (`all`) lub APK (`generic --apk-dir KATALOG --version WERSJA`), prywatna przez OIDC lub token, publiczna anonimowo. Opcje `--auth`, `--settle-timeout`, podpolecenie `token` |
+| `scripts/registry/verify_registry.py` | weryfikacja Maven, npm i NuGet (`all`) lub APK (`generic --apk-dir KATALOG --version WERSJA`), prywatna przez OIDC lub token, publiczna anonimowo. Opcje `--auth`, `--settle-timeout`, podpolecenie `token` |
 | `scripts/registry/verify-gradle-resolution.sh` | czysty projekt Gradle z samymi repozytoriami Google, Maven Central i rejestrem |
 | `scripts/registry-migration/migrate.py` | jednorazowa migracja historii (sekcja 5) |
 

@@ -79,6 +79,7 @@ include(":clients:android:hal-client-provider")
 include(":clients:android:hal-client")
 include(":clients:android:hal-client-bridge")
 include(":clients:android:example")
+include(":clients:dotnet:native")
 
 include(":service:hal-contract")
 include(":service:hal-service")
