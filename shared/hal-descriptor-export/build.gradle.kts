@@ -16,6 +16,9 @@ application { mainClass.set("dev.duma.android.hal.export.MainKt") }
 
 // Entries are written by the host tests of migrated plugins. Never scan stale build directories.
 val exporters = listOf<String>(
+    ":plugins:sunmi:printerx:plugin-sunmi-printer-lib",
+    ":plugins:sunmi:printerx:plugin-sunmi-lcd-lib",
+    ":plugins:sunmi:printerx:plugin-sunmi-manager-lib",
     ":plugins:sunmi:plugin-sunmi-scanner-ss2222-lib",
     ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-legacycamera-lib",
     ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-inner-lib",
@@ -32,7 +35,7 @@ val exporters = listOf<String>(
     ":plugins:sunmi:tms:plugin-sunmi-led-lib",
     ":plugins:sunmi:printerx:plugin-sunmi-drawer-lib",
 )
-fun testTask(path: String) = if (path in setOf(":plugins:sunmi:plugin-sunmi-scanner-ss2222-lib", ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-legacycamera-lib", ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-external-lib", ":plugins:newland:plugin-newland-scanner-cem200-lib", ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-camera-lib", ":plugins:msr605x:plugin-msr605x-lib", ":plugins:dymo:plugin-dymo-m10-lib")) "testDevelopmentDebugUnitTest" else "testDebugUnitTest"
+fun testTask(path: String) = if (path in setOf(":plugins:sunmi:printerx:plugin-sunmi-printer-lib", ":plugins:sunmi:printerx:plugin-sunmi-lcd-lib", ":plugins:sunmi:plugin-sunmi-scanner-ss2222-lib", ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-legacycamera-lib", ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-external-lib", ":plugins:newland:plugin-newland-scanner-cem200-lib", ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-camera-lib", ":plugins:msr605x:plugin-msr605x-lib", ":plugins:dymo:plugin-dymo-m10-lib")) "testDevelopmentDebugUnitTest" else "testDebugUnitTest"
 val exported = exporters.map { path ->
     project(path).layout.buildDirectory.file("exports/${testTask(path)}/contract.json")
 }

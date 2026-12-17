@@ -1,0 +1,66 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "code": {
+            "type": "string",
+            "description": "Code."
+        },
+        "style": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+                "dotWidth": {
+                    "type": "integer",
+                    "description": "Dot width."
+                },
+                "barHeight": {
+                    "type": "integer",
+                    "description": "Bar height."
+                },
+                "readable": {
+                    "type": "string",
+                    "description": "Readable."
+                },
+                "symbology": {
+                    "type": "string",
+                    "description": "Symbology."
+                },
+                "align": {
+                    "type": "string",
+                    "description": "Align."
+                },
+                "posX": {
+                    "type": "integer",
+                    "description": "Pos x."
+                },
+                "posY": {
+                    "type": "integer",
+                    "description": "Pos y."
+                },
+                "width": {
+                    "type": "integer",
+                    "description": "Width."
+                },
+                "height": {
+                    "type": "integer",
+                    "description": "Height."
+                },
+                "rotate": {
+                    "type": "string",
+                    "description": "Rotate."
+                }
+            },
+            "required": [],
+            "description": "Rendering style."
+        },
+        "printerId": {
+            "type": "string",
+            "description": "Printer identifier. Omit to select the default printer."
+        }
+    },
+    "required": [
+        "code"
+    ]
+}

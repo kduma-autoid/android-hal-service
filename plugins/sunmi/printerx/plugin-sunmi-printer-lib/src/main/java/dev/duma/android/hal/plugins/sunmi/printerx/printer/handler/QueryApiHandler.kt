@@ -8,29 +8,49 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
+import dev.duma.android.hal.descriptor.*
+import kotlinx.serialization.json.*
+import dev.duma.android.hal.plugins.sunmi.printerx.printer.*
+
+@HalHandler(SunmiPrinterXPrinterPlugin::class)
 internal class QueryApiHandler {
 
-    suspend fun handle(method: String, json: JSONObject): CommandResult {
+    @HalError("printer_not_found", "UNAVAILABLE", "No matching printer is available.")
+    @HalCommand("query.getStatus", "Gets real-time printer status. Blocking — runs on IO thread.", group = "Query API", input = QueryGetStatusInput::class, output = QueryGetStatusOutput::class)
+    @HalExample("Example", "{\"printerId\":\"\"}", "{\"result\":\"NORMAL\"}")
+    suspend fun getStatus(params: JsonObject): CommandResult {
+        val json = JSONObject(params.toString())
         val (printer, err) = requirePrinter(json)
         if (err != null) return err
         val query = printer!!.queryApi()
+        return withContext(Dispatchers.IO) {
+                        CommandResult.Success(JSONObject().put("result", query.status.name).toString())
+                    }
+    }
 
-        return when (method) {
-            "sunmi.printerx.printer.query.getStatus" -> withContext(Dispatchers.IO) {
-                CommandResult.Success(JSONObject().put("result", query.status.name).toString())
-            }
-            "sunmi.printerx.printer.query.getInfo" -> {
-                val infoKey = json.getString("info")
-                val info = PrinterInfo.valueOf(infoKey)
-                CommandResult.Success(JSONObject().put("result", query.getInfo(info)).toString())
-            }
-            "sunmi.printerx.printer.query.getParam" -> {
-                val paramKey = json.getString("param")
-                val param = PrinterParam.valueOf(paramKey)
-                CommandResult.Success(JSONObject().put("result", query.getParam(param)).toString())
-            }
-            // getAccessoryInfo not available in classes.jar of printerx:1.0.17
-            else -> CommandResult.unsupportedMethod(method)
-        }
+    @HalError("printer_not_found", "UNAVAILABLE", "No matching printer is available.")
+    @HalCommand("query.getInfo", "Gets printer info.", group = "Query API", input = QueryGetInfoInput::class, output = QueryGetInfoOutput::class)
+    @HalExample("Example", "{\"info\":\"NAME\"}", "{\"result\":\"Sunmi T2\"}")
+    suspend fun getInfo(params: JsonObject): CommandResult {
+        val json = JSONObject(params.toString())
+        val (printer, err) = requirePrinter(json)
+        if (err != null) return err
+        val query = printer!!.queryApi()
+        val infoKey = json.getString("info")
+        val info = PrinterInfo.valueOf(infoKey)
+        return CommandResult.Success(JSONObject().put("result", query.getInfo(info)).toString())
+    }
+
+    @HalError("printer_not_found", "UNAVAILABLE", "No matching printer is available.")
+    @HalCommand("query.getParam", "Gets printer runtime parameter.", group = "Query API", input = QueryGetParamInput::class, output = QueryGetParamOutput::class)
+    @HalExample("Example", "{\"param\":\"RUNTIME_ADC\"}", "{\"result\":\"1024\"}")
+    suspend fun getParam(params: JsonObject): CommandResult {
+        val json = JSONObject(params.toString())
+        val (printer, err) = requirePrinter(json)
+        if (err != null) return err
+        val query = printer!!.queryApi()
+        val paramKey = json.getString("param")
+        val param = PrinterParam.valueOf(paramKey)
+        return CommandResult.Success(JSONObject().put("result", query.getParam(param)).toString())
     }
 }

@@ -1,14 +1,18 @@
 package dev.duma.android.hal.plugins.sunmi.printerx.lcd
 
+import dev.duma.android.hal.contract.toPluginDescriptor
+import dev.duma.android.hal.descriptor.*
+import kotlinx.serialization.json.*
+
 import android.content.Context
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.contract.stripExperimental
-import dev.duma.android.hal.plugins.sunmi.printerx.lcd.handler.LcdApiHandler
+import dev.duma.android.hal.plugins.sunmi.printerx.lcd.handler.*
 import dev.duma.android.hal.plugins.sunmi.printerx.sdk.BasePrinterXPlugin
 import org.json.JSONObject
 
+@HalPluginSpec("sunmi.printerx.lcd", "Sunmi: LCD", "Shows text on the small customer LCD of Sunmi devices that have one.", devices = ["sunmi"])
 class SunmiPrinterXLcdPlugin(context: Context? = null) : BasePrinterXPlugin(context) {
 
     override val pluginId = "sunmi.printerx.lcd"
@@ -18,57 +22,33 @@ class SunmiPrinterXLcdPlugin(context: Context? = null) : BasePrinterXPlugin(cont
 
     override fun getCapabilities() = listOf("sunmi.printerx.lcd")
 
-    override fun getDescriptor() = fullDescriptor().let {
+
+    private val registry by lazy {
+        val routes = nativeRoutes()
+        Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
+            mode = ValidationMode.OBSERVE, development = BuildConfig.WITH_EXPERIMENTAL,
+            report = { java.util.logging.Logger.getLogger(pluginId).warning(it.toString()) },
+            defaultPolicy = ExecutionPolicy { guardedExecute(it) },
+            policies = mapOf("async" to ExecutionPolicy.direct()))
+    }
+
+    override fun getDescriptor() = spec.toPluginDescriptor(getCapabilities()).let {
         if (BuildConfig.WITH_EXPERIMENTAL) it else it.stripExperimental()
     }
 
-    private fun fullDescriptor() = PluginDescriptor.withFlatLists(
-        pluginId = pluginId,
-        name = "Sunmi: LCD",
-        description = "Shows text on the small customer LCD of Sunmi devices that have one.",
-        version = version,
-        capabilities = getCapabilities(),
-        methods = listOf(
-            MethodDescriptor(
-                "sunmi.printerx.lcd.config",
-                "Controls LCD state.",
-                "sunmi.printerx.lcd",
-                exampleParameters = """{"command":"WAKE"}""",
-                exampleOutput = """{}"""
-            ),
-            MethodDescriptor(
-                "sunmi.printerx.lcd.showText",
-                "Shows text on 128x40 LCD. Call config(WAKE) first.",
-                "sunmi.printerx.lcd",
-                exampleParameters = """{"text":"Hello","size":32,"fill":false}""",
-                exampleOutput = """{}"""
-            ),
-            MethodDescriptor(
-                "sunmi.printerx.lcd.showTexts",
-                "Shows multiline text on 128x40 LCD.",
-                "sunmi.printerx.lcd",
-                exampleParameters = """{"texts":["Total","12.99"],"align":[1,2]}""",
-                exampleOutput = """{}"""
-            ),
-            MethodDescriptor(
-                "sunmi.printerx.lcd.showBitmap",
-                "Shows bitmap on 128x40 LCD.",
-                "sunmi.printerx.lcd",
-                exampleParameters = """{"bitmap":"iVBOR..."}""",
-                exampleOutput = """{}"""
-            ),
-            MethodDescriptor(
-                "sunmi.printerx.lcd.showDigital",
-                "Shows price on segment LCD (D3 MINI/D3 PRO). Max 7 chars.",
-                "sunmi.printerx.lcd",
-                experimental = true,
-                exampleParameters = """{"digital":"12.99"}""",
-                exampleOutput = """{}"""
-            )
-        ),
-        events = emptyList()
-    )
+    companion object {
+        private fun <H> Registration<H, CommandResult>.bind(
+            receiver: SunmiPrinterXLcdPlugin.() -> H
+        ) = Registration<SunmiPrinterXLcdPlugin, CommandResult>(command, group) { plugin, params ->
+            invoke(plugin.receiver(), params)
+        }
+
+        private fun nativeRoutes() =
+            LcdApiHandlerHal.routes.map { it.bind { lcdHandler } }
+
+        internal val spec = SunmiPrinterXLcdPluginHal.contract.copy(methods = nativeRoutes().map { it.command })
+    }
 
     override suspend fun handleExecute(method: String, params: String, json: JSONObject): CommandResult =
-        guardedExecute { lcdHandler.handle(method, json) }
+        registry.dispatch(method, Json.parseToJsonElement(json.toString()).jsonObject)
 }

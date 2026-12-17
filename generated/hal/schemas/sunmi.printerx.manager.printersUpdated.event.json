@@ -1,0 +1,17 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "printers": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "Available printer identifiers."
+        }
+    },
+    "required": [
+        "printers"
+    ]
+}

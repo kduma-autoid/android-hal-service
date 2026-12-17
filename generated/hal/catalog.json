@@ -5139,6 +5139,3260 @@
             ]
         },
         {
+            "id": "sunmi.printerx.lcd",
+            "name": "Sunmi: LCD",
+            "description": "Shows text on the small customer LCD of Sunmi devices that have one.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "sunmi.printerx.lcd.config",
+                    "description": "Controls LCD state.",
+                    "requiredPermission": "sunmi.printerx.lcd",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "command": "WAKE"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "command",
+                                "description": "Command.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.printerx.lcd.showText",
+                    "description": "Shows text on 128x40 LCD. Call config(WAKE) first.",
+                    "requiredPermission": "sunmi.printerx.lcd",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "text": "Hello",
+                                "size": 32,
+                                "fill": false
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "text",
+                                "description": "Text to render.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "size",
+                                "description": "Size.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "fill",
+                                "description": "Fill.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.printerx.lcd.showTexts",
+                    "description": "Shows multiline text on 128x40 LCD.",
+                    "requiredPermission": "sunmi.printerx.lcd",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "texts": [
+                                    "Total",
+                                    "12.99"
+                                ],
+                                "align": [
+                                    1,
+                                    2
+                                ]
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "texts",
+                                "description": "Texts.",
+                                "shape": {
+                                    "type": "ARRAY",
+                                    "items": {
+                                        "type": "STRING"
+                                    }
+                                }
+                            },
+                            {
+                                "name": "align",
+                                "description": "Align.",
+                                "shape": {
+                                    "type": "ARRAY",
+                                    "items": {
+                                        "type": "INTEGER"
+                                    }
+                                }
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.printerx.lcd.showBitmap",
+                    "description": "Shows bitmap on 128x40 LCD.",
+                    "requiredPermission": "sunmi.printerx.lcd",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "bitmap": "iVBOR..."
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "bitmap",
+                                "description": "Base64 encoded image.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.printerx.lcd.showDigital",
+                    "description": "Shows price on segment LCD (D3 MINI/D3 PRO). Max 7 chars.",
+                    "requiredPermission": "sunmi.printerx.lcd",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "digital": "12.99"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "digital",
+                                "description": "Digital.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "experimental": true
+                }
+            ],
+            "devices": [
+                "sunmi"
+            ]
+        },
+        {
+            "id": "sunmi.printerx.manager",
+            "name": "Sunmi: Printer Manager",
+            "description": "Lists the printers available through the Sunmi printer service and reports when they change.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "sunmi.printerx.manager.getPrinters",
+                    "description": "Gets list of available printers and default printer ID.",
+                    "requiredPermission": "sunmi.printerx.manager",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "printers": [
+                                    "printer1",
+                                    "printer2"
+                                ],
+                                "defaultPrinter": "printer1"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "printers",
+                                "description": "Available printer identifiers.",
+                                "shape": {
+                                    "type": "ARRAY",
+                                    "items": {
+                                        "type": "STRING"
+                                    }
+                                }
+                            },
+                            {
+                                "name": "defaultPrinter",
+                                "description": "Default printer.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            }
+                        ]
+                    }
+                }
+            ],
+            "events": [
+                {
+                    "name": "sunmi.printerx.manager.defaultPrinterChanged",
+                    "description": "Default printer updated.",
+                    "requiredPermission": "sunmi.printerx.manager",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "printerId",
+                                "description": "New default printer identifier.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "printerId": "printer1"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.printerx.manager.printersUpdated",
+                    "description": "Printer list updated.",
+                    "requiredPermission": "sunmi.printerx.manager",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "printers",
+                                "description": "Available printer identifiers.",
+                                "shape": {
+                                    "type": "ARRAY",
+                                    "items": {
+                                        "type": "STRING"
+                                    }
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "printers": [
+                                    "printer1",
+                                    "printer2"
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ],
+            "devices": [
+                "sunmi"
+            ]
+        },
+        {
+            "id": "sunmi.printerx.printer",
+            "name": "Sunmi: Printer",
+            "description": "Prints on Sunmi printers through the Sunmi printer service: ESC/POS, TSPL, images and paper cutting.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "sunmi.printerx.printer.canvas.initCanvas",
+                    "description": "Initializes canvas.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "width": 330,
+                                "height": 330,
+                                "posX": 0,
+                                "posY": 0,
+                                "label": false
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "width",
+                                "description": "Width.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "height",
+                                "description": "Height.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "posX",
+                                "description": "Pos x.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "posY",
+                                "description": "Pos y.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "label",
+                                "description": "Label.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "align",
+                                "description": "Align.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "renderColor",
+                                "description": "Render color.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "reverse",
+                                "description": "Reverse.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "mirror",
+                                "description": "Mirror.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "back",
+                                "description": "Back.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "tear",
+                                "description": "Tear.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Canvas API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.canvas.renderText",
+                    "description": "Draws text on canvas.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "text": "Hello",
+                                "style": {
+                                    "posX": 0,
+                                    "posY": 0,
+                                    "textSize": 24
+                                }
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "text",
+                                "description": "Text to render.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "style",
+                                "description": "Rendering style.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "textSize",
+                                            "description": "Text size.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "textWidthRatio",
+                                            "description": "Text width ratio.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "textHeightRatio",
+                                            "description": "Text height ratio.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "textSpace",
+                                            "description": "Text space.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "bold",
+                                            "description": "Bold.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "underline",
+                                            "description": "Underline.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "strikethrough",
+                                            "description": "Strikethrough.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "italics",
+                                            "description": "Italics.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "invert",
+                                            "description": "Invert.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "antiColor",
+                                            "description": "Anti color.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "font",
+                                            "description": "Font.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "align",
+                                            "description": "Align.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posX",
+                                            "description": "Pos x.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posY",
+                                            "description": "Pos y.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "width",
+                                            "description": "Width.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "height",
+                                            "description": "Height.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "rotate",
+                                            "description": "Rotate.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "renderColor",
+                                            "description": "Render color.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        }
+                                    ],
+                                    "open": true
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Canvas API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.canvas.renderBarCode",
+                    "description": "Draws barcode on canvas.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "code": "1234567890",
+                                "style": {
+                                    "posX": 0,
+                                    "posY": 0,
+                                    "symbology": "CODE128"
+                                }
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "code",
+                                "description": "Code.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "style",
+                                "description": "Rendering style.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "dotWidth",
+                                            "description": "Dot width.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "barHeight",
+                                            "description": "Bar height.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "readable",
+                                            "description": "Readable.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "symbology",
+                                            "description": "Symbology.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "align",
+                                            "description": "Align.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posX",
+                                            "description": "Pos x.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posY",
+                                            "description": "Pos y.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "width",
+                                            "description": "Width.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "height",
+                                            "description": "Height.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "rotate",
+                                            "description": "Rotate.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        }
+                                    ],
+                                    "open": true
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Canvas API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.canvas.renderQrCode",
+                    "description": "Draws QR code on canvas.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "code": "https://example.com",
+                                "style": {
+                                    "posX": 0,
+                                    "posY": 0,
+                                    "dot": 4
+                                }
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "code",
+                                "description": "Code.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "style",
+                                "description": "Rendering style.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "dot",
+                                            "description": "Dot.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "errorLevel",
+                                            "description": "Error level.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "align",
+                                            "description": "Align.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posX",
+                                            "description": "Pos x.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posY",
+                                            "description": "Pos y.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "width",
+                                            "description": "Width.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "height",
+                                            "description": "Height.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "rotate",
+                                            "description": "Rotate.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        }
+                                    ],
+                                    "open": true
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Canvas API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.canvas.renderBitmap",
+                    "description": "Draws image on canvas.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "bitmap": "iVBOR...",
+                                "style": {
+                                    "posX": 0,
+                                    "posY": 0
+                                }
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "bitmap",
+                                "description": "Base64 encoded image.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "style",
+                                "description": "Rendering style.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "algorithm",
+                                            "description": "Algorithm.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "value",
+                                            "description": "Bitmap conversion threshold.",
+                                            "shape": {
+                                                "type": "NUMBER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "align",
+                                            "description": "Align.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posX",
+                                            "description": "Pos x.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posY",
+                                            "description": "Pos y.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "width",
+                                            "description": "Width.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "height",
+                                            "description": "Height.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        }
+                                    ],
+                                    "open": true
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Canvas API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.canvas.renderArea",
+                    "description": "Draws shape on canvas.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "style": {
+                                    "shape": "BOX",
+                                    "posX": 0,
+                                    "posY": 0,
+                                    "width": 50,
+                                    "height": 50,
+                                    "thick": 1
+                                }
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "style",
+                                "description": "Rendering style.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "shape",
+                                            "description": "Shape.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posX",
+                                            "description": "Pos x.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posY",
+                                            "description": "Pos y.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "width",
+                                            "description": "Width.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "height",
+                                            "description": "Height.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "thick",
+                                            "description": "Thick.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        }
+                                    ],
+                                    "open": true
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Canvas API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.canvas.printCanvas",
+                    "description": "Prints canvas content. Synchronous — waits for print result.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "count": 1
+                            },
+                            "output": {
+                                "resultCode": 0,
+                                "message": ""
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "count",
+                                "description": "Count.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "resultCode",
+                                "description": "Printer result code.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "message",
+                                "description": "Message returned by the printer.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Canvas API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.command.sendEscCommand",
+                    "description": "Sends raw ESC/POS bytes (base64).",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "data": "G0A="
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "data",
+                                "description": "Base64 encoded command bytes.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Command API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.command.sendTsplCommand",
+                    "description": "Sends raw TSPL bytes (base64).",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "data": "U0laRSA0LDM="
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "data",
+                                "description": "Base64 encoded command bytes.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Command API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.file.printFile",
+                    "description": "Prints file with style options. Synchronous.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "path": "/sdcard/file.pdf",
+                                "copies": 1,
+                                "duplex": "SINGLE",
+                                "rotate": "ROTATE_0",
+                                "collate": true,
+                                "pageStart": 0,
+                                "pageEnd": 0
+                            },
+                            "output": {
+                                "resultCode": 0,
+                                "message": ""
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "path",
+                                "description": "File path on the Android device.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "copies",
+                                "description": "Copies.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "duplex",
+                                "description": "Duplex.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "rotate",
+                                "description": "Rotate.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "collate",
+                                "description": "Collate.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "pageStart",
+                                "description": "Page start.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "pageEnd",
+                                "description": "Page end.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "resultCode",
+                                "description": "Printer result code.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "message",
+                                "description": "Message returned by the printer.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "File API",
+                    "experimental": true
+                },
+                {
+                    "name": "sunmi.printerx.printer.file.printFileSimple",
+                    "description": "Prints file without style options. Synchronous.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "path": "/sdcard/file.pdf"
+                            },
+                            "output": {
+                                "resultCode": 0,
+                                "message": ""
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "path",
+                                "description": "File path on the Android device.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "resultCode",
+                                "description": "Printer result code.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "message",
+                                "description": "Message returned by the printer.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "File API",
+                    "experimental": true
+                },
+                {
+                    "name": "sunmi.printerx.printer.line.initLine",
+                    "description": "Initializes line style.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "align": "CENTER",
+                                "width": 0,
+                                "height": 30,
+                                "posX": 0
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "align",
+                                "description": "Align.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "width",
+                                "description": "Width.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "height",
+                                "description": "Height.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "posX",
+                                "description": "Pos x.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "posY",
+                                "description": "Pos y.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "renderColor",
+                                "description": "Render color.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Line API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.line.addText",
+                    "description": "Adds text to buffer (no immediate print).",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "text": "Hello World",
+                                "style": {
+                                    "textSize": 24,
+                                    "bold": true
+                                }
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "text",
+                                "description": "Text to render.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "style",
+                                "description": "Rendering style.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "textSize",
+                                            "description": "Text size.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "textWidthRatio",
+                                            "description": "Text width ratio.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "textHeightRatio",
+                                            "description": "Text height ratio.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "textSpace",
+                                            "description": "Text space.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "bold",
+                                            "description": "Bold.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "underline",
+                                            "description": "Underline.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "strikethrough",
+                                            "description": "Strikethrough.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "italics",
+                                            "description": "Italics.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "invert",
+                                            "description": "Invert.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "antiColor",
+                                            "description": "Anti color.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "font",
+                                            "description": "Font.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "align",
+                                            "description": "Align.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posX",
+                                            "description": "Pos x.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posY",
+                                            "description": "Pos y.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "width",
+                                            "description": "Width.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "height",
+                                            "description": "Height.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "rotate",
+                                            "description": "Rotate.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "renderColor",
+                                            "description": "Render color.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        }
+                                    ],
+                                    "open": true
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Line API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.line.printText",
+                    "description": "Prints text immediately.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "text": "Hello World",
+                                "style": {
+                                    "textSize": 24
+                                }
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "text",
+                                "description": "Text to render.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "style",
+                                "description": "Rendering style.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "textSize",
+                                            "description": "Text size.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "textWidthRatio",
+                                            "description": "Text width ratio.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "textHeightRatio",
+                                            "description": "Text height ratio.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "textSpace",
+                                            "description": "Text space.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "bold",
+                                            "description": "Bold.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "underline",
+                                            "description": "Underline.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "strikethrough",
+                                            "description": "Strikethrough.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "italics",
+                                            "description": "Italics.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "invert",
+                                            "description": "Invert.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "antiColor",
+                                            "description": "Anti color.",
+                                            "shape": {
+                                                "type": "BOOLEAN"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "font",
+                                            "description": "Font.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "align",
+                                            "description": "Align.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posX",
+                                            "description": "Pos x.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posY",
+                                            "description": "Pos y.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "width",
+                                            "description": "Width.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "height",
+                                            "description": "Height.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "rotate",
+                                            "description": "Rotate.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "renderColor",
+                                            "description": "Render color.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        }
+                                    ],
+                                    "open": true
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Line API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.line.printTexts",
+                    "description": "Prints columnar text.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "texts": [
+                                    "Item",
+                                    "12.99"
+                                ],
+                                "colsWidth": [
+                                    1,
+                                    1
+                                ],
+                                "styles": [
+                                    {},
+                                    {}
+                                ]
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "texts",
+                                "description": "Texts.",
+                                "shape": {
+                                    "type": "ARRAY",
+                                    "items": {
+                                        "type": "STRING"
+                                    }
+                                }
+                            },
+                            {
+                                "name": "colsWidth",
+                                "description": "Cols width.",
+                                "shape": {
+                                    "type": "ARRAY",
+                                    "items": {
+                                        "type": "INTEGER"
+                                    }
+                                }
+                            },
+                            {
+                                "name": "styles",
+                                "description": "Styles.",
+                                "shape": {
+                                    "type": "ARRAY",
+                                    "items": {
+                                        "fields": [
+                                            {
+                                                "name": "textSize",
+                                                "description": "Text size.",
+                                                "shape": {
+                                                    "type": "INTEGER"
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "textWidthRatio",
+                                                "description": "Text width ratio.",
+                                                "shape": {
+                                                    "type": "INTEGER"
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "textHeightRatio",
+                                                "description": "Text height ratio.",
+                                                "shape": {
+                                                    "type": "INTEGER"
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "textSpace",
+                                                "description": "Text space.",
+                                                "shape": {
+                                                    "type": "INTEGER"
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "bold",
+                                                "description": "Bold.",
+                                                "shape": {
+                                                    "type": "BOOLEAN"
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "underline",
+                                                "description": "Underline.",
+                                                "shape": {
+                                                    "type": "BOOLEAN"
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "strikethrough",
+                                                "description": "Strikethrough.",
+                                                "shape": {
+                                                    "type": "BOOLEAN"
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "italics",
+                                                "description": "Italics.",
+                                                "shape": {
+                                                    "type": "BOOLEAN"
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "invert",
+                                                "description": "Invert.",
+                                                "shape": {
+                                                    "type": "BOOLEAN"
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "antiColor",
+                                                "description": "Anti color.",
+                                                "shape": {
+                                                    "type": "BOOLEAN"
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "font",
+                                                "description": "Font.",
+                                                "shape": {
+                                                    "type": "STRING"
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "align",
+                                                "description": "Align.",
+                                                "shape": {
+                                                    "type": "STRING"
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "posX",
+                                                "description": "Pos x.",
+                                                "shape": {
+                                                    "type": "INTEGER"
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "posY",
+                                                "description": "Pos y.",
+                                                "shape": {
+                                                    "type": "INTEGER"
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "width",
+                                                "description": "Width.",
+                                                "shape": {
+                                                    "type": "INTEGER"
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "height",
+                                                "description": "Height.",
+                                                "shape": {
+                                                    "type": "INTEGER"
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "rotate",
+                                                "description": "Rotate.",
+                                                "shape": {
+                                                    "type": "STRING"
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "renderColor",
+                                                "description": "Render color.",
+                                                "shape": {
+                                                    "type": "STRING"
+                                                },
+                                                "required": false
+                                            }
+                                        ]
+                                    }
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Line API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.line.printBarCode",
+                    "description": "Prints barcode.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "code": "1234567890",
+                                "style": {
+                                    "symbology": "CODE128"
+                                }
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "code",
+                                "description": "Code.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "style",
+                                "description": "Rendering style.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "dotWidth",
+                                            "description": "Dot width.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "barHeight",
+                                            "description": "Bar height.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "readable",
+                                            "description": "Readable.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "symbology",
+                                            "description": "Symbology.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "align",
+                                            "description": "Align.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posX",
+                                            "description": "Pos x.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posY",
+                                            "description": "Pos y.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "width",
+                                            "description": "Width.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "height",
+                                            "description": "Height.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "rotate",
+                                            "description": "Rotate.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        }
+                                    ],
+                                    "open": true
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Line API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.line.printQrCode",
+                    "description": "Prints QR code.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "code": "https://example.com",
+                                "style": {
+                                    "dot": 4,
+                                    "errorLevel": "L"
+                                }
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "code",
+                                "description": "Code.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "style",
+                                "description": "Rendering style.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "dot",
+                                            "description": "Dot.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "errorLevel",
+                                            "description": "Error level.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "align",
+                                            "description": "Align.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posX",
+                                            "description": "Pos x.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posY",
+                                            "description": "Pos y.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "width",
+                                            "description": "Width.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "height",
+                                            "description": "Height.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "rotate",
+                                            "description": "Rotate.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        }
+                                    ],
+                                    "open": true
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Line API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.line.printBitmap",
+                    "description": "Prints image.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "bitmap": "iVBOR...",
+                                "style": {
+                                    "algorithm": "BINARIZATION",
+                                    "value": 200
+                                }
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "bitmap",
+                                "description": "Base64 encoded image.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "style",
+                                "description": "Rendering style.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "algorithm",
+                                            "description": "Algorithm.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "value",
+                                            "description": "Bitmap conversion threshold.",
+                                            "shape": {
+                                                "type": "NUMBER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "align",
+                                            "description": "Align.",
+                                            "shape": {
+                                                "type": "STRING"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posX",
+                                            "description": "Pos x.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "posY",
+                                            "description": "Pos y.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "width",
+                                            "description": "Width.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        },
+                                        {
+                                            "name": "height",
+                                            "description": "Height.",
+                                            "shape": {
+                                                "type": "INTEGER"
+                                            },
+                                            "required": false
+                                        }
+                                    ],
+                                    "open": true
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Line API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.line.printDividingLine",
+                    "description": "Prints dividing line.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "style": "SOLID",
+                                "offset": 30
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "style",
+                                "description": "Rendering style.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "offset",
+                                "description": "Offset.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Line API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.line.autoOut",
+                    "description": "Feeds paper and cuts (if cutter present).",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Line API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.line.enableTransMode",
+                    "description": "Enables/disables transaction mode.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "enable": true
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "enable",
+                                "description": "Enable.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Line API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.line.printTrans",
+                    "description": "Submits and prints transaction. Synchronous — waits for print result.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "resultCode": 0,
+                                "message": ""
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "resultCode",
+                                "description": "Printer result code.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "message",
+                                "description": "Message returned by the printer.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Line API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.query.getStatus",
+                    "description": "Gets real-time printer status. Blocking — runs on IO thread.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "printerId": ""
+                            },
+                            "output": {
+                                "result": "NORMAL"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "result",
+                                "description": "Result.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Query API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.query.getInfo",
+                    "description": "Gets printer info.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "info": "NAME"
+                            },
+                            "output": {
+                                "result": "Sunmi T2"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "info",
+                                "description": "Info.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "result",
+                                "description": "Result.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Query API"
+                },
+                {
+                    "name": "sunmi.printerx.printer.query.getParam",
+                    "description": "Gets printer runtime parameter.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "param": "RUNTIME_ADC"
+                            },
+                            "output": {
+                                "result": "1024"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "param",
+                                "description": "Param.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit to select the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "result",
+                                "description": "Result.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ],
+                    "group": "Query API"
+                }
+            ],
+            "events": [
+                {
+                    "name": "sunmi.printerx.printer.status.ready",
+                    "description": "Printer ready.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "broadcast",
+                                "description": "Android printer status broadcast action.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "broadcast": "woyou.aidlservice.jiuv5.NORMAL_ACTION"
+                            }
+                        }
+                    ],
+                    "group": "Status"
+                },
+                {
+                    "name": "sunmi.printerx.printer.status.outOfPaper",
+                    "description": "Printer out of paper.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "broadcast",
+                                "description": "Android printer status broadcast action.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "broadcast": "woyou.aidlservice.jiuv5.OUT_OF_PAPER_ACTION"
+                            }
+                        }
+                    ],
+                    "group": "Status"
+                },
+                {
+                    "name": "sunmi.printerx.printer.status.paperJam",
+                    "description": "Printer paper jam.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "broadcast",
+                                "description": "Android printer status broadcast action.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "broadcast": "woyou.aidlservice.jiuv5.PAPER_ERROR_ACITON"
+                            }
+                        }
+                    ],
+                    "group": "Status"
+                },
+                {
+                    "name": "sunmi.printerx.printer.status.overheating",
+                    "description": "Printhead overheated.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "broadcast",
+                                "description": "Android printer status broadcast action.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "broadcast": "woyou.aidlservice.jiuv5.OVER_HEATING_ACITON"
+                            }
+                        }
+                    ],
+                    "group": "Status"
+                },
+                {
+                    "name": "sunmi.printerx.printer.status.motorOverheating",
+                    "description": "Motor overheated.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "broadcast",
+                                "description": "Android printer status broadcast action.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "broadcast": "woyou.aidlservice.jiuv5.MOTOR_HEATING_ACITON"
+                            }
+                        }
+                    ],
+                    "group": "Status"
+                },
+                {
+                    "name": "sunmi.printerx.printer.status.coverOpen",
+                    "description": "Paper bin cover open.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "broadcast",
+                                "description": "Android printer status broadcast action.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "broadcast": "woyou.aidlservice.jiuv5.COVER_OPEN_ACTION"
+                            }
+                        }
+                    ],
+                    "group": "Status"
+                },
+                {
+                    "name": "sunmi.printerx.printer.status.coverIncomplete",
+                    "description": "Paper bin cover not fully closed.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "broadcast",
+                                "description": "Android printer status broadcast action.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "broadcast": "woyou.aidlservice.jiuv5.COVER_ERROR_ACTION"
+                            }
+                        }
+                    ],
+                    "group": "Status"
+                },
+                {
+                    "name": "sunmi.printerx.printer.status.cutterError",
+                    "description": "Cutter error.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "broadcast",
+                                "description": "Android printer status broadcast action.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "broadcast": "woyou.aidlservice.jiuv5.KNIFE_ERROR_ACTION_1"
+                            }
+                        }
+                    ],
+                    "group": "Status"
+                },
+                {
+                    "name": "sunmi.printerx.printer.status.cutterRepaired",
+                    "description": "Cutter repaired.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "broadcast",
+                                "description": "Android printer status broadcast action.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "broadcast": "woyou.aidlservice.jiuv5.KNIFE_ERROR_ACTION_2"
+                            }
+                        }
+                    ],
+                    "group": "Status"
+                },
+                {
+                    "name": "sunmi.printerx.printer.status.blackLabelNotDetected",
+                    "description": "Black mark paper not detected.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "broadcast",
+                                "description": "Android printer status broadcast action.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "broadcast": "woyou.aidlservice.jiuv5.BLACKLABEL_NON_EXISTENT_ACITON"
+                            }
+                        }
+                    ],
+                    "group": "Status"
+                },
+                {
+                    "name": "sunmi.printerx.printer.status.labelNotDetected",
+                    "description": "Label paper not detected.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "broadcast",
+                                "description": "Android printer status broadcast action.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "broadcast": "woyou.aidlservice.jiuv5.LABEL_NON_EXISTENT_ACITON"
+                            }
+                        }
+                    ],
+                    "group": "Status"
+                },
+                {
+                    "name": "sunmi.printerx.printer.status.unknownError",
+                    "description": "Unknown printer error.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "broadcast",
+                                "description": "Android printer status broadcast action.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "broadcast": "woyou.aidlservice.jiuv5.ERROR_ACTION"
+                            }
+                        }
+                    ],
+                    "group": "Status"
+                },
+                {
+                    "name": "sunmi.printerx.printer.status.paperNotRemoved",
+                    "description": "Printed paper not removed.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "broadcast",
+                                "description": "Android printer status broadcast action.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "broadcast": "woyou.aidlservice.jiuv5.PICK_PAPER_ACTION"
+                            }
+                        }
+                    ],
+                    "group": "Status"
+                },
+                {
+                    "name": "sunmi.printerx.printer.status.paperLow",
+                    "description": "Paper running low.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "broadcast",
+                                "description": "Android printer status broadcast action.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "broadcast": "woyou.aidlservice.jiuv5.LESS_OF_PAPER_ACTION"
+                            }
+                        }
+                    ],
+                    "group": "Status"
+                },
+                {
+                    "name": "sunmi.printerx.printer.status.printerNotDetected",
+                    "description": "Printer not detected.",
+                    "requiredPermission": "sunmi.printerx.printer",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "broadcast",
+                                "description": "Android printer status broadcast action.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "broadcast": "woyou.aidlservice.jiuv5.PRINTER_NON_EXISTENT_ACITON"
+                            }
+                        }
+                    ],
+                    "group": "Status"
+                }
+            ],
+            "bindings": [
+                {
+                    "interfaceId": "printer",
+                    "priority": 100,
+                    "features": [
+                        "escpos",
+                        "tspl",
+                        "image",
+                        "cut"
+                    ]
+                }
+            ],
+            "devices": [
+                "sunmi"
+            ]
+        },
+        {
             "id": "sunmi.scanner.camera",
             "name": "Sunmi: Scanner (Camera)",
             "description": "Reads barcodes with the device camera, decoded by Sunmi's camera scanner SDK with no Sunmi UI. On the D3 Mini and T2 Mini this is the built-in scanner.",

@@ -1,0 +1,112 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "texts": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "Texts."
+        },
+        "colsWidth": {
+            "type": "array",
+            "items": {
+                "type": "integer"
+            },
+            "description": "Cols width."
+        },
+        "styles": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "textSize": {
+                        "type": "integer",
+                        "description": "Text size."
+                    },
+                    "textWidthRatio": {
+                        "type": "integer",
+                        "description": "Text width ratio."
+                    },
+                    "textHeightRatio": {
+                        "type": "integer",
+                        "description": "Text height ratio."
+                    },
+                    "textSpace": {
+                        "type": "integer",
+                        "description": "Text space."
+                    },
+                    "bold": {
+                        "type": "boolean",
+                        "description": "Bold."
+                    },
+                    "underline": {
+                        "type": "boolean",
+                        "description": "Underline."
+                    },
+                    "strikethrough": {
+                        "type": "boolean",
+                        "description": "Strikethrough."
+                    },
+                    "italics": {
+                        "type": "boolean",
+                        "description": "Italics."
+                    },
+                    "invert": {
+                        "type": "boolean",
+                        "description": "Invert."
+                    },
+                    "antiColor": {
+                        "type": "boolean",
+                        "description": "Anti color."
+                    },
+                    "font": {
+                        "type": "string",
+                        "description": "Font."
+                    },
+                    "align": {
+                        "type": "string",
+                        "description": "Align."
+                    },
+                    "posX": {
+                        "type": "integer",
+                        "description": "Pos x."
+                    },
+                    "posY": {
+                        "type": "integer",
+                        "description": "Pos y."
+                    },
+                    "width": {
+                        "type": "integer",
+                        "description": "Width."
+                    },
+                    "height": {
+                        "type": "integer",
+                        "description": "Height."
+                    },
+                    "rotate": {
+                        "type": "string",
+                        "description": "Rotate."
+                    },
+                    "renderColor": {
+                        "type": "string",
+                        "description": "Render color."
+                    }
+                },
+                "required": []
+            },
+            "description": "Styles."
+        },
+        "printerId": {
+            "type": "string",
+            "description": "Printer identifier. Omit to select the default printer."
+        }
+    },
+    "required": [
+        "texts",
+        "colsWidth"
+    ]
+}
