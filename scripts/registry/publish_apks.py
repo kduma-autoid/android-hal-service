@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Publish one generic package per Android application. --dry-run never contacts the registry."""
 import argparse
+import json
 import os
 from pathlib import Path
 import subprocess
 import sys
+import tempfile
 
 sys.path.insert(0, str(Path(__file__).resolve().parent))
 import verify_registry  # noqa: E402
@@ -32,11 +34,16 @@ def main(argv=None):
 
     failed = []
     for name, files in packages.items():
-        print(f"generic {name}@{args.version}: {', '.join(p.name for p in files)}", flush=True)
+        spec = [{"path": str(path), "labels": labels} for path, labels in files.items()]
+        print(f"generic {name}@{args.version}: {json.dumps(spec)}", flush=True)
         if args.dry_run:
             continue
-        result = subprocess.run(["sreg", "generic", "publish", name, args.version, *files,
-                                 "--no-append", "--skip-existing", *auth])
+        # --label would apply the same values to every APK in this package.
+        with tempfile.TemporaryDirectory() as tmp:
+            manifest = Path(tmp) / "files.json"
+            manifest.write_text(json.dumps(spec), encoding="utf-8")
+            result = subprocess.run(["sreg", "generic", "publish", name, args.version, "--spec", manifest,
+                                     "--no-append", "--skip-existing", *auth])
         if result.returncode:
             failed.append(name)
     if failed:
@@ -44,7 +51,7 @@ def main(argv=None):
         return 1
     if args.dry_run:
         return 0
-    # A skipped conflict is only successful if filenames, sizes and hashes all match.
+    # A skipped conflict is only successful if filenames, sizes, hashes and labels all match.
     return verify_registry.main(["generic", "--auth", "oidc", "--version", args.version,
                                  "--apk-dir", str(args.directory)])
 
