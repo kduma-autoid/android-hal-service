@@ -1,0 +1,7 @@
+node_modules/
+.vitepress/cache/
+.vitepress/dist/
+dokka/.gradle/
+dokka/build/
+.generated/
+content/hardware/
