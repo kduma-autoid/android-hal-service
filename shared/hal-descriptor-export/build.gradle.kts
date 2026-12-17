@@ -16,6 +16,7 @@ application { mainClass.set("dev.duma.android.hal.export.MainKt") }
 
 // Entries are written by the host tests of migrated plugins. Never scan stale build directories.
 val exporters = listOf<String>(
+    ":plugins:sunmi:sunmiperipher:plugin-sunmi-nfc-lib",
     ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-camera-lib",
     ":plugins:zxingcpp:plugin-zxingcpp-scanner-camera-lib",
     ":plugins:mlkit:plugin-mlkit-scanner-camera-lib",

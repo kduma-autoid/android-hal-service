@@ -5,11 +5,11 @@ import android.content.Intent
 import android.nfc.NfcAdapter
 import dev.duma.android.hal.contract.BaseHalPlugin
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.EventDescriptor
+import dev.duma.android.hal.contract.toPluginDescriptor
+import dev.duma.android.hal.descriptor.*
+import kotlinx.serialization.json.*
 import dev.duma.android.hal.contract.HalPluginEventCallback
-import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
-import dev.duma.android.hal.contract.PluginDescriptor
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import org.json.JSONObject
@@ -23,6 +23,9 @@ import org.json.JSONObject
  * The event is sent, deduplicated, when the SDK module list, the Sunmi settings or the main
  * display change.
  */
+@HalPluginSpec("sunmi.nfc", "Sunmi: NFC",
+    "Select built-in and external NFC readers and adjust their watermark using the Sunmi peripheral manager.",
+    devices = ["sunmi"], family = "Sunmi Peripheral")
 class SunmiNfcPlugin internal constructor(
     private val context: Context?,
     private val sdk: NfcSdk,
@@ -60,52 +63,13 @@ class SunmiNfcPlugin internal constructor(
 
     override fun getCapabilities(): List<String> = listOf("sunmi.nfc")
 
-    override fun getDescriptor(): PluginDescriptor = PluginDescriptor.withFlatLists(
-        pluginId = pluginId,
-        name = "Sunmi: NFC",
-        description = "Turns the NFC modules (under-screen and external) on and off through the Sunmi peripheral manager, available on many Sunmi devices.",
-        version = version,
-        capabilities = getCapabilities(),
-        methods = listOf(
-            MethodDescriptor(
-                "sunmi.nfc.getModules",
-                "Get the NFC modules snapshot (same body as sunmi.nfc.modulesChanged). " +
-                    "state is initializing until the Sunmi service reports the module list.",
-                "sunmi.nfc",
-                exampleParameters = "{}",
-                exampleOutput = MODULES_EXAMPLE
-            ),
-            MethodDescriptor(
-                "sunmi.nfc.switchModule",
-                "Switch the active NFC module. sn must be on the module list; without sn the " +
-                    "built-in (host) module is selected.",
-                "sunmi.nfc",
-                exampleParameters = """{"sn":"NFC-002"}""",
-                exampleOutput = "{}"
-            ),
-            MethodDescriptor(
-                "sunmi.nfc.setWatermarkAlpha",
-                "Set NFC watermark transparency (0-100). One value shared by every module with a " +
-                    "watermark; set while an accessory is active, it is applied when switching back. " +
-                    "Fails with unavailable while the NFC adapter is off (a few seconds after switchModule).",
-                "sunmi.nfc",
-                exampleParameters = """{"alpha":100}""",
-                exampleOutput = "{}"
-            )
-        ),
-        events = listOf(
-            EventDescriptor(
-                MODULES_CHANGED,
-                "Fired with the full snapshot when the modules, the active module, the watermark, " +
-                    "the antenna location or the main display change. state: initializing | ready | " +
-                    "unavailable. controller: builtin | external | unknown. type: host | ext | accessory | " +
-                    "subScreen | unknown. location: antenna rect in full-display pixels for the current " +
-                    "rotation (host only), otherwise null with locationUnavailableReason.",
-                "sunmi.nfc",
-                exampleEvent = MODULES_EXAMPLE
-            )
-        )
-    )
+    override fun getDescriptor() = SunmiNfcPluginHal.contract.toPluginDescriptor(getCapabilities())
+
+    private val router by lazy {
+        Registry(this, SunmiNfcPluginHal.routes, { CommandResult.unsupportedMethod(it) },
+            { CommandResult.badRequest(it) }, ValidationMode.OBSERVE,
+            { android.util.Log.w("HAL.NFC", it.toString()) }, validator = Validator(NfcSnapshotShape.models))
+    }
 
     override fun initialize(pluginContext: PluginContext) {
         val ctx = context ?: run {
@@ -138,54 +102,67 @@ class SunmiNfcPlugin internal constructor(
         }
     }
 
+    @HalCommand("getModules", "Get the current reader snapshot. The state is initializing until the first module list arrives.",
+        output = NfcSnapshotShape::class)
+    @HalExample("Two readers", output = MODULES_EXAMPLE)
+    internal fun getModules(): CommandResult {
+        val json = synchronized(lifecycleLock) {
+            refreshEnvironment()
+            snapshotEngine.snapshot().toJson()
+        }
+        return CommandResult.Success(json)
+    }
+
+    @HalCommand("switchModule", "Activate a reader from the current module list.")
+    @HalInput("sn", Kind.STRING, "Serial number. Omit or leave blank for the built-in reader.", required = false)
+    @HalExample("Built-in reader")
+    @HalExample("External reader", """{"sn":"NFC-002"}""")
+    internal fun switchModule(input: JsonObject): CommandResult {
+        if (!snapshotEngine.isReady()) {
+            return CommandResult.unavailable("NFC module list not received yet")
+        }
+        val requestedSn = JSONObject(input.toString()).optString("sn", "").trim()
+        val sn = if (requestedSn.isEmpty()) {
+            snapshotEngine.hostSn()
+                ?: return CommandResult.badRequest("No built-in NFC module on the list")
+        } else {
+            if (!snapshotEngine.hasModule(requestedSn)) {
+                return CommandResult.badRequest("NFC module $requestedSn is not on the list")
+            }
+            requestedSn
+        }
+        sdk.switchNfc(sn)
+        return CommandResult.Success()
+    }
+
+    @HalCommand("setWatermarkAlpha", "Set the shared watermark level. Wait for the NFC adapter to restart after switching modules.")
+    @HalInput("alpha", Kind.INTEGER, "Watermark level.", minimum = "0", maximum = "100", unit = "%")
+    @HalExample("Maximum", """{"alpha":100}""")
+    internal fun setWatermarkAlpha(input: JsonObject): CommandResult {
+        val alpha = JSONObject(input.toString()).getInt("alpha")
+        if (alpha !in 0..100) {
+            return CommandResult.badRequest("alpha must be 0-100")
+        }
+        if (!snapshotEngine.isReady()) {
+            return CommandResult.unavailable("NFC module list not received yet")
+        }
+        // While switching modules the Sunmi service restarts the NFC adapter for a few
+        // seconds and drops watermark calls ("setWaterMark but nfc adapter closed!")
+        // without saving them, so report that instead of a false success.
+        if (isNfcAdapterOff()) {
+            return CommandResult.unavailable(
+                "NFC adapter is off (switching modules?), retry when it is on"
+            )
+        }
+        sdk.setWatermarkAlpha(alpha)
+        return CommandResult.Success()
+    }
+
     override suspend fun onExecute(method: String, params: String): CommandResult = executeMutex.withLock {
         try {
-            when (method) {
-                "sunmi.nfc.getModules" -> {
-                    val json = synchronized(lifecycleLock) {
-                        refreshEnvironment()
-                        snapshotEngine.snapshot().toJson()
-                    }
-                    CommandResult.Success(json)
-                }
-                "sunmi.nfc.switchModule" -> {
-                    if (!snapshotEngine.isReady()) {
-                        return@withLock CommandResult.unavailable("NFC module list not received yet")
-                    }
-                    val requestedSn = JSONObject(params.ifBlank { "{}" }).optString("sn", "").trim()
-                    val sn = if (requestedSn.isEmpty()) {
-                        snapshotEngine.hostSn()
-                            ?: return@withLock CommandResult.badRequest("No built-in NFC module on the list")
-                    } else {
-                        if (!snapshotEngine.hasModule(requestedSn)) {
-                            return@withLock CommandResult.badRequest("NFC module $requestedSn is not on the list")
-                        }
-                        requestedSn
-                    }
-                    sdk.switchNfc(sn)
-                    CommandResult.Success()
-                }
-                "sunmi.nfc.setWatermarkAlpha" -> {
-                    val alpha = JSONObject(params).getInt("alpha")
-                    if (alpha !in 0..100) {
-                        return@withLock CommandResult.badRequest("alpha must be 0-100")
-                    }
-                    if (!snapshotEngine.isReady()) {
-                        return@withLock CommandResult.unavailable("NFC module list not received yet")
-                    }
-                    // While switching modules the Sunmi service restarts the NFC adapter for a few
-                    // seconds and drops watermark calls ("setWaterMark but nfc adapter closed!")
-                    // without saving them, so report that instead of a false success.
-                    if (isNfcAdapterOff()) {
-                        return@withLock CommandResult.unavailable(
-                            "NFC adapter is off (switching modules?), retry when it is on"
-                        )
-                    }
-                    sdk.setWatermarkAlpha(alpha)
-                    CommandResult.Success()
-                }
-                else -> CommandResult.unsupportedMethod(method)
-            }
+            router.dispatch(method, Json.parseToJsonElement(params.ifBlank { "{}" }).jsonObject)
+        } catch (e: IllegalArgumentException) {
+            CommandResult.badRequest("Invalid JSON parameters")
         } catch (e: org.json.JSONException) {
             CommandResult.badRequest(e.message ?: "Invalid parameters")
         } catch (e: Exception) {
@@ -294,6 +271,9 @@ class SunmiNfcPlugin internal constructor(
         snapshotEngine.updateEnvironment(settings, display)
     }
 
+    @HalEvent("modulesChanged", "A reader, selection, watermark, antenna location or display setting changed.",
+        payload = NfcSnapshotShape::class)
+    @HalEventExample("Two readers", MODULES_EXAMPLE)
     private fun emitSnapshotIfChanged() {
         val eventCallback = callback ?: return
         val json = snapshotEngine.snapshot().toJson()

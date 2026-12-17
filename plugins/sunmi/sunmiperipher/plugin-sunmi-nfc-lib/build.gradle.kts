@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -40,6 +41,9 @@ tasks.withType<Test> {
 }
 
 dependencies {
+    ksp(project(":shared:hal-descriptor-ksp"))
+    implementation(project(":shared:hal-descriptors"))
+    testRuntimeOnly(libs.junit.platform.launcher)
     implementation(project(":service:hal-contract"))
     implementation(project(":plugins:sunmi:sunmiperipher:plugin-sunmi-sunmiperipher-sdk"))
     implementation(libs.androidx.core.ktx)
@@ -52,4 +56,11 @@ dependencies {
     testImplementation(libs.robolectric)
     testImplementation(libs.junit.vintage.engine)
     testImplementation(libs.androidx.test.core)
+}
+
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
+    val descriptor = layout.buildDirectory.file("exports/$name/contract.json")
+    outputs.file(descriptor)
+    systemProperty("hal.export.file", descriptor.get().asFile.absolutePath)
 }
