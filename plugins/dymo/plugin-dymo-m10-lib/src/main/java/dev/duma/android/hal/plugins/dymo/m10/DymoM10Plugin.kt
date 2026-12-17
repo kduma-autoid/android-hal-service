@@ -1,5 +1,9 @@
 package dev.duma.android.hal.plugins.dymo.m10
 
+import dev.duma.android.hal.contract.toPluginDescriptor
+import dev.duma.android.hal.descriptor.*
+import kotlinx.serialization.json.*
+
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -14,11 +18,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import dev.duma.android.hal.contract.BaseHalPlugin
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.DescriptorGroup
-import dev.duma.android.hal.contract.EventDescriptor
 import dev.duma.android.hal.contract.HalPluginEventCallback
-import dev.duma.android.hal.contract.InterfaceBinding
-import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
 import kotlinx.coroutines.CoroutineScope
@@ -46,6 +46,8 @@ import kotlin.coroutines.cancellation.CancellationException
  * Provides the `scale` interface (`scale.getInfo`, `scale.getWeight`, `scale.onWeight`,
  * `scale.onStatus`) and the same under `dymo.m10.*`.
  */
+@HalPluginSpec("dymo.m10", "Dymo M10: USB Scale", "Reads weight from the Dymo M10 USB postal scale. Works on any device with USB host support.")
+@HalProvider("scale", 100, [])
 class DymoM10Plugin(
     private val appContext: Context? = null
 ) : BaseHalPlugin() {
@@ -131,6 +133,8 @@ class DymoM10Plugin(
         this.callback = callback
     }
 
+    @HalEvent("attached", "The scale was plugged in.", group = "Device", payload = AttachedPayload::class)
+    @HalEventExample("Example", "{}")
     private fun onAttached(dev: UsbDevice, emit: Boolean = true) {
         val granted = usbManager?.hasPermission(dev) == true
         if (!granted) requestPermission(dev)
@@ -139,6 +143,8 @@ class DymoM10Plugin(
         if (granted) startReading()
     }
 
+    @HalEvent("detached", "The scale was unplugged.", group = "Device", payload = DetachedPayload::class)
+    @HalEventExample("Example", "{}")
     private fun onDetached() {
         stopReading()
         synchronized(stateLock) { state.clear() }
@@ -239,6 +245,8 @@ class DymoM10Plugin(
         }
     }
 
+    @HalEvent("weight", "A new reading: the weight moved by 1 g or more (stable=false), settled (stable=true) or the scale's status or unit changed. Also emitted as scale.onWeight.", group = "Scale", payload = WeightPayload::class)
+    @HalEventExample("Example", "{\"grams\":1250,\"value\":1250,\"unit\":\"g\",\"status\":\"stable\",\"stable\":true}")
     private fun emit(emission: ScaleState.Emission) {
         when (emission) {
             is ScaleState.Emission.Weight -> {
@@ -247,14 +255,20 @@ class DymoM10Plugin(
                 emitEvent(EVENT_ON_WEIGHT, data)
             }
             is ScaleState.Emission.Status -> {
-                val data = JSONObject()
-                    .put("status", emission.status.json)
-                    .put("previous", emission.previous.json)
-                    .toString()
-                emitEvent(EVENT_STATUS, data)
-                emitEvent(EVENT_ON_STATUS, data)
+                emitStatus(emission)
             }
         }
+    }
+
+    @HalEvent("status", "The scale's status changed — including to \"offline\" when it stopped sending readings for 3 s (switched off, or another app took the USB interface) and back. Also emitted as scale.onStatus.", group = "Scale", payload = StatusPayload::class)
+    @HalEventExample("Example", "{\"status\":\"stable\",\"previous\":\"inMotion\"}")
+    private fun emitStatus(emission: ScaleState.Emission.Status) {
+        val data = JSONObject()
+            .put("status", emission.status.json)
+            .put("previous", emission.previous.json)
+            .toString()
+        emitEvent(EVENT_STATUS, data)
+        emitEvent(EVENT_ON_STATUS, data)
     }
 
     private fun emitEvent(event: String, data: String) {
@@ -264,71 +278,29 @@ class DymoM10Plugin(
 
     // --- Descriptor ---
 
-    override fun getDescriptor() = PluginDescriptor(
-        pluginId = pluginId,
-        name = "Dymo M10: USB Scale",
-        description = "Reads weight from the Dymo M10 USB postal scale. Works on any device with USB host support.",
-        version = version,
-        capabilities = getCapabilities(),
-        interfaces = listOf(InterfaceBinding("scale", priority = 100)),
-        groups = listOf(
-            DescriptorGroup(
-                name = "Scale",
-                methods = listOf(
-                    method(
-                        "getWeight",
-                        "The latest reading: grams, the displayed value + unit (g/oz), the scale's own status and " +
-                            "stable — computed by the plugin (no change of 1 g or more for 500 ms, no error status). " +
-                            "Fails with unavailable before the first reading.",
-                        output = READING_EXAMPLE
-                    ),
-                    method(
-                        "getInfo",
-                        "Connection state, USB permission and the latest reading (null before the first one).",
-                        output = """{"name":"Dymo M10","connected":true,"permission":true,"reading":$READING_EXAMPLE}"""
-                    )
-                ),
-                events = listOf(
-                    EventDescriptor(
-                        EVENT_WEIGHT,
-                        "A new reading: the weight moved by 1 g or more (stable=false), settled (stable=true) " +
-                            "or the scale's status or unit changed. Also emitted as scale.onWeight.",
-                        CAPABILITY,
-                        exampleEvent = READING_EXAMPLE
-                    ),
-                    EventDescriptor(
-                        EVENT_STATUS,
-                        "The scale's status changed — including to \"offline\" when it stopped sending readings " +
-                            "for 3 s (switched off, or another app took the USB interface) and back. Also emitted as scale.onStatus.",
-                        CAPABILITY,
-                        exampleEvent = """{"status":"stable","previous":"inMotion"}"""
-                    )
-                )
-            ),
-            DescriptorGroup(
-                name = "Device",
-                methods = emptyList(),
-                events = listOf(
-                    EventDescriptor(EVENT_ATTACHED, "The scale was plugged in.", CAPABILITY, exampleEvent = "{}"),
-                    EventDescriptor(EVENT_DETACHED, "The scale was unplugged.", CAPABILITY, exampleEvent = "{}")
-                )
-            )
-        )
-    )
+    override fun getDescriptor() = DymoM10PluginHal.contract.toPluginDescriptor(getCapabilities())
 
-    private fun method(name: String, description: String, output: String) = MethodDescriptor(
-        "$CAPABILITY.$name", description, CAPABILITY, exampleParameters = "{}", exampleOutput = output
-    )
-
-    // --- Execute ---
-
-    override suspend fun onExecute(method: String, params: String): CommandResult = when (method) {
-        "$CAPABILITY.getWeight", "scale.getWeight" -> getWeight()
-        "$CAPABILITY.getInfo", "scale.getInfo" -> getInfo()
-        else -> CommandResult.unsupportedMethod(method)
+    private val registry by lazy {
+        val api = dev.duma.android.hal.interfaces.scale
+        val routes = DymoM10PluginHal.routes.implement(api, DymoM10PluginHal.aliases, api.features.keys)
+        Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
+            mode = ValidationMode.OBSERVE, report = { Log.w(TAG, it.toString()) }, features = api.features.keys)
     }
 
-    private fun getWeight(): CommandResult {
+    override suspend fun onExecute(method: String, params: String): CommandResult {
+        val input = try {
+            Json.parseToJsonElement(params.ifBlank { "{}" }).jsonObject
+        } catch (_: IllegalArgumentException) {
+            return CommandResult.badRequest("Invalid JSON params")
+        }
+        return registry.dispatch(method, input)
+    }
+
+    @HalCommand("getWeight", "The latest reading: grams, the displayed value + unit (g/oz), the scale's own status and stable — computed by the plugin (no change of 1 g or more for 500 ms, no error status). Fails with unavailable before the first reading.", group = "Scale", output = GetWeightOutput::class)
+    @HalExample("Example", "{}", "{\"grams\":1250,\"value\":1250,\"unit\":\"g\",\"status\":\"stable\",\"stable\":true}")
+    @HalError("unavailable", "UNAVAILABLE", "The scale is disconnected, inaccessible or has no reading.")
+    @HalImplements("scale.getWeight")
+    internal fun getWeight(): CommandResult {
         if (findDevice() == null) return CommandResult.unavailable("Dymo M10 not connected")
         if (!hasPermission()) return CommandResult.unavailable("USB permission not granted")
         val (snapshot, offline) = synchronized(stateLock) { state.snapshot() to state.isOffline }
@@ -341,7 +313,10 @@ class DymoM10Plugin(
         return CommandResult.Success(readingJson(snapshot).toString())
     }
 
-    private fun getInfo(): CommandResult {
+    @HalCommand("getInfo", "Connection state, USB permission and the latest reading (null before the first one).", group = "Scale", output = GetInfoOutput::class)
+    @HalExample("Example", "{}", "{\"name\":\"Dymo M10\",\"connected\":true,\"permission\":true,\"reading\":{\"grams\":1250,\"value\":1250,\"unit\":\"g\",\"status\":\"stable\",\"stable\":true}}")
+    @HalImplements("scale.getInfo")
+    internal fun getInfo(): CommandResult {
         val snapshot = synchronized(stateLock) { state.snapshot() }
         val json = JSONObject()
             .put("name", "Dymo M10")
@@ -372,8 +347,5 @@ class DymoM10Plugin(
         private const val READ_TIMEOUT_MS = 250
         private const val MIN_TIMEOUT_MS = 50L
         private const val RETRY_MS = 1_000L
-
-        private const val READING_EXAMPLE =
-            """{"grams":1250.0,"value":1250.0,"unit":"g","status":"stable","stable":true}"""
     }
 }

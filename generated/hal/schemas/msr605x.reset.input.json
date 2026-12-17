@@ -1,0 +1,12 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "hard": {
+            "type": "boolean",
+            "description": "Perform a hardware reset."
+        }
+    },
+    "required": []
+}

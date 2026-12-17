@@ -1,0 +1,20 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "track1": {
+            "type": "integer",
+            "description": "Bits per inch (75 or 210) for track 1."
+        },
+        "track2": {
+            "type": "integer",
+            "description": "Bits per inch (75 or 210) for track 2."
+        },
+        "track3": {
+            "type": "integer",
+            "description": "Bits per inch (75 or 210) for track 3."
+        }
+    },
+    "required": []
+}

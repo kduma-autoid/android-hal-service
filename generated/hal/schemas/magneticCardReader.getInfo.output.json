@@ -1,0 +1,41 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "Device name."
+        },
+        "connected": {
+            "type": "boolean",
+            "description": "Whether the device is connected."
+        },
+        "model": {
+            "anyOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Reader model identifier."
+        },
+        "firmware": {
+            "anyOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Reader firmware revision."
+        }
+    },
+    "required": [
+        "name",
+        "connected"
+    ]
+}

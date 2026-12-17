@@ -82,8 +82,12 @@ private class Processor(private val env: SymbolProcessorEnvironment) : SymbolPro
                     "No provider binding for $method"
                 }
             }
-            val parameter = fn.parameters.singleOrNull()?.type?.resolve()?.declaration?.qualifiedName?.asString()
-            require(fn.parameters.isEmpty() || parameter == "kotlinx.serialization.json.JsonObject") { "$key accepts zero arguments or a JsonObject" }
+            val parameters = fn.parameters.map { it.type.resolve().declaration.qualifiedName?.asString() }
+            val unified = parameters.lastOrNull() == "kotlin.Boolean" && fn.all("HalImplements").isNotEmpty()
+            val inputParams = if (unified) parameters.dropLast(1) else parameters
+            require(inputParams.isEmpty() || inputParams == listOf("kotlinx.serialization.json.JsonObject")) {
+                "$key accepts a JsonObject and an optional Boolean on interface implementations"
+            }
             resultTypes += requireNotNull(fn.returnType?.resolve()?.declaration?.qualifiedName?.asString())
             val input = fn.all("HalInput").map(::field)
             val output = fn.all("HalOutput").map(::field)
@@ -106,8 +110,15 @@ private class Processor(private val env: SymbolProcessorEnvironment) : SymbolPro
                 expr(descriptor)
             } else expr(descriptor) + ".copy(" + overrides.joinToString() + ")"
             val group = fn.all("HalExecution").singleOrNull()?.str("group")?.literal() ?: "null"
-            val inputArg = if (parameter == null) "" else "params"
-            routes += "Registration($command, $group) { receiver, params -> receiver.`${fn.simpleName.asString()}`($inputArg) }"
+            fun handler(alias: Boolean): String {
+                val args = buildList {
+                    if (inputParams.isNotEmpty()) add("params")
+                    if (unified) add(alias.toString())
+                }
+                return "{ receiver, params -> receiver.`${fn.simpleName.asString()}`(${args.joinToString()}) }"
+            }
+            val adapter = if (unified) ", interfaceHandler = ${handler(true)}" else ""
+            routes += "Registration($command, $group$adapter) ${handler(false)}"
         }
         for (fn in events) {
             val a = fn.all("HalEvent").single()

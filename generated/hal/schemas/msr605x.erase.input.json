@@ -1,0 +1,26 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "tracks": {
+            "type": "array",
+            "items": {
+                "type": "integer",
+                "minimum": 1.0,
+                "maximum": 3.0
+            },
+            "minItems": 1,
+            "description": "Track numbers to erase."
+        },
+        "timeoutMs": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 120000.0,
+            "description": "Maximum time to wait for a swipe, in milliseconds."
+        }
+    },
+    "required": [
+        "tracks"
+    ]
+}
