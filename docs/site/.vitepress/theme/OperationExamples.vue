@@ -20,6 +20,7 @@ const fields = ref<HTMLElement>()
 const editor = ref<HTMLTextAreaElement>()
 const edited = ref<Record<string, unknown>>()
 const valid = ref(true)
+const raw = ref(false)
 let form: { destroy(): void; sync(): void } | undefined
 async function toggle(event: Event) {
   if (!(event.target as HTMLDetailsElement).open || form) return
@@ -27,18 +28,20 @@ async function toggle(event: Event) {
   if (!editor.value || !fields.value || form) return
   editor.value.value = JSON.stringify(sample.value.input, null, 2)
   form = (window as any).HalForms.attach(fields.value, editor.value, data.value.name, {
+    externalExamples: true,
     onValidity(ok: boolean) {
       valid.value = ok
       if (ok) edited.value = JSON.parse(editor.value!.value || '{}')
     }
   })
 }
-watch(sample, value => {
+function reset() {
   edited.value = undefined
   if (!editor.value || !form) return
-  editor.value.value = JSON.stringify(value.input, null, 2)
+  editor.value.value = JSON.stringify(sample.value.input, null, 2)
   form.sync()
-})
+}
+watch(sample, reset)
 onBeforeUnmount(() => form?.destroy())
 const code = computed(() => {
   const { id, name, event, clientClass, method } = data.value
@@ -76,35 +79,87 @@ async function copy() {
 
 <template>
   <section class="operation-sample">
-    <select v-if="data.examples.length > 1" aria-label="Example" v-model="index">
-      <option v-for="(example,i) in data.examples" :key="i" :value="i">{{ example.title }}</option>
-    </select>
-    <strong v-else>{{ sample.title }}</strong>
-    <details v-if="!data.event" @toggle="toggle">
-      <summary>Edit parameters</summary>
-      <p>Changes update the snippet locally. No command is sent to the device.</p>
-      <div ref="fields"></div>
-      <textarea aria-label="JSON parameters" ref="editor" rows="5" spellcheck="false"></textarea>
+    <div class="sample-heading">
+      <strong>{{ data.event ? 'Subscription example' : 'Example' }}</strong>
+      <div v-if="data.examples.length > 1" class="switch" role="group" aria-label="Example">
+        <button v-for="(example,i) in data.examples" :key="i" :aria-pressed="index === i"
+          @click="index = i">{{ example.title }}</button>
+      </div>
+      <span v-else-if="!data.event && sample.title !== 'Example'" class="caption">{{ sample.title }}</span>
+    </div>
+    <details v-if="data.editable" class="params" @toggle="toggle">
+      <summary>
+        <svg viewBox="0 0 20 20" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.6" aria-hidden="true">
+          <path d="M2 6h3m4 0h9M2 14h9m4 0h3"/><circle cx="7" cy="6" r="2"/><circle cx="13" cy="14" r="2"/>
+        </svg>
+        Edit parameters
+      </summary>
+      <div class="editor">
+        <div class="toolbar">
+          <div class="switch" role="group" aria-label="Parameter editor">
+            <button :aria-pressed="!raw" @click="raw = false">Fields</button>
+            <button :aria-pressed="raw" @click="raw = true">JSON</button>
+          </div>
+          <button class="reset" @click="reset">Reset</button>
+        </div>
+        <div ref="fields" :class="{ 'raw-mode': raw }"></div>
+        <textarea v-show="raw" aria-label="JSON parameters" ref="editor" rows="7" spellcheck="false"></textarea>
+        <small>Edits update the code below. Nothing is sent to the device.</small>
+      </div>
     </details>
     <div class="languages" role="group" aria-label="Technology">
       <button v-for="lang in languages" :key="lang" :aria-pressed="lang === selected" @click="selected = lang">{{ lang }}</button>
     </div>
-    <pre v-if="valid"><code>{{ code }}</code></pre>
-    <button @click="copy" v-if="valid && (!data.event || selected !== 'HTTP')">{{ copied ? 'Copied' : 'Copy code' }}</button>
+    <template v-if="valid">
+      <pre><code>{{ code }}</code></pre>
+      <button class="copy" @click="copy" v-if="!data.event || selected !== 'HTTP'">{{ copied ? 'Copied' : 'Copy code' }}</button>
+    </template>
+    <span v-else class="invalid">Correct the parameters to preview the code.</span>
     <template v-if="data.event || sample.output !== undefined">
-      <h5>{{ data.event ? 'Event payload' : 'Example response' }}</h5>
+      <div class="sample-heading">
+        <strong>{{ data.event ? 'Example event payload' : 'Example response' }}</strong>
+        <span v-if="data.event && sample.title !== 'Example'" class="caption">{{ sample.title }}</span>
+      </div>
       <pre><code>{{ JSON.stringify(data.event ? sample.payload : sample.output,null,2) }}</code></pre>
     </template>
   </section>
 </template>
 
 <style scoped>
-.operation-sample { margin-top: 12px; min-width:0 }
-textarea { width:100%; border:1px solid var(--vp-c-divider); border-radius:6px; padding:8px; font:13px/1.6 var(--vp-font-family-mono) }
-.languages { display:flex; flex-wrap:wrap; gap:2px; margin-top:10px; border-bottom:1px solid var(--vp-c-divider) }
-button,select { font-size:13px; font-weight:600; padding:4px 7px; border-radius:6px; color:var(--vp-c-text-2) }
-select { border:1px solid var(--vp-c-divider); max-width:100%; appearance:auto }
-button:hover,button[aria-pressed=true] { color:var(--vp-c-brand-1); background:var(--vp-c-brand-soft) }
-pre { padding:14px; margin:8px 0; overflow:auto; border-radius:8px; background:var(--vp-code-block-bg); line-height:1.65 }
+.operation-sample { margin-top: 18px; min-width:0; border-top: 1px solid var(--vp-c-divider) }
+.sample-heading, .toolbar, .languages, .switch { display:flex; flex-wrap:wrap; gap:6px; align-items:center }
+.sample-heading { margin: 16px 0 10px; gap: 8px 12px; font-size: 15px }
+.caption { font-size: 14px; color: var(--vp-c-text-2) }
+.caption::before { content: '·'; margin-right: 10px }
+.switch { padding:3px; gap:2px; border-radius:9px; background:var(--vp-c-bg-soft) }
+.switch button { flex: 1 1 auto }
+button, .params > summary { font-size:13px; font-weight:600; line-height:20px; padding:6px 9px; border-radius:6px; color:var(--vp-c-text-2) }
+button:hover, button[aria-pressed=true] { color:var(--vp-c-brand-1); background:var(--vp-c-brand-soft) }
+.switch button[aria-pressed=true] { background:var(--vp-c-bg); box-shadow:0 1px 4px #102c291c, 0 0 0 1px var(--vp-c-divider) }
+.params { border:1px solid var(--vp-c-divider); border-radius:10px; overflow:hidden }
+.params > summary {
+  cursor:pointer; display:flex; gap:8px; align-items:center; list-style:none; margin:0;
+  padding:11px 15px; color:var(--vp-c-brand-1); border-radius:0;
+}
+.params > summary::-webkit-details-marker { display:none }
+.params > summary::after {
+  content:''; margin-left:auto; width:7px; height:7px; transform:rotate(45deg);
+  border:solid currentColor; border-width:0 1.5px 1.5px 0;
+}
+.params[open] > summary::after { transform:rotate(225deg) }
+.params[open] > summary, .params > summary:hover { background:var(--vp-c-bg-soft) }
+.editor { padding:12px 15px 14px; background:var(--vp-c-bg-soft) }
+.toolbar { justify-content:space-between; margin-bottom:16px }
+.toolbar .switch { background:var(--vp-c-default-soft) }
+.editor small { display:block; color:var(--vp-c-text-2); font-size:12px; line-height:1.5; margin-top:14px }
+textarea {
+  width:100%; border:1px solid var(--vp-c-divider); border-radius:8px;
+  padding:12px; font:13px/1.6 var(--vp-font-family-mono); background:var(--vp-c-bg); resize:vertical;
+}
+.languages { gap:2px; margin:12px 0 8px }
+pre { padding:14px; margin:0; overflow:auto; border-radius:8px; background:var(--vp-code-block-bg); line-height:1.65 }
 pre code { color:var(--vp-c-text-1); padding:0; background:none; white-space:pre; font-size:13px }
+.copy { margin-top:6px; color:var(--vp-c-brand-1) }
+.invalid { font-size:14px; color:var(--vp-c-danger-1) }
+:is(button,summary,textarea):focus-visible { outline:2px solid var(--vp-c-brand-1); outline-offset:-2px }
 </style>

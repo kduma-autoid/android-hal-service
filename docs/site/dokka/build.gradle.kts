@@ -33,8 +33,9 @@ dokka {
             "clients/android/hal-client-provider",
             "service/hal-contract",
             "shared/hal-routing-core",
+            "shared/hal-descriptors",
         )
-        sourceRoots.from(modules.map { halSource.resolve("$it/src/main") })
+        sourceRoots.from(modules.map { halSource.resolve("$it/src/main") }.filter { it.isDirectory })
         classpath.from(analysisClasspath, androidSdk.map { file("$it/platforms/android-36/android.jar") })
         sourceLink {
             localDirectory.set(halSource)

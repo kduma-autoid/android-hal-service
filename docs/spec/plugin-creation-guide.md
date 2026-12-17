@@ -1,6 +1,6 @@
 # Instrukcja tworzenia nowego pluginu HAL Service
 
-Dokument referencyjny dla agenta AI. Kompletne, krok po kroku instrukcje tworzenia nowego pluginu w systemie HAL Service.
+> **Archiwum dla kontraktu v3.** Dla v4 użyj [przewodnika tworzenia pluginu](../site/content/guides/creating-a-plugin.md). Ręczne deskryptory i routing z poniższych przykładów zastępują teraz adnotacje i KSP.
 
 **Projekt bazowy:** `/Users/kduma/AndroidStudioProjects/HALService`
 

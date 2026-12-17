@@ -27,6 +27,6 @@ The exporter consumes only the declared modules' host-test artifacts, validates 
 Check in these files with the declarations. The coverage check compares every original operation against the generated catalog.
 The four device and stability projections live under the exporter's build directory.
 
-Run `scripts/contracts/check-negative.sh` to verify that compilation rejects duplicate HAL names.
+Run `scripts/contracts/check-negative.sh` to verify that compilation rejects duplicate HAL names, repeated fields, unsupported signatures and unbound interface aliases.
 The normal fixture checks inherited handlers, repeatable input fields, multiple named examples,
 dispatch and validation. Export does not need to construct a receiver.

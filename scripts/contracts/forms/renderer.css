@@ -1,0 +1,96 @@
+:host {
+  --accent: var(--vp-c-brand-1, #14776b);
+  --border: var(--vp-c-divider, #94a3b866);
+  --surface: var(--vp-c-bg, transparent);
+  --muted: var(--vp-c-text-2, currentColor);
+  display: block;
+  font: 14px/1.45 var(--vp-font-family-base, system-ui);
+  container-type: inline-size;
+  overflow-wrap: anywhere;
+}
+
+* { box-sizing: border-box; min-width: 0 }
+:host(.raw-mode) .fields { display: none }
+.fields { display: flex; flex-wrap: wrap; gap: 14px 12px }
+.fields > .field { flex: 1 1 150px }
+.fields > .wide, .fields > select { flex-basis: 100% }
+.row-fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 150px), 1fr));
+  gap: 14px 12px;
+}
+.field, .array { display: grid; align-content: start; gap: 6px }
+.wide, .fields > select { grid-column: 1 / -1 }
+label, button {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  font-size: 13px;
+  font-weight: 600;
+}
+label { font-family: var(--vp-font-family-mono, monospace) }
+small { color: var(--muted); font-size: 12px }
+small, output { grid-column: 1/-1 }
+output:not(:empty) {
+  display: block;
+  margin-top: 10px;
+  color: var(--vp-c-danger-1, #b42318);
+}
+input, select, button {
+  margin: 0;
+  font-family: inherit;
+  color: inherit;
+  background: transparent;
+  border: 1px solid transparent;
+  border-radius: 7px;
+}
+input:not([type=checkbox]), select {
+  width: 100%;
+  font-size: 14px;
+  height: 36px;
+  border-color: var(--border);
+  background-color: var(--surface);
+  padding: 0 10px;
+}
+input[type=checkbox] { accent-color: var(--accent); width: 16px; height: 16px }
+button, select, label:has(input) { cursor: pointer }
+button { justify-self: start; min-height: 32px; color: var(--accent); padding: 4px 8px }
+button:hover { background: var(--vp-c-brand-soft, #1485751a) }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 1px }
+.toolbar:not(:empty) { margin-bottom: 12px }
+.fields > select { margin-bottom: 2px }
+.row {
+  display: grid;
+  grid-template-columns: 20px minmax(0,1fr) 32px;
+  align-items: center;
+  gap: 8px;
+}
+.row + .row:has(.field) { padding-top: 10px; border-top: 1px solid var(--border) }
+.number { font-size: 12px; font-variant-numeric: tabular-nums; color: var(--muted); text-align: center }
+.remove { color: var(--muted); width: 32px; justify-content: center; font: 20px/1 system-ui }
+.remove:hover { color: var(--vp-c-danger-1, #b42318); background: var(--vp-c-danger-soft, #cc33331a) }
+.add::before { content: '+'; font: 18px/1 system-ui }
+.color { position: relative }
+.color::before {
+  content: '';
+  position: absolute;
+  top: 50%;
+  left: 12px;
+  transform: translateY(-50%);
+  width: 10px;
+  height: 10px;
+  border: 1px solid #80808055;
+  border-radius: 50%;
+  background: var(--swatch);
+  pointer-events: none;
+}
+.color select { padding-left: 30px }
+@container (max-width: 530px) {
+  .row-fields { grid-template-columns: repeat(2, minmax(0,1fr)) }
+  .row-fields > :only-child, .row-fields > :first-child:nth-last-child(3) { grid-column: 1/-1 }
+}
+@container (max-width: 300px) {
+  .row-fields { grid-template-columns: minmax(0,1fr) }
+  .row { grid-template-columns: minmax(0,1fr) 32px; gap: 4px }
+  .number { display: none }
+}

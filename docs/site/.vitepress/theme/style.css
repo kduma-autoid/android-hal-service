@@ -275,15 +275,58 @@ html:not(.hal-docs-ready) :is(.VPNavBarHamburger, .VPNavBarSearch, .VPNavBarAppe
 }
 
 .vp-doc .hal-operation {
-  margin-block: 1rem;
-  padding: 1.1rem 1.25rem;
+  --operation-pad: clamp(14px, 3vw, 20px);
+  margin-block: 10px;
   border: 1px solid var(--vp-c-divider);
   border-radius: 12px;
+  overflow-wrap: anywhere;
+}
+
+.vp-doc .hal-operation > summary {
+  margin: 0;
+  position: relative;
+  list-style: none;
+  cursor: pointer;
+  padding: 14px 46px 14px var(--operation-pad);
+  border-radius: inherit;
+}
+
+.vp-doc .hal-operation > summary::-webkit-details-marker {
+  display: none;
+}
+
+.vp-doc .hal-operation > summary::after {
+  content: '';
+  position: absolute;
+  top: 20px;
+  right: 21px;
+  width: 8px;
+  height: 8px;
+  border: solid var(--vp-c-text-2);
+  border-width: 0 2px 2px 0;
+  transform: rotate(45deg);
+}
+
+.vp-doc .hal-operation[open] > summary::after {
+  top: 24px;
+  transform: rotate(225deg);
+  border-color: var(--vp-c-brand-1);
+}
+
+.vp-doc .hal-operation > summary:hover,
+.vp-doc .hal-operation[open] > summary {
+  background: var(--vp-c-bg-soft);
+}
+
+.vp-doc .hal-operation[open] > summary {
+  border-radius: 11px 11px 0 0;
+  border-bottom: 1px solid var(--vp-c-divider);
 }
 
 .vp-doc .hal-operation h4 {
   margin: 0;
-  font-size: 1.05rem;
+  font-size: 1rem;
+  line-height: 1.5;
 }
 
 .vp-doc .hal-operation h4 code {
@@ -292,9 +335,23 @@ html:not(.hal-docs-ready) :is(.VPNavBarHamburger, .VPNavBarSearch, .VPNavBarAppe
   background: transparent;
 }
 
-.vp-doc .hal-operation p {
-  margin: .5rem 0;
-  line-height: 1.6;
+.vp-doc .hal-operation > summary p {
+  margin: 3px 0 0;
+  font-size: .9rem;
+  color: var(--vp-c-text-2);
+  line-height: 1.5;
+}
+
+.vp-doc .hal-operation-body {
+  padding: 16px var(--operation-pad) 20px;
+}
+
+.vp-doc .hal-operation-body > p {
+  margin: 16px 0 6px;
+}
+
+.vp-doc .hal-operation-body > table {
+  margin: 6px 0 18px;
 }
 
 .hal-access {
@@ -311,19 +368,6 @@ html:not(.hal-docs-ready) :is(.VPNavBarHamburger, .VPNavBarSearch, .VPNavBarAppe
   background: var(--vp-c-warning-soft);
   color: var(--vp-c-warning-1);
   font-size: .75rem;
-  font-weight: 600;
-}
-
-.hal-operation details {
-  margin-top: .85rem;
-  border-top: 1px solid var(--vp-c-divider);
-  padding-top: .75rem;
-}
-
-.hal-operation summary {
-  cursor: pointer;
-  font-size: .875rem;
-  color: var(--vp-c-brand-1);
   font-weight: 600;
 }
 
@@ -347,8 +391,5 @@ html:not(.hal-docs-ready) :is(.VPNavBarHamburger, .VPNavBarSearch, .VPNavBarAppe
 @media (max-width: 480px) {
   .vp-doc .hal-operation h4 {
     font-size: .95rem;
-  }
-  .vp-doc .hal-operation {
-    padding: .85rem;
   }
 }

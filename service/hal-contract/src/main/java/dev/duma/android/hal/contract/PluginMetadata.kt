@@ -4,7 +4,7 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
 
 /**
- * What a plugin tells the host about itself over AIDL ([IHardwarePlugin.getMetadataJson]):
+ * What a plugin tells the host about itself over AIDL (`IHardwarePlugin.getMetadataJson`):
  * `{"pluginId":"…","version":1,"build":{"versionCode":20,"versionName":"0.0.17"}}`.
  * [build] is absent for plugins built without build info.
  */
@@ -32,7 +32,7 @@ data class PluginMetadata(
     }
 }
 
-/** Version of the [IHardwarePlugin] AIDL contract implemented by this hal-contract build. */
+/** Version of the `IHardwarePlugin` AIDL contract implemented by this hal-contract build. */
 object PluginContract {
     /**
      * 1 = original transactions (up to getKeyboardFilterRulesJson), no version query (reported as 0

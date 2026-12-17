@@ -25,8 +25,20 @@ for (const dir of (await readdir(packageRoot, { withFileTypes: true })).filter((
     if (typeof entry !== 'string' || !entry.startsWith('./dist/')) continue
     const name = manifest.name + (subpath === '.' ? '' : subpath.slice(1))
     const file = join(pkg, entry.replace('./dist/', 'src/').replace(/\.(?:m?js)$/, '.ts'))
-    paths[name] = [file]
-    entryPoints[name] = file
+    if (subpath === './hardware/*') {
+      const hardwareDir = join(pkg, 'src/hardware')
+      const files = await readdir(hardwareDir)
+      for (const filename of files.filter(f => f.endsWith('.ts')).sort()) {
+        const id = filename.slice(0, -3)
+        const path = join(hardwareDir, filename)
+        const specifier = manifest.name + '/hardware/' + id
+        paths[specifier] = [path]
+        entryPoints[specifier] = path
+      }
+    } else {
+      paths[name] = [file]
+      entryPoints[name] = file
+    }
   }
 }
 if (!entryPoints['@kduma-autoid/hal-client/web']) throw new Error('Missing public web client entry point')

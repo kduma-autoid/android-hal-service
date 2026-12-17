@@ -47,25 +47,15 @@ data class PluginDescriptor(
     val groups: List<DescriptorGroup>,
     val definesInterfaces: List<InterfaceContract> = emptyList(),
     val interfaces: List<InterfaceBinding> = emptyList(),
-    val description: String? = null  // krótki opis pokazywany obok nazwy (patrz niżej)
+    val description: String? = null,
+    val models: Map<String, Shape> = emptyMap()
 )
 
-data class MethodDescriptor(
-    val name: String,                // "sunmi.printer.print"
-    val description: String,         // "Print a receipt"
-    val requiredPermission: String,  // "sunmi.printer"
-    val superRequired: Boolean = false,
-    val exampleParameters: String,   // """{"text":"Hello"}"""
-    val exampleOutput: String        // """{"status":"ok"}"""
-)
-
-data class EventDescriptor(
-    val name: String,                // "sunmi.scanner.barcode"
-    val description: String,         // "Barcode scanned"
-    val requiredPermission: String,  // "sunmi.scanner"
-    val exampleEvent: String         // """{"data":"123","format":"EAN13"}"""
-)
+typealias MethodDescriptor = dev.duma.android.hal.descriptor.Command
+typealias EventDescriptor = dev.duma.android.hal.descriptor.Event
 ```
+
+Od wersji 4 kontraktu adnotacje przy metodach opisują wejście, wynik, błędy i listę nazwanych przykładów. Zdarzenie zawiera schemat danych i przykłady. KSP generuje z tych samych deklaracji metadane i rejestrację handlerów. Zobacz [przewodnik tworzenia pluginu](../site/content/guides/creating-a-plugin.md).
 
 ### `description` — krótki opis pluginu
 
@@ -173,20 +163,21 @@ IHardwarePlugin.aidl:
 interface IHardwarePlugin {
     String getPluginId();
     int getVersion();
+    boolean isSupported();
     List<String> getCapabilities();
-    String execute(String method, String jsonParams);
-    String getDescriptorJson();     // JSON serialized PluginDescriptor
+    CommandResult execute(String method, String jsonParams);
+    String getDescriptorJson();
     void registerEventCallback(IPluginEventCallback callback);
     void unregisterEventCallback(IPluginEventCallback callback);
     void initialize(IPluginContext context);
-    // dopisane później (na końcu — zgodność ze starszymi bundle'ami / hal-service):
-    String getSettingsJson();       // JSON List<PluginSetting>; starszy bundle → null = brak ustawień
+    String getSettingsJson();
     void onSettingChanged(String key, boolean value);
-    String getKeyboardFilterRulesJson();  // dopisane na końcu; JSON List<KeyboardFilterRule>
-    String getMetadataJson();       // dopisane (kontrakt v2); JSON PluginMetadata
-    int getContractVersion();       // dopisane (kontrakt v2); PluginContract.CONTRACT_VERSION = 3
-    HalResponse executePayload(String method, in HalPayload params);  // dopisane (kontrakt v3)
-    int releaseForHandover(long timeoutMs);  // dopisane (kontrakt v3): 1 = zwolnione, 2 = timeout, 3 = błąd, 4 = odzyskanie, 0 = nieznane
+    String getKeyboardFilterRulesJson();
+    String getMetadataJson();
+    int getContractVersion();
+    HalResponse executePayload(String method, in HalPayload params);
+    int releaseForHandover(long timeoutMs);
+    HalPayload getDescriptorPayload();
 }
 ```
 
@@ -216,7 +207,7 @@ interface IPluginEventCallback {
 
 Opakowuje IHardwarePlugin (Binder) → HalPlugin:
 - execute() przenosi na Dispatchers.IO
-- getDescriptor() parsuje JSON z getDescriptorJson()
+- getDescriptor() wymaga wersji 4 i odczytuje HalPayload z getDescriptorPayload(). Pole getDescriptorJson pozostaje zarezerwowane w AIDL, aby zachować numerację transakcji.
 - initialize() — przekazuje `IPluginContext` (execute, capabilities, dostępność, ustawienia)
 - getSettings() / onSettingChanged() — przez `getSettingsJson` / `onSettingChanged` (starszy bundle → brak ustawień)
 - getKeyboardFilterRules() parsuje getKeyboardFilterRulesJson(); stary bundle bez tej
@@ -273,7 +264,7 @@ po czym woła `instance.handOver(timeoutMs)`. Zwraca `1` po zwolnieniu, `2` po p
 
 Tryb hostowany — cykl życia:
 1. `onBind` i **wszystkie** gettery metadanych (`getPluginId`, `getVersion`, `isSupported`,
-   `getDescriptorJson`, `getMetadataJson`, `getContractVersion`, …) nie biorą dzierżawy i nie
+   `getDescriptorPayload`, `getMetadataJson`, `getContractVersion`, …) nie biorą dzierżawy i nie
    inicjalizują pluginu — rejestr kandydatów HAL tak właśnie inspekcjonuje kandydata i odpina przegranego.
 2. `initialize(IPluginContext)` (HAL wybrał tę implementację) od razu, na wątku Binder, tworzy dołączenie
    (dzięki temu następne `execute` czeka na dzierżawę do 10 s zamiast dostać `unavailable`), a na wątku
