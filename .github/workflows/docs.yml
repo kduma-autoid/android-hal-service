@@ -1,0 +1,111 @@
+name: Developer documentation
+
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - 'docs/site/**'
+      - '.github/workflows/docs.yml'
+  push:
+    branches: [main]
+    tags: ['v*']
+    paths:
+      - 'docs/site/**'
+      - '.github/workflows/docs.yml'
+  # Tags pushed by the existing Release workflow use GITHUB_TOKEN, which
+  # suppresses push-triggered workflows. Observe Release completion as well.
+  workflow_run:
+    workflows: [Release]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    if: github.event_name != 'workflow_run' || github.event.workflow_run.conclusion == 'success'
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      source-commit: ${{ steps.source.outputs.commit }}
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          fetch-depth: 0
+          ref: ${{ github.event_name == 'pull_request' && github.ref || 'main' }}
+      - name: Record source commit
+        id: source
+        run: echo "commit=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+      - uses: pnpm/action-setup@v5
+        with:
+          version: 9
+      - uses: actions/setup-node@v6
+        with:
+          node-version: '22'
+          cache: npm
+          cache-dependency-path: docs/site/package-lock.json
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - name: Set up Gradle
+        uses: gradle/actions/setup-gradle@v6
+      - name: Install Android platform for Dokka
+        run: |
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36"
+      - name: Install site dependencies
+        run: npm ci --no-audit --no-fund
+        working-directory: docs/site
+      - name: Check the hardware catalog against the checkout
+        run: npm test
+        working-directory: docs/site
+      - name: Build documentation and missing archives
+        run: |
+          git fetch origin refs/heads/gh-pages:refs/remotes/origin/gh-pages
+          docs/site/scripts/build-pages.sh "$RUNNER_TEMP/pages"
+        env:
+          PAGES_REF: origin/gh-pages
+      - name: Upload documentation
+        uses: actions/upload-artifact@v6
+        with:
+          name: documentation
+          path: ${{ runner.temp }}/pages
+          if-no-files-found: error
+
+  publish:
+    needs: build
+    if: github.event_name != 'pull_request' && (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    concurrency:
+      group: docs-gh-pages
+    steps:
+      - name: Checkout publishing script
+        uses: actions/checkout@v6
+        with:
+          ref: ${{ needs.build.outputs.source-commit }}
+          path: source
+          persist-credentials: false
+      - name: Checkout existing Pages branch
+        uses: actions/checkout@v6
+        with:
+          ref: gh-pages
+          path: pages
+          persist-credentials: false
+      - name: Download documentation
+        uses: actions/download-artifact@v7
+        with:
+          name: documentation
+          path: ${{ runner.temp }}/pages-output
+      - name: Publish documentation alongside the demo
+        working-directory: pages
+        env:
+          GH_TOKEN: ${{ secrets.DOCS_PAGES_TOKEN }}
+        run: |
+          : "${GH_TOKEN:?Configure DOCS_PAGES_TOKEN to trigger branch-based Pages builds}"
+          gh auth setup-git
+          git config user.name 'HAL Documentation'
+          git config user.email 'github-actions[bot]@users.noreply.github.com'
+          ../source/docs/site/scripts/publish-pages.sh "$RUNNER_TEMP/pages-output"

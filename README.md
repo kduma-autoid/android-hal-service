@@ -9,6 +9,8 @@ HAL Service is a hardware abstraction layer for Android: a foreground service th
 access to device hardware — printers, barcode scanners, card readers, status lights and more — through
 plugins, over HTTP, WebSocket, AIDL, intents and broadcasts.
 
+[Developer documentation](https://hal.duma.dev/docs/) · [Web demo](https://hal.duma.dev/)
+
 ## Repository
 
 | Path | Contents |
