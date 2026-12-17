@@ -1,0 +1,26 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "track1": {
+            "type": "string",
+            "description": "Data for the first track."
+        },
+        "timeoutMs": {
+            "type": "integer",
+            "minimum": 1.0,
+            "maximum": 120000.0,
+            "description": "Maximum time to wait for a swipe, in milliseconds."
+        },
+        "track2": {
+            "type": "string",
+            "description": "Data for the second track."
+        },
+        "track3": {
+            "type": "string",
+            "description": "Data for the third track."
+        }
+    },
+    "required": []
+}

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
+import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 const props = defineProps<{ source: string }>()
 const data = computed(() => JSON.parse(decodeURIComponent(props.source)))
 const languages = ['TypeScript','Expo','Capacitor','Kotlin','Java','HTTP','WebSocket']
@@ -16,9 +16,33 @@ watch(selected, language => {
   try { localStorage.setItem('hal-language', language) } catch {}
 })
 const sample = computed(() => data.value.examples[index.value])
+const fields = ref<HTMLElement>()
+const editor = ref<HTMLTextAreaElement>()
+const edited = ref<Record<string, unknown>>()
+const valid = ref(true)
+let form: { destroy(): void; sync(): void } | undefined
+async function toggle(event: Event) {
+  if (!(event.target as HTMLDetailsElement).open || form) return
+  await import('../../../../client/hal-forms.js')
+  if (!editor.value || !fields.value || form) return
+  editor.value.value = JSON.stringify(sample.value.input, null, 2)
+  form = (window as any).HalForms.attach(fields.value, editor.value, data.value.name, {
+    onValidity(ok: boolean) {
+      valid.value = ok
+      if (ok) edited.value = JSON.parse(editor.value!.value || '{}')
+    }
+  })
+}
+watch(sample, value => {
+  edited.value = undefined
+  if (!editor.value || !form) return
+  editor.value.value = JSON.stringify(value.input, null, 2)
+  form.sync()
+})
+onBeforeUnmount(() => form?.destroy())
 const code = computed(() => {
   const { id, name, event, clientClass, method } = data.value
-  const input = sample.value.input ?? {}
+  const input = edited.value ?? sample.value.input ?? {}
   const params = JSON.stringify(input)
   const key = JSON.stringify(name)
   const argument = JSON.stringify(params)
@@ -56,13 +80,19 @@ async function copy() {
       <option v-for="(example,i) in data.examples" :key="i" :value="i">{{ example.title }}</option>
     </select>
     <strong v-else>{{ sample.title }}</strong>
+    <details v-if="!data.event" @toggle="toggle">
+      <summary>Edit parameters</summary>
+      <p>Changes update the snippet locally. No command is sent to the device.</p>
+      <div ref="fields"></div>
+      <textarea aria-label="JSON parameters" ref="editor" rows="5" spellcheck="false"></textarea>
+    </details>
     <div class="languages" role="group" aria-label="Technology">
       <button v-for="lang in languages" :key="lang" :aria-pressed="lang === selected" @click="selected = lang">{{ lang }}</button>
     </div>
-    <pre><code>{{ code }}</code></pre>
-    <button @click="copy" v-if="!data.event || selected !== 'HTTP'">{{ copied ? 'Copied' : 'Copy code' }}</button>
+    <pre v-if="valid"><code>{{ code }}</code></pre>
+    <button @click="copy" v-if="valid && (!data.event || selected !== 'HTTP')">{{ copied ? 'Copied' : 'Copy code' }}</button>
     <template v-if="data.event || sample.output !== undefined">
-      <h5>{{ data.event ? 'Event payload' : 'Response' }}</h5>
+      <h5>{{ data.event ? 'Event payload' : 'Example response' }}</h5>
       <pre><code>{{ JSON.stringify(data.event ? sample.payload : sample.output,null,2) }}</code></pre>
     </template>
   </section>
@@ -70,6 +100,7 @@ async function copy() {
 
 <style scoped>
 .operation-sample { margin-top: 12px; min-width:0 }
+textarea { width:100%; border:1px solid var(--vp-c-divider); border-radius:6px; padding:8px; font:13px/1.6 var(--vp-font-family-mono) }
 .languages { display:flex; flex-wrap:wrap; gap:2px; margin-top:10px; border-bottom:1px solid var(--vp-c-divider) }
 button,select { font-size:13px; font-weight:600; padding:4px 7px; border-radius:6px; color:var(--vp-c-text-2) }
 select { border:1px solid var(--vp-c-divider); max-width:100%; appearance:auto }

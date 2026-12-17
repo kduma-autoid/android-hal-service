@@ -40,7 +40,8 @@ function render(c) {
     }
     for (const child of Object.values(value)) references(child)
   }
-  references(c)
+  for (const op of c.methods) { references(op.inputs); references(op.outputs) }
+  for (const op of c.events ?? []) references(op.payload)
   for (const key of models) decl.push('export type ' + key + ' = ' + type(catalog.models[key]) + ';')
   const members = new Set()
   const methods = []
@@ -74,6 +75,6 @@ function render(c) {
   return [...decl, ...methods, '}', ''].join('\n')
 }
 mkdirSync(source, { recursive: true })
-const files = new Map(catalog.contracts.map(c => [c.id + '.ts', render(c)]))
+const files = new Map(catalog.contracts.filter(c => c.methods.length || c.events?.length).map(c => [c.id + '.ts', render(c)]))
 for (const file of readdirSync(source)) if (file.endsWith('.ts') && !files.has(file)) unlinkSync(join(source, file))
 for (const [file, text] of files) writeFileSync(join(source, file), text)

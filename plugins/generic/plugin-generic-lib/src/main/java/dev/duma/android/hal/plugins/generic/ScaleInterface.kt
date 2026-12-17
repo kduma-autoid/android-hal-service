@@ -1,11 +1,10 @@
 package dev.duma.android.hal.plugins.generic
 
+import dev.duma.android.hal.contract.toInterfaceContract
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.EventDescriptor
 import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.HalPluginEventCallback
 import dev.duma.android.hal.contract.InterfaceContract
-import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
 
@@ -53,47 +52,6 @@ class ScaleInterface : HalPlugin {
     override fun setEventCallback(callback: HalPluginEventCallback?) {}
 
     companion object {
-        private const val PERMISSION = "scale"
-        const val READING_EXAMPLE =
-            """{"grams":1250.0,"value":1250.0,"unit":"g","status":"stable","stable":true}"""
-
-        val SCALE_CONTRACT = InterfaceContract(
-            interfaceId = "scale",
-            version = 1,
-            description = "Weight readings from a connected scale.",
-            methods = listOf(
-                MethodDescriptor(
-                    "scale.getInfo",
-                    "Scale name, connection state and the latest reading (null before the first one).",
-                    PERMISSION,
-                    exampleParameters = "{}",
-                    exampleOutput = """{"name":"Dymo M10","connected":true,"reading":$READING_EXAMPLE}"""
-                ),
-                MethodDescriptor(
-                    "scale.getWeight",
-                    "The latest reading: grams, the displayed value + unit, the scale's own status and " +
-                        "the provider-computed stable flag. Fails with unavailable before the first reading.",
-                    PERMISSION,
-                    exampleParameters = "{}",
-                    exampleOutput = READING_EXAMPLE
-                )
-            ),
-            events = listOf(
-                EventDescriptor(
-                    "scale.onWeight",
-                    "A new reading: the weight moved (by 1 g or more; stable=false), settled (stable=true) " +
-                        "or the scale's status changed.",
-                    PERMISSION,
-                    exampleEvent = READING_EXAMPLE
-                ),
-                EventDescriptor(
-                    "scale.onStatus",
-                    "The status reported by the scale changed, or became \"offline\" (no readings — " +
-                        "getWeight is unavailable until they resume).",
-                    PERMISSION,
-                    exampleEvent = """{"status":"stable","previous":"inMotion"}"""
-                )
-            )
-        )
+        val SCALE_CONTRACT = dev.duma.android.hal.interfaces.scale.toInterfaceContract()
     }
 }

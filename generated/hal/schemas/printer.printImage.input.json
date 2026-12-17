@@ -1,0 +1,30 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "bitmap": {
+            "type": "string",
+            "description": "Base64 encoded PNG or JPEG."
+        },
+        "style": {
+            "type": "object",
+            "additionalProperties": true,
+            "properties": {
+                "algorithm": {
+                    "type": "string",
+                    "description": "Bitmap conversion algorithm."
+                },
+                "value": {
+                    "type": "number",
+                    "description": "Bitmap conversion threshold."
+                }
+            },
+            "required": [],
+            "description": "Image rendering options."
+        }
+    },
+    "required": [
+        "bitmap"
+    ]
+}

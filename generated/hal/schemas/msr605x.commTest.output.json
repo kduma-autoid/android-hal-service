@@ -1,0 +1,14 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "ok": {
+            "type": "boolean",
+            "description": "Communication test result."
+        }
+    },
+    "required": [
+        "ok"
+    ]
+}

@@ -1,0 +1,18 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "mode": {
+            "type": "string",
+            "enum": [
+                "hi",
+                "lo"
+            ],
+            "description": "Coercivity setting (hi or lo)."
+        }
+    },
+    "required": [
+        "mode"
+    ]
+}

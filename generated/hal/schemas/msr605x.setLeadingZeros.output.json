@@ -1,0 +1,19 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "track13": {
+            "type": "integer",
+            "description": "Leading zeros for tracks 1 and 3."
+        },
+        "track2": {
+            "type": "integer",
+            "description": "Data for the second track."
+        }
+    },
+    "required": [
+        "track13",
+        "track2"
+    ]
+}

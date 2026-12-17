@@ -1,5 +1,9 @@
 package dev.duma.android.hal.plugins.msr605x
 
+import dev.duma.android.hal.contract.toPluginDescriptor
+import dev.duma.android.hal.descriptor.*
+import kotlinx.serialization.json.*
+
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -13,11 +17,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import dev.duma.android.hal.contract.BaseHalPlugin
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.DescriptorGroup
-import dev.duma.android.hal.contract.EventDescriptor
 import dev.duma.android.hal.contract.HalPluginEventCallback
-import dev.duma.android.hal.contract.InterfaceBinding
-import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.contract.PluginSetting
@@ -61,6 +61,8 @@ import kotlin.coroutines.cancellation.CancellationException
  * (hard reset), runs, and re-arms. Card operations (read/write/erase) wait for a swipe for up to
  * `timeoutMs`; `msr605x.cancel` aborts such a wait. Reads also emit the swipe events.
  */
+@HalPluginSpec("msr605x", "MSR605X: Magnetic Card Reader/Writer", "Reads and writes magnetic stripe cards with the MSR605X USB reader/writer. Works on any device with USB host support.")
+@HalProvider("magneticCardReader", 100, ["read", "write"])
 class Msr605xPlugin(
     private val appContext: Context? = null
 ) : BaseHalPlugin() {
@@ -173,6 +175,8 @@ class Msr605xPlugin(
         this.callback = callback
     }
 
+    @HalEvent("attached", "The MSR605X was plugged in.", group = "Device", payload = AttachedPayload::class)
+    @HalEventExample("Example", "{}")
     private fun onAttached(dev: UsbDevice, emit: Boolean = true) {
         val granted = usbManager?.hasPermission(dev) == true
         if (!granted) requestPermission(dev)
@@ -181,6 +185,8 @@ class Msr605xPlugin(
         if (granted) startListeningIfIdle()
     }
 
+    @HalEvent("detached", "The MSR605X was unplugged.", group = "Device", payload = DetachedPayload::class)
+    @HalEventExample("Example", "{}")
     private fun onDetached() {
         stopListening() // before closing: the loop must not keep polling a closed connection
         pendingSwipe?.cancel()
@@ -300,132 +306,29 @@ class Msr605xPlugin(
 
     // --- Descriptor ---
 
-    override fun getDescriptor() = fullDescriptor()
+    override fun getDescriptor() = Msr605xPluginHal.contract.toPluginDescriptor(getCapabilities())
 
-    private fun method(
-        name: String,
-        description: String,
-        params: String = "{}",
-        output: String = "{}"
-    ) = MethodDescriptor(
-        "$CAPABILITY.$name", description, CAPABILITY,
-        exampleParameters = params, exampleOutput = output
-    )
-
-    private fun fullDescriptor() = PluginDescriptor(
-        pluginId = pluginId,
-        name = "MSR605X: Magnetic Card Reader/Writer",
-        description = "Reads and writes magnetic stripe cards with the MSR605X USB reader/writer. Works on any device with USB host support.",
-        version = version,
-        capabilities = getCapabilities(),
-        interfaces = listOf(
-            InterfaceBinding("magneticCardReader", priority = 100, features = listOf("read", "write"))
-        ),
-        groups = listOf(
-            DescriptorGroup(
-                name = "Card",
-                methods = listOf(
-                    method(
-                        "read",
-                        "Wait for a card swipe and read the ISO 7811 tracks. Tracks are returned without sentinels; " +
-                            "\"\" = empty track, null = read error.",
-                        params = """{"timeoutMs":15000}""",
-                        output = """{"status":"ok","track1":"B4111111111111111^DOE/JOHN^2512101123400001","track2":"4111111111111111=25121011234000010001","track3":""}"""
-                    ),
-                    method(
-                        "readRaw",
-                        "Wait for a card swipe and read raw track data (hex).",
-                        params = """{"timeoutMs":15000}""",
-                        output = """{"status":"ok","track1":"a2c4...","track2":"","track3":""}"""
-                    ),
-                    method(
-                        "write",
-                        "Wait for a card swipe and write ISO 7811 tracks (data without sentinels). Omitted tracks are left untouched.",
-                        params = """{"track1":"B4111111111111111^DOE/JOHN^2512101123400001","track2":"4111111111111111=2512101","timeoutMs":15000}""",
-                        output = """{"status":"ok"}"""
-                    ),
-                    method(
-                        "writeRaw",
-                        "Wait for a card swipe and write raw track data (hex). Switches the device to 8 bits per character first.",
-                        params = """{"track1":"a2c4e6","timeoutMs":15000}""",
-                        output = """{"status":"ok"}"""
-                    ),
-                    method(
-                        "erase",
-                        "Wait for a card swipe and erase the given tracks.",
-                        params = """{"tracks":[1,2,3],"timeoutMs":15000}""",
-                        output = """{"status":"ok"}"""
-                    ),
-                    method("cancel", "Abort a pending swipe wait (read/write/erase).", output = """{"cancelled":true}""")
-                ),
-                events = listOf(
-                    EventDescriptor(
-                        EVENT_SWIPE,
-                        "A card was swiped: while listening in the background (the default) or during msr605x.read / magneticCardReader.read.",
-                        CAPABILITY,
-                        exampleEvent = """{"status":"ok","track1":"B4111111111111111^DOE/JOHN^2512101123400001","track2":"4111111111111111=25121011234000010001","track3":""}"""
-                    )
-                )
-            ),
-            DescriptorGroup(
-                name = "Settings",
-                methods = listOf(
-                    method("setCoercivity", "Set write coercivity: \"hi\" (Hi-Co) or \"lo\" (Lo-Co).", """{"mode":"hi"}""", """{"mode":"hi"}"""),
-                    method("getCoercivity", "Get the current write coercivity.", output = """{"mode":"hi"}"""),
-                    method("setBpi", "Set bits per inch (210 or 75) for the given tracks.", """{"track1":210,"track2":75,"track3":210}""", """{"track1":210,"track2":75,"track3":210}"""),
-                    method("setBpc", "Set bits per character (5-8) for all three tracks.", """{"track1":7,"track2":5,"track3":5}""", """{"track1":7,"track2":5,"track3":5}"""),
-                    method("setLeadingZeros", "Set leading zeros (0-255) for tracks 1&3 and track 2.", """{"track13":61,"track2":22}""", """{"track13":61,"track2":22}"""),
-                    method("getLeadingZeros", "Get the leading-zero settings.", output = """{"track13":61,"track2":22}""")
-                )
-            ),
-            DescriptorGroup(
-                name = "Device",
-                methods = listOf(
-                    method("getInfo", "Connection state, USB permission, model, firmware and whether background listening is on.", output = """{"connected":true,"permission":true,"model":"3","firmware":"REVH2.39","listening":true}"""),
-                    method(
-                        "setListening",
-                        "Turn background listening on or off until restart (the default comes from the plugin's " +
-                            "\"listen automatically\" setting). While listening every swipe is " +
-                            "reported as msr605x.swipe / magneticCardReader.onSwipe; other commands pause it briefly.",
-                        """{"enabled":true}""", """{"listening":true}"""
-                    ),
-                    method("setLed", "Set the LEDs: off, green, yellow (green+yellow), red or all.", """{"led":"green"}"""),
-                    method("commTest", "Run the device communication test.", output = """{"ok":true}"""),
-                    method("reset", "Reset the device; hard reset also aborts a pending operation.", """{"hard":false}""")
-                ),
-                events = listOf(
-                    EventDescriptor(EVENT_ATTACHED, "The MSR605X was plugged in.", CAPABILITY, exampleEvent = "{}"),
-                    EventDescriptor(EVENT_DETACHED, "The MSR605X was unplugged.", CAPABILITY, exampleEvent = "{}")
-                )
-            )
-        )
-    )
-
-    // --- Execute ---
+    private val registry by lazy {
+        val api = dev.duma.android.hal.interfaces.magneticCardReader
+        val routes = Msr605xPluginHal.routes.implement(api, Msr605xPluginHal.aliases, api.features.keys)
+        Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
+            mode = ValidationMode.OBSERVE, report = { Log.w(TAG, it.toString()) }, features = api.features.keys)
+    }
 
     override suspend fun onExecute(method: String, params: String): CommandResult {
-        val json = try {
-            if (params.isBlank()) JSONObject() else JSONObject(params)
-        } catch (e: Exception) {
+        val input = try {
+            Json.parseToJsonElement(params.ifBlank { "{}" }).jsonObject
+        } catch (_: IllegalArgumentException) {
             return CommandResult.badRequest("Invalid JSON params")
         }
+        return registry.dispatch(method, input)
+    }
 
-        // Cancel must not queue behind the operation it is meant to abort.
-        if (method == "$CAPABILITY.cancel" || method == "magneticCardReader.cancel") {
-            val swipe = pendingSwipe
-            swipe?.cancel(CancellationException("Cancelled by client"))
-            return CommandResult.Success(JSONObject().put("cancelled", swipe != null).toString())
-        }
-        if (method == "$CAPABILITY.setListening") return setListening(json)
-        // Answer from the cache when possible, so polling getInfo doesn't keep interrupting listening.
-        if (method == "$CAPABILITY.getInfo" || method == "magneticCardReader.getInfo") {
-            cachedInfo(unified = method != "$CAPABILITY.getInfo")?.let { return it }
-        }
-
+    private suspend fun guarded(method: String, block: suspend () -> CommandResult): CommandResult {
         return exclusive { mutex.withLock {
             withContext(Dispatchers.IO) {
                 try {
-                    dispatch(method, json)
+                    block()
                 } catch (e: DeviceUnavailableException) {
                     Log.i(TAG, "$method: ${e.message}")
                     CommandResult.unavailable(e.message ?: "MSR605X unavailable")
@@ -454,35 +357,156 @@ class Msr605xPlugin(
         } }
     }
 
-    private suspend fun dispatch(method: String, json: JSONObject): CommandResult {
-        return when (method) {
-            "$CAPABILITY.getInfo" -> getInfo(unified = false)
-            "magneticCardReader.getInfo" -> getInfo(unified = true)
-            "$CAPABILITY.read" -> read(json, unified = false)
-            "magneticCardReader.read" -> read(json, unified = true)
-            "$CAPABILITY.readRaw" -> readRaw(json)
-            "$CAPABILITY.write", "magneticCardReader.write" -> write(json)
-            "$CAPABILITY.writeRaw" -> writeRaw(json)
-            "$CAPABILITY.erase" -> erase(json)
-            "$CAPABILITY.setCoercivity" -> setCoercivity(json)
-            "$CAPABILITY.getCoercivity" ->
-                ok(JSONObject().put("mode", openDevice().getCoercivity() ?: JSONObject.NULL))
-            "$CAPABILITY.setBpi" -> setBpi(json)
-            "$CAPABILITY.setBpc" -> setBpc(json)
-            "$CAPABILITY.setLeadingZeros" -> setLeadingZeros(json)
-            "$CAPABILITY.getLeadingZeros" -> {
-                val (t13, t2) = openDevice().getLeadingZeros() ?: return deviceRefused("getLeadingZeros")
-                ok(JSONObject().put("track13", t13).put("track2", t2))
-            }
-            "$CAPABILITY.setLed" -> setLed(json)
-            "$CAPABILITY.commTest" -> ok(JSONObject().put("ok", openDevice().commTest()))
-            "$CAPABILITY.reset" -> {
-                val dev = openDevice()
-                if (json.optBoolean("hard", false)) dev.hardReset() else dev.reset()
-                CommandResult.Success()
-            }
-            else -> CommandResult.unsupportedMethod(method)
+    @HalImplements("magneticCardReader.getInfo")
+    @HalCommand("getInfo", "Connection state, USB permission, model, firmware and whether background listening is on.", group = "Device", output = GetInfoOutput::class)
+    @HalExample("Example", "{}", "{\"connected\":true,\"permission\":true,\"model\":\"3\",\"firmware\":\"REVH2.39\",\"listening\":true}")
+    internal suspend fun handleGetInfo(unified: Boolean): CommandResult {
+        cachedInfo(unified)?.let { return it }
+        return guarded("$CAPABILITY.getInfo") {
+            getInfo(unified = unified)
         }
+    }
+
+    @HalImplements("magneticCardReader.read")
+    @HalError("timeout", "TIMEOUT", "No card was swiped within the requested time.")
+    @HalError("cancelled", "CANCELLED", "The pending operation was cancelled.")
+    @HalCommand("read", "Wait for a card swipe and read the ISO 7811 tracks. Tracks are returned without sentinels; \"\" = empty track, null = read error.", group = "Card", input = ReadInput::class, output = ReadOutput::class)
+    @HalExample("Example", "{\"timeoutMs\":15000}", "{\"status\":\"ok\",\"track1\":\"B4111111111111111^DOE/JOHN^2512101123400001\",\"track2\":\"4111111111111111=25121011234000010001\",\"track3\":\"\"}")
+    internal suspend fun handleRead(json: JsonObject, unified: Boolean): CommandResult {
+        return guarded("$CAPABILITY.read") {
+            read(JSONObject(json.toString()), unified = unified)
+        }
+    }
+
+    @HalError("timeout", "TIMEOUT", "No card was swiped within the requested time.")
+    @HalError("cancelled", "CANCELLED", "The pending operation was cancelled.")
+    @HalCommand("readRaw", "Wait for a card swipe and read raw track data (hex).", group = "Card", input = ReadRawInput::class, output = ReadRawOutput::class)
+    @HalExample("Example", "{\"timeoutMs\":15000}", "{\"status\":\"ok\",\"track1\":\"a2c4...\",\"track2\":\"\",\"track3\":\"\"}")
+    internal suspend fun handleReadRaw(json: JsonObject): CommandResult {
+        return guarded("$CAPABILITY.readRaw") {
+            readRaw(JSONObject(json.toString()))
+        }
+    }
+
+    @HalImplements("magneticCardReader.write")
+    @HalError("timeout", "TIMEOUT", "No card was swiped within the requested time.")
+    @HalError("cancelled", "CANCELLED", "The pending operation was cancelled.")
+    @HalCommand("write", "Wait for a card swipe and write ISO 7811 tracks (data without sentinels). Omitted tracks are left untouched.", group = "Card", input = WriteInput::class, output = WriteOutput::class)
+    @HalExample("Example", "{\"track1\":\"B4111111111111111^DOE/JOHN^2512101123400001\",\"track2\":\"4111111111111111=2512101\",\"timeoutMs\":15000}", "{\"status\":\"ok\"}")
+    internal suspend fun handleWrite(json: JsonObject): CommandResult {
+        return guarded("$CAPABILITY.write") {
+            write(JSONObject(json.toString()))
+        }
+    }
+
+    @HalError("timeout", "TIMEOUT", "No card was swiped within the requested time.")
+    @HalError("cancelled", "CANCELLED", "The pending operation was cancelled.")
+    @HalCommand("writeRaw", "Wait for a card swipe and write raw track data (hex). Switches the device to 8 bits per character first.", group = "Card", input = WriteRawInput::class, output = WriteRawOutput::class)
+    @HalExample("Example", "{\"track1\":\"a2c4e6\",\"timeoutMs\":15000}", "{\"status\":\"ok\"}")
+    internal suspend fun handleWriteRaw(json: JsonObject): CommandResult {
+        return guarded("$CAPABILITY.writeRaw") {
+            writeRaw(JSONObject(json.toString()))
+        }
+    }
+
+    @HalError("timeout", "TIMEOUT", "No card was swiped within the requested time.")
+    @HalError("cancelled", "CANCELLED", "The pending operation was cancelled.")
+    @HalCommand("erase", "Wait for a card swipe and erase the given tracks.", group = "Card", input = EraseInput::class, output = EraseOutput::class)
+    @HalExample("Example", "{\"tracks\":[1,2,3],\"timeoutMs\":15000}", "{\"status\":\"ok\"}")
+    internal suspend fun handleErase(json: JsonObject): CommandResult {
+        return guarded("$CAPABILITY.erase") {
+            erase(JSONObject(json.toString()))
+        }
+    }
+
+    @HalCommand("setCoercivity", "Set write coercivity: \"hi\" (Hi-Co) or \"lo\" (Lo-Co).", group = "Settings", input = SetCoercivityInput::class, output = SetCoercivityOutput::class)
+    @HalExample("Example", "{\"mode\":\"hi\"}", "{\"mode\":\"hi\"}")
+    internal suspend fun handleSetCoercivity(json: JsonObject): CommandResult {
+        return guarded("$CAPABILITY.setCoercivity") {
+            setCoercivity(JSONObject(json.toString()))
+        }
+    }
+
+    @HalCommand("getCoercivity", "Get the current write coercivity.", group = "Settings", output = GetCoercivityOutput::class)
+    @HalExample("Example", "{}", "{\"mode\":\"hi\"}")
+    internal suspend fun handleGetCoercivity(): CommandResult {
+        return guarded("$CAPABILITY.getCoercivity") {
+            ok(JSONObject().put("mode", openDevice().getCoercivity() ?: JSONObject.NULL))
+        }
+    }
+
+    @HalCommand("setBpi", "Set bits per inch (210 or 75) for the given tracks.", group = "Settings", input = SetBpiInput::class, output = SetBpiOutput::class)
+    @HalExample("Example", "{\"track1\":210,\"track2\":75,\"track3\":210}", "{\"track1\":210,\"track2\":75,\"track3\":210}")
+    internal suspend fun handleSetBpi(json: JsonObject): CommandResult {
+        return guarded("$CAPABILITY.setBpi") {
+            setBpi(JSONObject(json.toString()))
+        }
+    }
+
+    @HalCommand("setBpc", "Set bits per character (5-8) for all three tracks.", group = "Settings", input = SetBpcInput::class, output = SetBpcOutput::class)
+    @HalExample("Example", "{\"track1\":7,\"track2\":5,\"track3\":5}", "{\"track1\":7,\"track2\":5,\"track3\":5}")
+    internal suspend fun handleSetBpc(json: JsonObject): CommandResult {
+        return guarded("$CAPABILITY.setBpc") {
+            setBpc(JSONObject(json.toString()))
+        }
+    }
+
+    @HalCommand("setLeadingZeros", "Set leading zeros (0-255) for tracks 1&3 and track 2.", group = "Settings", input = SetLeadingZerosInput::class, output = SetLeadingZerosOutput::class)
+    @HalExample("Example", "{\"track13\":61,\"track2\":22}", "{\"track13\":61,\"track2\":22}")
+    internal suspend fun handleSetLeadingZeros(json: JsonObject): CommandResult {
+        return guarded("$CAPABILITY.setLeadingZeros") {
+            setLeadingZeros(JSONObject(json.toString()))
+        }
+    }
+
+    @HalCommand("getLeadingZeros", "Get the leading-zero settings.", group = "Settings", output = GetLeadingZerosOutput::class)
+    @HalExample("Example", "{}", "{\"track13\":61,\"track2\":22}")
+    internal suspend fun handleGetLeadingZeros(): CommandResult {
+        return guarded("$CAPABILITY.getLeadingZeros") {
+            val (t13, t2) = openDevice().getLeadingZeros() ?: return@guarded deviceRefused("getLeadingZeros")
+            ok(JSONObject().put("track13", t13).put("track2", t2))
+        }
+    }
+
+    @HalCommand("setLed", "Set the LEDs: off, green, yellow (green+yellow), red or all.", group = "Device", input = SetLedInput::class)
+    @HalExample("Example", "{\"led\":\"green\"}")
+    internal suspend fun handleSetLed(json: JsonObject): CommandResult {
+        return guarded("$CAPABILITY.setLed") {
+            setLed(JSONObject(json.toString()))
+        }
+    }
+
+    @HalCommand("commTest", "Run the device communication test.", group = "Device", output = CommTestOutput::class)
+    @HalExample("Example", "{}", "{\"ok\":true}")
+    internal suspend fun handleCommTest(): CommandResult {
+        return guarded("$CAPABILITY.commTest") {
+            ok(JSONObject().put("ok", openDevice().commTest()))
+        }
+    }
+
+    @HalCommand("reset", "Reset the device; hard reset also aborts a pending operation.", group = "Device", input = ResetInput::class)
+    @HalExample("Example", "{\"hard\":false}")
+    internal suspend fun handleReset(json: JsonObject): CommandResult {
+        return guarded("$CAPABILITY.reset") {
+            val dev = openDevice()
+            if (JSONObject(json.toString()).optBoolean("hard", false)) dev.hardReset() else dev.reset()
+            CommandResult.Success()
+        }
+    }
+
+    @HalImplements("magneticCardReader.cancel")
+    @HalCommand("cancel", "Abort a pending swipe wait (read/write/erase).", group = "Card", output = CancelOutput::class)
+    @HalExample("Example", "{}", "{\"cancelled\":true}")
+    internal suspend fun handleCancel(): CommandResult {
+        val swipe = pendingSwipe
+        swipe?.cancel(CancellationException("Cancelled by client"))
+        return CommandResult.Success(JSONObject().put("cancelled", swipe != null).toString())
+    }
+
+    @HalCommand("setListening", "Turn background listening on or off until restart (the default comes from the plugin's \"listen automatically\" setting). While listening every swipe is reported as msr605x.swipe / magneticCardReader.onSwipe; other commands pause it briefly.", group = "Device", input = SetListeningInput::class, output = SetListeningOutput::class)
+    @HalExample("Example", "{\"enabled\":true}", "{\"listening\":true}")
+    internal suspend fun handleSetListening(json: JsonObject): CommandResult {
+        return setListening(JSONObject(json.toString()))
     }
 
     private suspend fun getInfo(unified: Boolean): CommandResult {
@@ -542,6 +566,8 @@ class Msr605xPlugin(
     }
 
     /** Emits the native and unified swipe events; returns their payloads (tracks, tracks + status). */
+    @HalEvent("swipe", "A card was swiped: while listening in the background (the default) or during msr605x.read / magneticCardReader.read.", group = "Card", payload = SwipePayload::class)
+    @HalEventExample("Example", "{\"status\":\"ok\",\"track1\":\"B4111111111111111^DOE/JOHN^2512101123400001\",\"track2\":\"4111111111111111=25121011234000010001\",\"track3\":\"\"}")
     private fun emitSwipe(result: Msr605xProtocol.ReadResult<String>): Pair<JSONObject, JSONObject> {
         val tracks = JSONObject()
             .put("track1", result.track1 ?: JSONObject.NULL)

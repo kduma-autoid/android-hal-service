@@ -1,12 +1,10 @@
 package dev.duma.android.hal.plugins.generic
 
+import dev.duma.android.hal.contract.toInterfaceContract
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.EventDescriptor
 import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.HalPluginEventCallback
 import dev.duma.android.hal.contract.InterfaceContract
-import dev.duma.android.hal.contract.InterfaceFeature
-import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
 
@@ -50,65 +48,6 @@ class MagneticCardReaderInterface : HalPlugin {
     override fun setEventCallback(callback: HalPluginEventCallback?) {}
 
     companion object {
-        private const val PERMISSION = "magneticCardReader"
-        private const val TRACKS_EXAMPLE =
-            """{"track1":"B4111111111111111^DOE/JOHN^2512101123400001","track2":"4111111111111111=25121011234000010001","track3":""}"""
-
-        val MAGNETIC_CARD_READER_CONTRACT = InterfaceContract(
-            interfaceId = "magneticCardReader",
-            version = 1,
-            description = "Magnetic stripe card reading, and writing where the reader supports it.",
-            methods = listOf(
-                MethodDescriptor(
-                    "magneticCardReader.getInfo",
-                    "Reader name and connection state.",
-                    PERMISSION,
-                    exampleParameters = "{}",
-                    exampleOutput = """{"name":"MSR605X","connected":true}"""
-                ),
-                MethodDescriptor(
-                    "magneticCardReader.read",
-                    "Wait (up to timeoutMs) for a card swipe and return its tracks. Also emitted as magneticCardReader.onSwipe.",
-                    PERMISSION,
-                    exampleParameters = """{"timeoutMs":15000}""",
-                    exampleOutput = TRACKS_EXAMPLE
-                ),
-                MethodDescriptor(
-                    "magneticCardReader.cancel",
-                    "Abort a pending magneticCardReader.read / write.",
-                    PERMISSION,
-                    exampleParameters = "{}",
-                    exampleOutput = """{"cancelled":true}"""
-                ),
-                MethodDescriptor(
-                    "magneticCardReader.write",
-                    "Wait (up to timeoutMs) for a card swipe and encode the given tracks (data without sentinels).",
-                    PERMISSION,
-                    exampleParameters = """{"track1":"B4111111111111111^DOE/JOHN^2512101123400001","track2":"4111111111111111=2512101","timeoutMs":15000}""",
-                    exampleOutput = """{"status":"ok"}"""
-                )
-            ),
-            events = listOf(
-                EventDescriptor(
-                    "magneticCardReader.onSwipe",
-                    "A card was swiped and read. The emitting reader is carried in the event header (source), " +
-                        "so clients can filter with magneticCardReader.onSwipe@<providerId>.",
-                    PERMISSION,
-                    exampleEvent = TRACKS_EXAMPLE
-                )
-            ),
-            features = listOf(
-                InterfaceFeature(
-                    "read",
-                    "On-demand reads: the reader can be asked to wait for a swipe (passive readers only emit onSwipe).",
-                    methods = listOf("magneticCardReader.read", "magneticCardReader.cancel")
-                ),
-                InterfaceFeature(
-                    "write",
-                    "The device can encode magnetic stripe cards.",
-                    methods = listOf("magneticCardReader.write")
-                )
-            )
-        )
+        val MAGNETIC_CARD_READER_CONTRACT = dev.duma.android.hal.interfaces.magneticCardReader.toInterfaceContract()
     }
 }
