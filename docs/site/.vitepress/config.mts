@@ -15,6 +15,7 @@ export default defineConfig({
   base,
   assetsDir: process.env.DOCS_ASSETS_DIR || 'assets',
   srcDir: 'content',
+  srcExclude: hardware.hasContracts ? [] : ['guides/creating-a-plugin.md'],
   cleanUrls: true,
   // Keep routing metadata available when a preview host blocks inline scripts.
   metaChunk: true,
@@ -53,6 +54,7 @@ export default defineConfig({
         ['Transport selection', 'transport-selection'], ['Reconnection', 'reconnection'],
         ['Embedded plugins', 'embedded-plugins'], ['Hybrid mode', 'hybrid-mode'],
         ['Provider selection', 'provider-selection'],
+        ...(hardware.hasContracts ? [['Create a plugin', 'creating-a-plugin'] as [string, string]] : []),
       ]),
       hardware.sidebar,
       group('API reference', 'api', [

@@ -42,4 +42,43 @@ jobs:
       - run: npm --prefix scripts/contracts/forms ci --no-audit --no-fund
       - run: npm --prefix scripts/contracts/forms run build
       - run: git diff --exit-code -- client/hal-forms.js
+      - run: node scripts/contracts/forms/verify.mjs
       - run: node scripts/contracts/forms/test.mjs
+
+  regression:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+      - run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36.1" "build-tools;36.0.0"'
+      - name: Compile every HAL variant and run repository unit tests
+        run: |
+          ./gradlew --max-workers=3 --continue \
+            :service:hal-service:compile{Generic,Sunmi}{Stable,Development}{Debug,Release}Kotlin test
+
+  consumers:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
+      - uses: pnpm/action-setup@v5
+        with:
+          version: 9
+      - uses: actions/setup-node@v6
+        with:
+          node-version: 22
+          cache: pnpm
+          cache-dependency-path: clients/ts/pnpm-lock.yaml
+      - run: pnpm install --frozen-lockfile && pnpm build && pnpm -r test
+        working-directory: clients/ts
+      - run: npm ci --no-audit --no-fund && npm run build
+        working-directory: docs/site

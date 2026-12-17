@@ -19,7 +19,8 @@ Both `npm run dev` and `npm run build` regenerate Hardware before starting ViteP
 
 - Edit examples in `hardware/<interfaceId or pluginId>.md`. The build combines these optional fragments with generated pages and navigation. It replaces `content/hardware/` on every run.
 - `scripts/hardware-catalog.mjs` reads Kotlin syntax trees in `plugins/**/src/main/`. Contract-only plugins appear alongside their interface. Demo plugins and the demo interface are excluded. The Sunmi section mirrors the folders above each module under `plugins/sunmi/`. Keep direct children such as SS2222 at the top level. The build checks the registrations in `HalService.kt` and validates interface bindings and feature keys.
-- Commands and events keep their descriptor group, permission and access flags. The build parses the JSON in `exampleParameters`, `exampleOutput` and `exampleEvent`. For scanner descriptors that compute examples from factory settings, `scripts/scanner-examples.mjs` reads the settings tables from the same tag.
+- Current sources use `generated/hal/catalog.json` for operation metadata. Regenerate contracts after editing annotations with `./gradlew validateHalDescriptors`. Verify schemas with `node scripts/contracts/forms/verify.mjs` after installing the form builder dependencies.
+- Releases without a catalog use the historical Kotlin reader. It parses legacy JSON example strings and computes scanner examples from settings tables in the same tag.
 - The reader supports the descriptor constructors and helper patterns used by this repository. Extend it and its tests for new computed metadata, inheritance patterns or method factories. It cannot discover external APKs or determine device availability. Use `system.describe` on the device for that.
 - Use `__HAL_VERSION__` in Markdown for versioned package coordinates and repository links. VitePress substitutes the selected release before highlighting code.
 

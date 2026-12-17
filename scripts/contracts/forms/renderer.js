@@ -1,6 +1,6 @@
 import Ajv from 'ajv/dist/2020.js'
 
-const ajv = new Ajv({strict: false, allErrors: true})
+const ajv = new Ajv({strict: false, allErrors: true, formats: {base64: true}})
 const pretty = value => JSON.stringify(value, null, 2)
 function element(parent, tag, text = '') {
   const child = document.createElement(tag)

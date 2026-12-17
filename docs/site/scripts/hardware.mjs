@@ -201,7 +201,7 @@ const sidebar = {
   ],
 }
 mkdirSync(join(site, '.generated'), { recursive: true })
-writeFileSync(join(site, '.generated/hardware.json'), JSON.stringify({ version, sidebar }))
+writeFileSync(join(site, '.generated/hardware.json'), JSON.stringify({ version, sidebar, hasContracts: existsSync(manifest) }))
 console.log('Hardware ' + version + ': ' + interfaces.length + ' interfaces, ' + plugins.length + ' plugins')
 
 // Keep previously shared documentation links working, including archive paths.
