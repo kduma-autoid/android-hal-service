@@ -9,18 +9,18 @@ An embedded plugin runs as part of your Android app. Resolve the plugin and its 
 
 ## Android
 
-Add `hal-client-embedded` and the plugin artifact. Install the host before creating your first client. This example uses the `plugin-generic-demo-lib` artifact.
+Add `hal-client-embedded` and the plugin artifact. Install the host before creating your first client. On a compatible Sunmi device, add `plugin-sunmi-nfc-lib` to use the [NFC plugin](/hardware/plugins/sunmi/nfc).
 
 ```kotlin
 import android.app.Application
 import dev.duma.android.hal.client.embedded.HalEmbeddedPlugins
-import dev.duma.android.hal.plugins.generic.demo.DemoAlphaPlugin
+import dev.duma.android.hal.plugins.sunmi.nfc.SunmiNfcPlugin
 
 class PosApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         HalEmbeddedPlugins.install(this) {
-            register(factory = { DemoAlphaPlugin() })
+            register(factory = { SunmiNfcPlugin(this@PosApplication) })
         }
     }
 }

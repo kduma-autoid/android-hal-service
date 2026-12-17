@@ -1,61 +1,37 @@
 // Read declarations only. The docs build never initializes an Android service or a scanner.
 import { readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
-import kotlin from '@ast-grep/lang-kotlin'
-import { parse, registerDynamicLanguage } from '@ast-grep/napi'
+import { args, calls, child, literal, nodes, parseKotlin, properties } from './kotlin.mjs'
+import { scannerExamples } from './scanner-examples.mjs'
 
-registerDynamicLanguage({ kotlin })
-const nodes = (root, kind) => root.findAll({ rule: { kind } })
-const child = (node, kind) => node.children().find(c => c.kind() === kind)
-const calls = (root, ...names) => nodes(root, 'call_expression').filter(c => names.includes(c.child(0).text()))
-
-// Keep positional and named arguments distinct, including nested calls such as listOf(...).
-function args(call) {
-  const list = child(child(call, 'call_suffix') ?? call, 'value_arguments')
-  const result = {}
-  for (const arg of list.children().filter(c => c.kind() === 'value_argument')) {
-    const key = child(arg, '=') ? arg.child(0).text() : Object.keys(result).length
-    result[key] = arg.children().at(-1)
-  }
-  return result
-}
-
-function properties(root) {
-  const values = {}
-  for (const prop of nodes(root, 'property_declaration')) {
-    if (!child(prop, '=')) continue
-    const name = child(prop, 'variable_declaration')?.child(0).text()
-    if (name && child(prop, 'modifiers')) {
-      values[name] = prop.children().at(-1)
+// A group can use an inline list, a local buildList variable, or a call to a
+// function such as buildDeviceInfoMethods() in the same class.
+function operationGroups(root, vars) {
+  const groups = new Map()
+  for (const group of calls(root, 'DescriptorGroup')) {
+    const a = args(group)
+    if (!a.name && !a[0]) continue
+    const name = literal(a.name ?? a[0], vars)
+    for (const list of [a.methods ?? a[1], a.events ?? a[2]].filter(Boolean)) {
+      let body = list
+      if (list.kind() === 'simple_identifier') {
+        body = nodes(root, 'property_declaration').find(p =>
+          child(p, 'variable_declaration')?.child(0).text() === list.text())
+      } else if (!['listOf', 'emptyList'].includes(list.child(0).text())) {
+        body = nodes(root, 'function_declaration').find(f =>
+          child(f, 'simple_identifier')?.text() === list.child(0).text())
+      }
+      if (!body) throw Error('Unresolved group ' + name)
+      for (const call of calls(body, 'MethodDescriptor', 'EventDescriptor', 'method', 'm')) {
+        groups.set(call.range().start.index, name)
+      }
     }
   }
-  return values
+  return groups
 }
 
-// Only accept literal metadata, concatenation and references to known constants.
-// An unfamiliar expression must fail the build instead of producing a plausible API name.
-function literal(node, vars, depth = 0) {
-  if (!node || depth > 10) throw Error('Missing or recursive descriptor value')
-  const raw = node.text()
-  const read = n => literal(n, vars, depth + 1)
-  switch (node.kind()) {
-    case 'navigation_expression':
-    case 'simple_identifier':
-      if (vars[raw]) return read(vars[raw])
-      break
-    case 'long_literal':
-    case 'integer_literal': return Number(raw.replaceAll('_', '').replace(/L$/, ''))
-    case 'boolean_literal': return raw === 'true'
-    case 'additive_expression': return node.children().filter(c => c.isNamed()).map(read).join('')
-    case 'string_literal':
-      return JSON.parse(raw).replace(/\$(\w+)/g, (_, name) => read(vars[name]))
-    case 'call_expression':
-      if (['listOf', 'emptyList'].includes(node.child(0).text())) return Object.values(args(node)).map(read)
-  }
-  throw Error(`Unsupported Kotlin expression: ${raw}`)
-}
-
-function operations(root, vars, pluginId, options) {
+function operations(root, vars, pluginId, examples) {
+  const groups = operationGroups(root, vars)
   const read = node => literal(node, vars)
   const entries = []
   for (const call of calls(root, 'MethodDescriptor', 'EventDescriptor', 'method', 'm')) {
@@ -65,13 +41,31 @@ function operations(root, vars, pluginId, options) {
     const helper = type === 'method' || type === 'm'
     if (!helper && a[0]?.text().endsWith('.$name"')) continue // helper body
     const name = read(a.name ?? a[0])
-    if (options === false && /^(get|set)SymbologyOptions$/.test(name)) continue
+    if (examples.options === null && /^(get|set)SymbologyOptions$/.test(name)) continue
     const diagnostic = helper && (a.diagnostic ?? a[4])?.text() === 'true'
+    const event = type === 'EventDescriptor'
+    const json = node => {
+      if (!node) throw Error('Missing example for ' + name)
+      if (Object.hasOwn(examples, node.text())) return examples[node.text()]
+      try {
+        return JSON.parse(read(node))
+      } catch (error) {
+        throw Error('Invalid example for ' + name + ' in ' + node.text(), { cause: error })
+      }
+    }
     entries.push({
+      group: groups.get(call.range().start.index),
+      ...(event ? { exampleEvent: json(a.exampleEvent ?? a[4]) } : helper ? {
+        exampleParameters: a.params || a[2] ? json(a.params ?? a[2]) : {},
+        exampleOutput: a.output || a[3] ? json(a.output ?? a[3]) : {},
+      } : {
+        exampleParameters: json(a.exampleParameters ?? a[5]),
+        exampleOutput: json(a.exampleOutput ?? a[6]),
+      }),
       name: helper ? pluginId + '.' + name : name,
       description: read(a.description ?? a[1]),
       permission: helper ? pluginId : read(a.requiredPermission ?? a[2]),
-      event: type === 'EventDescriptor',
+      event,
       experimental: diagnostic || a.experimental?.text() === 'true',
       superRequired: diagnostic || a.superRequired?.text() === 'true',
     })
@@ -79,7 +73,7 @@ function operations(root, vars, pluginId, options) {
   return entries
 }
 
-function descriptor(root, vars, path, options) {
+function descriptor(root, vars, path, examples) {
   const read = node => literal(node, vars)
   const [plugin] = calls(root, 'PluginDescriptor', 'PluginDescriptor.withFlatLists')
   const info = args(plugin)
@@ -94,7 +88,7 @@ function descriptor(root, vars, path, options) {
     title: read(info.name).replace(/^\[Interface\] /, ''),
     description: data.description ? read(data.description) : '',
     experimental: data.experimental?.text() === 'true',
-    operations: operations(root, vars, pluginId, options),
+    operations: operations(root, vars, pluginId, examples),
     features: calls(root, 'InterfaceFeature').map(call => {
       const a = args(call)
       return { key: read(a.key ?? a[0]), description: read(a.description ?? a[1]) }
@@ -118,11 +112,14 @@ export function catalog(source) {
     const path = 'plugins/' + file.replaceAll('\\', '/')
     if (!path.includes('/src/main/') || !path.endsWith('.kt')) continue
     const text = readFileSync(join(source, path), 'utf8')
-    if (!/const val EVENT_|PluginDescriptor|override val pluginId|DecoderSettings\(|BaseDemoPlugin/.test(text)) continue
-    const root = parse('kotlin', text).root()
+    if (!/const val EVENT_|PluginDescriptor|override val pluginId|DecoderSettings\(|factorySymbologies|Ss2222SymbologyOptions|BaseDemoPlugin/.test(text)) continue
+    const root = parseKotlin(text)
     for (const obj of nodes(root, 'object_declaration')) {
       const decoder = nodes(obj, 'constructor_invocation').find(c => c.child(0).text() === 'DecoderSettings')
-      if (decoder) settings.set(child(obj, 'type_identifier').text(), !!args(decoder).options)
+      const name = child(obj, 'type_identifier')?.text()
+      if (decoder || ['Cem200Settings', 'Ss2222Parameters', 'Ss2222SymbologyOptions'].includes(name)) {
+        settings.set(name, { root, values: decoder ? args(decoder) : properties(obj) })
+      }
     }
     for (const node of nodes(root, 'class_declaration')) {
       const name = child(node, 'type_identifier')?.text()
@@ -144,24 +141,25 @@ export function catalog(source) {
       const base = parent && classes.get(parent.child(0).text()).node
       const vars = { ...constants, ...(base && properties(base)), ...properties(node) }
       if (parent) Object.assign(vars, args(parent))
-      const options = settings.get(vars.decoderSettings?.text())
-      if (vars.decoderSettings && options == null) throw Error('Unknown camera decoder settings')
-      items.push({ ...descriptor(base ?? node, vars, path, options), className: name })
+      const examples = scannerExamples(base ?? node, vars, settings)
+      items.push({ ...descriptor(base ?? node, vars, path, examples), className: name })
     } catch (error) {
       throw new Error(`Check hardware descriptor for ${name} in ${path}: ${error.message}`, { cause: error })
     }
   }
   // A new built-in using an unsupported declaration style must not disappear silently.
   const service = join(source, 'service/hal-service/src/main/java/dev/duma/android/hal/service/service/HalService.kt')
-  const registrations = calls(parse('kotlin', readFileSync(service, 'utf8')).root(), 'tryRegisterPlugin')
+  const registrations = calls(parseKotlin(readFileSync(service, 'utf8')), 'tryRegisterPlugin')
   if (!registrations.length) throw Error('Missing built-in plugin registrations')
   for (const call of registrations) {
     const name = literal(args(call)[0], {}).split('.').at(-1)
     if (!items.some(item => item.className === name)) throw Error('Missing descriptor for ' + name)
   }
-  items.sort((a, b) => a.id.localeCompare(b.id, 'en'))
-  const interfaces = items.filter(item => item.isInterface)
-  const plugins = items.filter(item => !item.isInterface)
+  // Validate all registrations first, including the demo stubs in older tags.
+  const published = items.filter(i => !i.path.includes('/plugin-generic-demo-lib/') && !/^\[demo\]/i.test(i.title))
+  published.sort((a, b) => a.id.localeCompare(b.id, 'en'))
+  const interfaces = published.filter(item => item.isInterface)
+  const plugins = published.filter(item => !item.isInterface)
   if (!interfaces.length || !plugins.length || new Set(items.map(i => i.id)).size !== items.length) {
     throw Error('Missing or duplicate hardware declarations')
   }

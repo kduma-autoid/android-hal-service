@@ -9,23 +9,41 @@ const { interfaces, plugins } = catalog(source)
 const version = process.env.DOCS_VERSION || readFileSync(join(source, 'gradle.properties'), 'utf8')
   .match(/^projectVersion=(.+)$/m)[1]
 const output = join(site, 'content/hardware')
-const groups = [
-  { name: 'Sunmi', folder: 'sunmi', items: plugins.filter(p => p.id.startsWith('sunmi.')) },
-  { name: 'Other plugins', folder: 'other', items: plugins.filter(p => !p.id.startsWith('sunmi.')) },
-]
+const sunmi = { name: 'Sunmi', url: '/hardware/plugins/sunmi/', items: [], sections: [] }
+const other = { name: 'Other plugins', url: '/hardware/plugins/other/', items: [], sections: [] }
+const groups = [sunmi, other]
+const sectionNames = {
+  printerx: 'PrinterX', sunmiperipher: 'Sunmi Peripheral', sunmiscannersdk: 'Sunmi Scanner SDK', tms: 'TMS',
+}
 const slug = id => id.replaceAll('.', '-').replace(/([a-z])([A-Z])/g, '$1-$2').toLowerCase()
 const code = value => '`' + value + '`'
 const link = item => '[' + code(item.id) + '](' + item.url + ')'
 const escape = text => text.replaceAll('&', '&amp;').replaceAll('<', '&lt;').replaceAll('|', '&#124;')
   .replaceAll('{', '&#123;').replaceAll('}', '&#125;').replaceAll('[', '&#91;').replaceAll(']', '&#93;')
-const label = item => item.title.replace(/^Sunmi: /, '')
+const label = item => item.title.replace(/^Sunmi: /, '').replace(/^TMS \((.+)\)$/, '$1')
 const nav = item => ({ text: escape(label(item)), link: item.url })
 
 for (const item of interfaces) item.url = '/hardware/interfaces/' + slug(item.id)
-for (const group of groups) {
-  group.url = '/hardware/plugins/' + group.folder + '/'
+// Mirror directories above the plugin module, preserving the individual page URLs.
+for (const plugin of plugins) {
+  const group = plugin.path.startsWith('plugins/sunmi/') ? sunmi : other
+  plugin.url = group.url + slug(plugin.id.replace(/^sunmi\./, ''))
+  const [folder, subfolder] = plugin.path.split('/src/main/')[0].split('/').slice(2)
+  if (group === other || !subfolder) {
+    group.items.push(plugin)
+    continue
+  }
+  const url = group.url + folder + '/'
+  let section = group.sections.find(section => section.url === url)
+  if (!section) {
+    section = { name: sectionNames[folder] ?? folder, url, items: [] }
+    group.sections.push(section)
+  }
+  section.items.push(plugin)
+}
+sunmi.sections.sort((a, b) => a.name.localeCompare(b.name, 'en'))
+for (const group of [...groups, ...sunmi.sections]) {
   group.items.sort((a, b) => label(a).localeCompare(label(b), 'en'))
-  for (const item of group.items) item.url = group.url + slug(item.id.replace(/^sunmi\./, ''))
 }
 
 function write(url, ...parts) {
@@ -41,33 +59,51 @@ function cards(items) {
   return '<div class="hal-catalog">\n\n' + rows.join('\n') + '\n\n</div>'
 }
 
+function example(label, payload) {
+  return ['<div>', '**' + label + '**', '```json\n' + JSON.stringify(payload, null, 2) + '\n```', '</div>'].join('\n\n')
+}
+
+function operation(item, op) {
+  const flags = [op.experimental || item.experimental ? 'Experimental' : '', op.superRequired && 'Super required']
+  const badges = flags.filter(Boolean).map(flag => '<small>' + flag + '</small>').join(' ')
+  const samples = op.event
+    ? [example('Event payload', op.exampleEvent)]
+    : [example('Parameters', op.exampleParameters), example('Response', op.exampleOutput)]
+  const summary = op.event ? 'Example event' : 'JSON examples'
+  const open = item.operations.length <= 3 ? ' open' : ''
+  return [
+    '<div class="hal-operation">',
+    '#### ' + code(op.name) + ' {#api-' + op.name.toLowerCase().replaceAll('.', '-') + '}',
+    escape(op.description),
+    '<div class="hal-access">Permission <code>' + escape(op.permission) + '</code> ' + badges + '</div>',
+    '<details' + open + '><summary>' + summary + '</summary>',
+    '<div class="hal-samples">', ...samples, '</div>', '</details>', '</div>',
+  ].join('\n\n')
+}
+
 function api(item, event) {
   const entries = item.operations.filter(op => op.event === event)
   if (!entries.length) return ''
-  const rows = entries.map(op => {
-    const flags = [op.experimental && !item.experimental && 'Experimental', op.superRequired && 'Super']
-    const badges = flags.filter(Boolean).map(flag => ' <small>' + flag + '</small>').join('')
-    return '- ' + code(op.name) + badges + '  \n  ' + escape(op.description)
-  })
-  return '## ' + (event ? 'Events' : 'Commands') + '\n\n<div class="hal-operations">\n\n' +
-    rows.join('\n') + '\n\n</div>'
+  const title = event ? 'Events' : 'Commands'
+  const sections = ['## ' + title]
+  for (const [name, ops] of Object.entries(Object.groupBy(entries, op => op.group ?? ''))) {
+    if (name) sections.push('### ' + escape(name) + ' {#' + title.toLowerCase() + '-' + slug(name).replaceAll(' ', '-') + '}')
+    sections.push(...ops.map(op => operation(item, op)))
+  }
+  return sections.join('\n\n')
 }
 
 function detail(item, breadcrumb, relationships) {
-  const example = join(site, 'hardware', item.id + '.md')
-  const permissions = [...new Set(item.operations.map(op => op.permission))]
-  const identity = permissions.length === 1 && permissions[0] === item.id
-    ? 'ID and permission ' + code(item.id)
-    : 'ID ' + code(item.id) + (permissions.length ? ' · Permission ' + permissions.map(code).join(', ') : '')
+  const guide = join(site, 'hardware', item.id + '.md')
   const features = item.features.map(f => '- ' + code(f.key) + ' — ' + escape(f.description))
   write(item.url,
+    '---\noutline: [2, 3]\n---',
     '<div class="hal-trail">\n\n[Hardware](/hardware/) / ' + breadcrumb + '\n\n</div>',
-    '# ' + escape(item.title), identity,
+    '# ' + escape(item.title), 'ID ' + code(item.id),
     escape(item.description),
-    item.path.includes('/plugin-generic-demo-lib/') && 'Available in development builds only.',
     item.experimental && '::: warning Experimental\nCheck the build and experimental access on the device before using this plugin.\n:::',
     ...relationships,
-    existsSync(example) && readFileSync(example, 'utf8').trim(),
+    existsSync(guide) && readFileSync(guide, 'utf8').trim(),
     features.length && '## Optional features\n\n' + features.join('\n'),
     api(item, false), api(item, true),
     '[Kotlin source · v' + version + '](https://github.com/kduma-autoid/android-hal-service/blob/v' +
@@ -83,9 +119,9 @@ writeFileSync(marker, 'Edit the examples in docs/site/hardware instead.\n')
 write('/hardware/', '# Hardware',
   'Start with an interface to support several devices with the same code. Choose a plugin for commands specific to a device or vendor.',
   '## Interfaces', cards(interfaces),
-  '[Compare all interfaces](/hardware/interfaces/)',
+  '[Browse all interfaces](/hardware/interfaces/)',
   '## Plugins',
-  cards(groups.map(g => ({ title: g.name, id: g.items.length + ' plugins', url: g.url }))),
+  cards(groups.map(groupCard)),
   '[Browse all plugins](/hardware/plugins/)',
   '## Check your device',
   'This catalog covers the source for HAL Service ' + version + '. A device exposes a subset depending on its hardware, build, installed plugins and your token. Check the live catalog with the client from [First command](/getting-started/first-command).',
@@ -112,19 +148,31 @@ for (const item of interfaces) {
   ])
 }
 
+function groupCard(group) {
+  const count = group.items.length + (group.sections ?? []).reduce((n, section) => n + section.items.length, 0)
+  return { title: group.name, id: count + ' plugins', url: group.url }
+}
+
+function groupContents(group) {
+  const sections = group.sections?.map(groupCard) ?? []
+  return cards([...sections, ...group.items])
+}
+
 write('/hardware/plugins/', '# Plugins',
   'A plugin can implement an [interface](/hardware/interfaces/), expose native commands and events, or both. Plugins that only register a contract are listed with that interface.',
-  ...groups.map(g => '## [' + g.name + '](' + g.url + ')\n\n' + cards(g.items)))
-for (const group of groups) {
-  write(group.url, '# ' + (group.name === 'Sunmi' ? 'Sunmi plugins' : group.name),
-    '[All plugins](/hardware/plugins/) · [Interfaces](/hardware/interfaces/)', cards(group.items))
+  ...groups.map(g => '## [' + g.name + '](' + g.url + ')\n\n' + groupContents(g)))
+function pluginPages(group, parents) {
+  const title = group === sunmi ? 'Sunmi plugins' : group.name
+  write(group.url, '# ' + title, parents + ' · [Interfaces](/hardware/interfaces/)', groupContents(group))
+  const breadcrumb = parents + ' / [' + group.name + '](' + group.url + ')'
+  for (const section of group.sections ?? []) pluginPages(section, breadcrumb)
   for (const plugin of group.items) {
     const bindings = plugin.bindings.map(b => {
       const item = interfaces.find(i => i.id === b.id)
       return 'Implements ' + link(item) + ' with priority ' + b.priority + '.' +
         (b.features.length ? ' Optional features include ' + b.features.map(code).join(', ') + '.' : '')
     })
-    detail(plugin, '[Plugins](/hardware/plugins/) / [' + group.name + '](' + group.url + ')', [
+    detail(plugin, breadcrumb, [
       ...bindings,
       plugin.operations.length ? 'Use the native names below directly, without a provider suffix.'
         : 'Use the commands and events of the linked interface. This plugin has no native commands or events.',
@@ -132,13 +180,20 @@ for (const group of groups) {
   }
 }
 
+for (const group of groups) pluginPages(group, '[Plugins](/hardware/plugins/)')
+
+function groupNav(group) {
+  return {
+    text: group.name, link: group.url, collapsed: true,
+    items: [...(group.sections ?? []).map(groupNav), ...group.items.map(nav)],
+  }
+}
+
 const sidebar = {
   text: 'Hardware', link: '/hardware/', collapsed: true,
   items: [
     { text: 'Interfaces', link: '/hardware/interfaces/', collapsed: true, items: interfaces.map(nav) },
-    { text: 'Plugins', link: '/hardware/plugins/', collapsed: true, items: groups.map(g => ({
-      text: g.name, link: g.url, collapsed: true, items: g.items.map(nav),
-    })) },
+    { text: 'Plugins', link: '/hardware/plugins/', collapsed: true, items: groups.map(groupNav) },
   ],
 }
 mkdirSync(join(site, '.generated'), { recursive: true })

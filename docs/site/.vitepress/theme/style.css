@@ -197,13 +197,13 @@ html:not(.hal-docs-ready) :is(.VPNavBarHamburger, .VPNavBarSearch, .VPNavBarAppe
   .hal-console pre { font-size: .71rem; }
 }
 
-.hal-trail, .hal-operations small {
+.hal-trail {
   font-size: .825rem;
   font-weight: 600;
   color: var(--vp-c-text-2);
 }
 
-.vp-doc :is(.hal-catalog, .hal-operations) ul {
+.vp-doc .hal-catalog ul {
   padding: 0;
   list-style: none;
 }
@@ -243,19 +243,7 @@ html:not(.hal-docs-ready) :is(.VPNavBarHamburger, .VPNavBarSearch, .VPNavBarAppe
   color: var(--vp-c-text-2);
 }
 
-.vp-doc .hal-operations li {
-  padding-block: .65rem;
-  border-bottom: 1px solid var(--vp-c-divider);
-}
-
-.vp-doc .hal-operations small {
-  display: inline-block;
-  margin-left: .35rem;
-  font-size: .72rem;
-  line-height: 1.6;
-}
-
-.vp-doc :is(.hal-operations, .hal-catalog, td) code {
+.vp-doc :is(.hal-operation h4, .hal-catalog, td) code {
   overflow-wrap: anywhere;
 }
 
@@ -283,5 +271,84 @@ html:not(.hal-docs-ready) :is(.VPNavBarHamburger, .VPNavBarSearch, .VPNavBarAppe
   }
   .VPNavBarSearch .DocSearch-Button .DocSearch-Search-Icon {
     margin-right: 0;
+  }
+}
+
+.vp-doc .hal-operation {
+  margin-block: 1rem;
+  padding: 1.1rem 1.25rem;
+  border: 1px solid var(--vp-c-divider);
+  border-radius: 12px;
+}
+
+.vp-doc .hal-operation h4 {
+  margin: 0;
+  font-size: 1.05rem;
+}
+
+.vp-doc .hal-operation h4 code {
+  padding: 0;
+  color: var(--vp-c-brand-1);
+  background: transparent;
+}
+
+.vp-doc .hal-operation p {
+  margin: .5rem 0;
+  line-height: 1.6;
+}
+
+.hal-access {
+  color: var(--vp-c-text-2);
+  font-size: .82rem;
+  overflow-wrap: anywhere;
+}
+
+.hal-access small {
+  display: inline-block;
+  margin-block: .25rem;
+  padding: 0 .4rem;
+  border-radius: 4px;
+  background: var(--vp-c-warning-soft);
+  color: var(--vp-c-warning-1);
+  font-size: .75rem;
+  font-weight: 600;
+}
+
+.hal-operation details {
+  margin-top: .85rem;
+  border-top: 1px solid var(--vp-c-divider);
+  padding-top: .75rem;
+}
+
+.hal-operation summary {
+  cursor: pointer;
+  font-size: .875rem;
+  color: var(--vp-c-brand-1);
+  font-weight: 600;
+}
+
+.hal-samples {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 260px), 1fr));
+  gap: .85rem;
+  margin-top: .5rem;
+  font-size: .875rem;
+}
+
+.vp-doc .hal-samples div.language-json {
+  margin: 0;
+  border-radius: 8px;
+}
+
+.vp-doc .hal-samples pre {
+  max-height: 22rem;
+}
+
+@media (max-width: 480px) {
+  .vp-doc .hal-operation h4 {
+    font-size: .95rem;
+  }
+  .vp-doc .hal-operation {
+    padding: .85rem;
   }
 }
