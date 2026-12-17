@@ -37,8 +37,9 @@ If HAL keeps or regains focus for two seconds without a USB decision, it checks 
 and allows another half second for the driver's reply. While Android keeps focus, the normal
 60-second deadline applies. If the grant is still missing and no decision arrived, HAL shows
 **No response** and releases the remaining rows for manual action. Use **Retry** on that device
-or **Grant missing permissions** to resume with the unanswered device first. Android may bring
-the original dialog back. HAL checks the actual grant and correlates replies to the attempt and
+or **Grant missing permissions** to resume with the unanswered device first, then the remaining
+USB devices and finally the runtime permissions. Android may bring the original dialog back.
+HAL checks the actual grant and correlates replies to the attempt and
 plugin initialization. A plugin process dying or losing selection invalidates its requests.
 
 See the [v4 plugin contract](plugin-contract.md#android-permissions-contract-v4) for declaring a

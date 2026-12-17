@@ -254,6 +254,13 @@ class PermissionCoordinatorTest {
         a.usb("serial", PermissionState.Granted, launches.last().second)
         clock.advanceTimeBy(2_100)
         assertEquals("next", launches.last().first)
+        assertTrue(prompts.isEmpty())
+        a.usb("next", PermissionState.Denied, launches.last().second)
+        clock.advanceTimeBy(2_100)
+        assertEquals("late-attach", launches.last().first)
+        a.usb("late-attach", PermissionState.Granted, launches.last().second)
+        clock.advanceTimeBy(2_100)
+        assertEquals(1, prompts.size)
     }
 
     @Test fun requestThatNeverTakesFocusCanBeRetriedDirectly() {

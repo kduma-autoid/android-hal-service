@@ -255,7 +255,8 @@ internal class PermissionCoordinator(
         batch = true
         // Android can bring the unanswered dialog back when asked about a different device.
         targets.values.filter { !it.settings && it.row.actionable }
-            .sortedByDescending { it.device != null && it.row.state == PermissionState.TimedOut }
+            .sortedWith(compareByDescending<Target> { it.device != null }
+                .thenByDescending { it.device != null && it.row.state == PermissionState.TimedOut })
             .forEach { queue.enqueue(it.key) }
         render()
         advance()
