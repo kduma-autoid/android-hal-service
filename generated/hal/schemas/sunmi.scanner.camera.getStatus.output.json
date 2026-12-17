@@ -1,0 +1,54 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "state": {
+            "type": "string",
+            "description": "Scanner state."
+        },
+        "session": {
+            "type": "string",
+            "description": "Current session."
+        },
+        "available": {
+            "type": "boolean",
+            "description": "Current available flag."
+        },
+        "illumination": {
+            "type": "boolean",
+            "description": "Current illumination flag."
+        },
+        "deviceBeep": {
+            "type": "boolean",
+            "description": "Current deviceBeep flag."
+        },
+        "preview": {
+            "type": "boolean",
+            "description": "Current preview flag."
+        },
+        "previewAllowed": {
+            "type": "boolean",
+            "description": "Current previewAllowed flag."
+        },
+        "previewShown": {
+            "type": "boolean",
+            "description": "Current previewShown flag."
+        },
+        "cameraService": {
+            "type": "boolean",
+            "description": "Current cameraService flag."
+        }
+    },
+    "required": [
+        "state",
+        "session",
+        "available",
+        "illumination",
+        "deviceBeep",
+        "preview",
+        "previewAllowed",
+        "previewShown",
+        "cameraService"
+    ]
+}

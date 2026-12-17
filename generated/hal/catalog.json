@@ -2,6 +2,104 @@
     "schemaVersion": 1,
     "contracts": [
         {
+            "id": "barcodeScanner",
+            "name": "Barcode Scanner",
+            "description": "Read barcodes using a built-in, USB or camera scanner.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "barcodeScanner.trigger",
+                    "description": "Start a scan and receive its result in barcodeScanner.onScan.",
+                    "requiredPermission": "barcodeScanner",
+                    "examples": [
+                        {
+                            "title": "Start",
+                            "input": {},
+                            "output": {
+                                "status": "scanning"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "New scan status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "name": "barcodeScanner.stop",
+                    "description": "Stop scanning.",
+                    "requiredPermission": "barcodeScanner",
+                    "examples": [
+                        {
+                            "title": "Stop",
+                            "input": {},
+                            "output": {}
+                        }
+                    ],
+                    "outputs": {}
+                }
+            ],
+            "events": [
+                {
+                    "name": "barcodeScanner.onScan",
+                    "description": "A barcode was decoded. The source header identifies the provider.",
+                    "requiredPermission": "barcodeScanner",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "data",
+                                "description": "Decoded text.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "format",
+                                "description": "Barcode format.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "rawData",
+                                "description": "Original bytes when supplied by the decoder.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "format": "base64"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "aimId",
+                                "description": "AIM identifier when available.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "EAN-13",
+                            "payload": {
+                                "data": "5901234123457",
+                                "format": "EAN13"
+                            }
+                        }
+                    ]
+                }
+            ],
+            "isInterface": true
+        },
+        {
             "id": "light",
             "name": "Light",
             "description": "Control a status light using the selected provider.",
@@ -272,6 +370,870 @@
             }
         },
         {
+            "id": "mlkit.scanner.camera",
+            "name": "ML Kit: Scanner (Camera)",
+            "description": "Reads barcodes with the device camera on any device, decoded by Google ML Kit (bundled, no Google Play services). Reads well at an angle and from afar; no GS1 DataBar, Micro QR or AIM modifiers.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "mlkit.scanner.camera.trigger",
+                    "description": "Read one barcode with the camera.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {}
+                        }
+                    ],
+                    "outputs": {},
+                    "group": "Scanning"
+                },
+                {
+                    "name": "mlkit.scanner.camera.stop",
+                    "description": "Stop reading.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {}
+                        }
+                    ],
+                    "outputs": {},
+                    "group": "Scanning"
+                },
+                {
+                    "name": "mlkit.scanner.camera.startContinuous",
+                    "description": "Read barcodes continuously until stopped.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {}
+                        }
+                    ],
+                    "outputs": {},
+                    "group": "Scanning"
+                },
+                {
+                    "name": "mlkit.scanner.camera.getStatus",
+                    "description": "Return the current camera and session state.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "state": "IDLE",
+                                "available": true,
+                                "session": "NONE",
+                                "illumination": true,
+                                "deviceBeep": true,
+                                "preview": true,
+                                "previewAllowed": true,
+                                "previewShown": false,
+                                "cameraService": false
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "state",
+                                "description": "Scanner state.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "session",
+                                "description": "Current session.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "available",
+                                "description": "Current available flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "illumination",
+                                "description": "Current illumination flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "deviceBeep",
+                                "description": "Current deviceBeep flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "preview",
+                                "description": "Current preview flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "previewAllowed",
+                                "description": "Current previewAllowed flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "previewShown",
+                                "description": "Current previewShown flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "cameraService",
+                                "description": "Current cameraService flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Scanning"
+                },
+                {
+                    "name": "mlkit.scanner.camera.getDeviceInfo",
+                    "description": "Return the camera and decoder details.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "decoderVersion": "ML Kit barcode-scanning 17.3.0 (bundled)",
+                                "cameraId": "0",
+                                "facing": "back",
+                                "width": 1280,
+                                "height": 720,
+                                "flash": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "decoderVersion",
+                                "description": "Camera decoderVersion, if known.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "cameraId",
+                                "description": "Camera cameraId, if known.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "facing",
+                                "description": "Camera facing, if known.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "width",
+                                "description": "Camera width, if known.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "height",
+                                "description": "Camera height, if known.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "flash",
+                                "description": "Camera flash, if known.",
+                                "shape": {
+                                    "type": "BOOLEAN",
+                                    "nullable": true
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Scanning"
+                },
+                {
+                    "name": "mlkit.scanner.camera.getSymbologies",
+                    "description": "List the supported symbologies.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "EAN13": true,
+                                "EAN8": true,
+                                "UPC_A": true,
+                                "UPC_E": true,
+                                "CODE128": true,
+                                "CODE39": true,
+                                "CODE93": true,
+                                "ITF": false,
+                                "CODABAR": true,
+                                "QR_CODE": true,
+                                "DATA_MATRIX": true,
+                                "PDF417": true,
+                                "AZTEC": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "EAN13",
+                                "description": "Enable EAN13 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "EAN8",
+                                "description": "Enable EAN8 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "UPC_A",
+                                "description": "Enable UPC_A decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "UPC_E",
+                                "description": "Enable UPC_E decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "CODE128",
+                                "description": "Enable CODE128 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "CODE39",
+                                "description": "Enable CODE39 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "CODE93",
+                                "description": "Enable CODE93 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "ITF",
+                                "description": "Enable ITF decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "CODABAR",
+                                "description": "Enable CODABAR decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "QR_CODE",
+                                "description": "Enable QR_CODE decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "DATA_MATRIX",
+                                "description": "Enable DATA_MATRIX decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "PDF417",
+                                "description": "Enable PDF417 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "AZTEC",
+                                "description": "Enable AZTEC decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Configuration"
+                },
+                {
+                    "name": "mlkit.scanner.camera.setSymbologies",
+                    "description": "Enable or disable specific symbologies until HAL stops.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "EAN13": true,
+                                "EAN8": true,
+                                "UPC_A": true,
+                                "UPC_E": true,
+                                "CODE128": true,
+                                "CODE39": true,
+                                "CODE93": true,
+                                "ITF": false,
+                                "CODABAR": true,
+                                "QR_CODE": true,
+                                "DATA_MATRIX": true,
+                                "PDF417": true,
+                                "AZTEC": true
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "EAN13",
+                                "description": "Enable EAN13 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "EAN8",
+                                "description": "Enable EAN8 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "UPC_A",
+                                "description": "Enable UPC_A decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "UPC_E",
+                                "description": "Enable UPC_E decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "CODE128",
+                                "description": "Enable CODE128 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "CODE39",
+                                "description": "Enable CODE39 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "CODE93",
+                                "description": "Enable CODE93 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "ITF",
+                                "description": "Enable ITF decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "CODABAR",
+                                "description": "Enable CODABAR decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "QR_CODE",
+                                "description": "Enable QR_CODE decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "DATA_MATRIX",
+                                "description": "Enable DATA_MATRIX decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "PDF417",
+                                "description": "Enable PDF417 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "AZTEC",
+                                "description": "Enable AZTEC decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                },
+                {
+                    "name": "mlkit.scanner.camera.isIllumination",
+                    "description": "Check the scan light setting.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "enabled": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Configuration"
+                },
+                {
+                    "name": "mlkit.scanner.camera.setIllumination",
+                    "description": "Change the light setting for the next scan.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "enabled": false
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                },
+                {
+                    "name": "mlkit.scanner.camera.isPreview",
+                    "description": "Check whether the camera preview is enabled.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "enabled": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Configuration"
+                },
+                {
+                    "name": "mlkit.scanner.camera.setPreview",
+                    "description": "Set preview visibility for the next scan.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "enabled": true
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                },
+                {
+                    "name": "mlkit.scanner.camera.getDuplicateFilter",
+                    "description": "Read the current duplicate filter.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "mode": "reread",
+                                "timeoutMs": 1000
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "mode",
+                                "description": "Duplicate handling.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "allowedValues": [
+                                        "off",
+                                        "reread",
+                                        "session"
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "timeoutMs",
+                                "description": "Delay before a repeated read.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 0.0,
+                                    "maximum": 3600000.0,
+                                    "unit": "ms"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Configuration"
+                },
+                {
+                    "name": "mlkit.scanner.camera.setDuplicateFilter",
+                    "description": "Change duplicate detection mode or timeout.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "mode": "reread",
+                                "timeoutMs": 1000
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "mode",
+                                "description": "Duplicate handling.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "allowedValues": [
+                                        "off",
+                                        "reread",
+                                        "session"
+                                    ]
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "timeoutMs",
+                                "description": "Delay before a repeated read.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 0.0,
+                                    "maximum": 3600000.0,
+                                    "unit": "ms"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                },
+                {
+                    "name": "mlkit.scanner.camera.isBeep",
+                    "description": "Check whether decoding plays a sound.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "enabled": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Configuration"
+                },
+                {
+                    "name": "mlkit.scanner.camera.setBeep",
+                    "description": "Enable or disable the scan sound.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "enabled": false
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                },
+                {
+                    "name": "mlkit.scanner.camera.beep",
+                    "description": "Play a sound.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "kind": "ok"
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "kind",
+                                "description": "Sound to play.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "allowedValues": [
+                                        "ok",
+                                        "error"
+                                    ]
+                                },
+                                "required": false,
+                                "defaultValue": "ok"
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                }
+            ],
+            "events": [
+                {
+                    "name": "mlkit.scanner.camera.barcode",
+                    "description": "Decoded barcode. aimId is derived from the symbology (ML Kit reports no AIM id). data is ML Kit's decoded text, so binary payloads are not exact.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "data",
+                                "description": "Decoded text.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "format",
+                                "description": "Barcode format.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "rawData",
+                                "description": "Original bytes when supplied by the decoder.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "format": "base64"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "aimId",
+                                "description": "AIM identifier when available.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "data": "5901234123457",
+                                "format": "EAN13",
+                                "rawData": "NTkwMTIzNDEyMzQ1Nw==",
+                                "aimId": "]E0"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "mlkit.scanner.camera.stateChanged",
+                    "description": "The scan session changed.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "state",
+                                "description": "Current scan state.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "state": "SCANNING"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "mlkit.scanner.camera.error",
+                    "description": "A scan failed.",
+                    "requiredPermission": "mlkit.scanner.camera",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "code",
+                                "description": "Scanner error code.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "message",
+                                "description": "Failure details.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "code": "camera_in_use",
+                                "message": "Another app is using the camera."
+                            }
+                        }
+                    ]
+                }
+            ],
+            "bindings": [
+                {
+                    "interfaceId": "barcodeScanner",
+                    "priority": 35
+                }
+            ]
+        },
+        {
             "id": "sunmi.printerx.drawer",
             "name": "Sunmi: Cash Drawer",
             "description": "Opens the cash drawer connected to a Sunmi printer and reports whether it is open.",
@@ -384,6 +1346,1323 @@
                 }
             ],
             "family": "PrinterX",
+            "devices": [
+                "sunmi"
+            ]
+        },
+        {
+            "id": "sunmi.scanner.camera",
+            "name": "Sunmi: Scanner (Camera)",
+            "description": "Reads barcodes with the device camera, decoded by Sunmi's camera scanner SDK with no Sunmi UI. On the D3 Mini and T2 Mini this is the built-in scanner.",
+            "version": 2,
+            "methods": [
+                {
+                    "name": "sunmi.scanner.camera.trigger",
+                    "description": "Read one barcode with the camera.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {}
+                        }
+                    ],
+                    "outputs": {},
+                    "group": "Scanning"
+                },
+                {
+                    "name": "sunmi.scanner.camera.stop",
+                    "description": "Stop reading.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {}
+                        }
+                    ],
+                    "outputs": {},
+                    "group": "Scanning"
+                },
+                {
+                    "name": "sunmi.scanner.camera.startContinuous",
+                    "description": "Read barcodes continuously until stopped.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {}
+                        }
+                    ],
+                    "outputs": {},
+                    "group": "Scanning"
+                },
+                {
+                    "name": "sunmi.scanner.camera.getStatus",
+                    "description": "Return the current camera and session state.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "state": "IDLE",
+                                "available": true,
+                                "session": "NONE",
+                                "illumination": true,
+                                "deviceBeep": true,
+                                "preview": true,
+                                "previewAllowed": true,
+                                "previewShown": false,
+                                "cameraService": false
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "state",
+                                "description": "Scanner state.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "session",
+                                "description": "Current session.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "available",
+                                "description": "Current available flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "illumination",
+                                "description": "Current illumination flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "deviceBeep",
+                                "description": "Current deviceBeep flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "preview",
+                                "description": "Current preview flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "previewAllowed",
+                                "description": "Current previewAllowed flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "previewShown",
+                                "description": "Current previewShown flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "cameraService",
+                                "description": "Current cameraService flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Scanning"
+                },
+                {
+                    "name": "sunmi.scanner.camera.getDeviceInfo",
+                    "description": "Return the camera and decoder details.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "decoderVersion": "V1.5.8 (jar V1.3.0)",
+                                "cameraId": "0",
+                                "facing": "back",
+                                "width": 1280,
+                                "height": 720,
+                                "flash": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "decoderVersion",
+                                "description": "Camera decoderVersion, if known.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "cameraId",
+                                "description": "Camera cameraId, if known.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "facing",
+                                "description": "Camera facing, if known.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "width",
+                                "description": "Camera width, if known.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "height",
+                                "description": "Camera height, if known.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "flash",
+                                "description": "Camera flash, if known.",
+                                "shape": {
+                                    "type": "BOOLEAN",
+                                    "nullable": true
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Scanning"
+                },
+                {
+                    "name": "sunmi.scanner.camera.getSymbologies",
+                    "description": "List the supported symbologies.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "EAN13": true,
+                                "EAN8": true,
+                                "UPC_A": true,
+                                "UPC_E": true,
+                                "CODE128": true,
+                                "CODE39": true,
+                                "CODE93": true,
+                                "ITF": false,
+                                "CODABAR": true,
+                                "CODE11": false,
+                                "GS1_DATABAR": true,
+                                "GS1_DATABAR_EXPANDED": true,
+                                "GS1_DATABAR_LIMITED": false,
+                                "QR_CODE": true,
+                                "MICRO_QR": true,
+                                "DATA_MATRIX": true,
+                                "PDF417": true,
+                                "MICRO_PDF417": false,
+                                "AZTEC": true,
+                                "HANXIN": false
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "EAN13",
+                                "description": "Enable EAN13 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "EAN8",
+                                "description": "Enable EAN8 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "UPC_A",
+                                "description": "Enable UPC_A decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "UPC_E",
+                                "description": "Enable UPC_E decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "CODE128",
+                                "description": "Enable CODE128 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "CODE39",
+                                "description": "Enable CODE39 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "CODE93",
+                                "description": "Enable CODE93 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "ITF",
+                                "description": "Enable ITF decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "CODABAR",
+                                "description": "Enable CODABAR decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "CODE11",
+                                "description": "Enable CODE11 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "GS1_DATABAR",
+                                "description": "Enable GS1_DATABAR decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "GS1_DATABAR_EXPANDED",
+                                "description": "Enable GS1_DATABAR_EXPANDED decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "GS1_DATABAR_LIMITED",
+                                "description": "Enable GS1_DATABAR_LIMITED decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "QR_CODE",
+                                "description": "Enable QR_CODE decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "MICRO_QR",
+                                "description": "Enable MICRO_QR decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "DATA_MATRIX",
+                                "description": "Enable DATA_MATRIX decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "PDF417",
+                                "description": "Enable PDF417 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "MICRO_PDF417",
+                                "description": "Enable MICRO_PDF417 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "AZTEC",
+                                "description": "Enable AZTEC decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "HANXIN",
+                                "description": "Enable HANXIN decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Configuration"
+                },
+                {
+                    "name": "sunmi.scanner.camera.setSymbologies",
+                    "description": "Enable or disable specific symbologies until HAL stops.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "EAN13": true,
+                                "EAN8": true,
+                                "UPC_A": true,
+                                "UPC_E": true,
+                                "CODE128": true,
+                                "CODE39": true,
+                                "CODE93": true,
+                                "ITF": false,
+                                "CODABAR": true,
+                                "CODE11": false,
+                                "GS1_DATABAR": true,
+                                "GS1_DATABAR_EXPANDED": true,
+                                "GS1_DATABAR_LIMITED": false,
+                                "QR_CODE": true,
+                                "MICRO_QR": true,
+                                "DATA_MATRIX": true,
+                                "PDF417": true,
+                                "MICRO_PDF417": false,
+                                "AZTEC": true,
+                                "HANXIN": false
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "EAN13",
+                                "description": "Enable EAN13 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "EAN8",
+                                "description": "Enable EAN8 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "UPC_A",
+                                "description": "Enable UPC_A decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "UPC_E",
+                                "description": "Enable UPC_E decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "CODE128",
+                                "description": "Enable CODE128 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "CODE39",
+                                "description": "Enable CODE39 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "CODE93",
+                                "description": "Enable CODE93 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "ITF",
+                                "description": "Enable ITF decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "CODABAR",
+                                "description": "Enable CODABAR decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "CODE11",
+                                "description": "Enable CODE11 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "GS1_DATABAR",
+                                "description": "Enable GS1_DATABAR decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "GS1_DATABAR_EXPANDED",
+                                "description": "Enable GS1_DATABAR_EXPANDED decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "GS1_DATABAR_LIMITED",
+                                "description": "Enable GS1_DATABAR_LIMITED decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "QR_CODE",
+                                "description": "Enable QR_CODE decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "MICRO_QR",
+                                "description": "Enable MICRO_QR decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "DATA_MATRIX",
+                                "description": "Enable DATA_MATRIX decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "PDF417",
+                                "description": "Enable PDF417 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "MICRO_PDF417",
+                                "description": "Enable MICRO_PDF417 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "AZTEC",
+                                "description": "Enable AZTEC decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "HANXIN",
+                                "description": "Enable HANXIN decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                },
+                {
+                    "name": "sunmi.scanner.camera.getSymbologyOptions",
+                    "description": "ISBN conversion of EAN-13 and reading of inverse (light on dark) 2D codes.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "EAN13": {
+                                    "isbn": "off"
+                                },
+                                "QR_CODE": {
+                                    "inverse": "auto"
+                                },
+                                "MICRO_QR": {
+                                    "inverse": "auto"
+                                },
+                                "DATA_MATRIX": {
+                                    "inverse": "auto"
+                                },
+                                "AZTEC": {
+                                    "inverse": "auto"
+                                },
+                                "HANXIN": {
+                                    "inverse": "auto"
+                                }
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "EAN13",
+                                "description": "Options for EAN13.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "isbn",
+                                            "description": "Decoder option isbn.",
+                                            "shape": {
+                                                "type": "STRING",
+                                                "nullable": true,
+                                                "allowedValues": [
+                                                    "off",
+                                                    "isbn10",
+                                                    "isbn13"
+                                                ]
+                                            }
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "QR_CODE",
+                                "description": "Options for QR_CODE.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "inverse",
+                                            "description": "Decoder option inverse.",
+                                            "shape": {
+                                                "type": "STRING",
+                                                "nullable": true,
+                                                "allowedValues": [
+                                                    "normal",
+                                                    "inverseOnly",
+                                                    "auto"
+                                                ]
+                                            }
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "MICRO_QR",
+                                "description": "Options for MICRO_QR.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "inverse",
+                                            "description": "Decoder option inverse.",
+                                            "shape": {
+                                                "type": "STRING",
+                                                "nullable": true,
+                                                "allowedValues": [
+                                                    "normal",
+                                                    "inverseOnly",
+                                                    "auto"
+                                                ]
+                                            }
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "DATA_MATRIX",
+                                "description": "Options for DATA_MATRIX.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "inverse",
+                                            "description": "Decoder option inverse.",
+                                            "shape": {
+                                                "type": "STRING",
+                                                "nullable": true,
+                                                "allowedValues": [
+                                                    "normal",
+                                                    "inverseOnly",
+                                                    "auto"
+                                                ]
+                                            }
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "AZTEC",
+                                "description": "Options for AZTEC.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "inverse",
+                                            "description": "Decoder option inverse.",
+                                            "shape": {
+                                                "type": "STRING",
+                                                "nullable": true,
+                                                "allowedValues": [
+                                                    "normal",
+                                                    "inverseOnly",
+                                                    "auto"
+                                                ]
+                                            }
+                                        }
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "HANXIN",
+                                "description": "Options for HANXIN.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "inverse",
+                                            "description": "Decoder option inverse.",
+                                            "shape": {
+                                                "type": "STRING",
+                                                "nullable": true,
+                                                "allowedValues": [
+                                                    "normal",
+                                                    "inverseOnly",
+                                                    "auto"
+                                                ]
+                                            }
+                                        }
+                                    ]
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Configuration"
+                },
+                {
+                    "name": "sunmi.scanner.camera.setSymbologyOptions",
+                    "description": "Change decoder options until HAL stops.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "EAN13": {
+                                    "isbn": "off"
+                                },
+                                "QR_CODE": {
+                                    "inverse": "auto"
+                                },
+                                "MICRO_QR": {
+                                    "inverse": "auto"
+                                },
+                                "DATA_MATRIX": {
+                                    "inverse": "auto"
+                                },
+                                "AZTEC": {
+                                    "inverse": "auto"
+                                },
+                                "HANXIN": {
+                                    "inverse": "auto"
+                                }
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "EAN13",
+                                "description": "Options for EAN13.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "isbn",
+                                            "description": "Decoder option isbn.",
+                                            "shape": {
+                                                "type": "STRING",
+                                                "allowedValues": [
+                                                    "off",
+                                                    "isbn10",
+                                                    "isbn13"
+                                                ]
+                                            },
+                                            "required": false
+                                        }
+                                    ]
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "QR_CODE",
+                                "description": "Options for QR_CODE.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "inverse",
+                                            "description": "Decoder option inverse.",
+                                            "shape": {
+                                                "type": "STRING",
+                                                "allowedValues": [
+                                                    "normal",
+                                                    "inverseOnly",
+                                                    "auto"
+                                                ]
+                                            },
+                                            "required": false
+                                        }
+                                    ]
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "MICRO_QR",
+                                "description": "Options for MICRO_QR.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "inverse",
+                                            "description": "Decoder option inverse.",
+                                            "shape": {
+                                                "type": "STRING",
+                                                "allowedValues": [
+                                                    "normal",
+                                                    "inverseOnly",
+                                                    "auto"
+                                                ]
+                                            },
+                                            "required": false
+                                        }
+                                    ]
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "DATA_MATRIX",
+                                "description": "Options for DATA_MATRIX.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "inverse",
+                                            "description": "Decoder option inverse.",
+                                            "shape": {
+                                                "type": "STRING",
+                                                "allowedValues": [
+                                                    "normal",
+                                                    "inverseOnly",
+                                                    "auto"
+                                                ]
+                                            },
+                                            "required": false
+                                        }
+                                    ]
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "AZTEC",
+                                "description": "Options for AZTEC.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "inverse",
+                                            "description": "Decoder option inverse.",
+                                            "shape": {
+                                                "type": "STRING",
+                                                "allowedValues": [
+                                                    "normal",
+                                                    "inverseOnly",
+                                                    "auto"
+                                                ]
+                                            },
+                                            "required": false
+                                        }
+                                    ]
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "HANXIN",
+                                "description": "Options for HANXIN.",
+                                "shape": {
+                                    "fields": [
+                                        {
+                                            "name": "inverse",
+                                            "description": "Decoder option inverse.",
+                                            "shape": {
+                                                "type": "STRING",
+                                                "allowedValues": [
+                                                    "normal",
+                                                    "inverseOnly",
+                                                    "auto"
+                                                ]
+                                            },
+                                            "required": false
+                                        }
+                                    ]
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                },
+                {
+                    "name": "sunmi.scanner.camera.isIllumination",
+                    "description": "Check the scan light setting.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "enabled": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Configuration"
+                },
+                {
+                    "name": "sunmi.scanner.camera.setIllumination",
+                    "description": "Change the light setting for the next scan.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "enabled": false
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                },
+                {
+                    "name": "sunmi.scanner.camera.isPreview",
+                    "description": "Check whether the camera preview is enabled.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "enabled": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Configuration"
+                },
+                {
+                    "name": "sunmi.scanner.camera.setPreview",
+                    "description": "Set preview visibility for the next scan.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "enabled": true
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                },
+                {
+                    "name": "sunmi.scanner.camera.getDuplicateFilter",
+                    "description": "Read the current duplicate filter.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "mode": "reread",
+                                "timeoutMs": 1000
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "mode",
+                                "description": "Duplicate handling.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "allowedValues": [
+                                        "off",
+                                        "reread",
+                                        "session"
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "timeoutMs",
+                                "description": "Delay before a repeated read.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 0.0,
+                                    "maximum": 3600000.0,
+                                    "unit": "ms"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Configuration"
+                },
+                {
+                    "name": "sunmi.scanner.camera.setDuplicateFilter",
+                    "description": "Change duplicate detection mode or timeout.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "mode": "reread",
+                                "timeoutMs": 1000
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "mode",
+                                "description": "Duplicate handling.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "allowedValues": [
+                                        "off",
+                                        "reread",
+                                        "session"
+                                    ]
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "timeoutMs",
+                                "description": "Delay before a repeated read.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 0.0,
+                                    "maximum": 3600000.0,
+                                    "unit": "ms"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                },
+                {
+                    "name": "sunmi.scanner.camera.isBeep",
+                    "description": "Check whether decoding plays a sound.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "enabled": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Configuration"
+                },
+                {
+                    "name": "sunmi.scanner.camera.setBeep",
+                    "description": "Enable or disable the scan sound.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "enabled": false
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                },
+                {
+                    "name": "sunmi.scanner.camera.beep",
+                    "description": "Play a sound.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "kind": "ok"
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "kind",
+                                "description": "Sound to play.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "allowedValues": [
+                                        "ok",
+                                        "error"
+                                    ]
+                                },
+                                "required": false,
+                                "defaultValue": "ok"
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                }
+            ],
+            "events": [
+                {
+                    "name": "sunmi.scanner.camera.barcode",
+                    "description": "Decoded barcode. aimId is derived from the symbology (the decoder reports no AIM modifier).",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "data",
+                                "description": "Decoded text.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "format",
+                                "description": "Barcode format.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "rawData",
+                                "description": "Original bytes when supplied by the decoder.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "format": "base64"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "aimId",
+                                "description": "AIM identifier when available.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "data": "5901234123457",
+                                "format": "EAN13",
+                                "rawData": "NTkwMTIzNDEyMzQ1Nw==",
+                                "aimId": "]E0"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.scanner.camera.stateChanged",
+                    "description": "The scan session changed.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "state",
+                                "description": "Current scan state.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "state": "SCANNING"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.scanner.camera.error",
+                    "description": "A scan failed.",
+                    "requiredPermission": "sunmi.scanner.camera",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "code",
+                                "description": "Scanner error code.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "message",
+                                "description": "Failure details.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "code": "camera_in_use",
+                                "message": "Another app is using the camera."
+                            }
+                        }
+                    ]
+                }
+            ],
+            "bindings": [
+                {
+                    "interfaceId": "barcodeScanner",
+                    "priority": 40
+                }
+            ],
             "devices": [
                 "sunmi"
             ]
@@ -812,6 +3091,955 @@
             "family": "TMS",
             "devices": [
                 "sunmi"
+            ]
+        },
+        {
+            "id": "zxingcpp.scanner.camera",
+            "name": "zxing-cpp: Scanner (Camera)",
+            "description": "Reads barcodes with the device camera on any device, decoded by zxing-cpp (open source, no Google services). Reads GS1 DataBar and Micro QR and reports AIM ids; slower than ML Kit on weak devices.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "zxingcpp.scanner.camera.trigger",
+                    "description": "Read one barcode with the camera.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {}
+                        }
+                    ],
+                    "outputs": {},
+                    "group": "Scanning"
+                },
+                {
+                    "name": "zxingcpp.scanner.camera.stop",
+                    "description": "Stop reading.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {}
+                        }
+                    ],
+                    "outputs": {},
+                    "group": "Scanning"
+                },
+                {
+                    "name": "zxingcpp.scanner.camera.startContinuous",
+                    "description": "Read barcodes continuously until stopped.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {}
+                        }
+                    ],
+                    "outputs": {},
+                    "group": "Scanning"
+                },
+                {
+                    "name": "zxingcpp.scanner.camera.getStatus",
+                    "description": "Return the current camera and session state.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "state": "IDLE",
+                                "available": true,
+                                "session": "NONE",
+                                "illumination": true,
+                                "deviceBeep": true,
+                                "preview": true,
+                                "previewAllowed": true,
+                                "previewShown": false,
+                                "cameraService": false
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "state",
+                                "description": "Scanner state.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "session",
+                                "description": "Current session.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "available",
+                                "description": "Current available flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "illumination",
+                                "description": "Current illumination flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "deviceBeep",
+                                "description": "Current deviceBeep flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "preview",
+                                "description": "Current preview flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "previewAllowed",
+                                "description": "Current previewAllowed flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "previewShown",
+                                "description": "Current previewShown flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "cameraService",
+                                "description": "Current cameraService flag.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Scanning"
+                },
+                {
+                    "name": "zxingcpp.scanner.camera.getDeviceInfo",
+                    "description": "Return the camera and decoder details.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "decoderVersion": "zxing-cpp android 3.1.1",
+                                "cameraId": "0",
+                                "facing": "back",
+                                "width": 1280,
+                                "height": 720,
+                                "flash": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "decoderVersion",
+                                "description": "Camera decoderVersion, if known.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "cameraId",
+                                "description": "Camera cameraId, if known.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "facing",
+                                "description": "Camera facing, if known.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "width",
+                                "description": "Camera width, if known.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "height",
+                                "description": "Camera height, if known.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "flash",
+                                "description": "Camera flash, if known.",
+                                "shape": {
+                                    "type": "BOOLEAN",
+                                    "nullable": true
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Scanning"
+                },
+                {
+                    "name": "zxingcpp.scanner.camera.getSymbologies",
+                    "description": "List the supported symbologies.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "EAN13": true,
+                                "EAN8": true,
+                                "UPC_A": true,
+                                "UPC_E": true,
+                                "CODE128": true,
+                                "CODE39": true,
+                                "CODE93": true,
+                                "ITF": false,
+                                "CODABAR": true,
+                                "GS1_DATABAR": true,
+                                "GS1_DATABAR_EXPANDED": true,
+                                "GS1_DATABAR_LIMITED": false,
+                                "QR_CODE": true,
+                                "MICRO_QR": true,
+                                "DATA_MATRIX": true,
+                                "PDF417": true,
+                                "MICRO_PDF417": false,
+                                "AZTEC": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "EAN13",
+                                "description": "Enable EAN13 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "EAN8",
+                                "description": "Enable EAN8 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "UPC_A",
+                                "description": "Enable UPC_A decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "UPC_E",
+                                "description": "Enable UPC_E decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "CODE128",
+                                "description": "Enable CODE128 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "CODE39",
+                                "description": "Enable CODE39 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "CODE93",
+                                "description": "Enable CODE93 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "ITF",
+                                "description": "Enable ITF decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "CODABAR",
+                                "description": "Enable CODABAR decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "GS1_DATABAR",
+                                "description": "Enable GS1_DATABAR decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "GS1_DATABAR_EXPANDED",
+                                "description": "Enable GS1_DATABAR_EXPANDED decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "GS1_DATABAR_LIMITED",
+                                "description": "Enable GS1_DATABAR_LIMITED decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "QR_CODE",
+                                "description": "Enable QR_CODE decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "MICRO_QR",
+                                "description": "Enable MICRO_QR decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "DATA_MATRIX",
+                                "description": "Enable DATA_MATRIX decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "PDF417",
+                                "description": "Enable PDF417 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "MICRO_PDF417",
+                                "description": "Enable MICRO_PDF417 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "AZTEC",
+                                "description": "Enable AZTEC decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Configuration"
+                },
+                {
+                    "name": "zxingcpp.scanner.camera.setSymbologies",
+                    "description": "Enable or disable specific symbologies until HAL stops.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "EAN13": true,
+                                "EAN8": true,
+                                "UPC_A": true,
+                                "UPC_E": true,
+                                "CODE128": true,
+                                "CODE39": true,
+                                "CODE93": true,
+                                "ITF": false,
+                                "CODABAR": true,
+                                "GS1_DATABAR": true,
+                                "GS1_DATABAR_EXPANDED": true,
+                                "GS1_DATABAR_LIMITED": false,
+                                "QR_CODE": true,
+                                "MICRO_QR": true,
+                                "DATA_MATRIX": true,
+                                "PDF417": true,
+                                "MICRO_PDF417": false,
+                                "AZTEC": true
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "EAN13",
+                                "description": "Enable EAN13 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "EAN8",
+                                "description": "Enable EAN8 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "UPC_A",
+                                "description": "Enable UPC_A decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "UPC_E",
+                                "description": "Enable UPC_E decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "CODE128",
+                                "description": "Enable CODE128 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "CODE39",
+                                "description": "Enable CODE39 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "CODE93",
+                                "description": "Enable CODE93 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "ITF",
+                                "description": "Enable ITF decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "CODABAR",
+                                "description": "Enable CODABAR decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "GS1_DATABAR",
+                                "description": "Enable GS1_DATABAR decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "GS1_DATABAR_EXPANDED",
+                                "description": "Enable GS1_DATABAR_EXPANDED decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "GS1_DATABAR_LIMITED",
+                                "description": "Enable GS1_DATABAR_LIMITED decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "QR_CODE",
+                                "description": "Enable QR_CODE decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "MICRO_QR",
+                                "description": "Enable MICRO_QR decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "DATA_MATRIX",
+                                "description": "Enable DATA_MATRIX decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "PDF417",
+                                "description": "Enable PDF417 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "MICRO_PDF417",
+                                "description": "Enable MICRO_PDF417 decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "AZTEC",
+                                "description": "Enable AZTEC decoding.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                },
+                {
+                    "name": "zxingcpp.scanner.camera.isIllumination",
+                    "description": "Check the scan light setting.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "enabled": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Configuration"
+                },
+                {
+                    "name": "zxingcpp.scanner.camera.setIllumination",
+                    "description": "Change the light setting for the next scan.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "enabled": false
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                },
+                {
+                    "name": "zxingcpp.scanner.camera.isPreview",
+                    "description": "Check whether the camera preview is enabled.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "enabled": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Configuration"
+                },
+                {
+                    "name": "zxingcpp.scanner.camera.setPreview",
+                    "description": "Set preview visibility for the next scan.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "enabled": true
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                },
+                {
+                    "name": "zxingcpp.scanner.camera.getDuplicateFilter",
+                    "description": "Read the current duplicate filter.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "mode": "reread",
+                                "timeoutMs": 1000
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "mode",
+                                "description": "Duplicate handling.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "allowedValues": [
+                                        "off",
+                                        "reread",
+                                        "session"
+                                    ]
+                                }
+                            },
+                            {
+                                "name": "timeoutMs",
+                                "description": "Delay before a repeated read.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 0.0,
+                                    "maximum": 3600000.0,
+                                    "unit": "ms"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Configuration"
+                },
+                {
+                    "name": "zxingcpp.scanner.camera.setDuplicateFilter",
+                    "description": "Change duplicate detection mode or timeout.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "mode": "reread",
+                                "timeoutMs": 1000
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "mode",
+                                "description": "Duplicate handling.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "allowedValues": [
+                                        "off",
+                                        "reread",
+                                        "session"
+                                    ]
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "timeoutMs",
+                                "description": "Delay before a repeated read.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 0.0,
+                                    "maximum": 3600000.0,
+                                    "unit": "ms"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                },
+                {
+                    "name": "zxingcpp.scanner.camera.isBeep",
+                    "description": "Check whether decoding plays a sound.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "enabled": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "group": "Configuration"
+                },
+                {
+                    "name": "zxingcpp.scanner.camera.setBeep",
+                    "description": "Enable or disable the scan sound.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "enabled": false
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable this setting.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                },
+                {
+                    "name": "zxingcpp.scanner.camera.beep",
+                    "description": "Play a sound.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "kind": "ok"
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "kind",
+                                "description": "Sound to play.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "allowedValues": [
+                                        "ok",
+                                        "error"
+                                    ]
+                                },
+                                "required": false,
+                                "defaultValue": "ok"
+                            }
+                        ]
+                    },
+                    "outputs": {},
+                    "group": "Configuration"
+                }
+            ],
+            "events": [
+                {
+                    "name": "zxingcpp.scanner.camera.barcode",
+                    "description": "Decoded barcode. aimId is the one zxing-cpp reports, with modifier.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "data",
+                                "description": "Decoded text.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "format",
+                                "description": "Barcode format.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "rawData",
+                                "description": "Original bytes when supplied by the decoder.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "format": "base64"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "aimId",
+                                "description": "AIM identifier when available.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "data": "5901234123457",
+                                "format": "EAN13",
+                                "rawData": "NTkwMTIzNDEyMzQ1Nw==",
+                                "aimId": "]E0"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "zxingcpp.scanner.camera.stateChanged",
+                    "description": "The scan session changed.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "state",
+                                "description": "Current scan state.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "state": "SCANNING"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "zxingcpp.scanner.camera.error",
+                    "description": "A scan failed.",
+                    "requiredPermission": "zxingcpp.scanner.camera",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "code",
+                                "description": "Scanner error code.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "message",
+                                "description": "Failure details.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "code": "camera_in_use",
+                                "message": "Another app is using the camera."
+                            }
+                        }
+                    ]
+                }
+            ],
+            "bindings": [
+                {
+                    "interfaceId": "barcodeScanner",
+                    "priority": 30
+                }
             ]
         }
     ]

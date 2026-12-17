@@ -1,0 +1,60 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "EAN13": {
+            "type": "boolean",
+            "description": "Enable EAN13 decoding."
+        },
+        "EAN8": {
+            "type": "boolean",
+            "description": "Enable EAN8 decoding."
+        },
+        "UPC_A": {
+            "type": "boolean",
+            "description": "Enable UPC_A decoding."
+        },
+        "UPC_E": {
+            "type": "boolean",
+            "description": "Enable UPC_E decoding."
+        },
+        "CODE128": {
+            "type": "boolean",
+            "description": "Enable CODE128 decoding."
+        },
+        "CODE39": {
+            "type": "boolean",
+            "description": "Enable CODE39 decoding."
+        },
+        "CODE93": {
+            "type": "boolean",
+            "description": "Enable CODE93 decoding."
+        },
+        "ITF": {
+            "type": "boolean",
+            "description": "Enable ITF decoding."
+        },
+        "CODABAR": {
+            "type": "boolean",
+            "description": "Enable CODABAR decoding."
+        },
+        "QR_CODE": {
+            "type": "boolean",
+            "description": "Enable QR_CODE decoding."
+        },
+        "DATA_MATRIX": {
+            "type": "boolean",
+            "description": "Enable DATA_MATRIX decoding."
+        },
+        "PDF417": {
+            "type": "boolean",
+            "description": "Enable PDF417 decoding."
+        },
+        "AZTEC": {
+            "type": "boolean",
+            "description": "Enable AZTEC decoding."
+        }
+    },
+    "required": []
+}
