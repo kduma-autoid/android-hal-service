@@ -41,3 +41,9 @@ dependencies {
 }
 
 tasks.withType<Test> { useJUnitPlatform() }
+
+tasks.withType<Test>().configureEach {
+    val descriptor = layout.buildDirectory.file("exports/$name/mlkit.scanner.camera.json")
+    outputs.file(descriptor)
+    systemProperty("hal.export.file", descriptor.get().asFile.absolutePath)
+}
