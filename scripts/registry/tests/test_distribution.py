@@ -33,7 +33,8 @@ test "$1 $2" = 'dump packagename' || exit 2
 case "${3##*/}" in
   example-*) echo dev.example.app ;;
   invalid-*) echo Bad/ID ;;
-  *) echo dev.bundle.dymo ;;
+  hal-service-*) echo dev.duma.android.hal.service ;;
+  *) echo dev.duma.android.hal.plugins.dymo ;;
 esac
 """)
         aapt.chmod(0o755)
@@ -99,8 +100,9 @@ esac
         cmd = [sys.executable, "-I", SCRIPTS / "publish_apks.py", "--dry-run", "1.2.3", self.apks]
         (self.apks / "bundle-1.2.3-development.apk").write_bytes(b"apk")
         result = subprocess.run(cmd, check=True, capture_output=True, text=True)
-        self.assertIn("hal-service/dev.example.app@1.2.3: example-expo-1.2.3.apk", result.stdout)
-        self.assertIn("hal-service/dev.bundle.dymo@1.2.3: bundle-1.2.3-development.apk", result.stdout)
+        self.assertIn("hal-service/dev.example.app@1.2.3", result.stdout)
+        self.assertIn("hal-service/dev.duma.android.hal.plugins.dymo@1.2.3", result.stdout)
+        self.assertIn('"stability": "development"', result.stdout)
         self.assertNotIn(".aar", result.stdout)
         (self.apks / "bad-1.2.2.apk").write_bytes(b"apk")
         self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
@@ -111,27 +113,83 @@ esac
         for path in (stable, dev):
             path.write_bytes(b"bundle")
         packages = vr.apk_packages(self.apks, "1.2.3")
+        specs = {}
+
+        def publish(cmd):
+            self.assertEqual(cmd[:3], ["sreg", "generic", "publish"])
+            self.assertEqual(cmd[4:6], ["1.2.3", "--spec"])
+            self.assertEqual(cmd[7:], ["--no-append", "--skip-existing", "--oidc", "--oidc-project", "hal"])
+            specs[cmd[3]] = json.loads(Path(cmd[6]).read_text())
+            return subprocess.CompletedProcess(cmd, 0)
+
         with patch.object(vr, "apk_packages", return_value=packages), \
                 patch.dict(os.environ, GITHUB_REF="refs/tags/v1.2.3", REGISTRY_OIDC_PROJECT="hal"), \
-                patch.object(publish_apks.subprocess, "run") as run, patch.object(vr, "main", return_value=1) as verify:
-            run.return_value.returncode = 0
+                patch.object(publish_apks.subprocess, "run", side_effect=publish) as run, patch.object(vr, "main", return_value=1) as verify:
             # A skipped version still needs verification. Its failure must reach the workflow.
             self.assertEqual(publish_apks.main(["1.2.3", str(self.apks)]), 1)
             verify.assert_called_once_with(["generic", "--auth", "oidc", "--version", "1.2.3",
                                             "--apk-dir", str(self.apks)])
-            calls = [c.args[0] for c in run.call_args_list if c.args[0][0] == "sreg"]
-            flags = ["--no-append", "--skip-existing", "--oidc", "--oidc-project", "hal"]
-            self.assertCountEqual(calls, [
-                ["sreg", "generic", "publish", "hal-service/dev.example.app", "1.2.3", self.app, *flags],
-                ["sreg", "generic", "publish", "hal-service/dev.bundle.dymo", "1.2.3", dev, stable, *flags],
-            ])
+            self.assertEqual(run.call_count, 2)
+            self.assertEqual(specs, {
+                "hal-service/dev.example.app": [{"path": str(self.app), "labels": {}}],
+                "hal-service/dev.duma.android.hal.plugins.dymo": [
+                    {"path": str(dev), "labels": {"stability": "development"}},
+                    {"path": str(stable), "labels": {"stability": "stable"}},
+                ],
+            })
+
+    def test_service_labels_select_exactly_one_apk_per_variant(self):
+        expected = {}
+        for device in ("generic", "sunmi"):
+            for stability, suffix in (("stable", ""), ("development", "-development")):
+                path = self.apks / f"hal-service-{device}-1.2.3{suffix}.apk"
+                path.write_bytes(b"service")
+                expected[path] = {"device": device, "stability": stability}
+        packages = vr.apk_packages(self.apks, "1.2.3")
+        self.assertEqual(packages["hal-service/dev.duma.android.hal.service"], expected)
+
+    def test_invalid_or_ambiguous_labels(self):
+        unknown = self.apks / "hal-service-unknown-1.2.3.apk"
+        unknown.write_bytes(b"service")
+        with self.assertRaisesRegex(ValueError, "unknown HAL Service device"):
+            vr.apk_packages(self.apks, "1.2.3")
+        unknown.unlink()
+        for name in ("printer", "alias"):
+            (self.apks / f"{name}-1.2.3.apk").write_bytes(b"bundle")
+        with self.assertRaisesRegex(ValueError, "ambiguous APK labels"):
+            vr.apk_packages(self.apks, "1.2.3")
+
+    def test_generic_verification_rejects_missing_wrong_or_extra_labels(self):
+        self.app.unlink()
+        apk = self.apks / "plugin-sunmi-bundle-1.2.3.apk"
+        apk.write_bytes(b"apk")
+        file = {"name": apk.name, "sha256": hashlib.sha256(b"apk").hexdigest(), "size": 3}
+        data = {"name": "hal-service/dev.duma.android.hal.plugins.dymo", "version": "1.2.3", "files": [file]}
+
+        class Http:
+            def get(self, url, auth):
+                return 200, json.dumps(data).encode()
+
+        args = ["generic", "--public", "--version", "1.2.3", "--apk-dir", str(self.apks)]
+        for labels, status in (({}, 1), ({"stability": "development"}, 1),
+                               ({"stability": "stable", "device": "sunmi"}, 1), ({"stability": "stable"}, 0)):
+            file["labels"] = labels
+            with self.subTest(labels=labels):
+                self.assertEqual(vr.main(args, http=Http(), log=lambda _: None), status)
+
+    def test_republished_first_release_gets_labels(self):
+        self.assertEqual(vr.apk_labels("dev.duma.android.hal.service",
+                                       Path("hal-service-sunmi-0.0.19.apk"), "0.0.19"),
+                         {"device": "sunmi", "stability": "stable"})
 
     def test_standalone_bundle_keeps_its_name_at_an_independent_version(self):
         standalone = self.root / "new-repo"
         standalone.mkdir()
         moved = standalone / "renamed-4.0.0.apk"
         moved.write_bytes(b"app")
-        self.assertEqual(vr.apk_packages(standalone, "4.0.0"), {"hal-service/dev.bundle.dymo": [moved]})
+        self.assertEqual(vr.apk_packages(standalone, "4.0.0"), {
+            "hal-service/dev.duma.android.hal.plugins.dymo": {moved: {"stability": "stable"}}
+        })
 
     def test_validate_every_app_before_publishing(self):
         (self.apks / "invalid-1.2.3.apk").write_bytes(b"bad")

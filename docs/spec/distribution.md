@@ -178,8 +178,8 @@ mógł odczytać ten fallback; uprawnienie usuwa się razem z nim.
    Zadanie `publish-android` umieszcza tylko APK w GitHub Releases i w pakietach generic.
    Przy ponowieniu wykorzystuje już opublikowane APK z GitHuba po sprawdzeniu podpisu,
    bo nowa kompilacja tego samego tagu może dać inne bajty. Dołącza brakujące pliki.
-   `sreg generic publish --no-append --skip-existing` przesyła osobno komplet wariantów każdej aplikacji
-   (maksymalnie 64 pliki na pakiet). Weryfikacja wymaga identycznego zestawu nazw, rozmiarów i SHA-256, również po pominięciu
+   `sreg generic publish --spec files.json --no-append --skip-existing` przesyła osobno komplet wariantów każdej aplikacji
+   (maksymalnie 64 pliki na pakiet). Weryfikacja wymaga identycznego zestawu nazw, rozmiarów, sum SHA-256 i etykiet, również po pominięciu
    istniejącej wersji. Buildy bez tagu zachowują pliki APK i AAR w artefakcie CI i sprawdzają listę APK lokalnie.
    Następnie przy wydaniu `scripts/registry/publish-maven.sh` dla każdej wersji artefaktu wywołuje
    `sreg maven publish --from-dir … --coords g:a --version v`.
@@ -253,6 +253,36 @@ W adresach HTTP zakoduj ukośnik w nazwie pakietu jako `%2F`.
 Metadane pod adresem `/generic/hal-service%2F<applicationId>/<wersja>` zawierają nazwy plików i sumy SHA-256.
 Pojedynczy plik pobierzesz z `/generic/hal-service%2F<applicationId>/<wersja>/<nazwa.apk>`, podążając za
 przekierowaniem. Wersja w adresie nie zawiera początkowego `v`.
+
+### Etykiety APK
+
+Każdy plik APK usługi ma dwie etykiety.
+`device` wskazuje wariant urządzenia (`generic` lub `sunmi`), a `stability` wariant pluginów
+(`stable` lub `development`). Bundle pluginu ma tylko etykietę `stability`, również gdy jego
+nazwa zawiera `sunmi`. Aplikacje przykładowe pozostają bez etykiet.
+
+Skrypt odczytuje warianty Gradle z nazw plików nadawanych przez krok `Collect APKs`.
+Brak końcówki `-development` oznacza `stable` dla usługi i bundli. W jednym pakiecie
+każda kombinacja etykiet musi być unikalna.
+
+Tak pobierzesz stabilny wariant HAL Service dla Sunmi z najnowszego wydania przez CLI.
+Opcja `--sole` wymaga dokładnie jednego pasującego pliku.
+
+```sh
+sreg generic get hal-service/dev.duma.android.hal.service latest \
+  --registry https://hal-registry.duma.dev \
+  --label device=sunmi --label stability=stable --sole --out ./sunmi.apk
+```
+
+Ten sam plik można pobrać przez publiczne API, podążając za przekierowaniem.
+
+```sh
+curl -fL -o sunmi.apk \
+  'https://hal-registry.duma.dev/generic/hal-service%2Fdev.duma.android.hal.service/latest/-/download?label=device:sunmi&label=stability:stable'
+```
+
+Dla bundle’a użyj jego nazwy pakietu i tylko filtra `stability`. Aby uzyskać listę
+pasujących plików zamiast pobierać APK, usuń `/-/download` z adresu API.
 
 ### Skrypty
 

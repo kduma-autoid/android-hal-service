@@ -262,11 +262,26 @@ def discover_repo(root: Path, version: str, *, staging=False) -> list[tuple[str,
     return found
 
 
-def apk_packages(directory: Path, version: str) -> dict[str, list[Path]]:
+def apk_labels(app_id: str, apk: Path, version: str) -> dict[str, str]:
+    """Decode the Gradle flavors retained by the Collect APKs step in build.yml."""
+    development = apk.name.endswith(f"-{version}-development.apk")
+    stability = "development" if development else "stable"
+    if app_id == "dev.duma.android.hal.service":
+        suffix = f"-{version}-development.apk" if development else f"-{version}.apk"
+        device = apk.name.removesuffix(suffix).rsplit("-", 1)[-1]
+        if device not in ("generic", "sunmi"):
+            raise ValueError(f"unknown HAL Service device flavor: {apk.name}")
+        return {"device": device, "stability": stability}
+    if app_id.startswith("dev.duma.android.hal.plugins."):
+        return {"stability": stability}
+    return {}
+
+
+def apk_packages(directory: Path, version: str) -> dict[str, dict[Path, dict[str, str]]]:
     """A package follows the installed app across repository and Gradle module renames."""
     sdk = os.environ.get("ANDROID_HOME")
     aapt = str(Path(sdk) / "build-tools/37.0.0/aapt2") if sdk else "aapt2"
-    packages: dict[str, list[Path]] = {}
+    packages: dict[str, dict[Path, dict[str, str]]] = {}
     for apk in sorted(directory.glob("*.apk")):
         if not apk.stat().st_size or not apk.name.endswith((f"-{version}.apk", f"-{version}-development.apk")):
             raise ValueError(f"empty APK or wrong version: {apk}")
@@ -275,8 +290,11 @@ def apk_packages(directory: Path, version: str) -> dict[str, list[Path]]:
         if not re.fullmatch(r"[a-z][a-z0-9_]*(?:\.[a-z][a-z0-9_]*)+", app_id) or "__" in app_id:
             raise ValueError(f"invalid generic package identifier for {apk}: {app_id!r}")
         name = f"hal-service/{app_id}"
-        files = packages.setdefault(name, [])
-        files.append(apk)
+        files = packages.setdefault(name, {})
+        labels = apk_labels(app_id, apk, version)
+        if labels and labels in files.values():
+            raise ValueError(f"ambiguous APK labels for {name}: {labels}")
+        files[apk] = labels
         if len(files) > 64:
             raise ValueError(f"{name} exceeds the 64-file limit for one generic publication")
     if not packages:
@@ -366,7 +384,8 @@ class Verifier:
         self.fail(f"{owner}: external dependency {group}:{artifact}:{version} not found on Google Maven / Maven Central "
                   f"(HTTP {', '.join(map(str, statuses))})", flaky)
 
-    def check_apks(self, registry: str, name: str, version: str, local: dict[str, tuple[int, str]]) -> None:
+    def check_apks(self, registry: str, name: str, version: str,
+                   local: dict[str, tuple[int, str, dict[str, str]]]) -> None:
         segment = urllib.parse.quote(name, safe="")
         status, body = self.http.get(f"{registry}/generic/{segment}/{version}", self.auth)
         if status != 200:
@@ -377,12 +396,12 @@ class Verifier:
             self.fail(f"generic {name}@{version}: unexpected package name or version")
             return
         files = manifest["files"]
-        remote = {f["name"]: (f["size"], f["sha256"]) for f in files}
+        remote = {f["name"]: (f["size"], f["sha256"], f.get("labels", {})) for f in files}
         if len(remote) != len(files):
             self.fail(f"generic {name}@{version}: duplicate filenames in manifest")
         for filename in sorted(local.keys() | remote.keys()):
             if local.get(filename) != remote.get(filename):
-                self.fail(f"generic {name}@{version}: {filename} missing, unexpected or different size/SHA-256")
+                self.fail(f"generic {name}@{version}: {filename} missing, unexpected or different size/SHA-256/labels")
         if not self.errors:
             self.log(f"ok    generic {name}@{version}: {len(local)} matching APKs")
 
@@ -601,7 +620,8 @@ def main(argv=None, http=None, log=print, sleep=time.sleep, monotonic=time.monot
             print(f"verify_registry: {error}", file=sys.stderr)
             return 1
         # Compute hashes once, even if the registry needs time to propagate several packages.
-        expected_apks = {name: {p.name: (p.stat().st_size, sha256_file(p)) for p in files}
+        expected_apks = {name: {p.name: (p.stat().st_size, sha256_file(p), labels)
+                                for p, labels in files.items()}
                          for name, files in packages_by_app.items()}
 
     def attempt(emit):
