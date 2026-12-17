@@ -47,6 +47,8 @@ internal class PermissionCoordinator(
     private var refreshJob: Job? = null
     private var timeout: Job? = null
     private var dispatch: Job? = null
+    private var setupKeys: MutableSet<String>? = null
+    private var preparing: PermissionQueue.Request? = null
     private var usbSettling = false
     @Volatile private var dispatchingUsb: PermissionQueue.Request? = null
     private var submittedUsb: PermissionQueue.Request? = null
@@ -228,6 +230,23 @@ internal class PermissionCoordinator(
         }
     }
 
+    /** Only the first focused onboarding screen starts a pass. Ordinary discovery stays passive. */
+    fun beginSetup() {
+        if (setupKeys != null) return
+        setupKeys = mutableSetOf()
+        cancelDispatch()
+        advance()
+    }
+
+    // Inventory and USB reports arrive independently. Include late arrivals until the pass
+    // drains, but never re-add a skipped, cancelled or already answered permission.
+    private fun enqueueSetupDialogs(seen: MutableSet<String>) {
+        targets.values.asSequence()
+            .filter { !it.settings && it.row.state == PermissionState.Missing }
+            .sortedByDescending { it.device != null }
+            .forEach { if (seen.add(it.key)) queue.enqueue(it.key) }
+    }
+
     fun request(key: String) {
         if (key == "keyboard" || key == SYSTEM_ALERT_WINDOW || key == POST_NOTIFICATIONS && key !in targets) {
             val row = PermissionRow(key, app.packageName, app.packageName, key, key, emptySet(), emptyList(),
@@ -235,7 +254,10 @@ internal class PermissionCoordinator(
             targets.putIfAbsent(key, Target(row))
         }
         val target = targets[key] ?: return
-        if (target.row.actionable || key == SYSTEM_ALERT_WINDOW || key == "keyboard") queue.enqueue(key)
+        if (target.row.actionable || key == SYSTEM_ALERT_WINDOW || key == "keyboard") {
+            setupKeys?.add(key)
+            queue.enqueue(key)
+        }
         render()
         advance()
     }
@@ -246,6 +268,10 @@ internal class PermissionCoordinator(
     }
 
     fun stop() {
+        setupKeys = null
+        cancelDispatch()
+        // An intent still being prepared by a bundle must not open after leaving onboarding.
+        preparing?.takeIf { it === queue.active }?.let { finish(it.key, PermissionState.Missing) }
         queue.stop()
         render()
     }
@@ -299,13 +325,22 @@ internal class PermissionCoordinator(
     private fun advance() {
         if (screen == null || queue.active != null || dispatch?.isActive == true) return
         dispatch = scope.launch {
-            delay(if (usbSettling) USB_QUIET_MS else 350)
+            delay(if (usbSettling || setupKeys != null) USB_QUIET_MS else 350)
             usbSettling = false
             dispatch = null
             if (screen == null) return@launch
+            setupKeys?.let { seen ->
+                if (refreshJob?.isActive == true) return@launch // refresh schedules the next turn
+                enqueueSetupDialogs(seen)
+            }
             val request = queue.begin { key -> targets[key]?.let(::ready) == true }
             if (request == null) {
-                if (targets.keys.any { queue.state(it) == PermissionState.Queued }) advance()
+                if (targets.keys.any { queue.state(it) == PermissionState.Queued }) {
+                    render()
+                    advance()
+                } else {
+                    setupKeys = null
+                }
                 return@launch
             }
             val target = targets.getValue(request.key)
@@ -314,11 +349,14 @@ internal class PermissionCoordinator(
                 delay(60_000)
                 checkUnanswered(request)
             }
+            preparing = request
             try {
                 if (target.device != null) launchUsb(request, target, target.device)
                 else launchActivity(request, target)
             } catch (_: Exception) {
                 if (isActive) result(request.id, PermissionState.Restricted)
+            } finally {
+                if (preparing === request) preparing = null
             }
         }
     }
@@ -406,6 +444,7 @@ internal class PermissionCoordinator(
             usbRecovery?.cancel()
             if (state == PermissionState.TimedOut && targets[key]?.device != null) {
                 timedOutUsb[key] = it.id
+                setupKeys = null
                 // No decision: release waiting rows for manual retry instead of launching
                 // another request against a potentially still-live SystemUI task.
                 queue.stop()

@@ -244,8 +244,9 @@ bundle exposing permissions passes its application context to `PluginServiceWrap
 - `IPermissionHost` belongs to one HAL initialization. Use `setPluginAvailability` for the status of
   the driver. The reason travels as a stable enum name, with unknown reasons mapped to `DriverError`.
   Report grants independently of availability so optional features can share permissions.
-- For USB use `UsbPermissionGate`. Report `Missing` with the current device name and wait for the
-  user to select that device in HAL. Return the supplied attempt ID with the result. Refresh must only
+- For USB use `UsbPermissionGate`. Report `Missing` with the current device name. HAL schedules
+  requests during first-run setup or when the operator selects a device. Return the supplied
+  attempt ID with the result. Refresh must only
   recheck the grant. Detach reports `NotApplicable`. A false result from `reportUsbPermission`
   enables legacy local handling.
 - For first use, await `ensureRuntimePermission` with the operation's timeout. The callback binder

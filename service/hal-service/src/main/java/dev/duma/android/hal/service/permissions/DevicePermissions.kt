@@ -21,6 +21,8 @@ object DevicePermissions {
     val notificationState = notifications.asStateFlow()
     @Volatile private var reasons = emptyMap<String, UnavailableReason>()
     private var coordinator: PermissionCoordinator? = null
+    private var serviceRunning = false
+    private var setupPending = false
     private var screen: ((Prompt) -> Unit)? = null
 
     private val static = setOf(POST_NOTIFICATIONS, SYSTEM_ALERT_WINDOW, "keyboard")
@@ -38,6 +40,17 @@ object DevicePermissions {
     fun reason(pluginId: String) = reasons[pluginId] ?: UnavailableReason.None
 
     internal fun start(app: Context, registry: PluginRegistry): PermissionCoordinator {
+        serviceRunning = true
+        return create(app, registry).also { if (setupPending) beginSetup() }
+    }
+
+    // Focus can arrive before the service replaces the settings-only coordinator.
+    internal fun beginSetup() {
+        setupPending = !serviceRunning
+        if (serviceRunning) coordinator?.beginSetup()
+    }
+
+    private fun create(app: Context, registry: PluginRegistry): PermissionCoordinator {
         coordinator?.close()
         return PermissionCoordinator(app, registry) { all, diagnostics ->
             allRows = all
@@ -59,18 +72,19 @@ object DevicePermissions {
         if (registry.permissions !== coordinator) return
         coordinator?.close()
         coordinator = null
+        serviceRunning = false
         reasons = emptyMap()
         allRows = emptyList()
         rows.value = emptyList()
         notifications.value = PermissionState.Unknown
-        if (screen != null) start(app, PluginRegistry())
+        if (screen != null) create(app, PluginRegistry())
     }
 
     internal fun focus(app: Context, launcher: (Prompt) -> Unit) {
         screen = launcher
         // Device settings remain usable even if the operator manually stopped the service.
         val active = coordinator
-        if (active == null) start(app, PluginRegistry()) else active.focus(launcher)
+        if (active == null) create(app, PluginRegistry()) else active.focus(launcher)
     }
 
     internal fun blur(launcher: (Prompt) -> Unit) {
@@ -87,5 +101,8 @@ object DevicePermissions {
 
     fun request(key: String) { coordinator?.request(key) }
     fun skip(key: String) { coordinator?.skip(key) }
-    fun stop() { coordinator?.stop() }
+    fun stop() {
+        setupPending = false
+        coordinator?.stop()
+    }
 }

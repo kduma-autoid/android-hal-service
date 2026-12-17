@@ -11,6 +11,7 @@ import androidx.test.ext.junit.runners.AndroidJUnit4
 import androidx.test.platform.app.InstrumentationRegistry
 import dev.duma.android.hal.contract.PermissionState
 import dev.duma.android.hal.service.service.HalService
+import dev.duma.android.hal.service.ui.onboarding.OnboardingPrefs
 import dev.duma.android.hal.service.ui.shell.MainActivity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -39,6 +40,8 @@ class ExternalPermissionTest {
             flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
         }
         try {
+            // Isolate the bundle's manual dialog from automatic first-run requests.
+            OnboardingPrefs.markDone(context)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 val registry = await("HAL startup") { HalService.pluginRegistry }
                 val slot = await("ML Kit bundle discovery") {

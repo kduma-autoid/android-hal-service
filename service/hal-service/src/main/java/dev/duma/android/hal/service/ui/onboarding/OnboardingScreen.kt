@@ -38,8 +38,17 @@ import dev.duma.android.hal.service.ui.state.SetupRow
 object OnboardingPrefs {
     private const val FILE = "hal_ui"
     private const val KEY = "onboarding_done"
+    private const val PROMPTS_STARTED = "onboarding_prompts_started"
 
     fun isDone(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY, false)
+
+    /** Called on Main when the setup window first gains focus. A restored UI must not replay prompts. */
+    fun claimPrompts(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY, false) || prefs.getBoolean(PROMPTS_STARTED, false)) return false
+        prefs.edit().putBoolean(PROMPTS_STARTED, true).apply()
+        return true
+    }
 
     fun markDone(context: Context) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY, true).apply()

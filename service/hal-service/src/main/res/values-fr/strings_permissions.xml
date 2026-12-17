@@ -23,7 +23,7 @@
     <string name="permission_not_applicable">Sans objet</string>
     <string name="permission_unknown">État inconnu</string>
     <string name="permission_driver_error">Erreur du pilote</string>
-    <string name="onboarding_intro">HAL Service permet aux applis d’utiliser le matériel. Choisissez les autorisations nécessaires. Vous pourrez les modifier dans les paramètres.</string>
+    <string name="onboarding_intro">Lors de la configuration initiale, Android demande les autorisations une par une. Vous pouvez ignorer une demande et accorder l’autorisation plus tard dans les paramètres.</string>
     <string name="settings_state_allowed">Autorisée</string>
     <string name="settings_action_allow">Autoriser</string>
     <string name="settings_restricted">Accès restreint</string>

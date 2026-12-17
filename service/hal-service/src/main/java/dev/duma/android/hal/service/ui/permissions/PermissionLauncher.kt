@@ -28,6 +28,7 @@ import dev.duma.android.hal.service.R
 import dev.duma.android.hal.service.permissions.DevicePermissions
 import dev.duma.android.hal.service.permissions.Prompt
 import dev.duma.android.hal.service.ui.components.LocalShowMessage
+import dev.duma.android.hal.service.ui.onboarding.OnboardingPrefs
 import dev.duma.android.hal.service.ui.state.SetupRow
 
 private fun Prompt.settings(): Intent {
@@ -46,7 +47,7 @@ private fun Prompt.settings(): Intent {
 
 /** Keep launchers registered across navigation and keyboard-induced Activity recreation. */
 @Composable
-fun PermissionLauncher(onRestricted: (SetupRow) -> Unit, onResult: () -> Unit) {
+fun PermissionLauncher(onboarding: Boolean, onRestricted: (SetupRow) -> Unit, onResult: () -> Unit) {
     val app = LocalContext.current.applicationContext
     val view = LocalView.current
     val show = LocalShowMessage.current
@@ -71,7 +72,7 @@ fun PermissionLauncher(onRestricted: (SetupRow) -> Unit, onResult: () -> Unit) {
         complete(pending, PermissionState.Missing)
     }
 
-    LifecycleResumeEffect(view) {
+    LifecycleResumeEffect(view, onboarding) {
         val launch: (Prompt) -> Unit = { prompt ->
             pending = prompt.attempt
             try {
@@ -91,11 +92,15 @@ fun PermissionLauncher(onRestricted: (SetupRow) -> Unit, onResult: () -> Unit) {
                 complete(prompt.attempt, PermissionState.Restricted)
             }
         }
+        fun onFocus() {
+            DevicePermissions.focus(app, launch)
+            if (onboarding && OnboardingPrefs.claimPrompts(app)) DevicePermissions.beginSetup()
+        }
         val focus = ViewTreeObserver.OnWindowFocusChangeListener { focused ->
-            if (focused) DevicePermissions.focus(app, launch) else DevicePermissions.blur(launch)
+            if (focused) onFocus() else DevicePermissions.blur(launch)
         }
         view.viewTreeObserver.addOnWindowFocusChangeListener(focus)
-        if (view.hasWindowFocus()) DevicePermissions.focus(app, launch)
+        if (view.hasWindowFocus()) onFocus()
         onPauseOrDispose {
             view.viewTreeObserver.removeOnWindowFocusChangeListener(focus)
             DevicePermissions.blur(launch)

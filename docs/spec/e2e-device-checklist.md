@@ -42,22 +42,22 @@ the same sequence manually in Device setup with the external ML Kit implementati
 
 On a physical Sunmi, also verify the following.
 
-1. Start with four supported USB devices attached and no existing grants. Verify HAL lists them
-   without opening any permission dialogs. Select the second device first and decline access.
-   Check that the other rows remain untouched. Grant each of the other three devices individually.
-   Retry the denied device without unplugging or restarting it. Reconnect it and check that HAL
-   does not request access automatically. Android may show its own attach chooser.
+1. Start a fresh install with four supported USB devices attached. Wait for the first prompt
+   without tapping a row. Accept the first, decline the second and accept the other two. Verify
+   that HAL requests each grant once, then offers runtime prompts without opening special settings.
+   Retry the denied device manually. Reopen HAL, enter device settings and reconnect a device.
+   HAL should wait for an explicit request. Android may show its own attach chooser.
 2. Unplug during a prompt, switch the implementation source and reconnect. A late result must
    not change the new instance. Leave a system prompt open for 60 seconds and check that HAL
    does not start another one. Verify that a late grant for the same attachment is recognized.
-3. Select the camera and rotate during the dialog. Verify no duplicate request appears and
-   unrelated permissions remain unchanged. Check both onboarding and settings for per-row actions
-   and the absence of bulk controls.
+3. Rotate during the camera dialog. Verify no duplicate request appears. On another fresh install
+   exit setup using **Skip for now** or **Continue** while requests are waiting. Verify no pending
+   prompt opens after leaving setup. Check both screens for per-row actions and no bulk controls.
 4. Repeat under lock task with the external APK or Settings blocked. Expect a recoverable state,
    no silent grant and no endless retries. When Settings is allowed, grant access there and verify
    that returning to HAL refreshes the row for the correct APK.
 5. On FLEX 3, start with SS2222 in HID mode, automatic DATA mode enabled, Sunmi Card and
    CEM200 attached. Grant SS2222 access. Check that Android's “always open” chooser finishes
-   before selecting another device in HAL. If a chooser hides a USB prompt, return to HAL without
+   before HAL asks about the next device. If a chooser hides a USB prompt, return to HAL without
    a decision. Within about three seconds expect **Retry** on the unanswered device and the other
    rows available for manual action. Retry that device and verify only its row changes.

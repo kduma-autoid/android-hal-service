@@ -1,6 +1,8 @@
 package dev.duma.android.hal.service.permissions
 
 import android.Manifest.permission.CAMERA
+import android.Manifest.permission.POST_NOTIFICATIONS
+import android.Manifest.permission.SYSTEM_ALERT_WINDOW
 import android.app.Application
 import android.content.pm.PackageInfo
 import android.content.pm.PermissionInfo
@@ -15,6 +17,7 @@ import dev.duma.android.hal.contract.PermissionState
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.service.plugin.PluginRegistry
+import dev.duma.android.hal.service.ui.onboarding.OnboardingPrefs
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
@@ -122,6 +125,112 @@ class PermissionCoordinatorTest {
         assertEquals(setOf(runtimeKey(one, CAMERA), runtimeKey(two, CAMERA)), data.map { it.key }.toSet())
         assertEquals(setOf("a", "b"), data.single { it.row.owner == one }.row.pluginIds)
         assertEquals(setOf("c"), data.single { it.row.owner == two }.row.pluginIds)
+    }
+
+    @Test fun firstFocusClaimsPromptsOnlyOnceEvenIfSetupIsNotFinished() {
+        assertTrue(OnboardingPrefs.claimPrompts(app))
+        assertFalse(OnboardingPrefs.isDone(app))
+        assertFalse(OnboardingPrefs.claimPrompts(app))
+        OnboardingPrefs.markDone(app)
+        assertFalse(OnboardingPrefs.claimPrompts(app))
+    }
+
+    @Suppress("DEPRECATION")
+    @Test fun firstSetupAsksForUsbAndRuntimeOnceWithoutOpeningSettings() {
+        val a = Device("scanner")
+        load(a)
+        for (permission in listOf(POST_NOTIFICATIONS, SYSTEM_ALERT_WINDOW)) {
+            shadowOf(app.packageManager).addPermissionInfo(PermissionInfo().apply {
+                name = permission
+                nonLocalizedLabel = permission
+                protectionLevel = PermissionInfo.PROTECTION_DANGEROUS
+            })
+        }
+        shadowOf(app).denyPermissions(POST_NOTIFICATIONS)
+        focus()
+        coordinator.beginSetup()
+        clock.advanceTimeBy(800)
+        a.usb("port", PermissionState.Missing)
+        clock.advanceTimeBy(2_100)
+        assertEquals("port", launches.single().first)
+        assertTrue(prompts.isEmpty())
+        assertEquals(PermissionState.Queued, row(CAMERA).state)
+        assertEquals(PermissionState.Missing, rows.single { it.permission == SYSTEM_ALERT_WINDOW }.state)
+
+        coordinator.focus(null)
+        a.usb("port", PermissionState.Denied, launches.single().second)
+        clock.advanceTimeBy(5_000)
+        assertTrue(prompts.isEmpty())
+        focus()
+        repeat(2) {
+            clock.advanceTimeBy(2_100)
+            assertEquals(it + 1, prompts.size)
+            val prompt = prompts.last()
+            assertFalse(prompt.target.settings)
+            coordinator.focus(null)
+            coordinator.result(prompt.attempt, PermissionState.Missing) // dismissed
+            focus()
+        }
+        assertEquals(setOf(POST_NOTIFICATIONS, CAMERA), prompts.map { it.target.row.permission }.toSet())
+        clock.advanceTimeBy(5_000)
+        a.usb("later", PermissionState.Missing)
+        coordinator.focus(null)
+        focus()
+        clock.advanceTimeBy(5_000)
+        assertEquals(1, launches.size)
+        assertEquals(2, prompts.size)
+        assertEquals(PermissionState.Missing, row("later").state)
+    }
+
+    @Test fun skippingOneFirstRunRequestStillAllowsLateDiscoveryDuringSetup() {
+        val a = Device("reader")
+        load(a)
+        focus()
+        coordinator.beginSetup()
+        a.usb("one", PermissionState.Missing)
+        clock.advanceTimeBy(2_100)
+        coordinator.skip(row(CAMERA).key)
+        a.usb("two", PermissionState.Missing)
+        a.usb("one", PermissionState.Granted, launches.single().second)
+        clock.advanceTimeBy(2_100)
+        assertEquals(listOf("one", "two"), launches.map { it.first })
+        a.usb("two", PermissionState.Denied, launches.last().second)
+        clock.advanceTimeBy(5_000)
+        assertTrue(prompts.none { it.target.row.permission == CAMERA })
+        assertEquals(PermissionState.Missing, row(CAMERA).state)
+    }
+
+    @Test fun leavingOnboardingCancelsPendingSetupBeforeFirstDispatch() {
+        val a = Device("reader")
+        load(a)
+        focus()
+        coordinator.beginSetup()
+        a.usb("one", PermissionState.Missing)
+        clock.advanceTimeBy(1_000)
+        coordinator.stop()
+        coordinator.focus(null)
+        focus()
+        clock.advanceTimeBy(5_000)
+        assertTrue(launches.isEmpty() && prompts.isEmpty())
+        select("one")
+        clock.advanceTimeBy(500)
+        assertEquals("one", launches.single().first)
+    }
+
+    @Test fun interruptedOnboardingDoesNotRestartAfterUsbTimeout() {
+        val a = Device("reader")
+        load(a)
+        focus()
+        coordinator.beginSetup()
+        a.usb("one", PermissionState.Missing)
+        a.usb("two", PermissionState.Missing)
+        clock.advanceTimeBy(6_000)
+        assertEquals(PermissionState.TimedOut, row("one").state)
+        assertEquals(PermissionState.Missing, row("two").state)
+        a.usb("late", PermissionState.Missing)
+        clock.advanceTimeBy(6_000)
+        assertEquals(1, launches.size)
+        assertTrue(prompts.isEmpty())
     }
 
     @Test fun discoveryAndReattachmentWaitForTheUserToSelectAnIndividualDevice() {

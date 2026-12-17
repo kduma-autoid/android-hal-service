@@ -23,7 +23,7 @@
     <string name="permission_not_applicable">No aplica</string>
     <string name="permission_unknown">Estado desconocido</string>
     <string name="permission_driver_error">Error del controlador</string>
-    <string name="onboarding_intro">HAL Service permite que las apps usen el hardware. Elige los permisos que necesites. Puedes cambiarlos más tarde en los ajustes.</string>
+    <string name="onboarding_intro">Durante la configuración inicial, Android solicita los permisos de uno en uno. Puedes omitir una solicitud y conceder el permiso más tarde en los ajustes.</string>
     <string name="settings_state_allowed">Permitido</string>
     <string name="settings_action_allow">Permitir</string>
     <string name="settings_restricted">Restringido</string>

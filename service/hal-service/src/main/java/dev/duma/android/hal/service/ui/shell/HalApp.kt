@@ -196,6 +196,7 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
         LocalHardwareInitial provides HardwareInitialState(filter = nav.pluginFilter, filterNonce = nav.pluginFilterNonce),
     ) {
         PermissionLauncher(
+            onboarding = onboarding,
             onRestricted = { row ->
                 settingsVm.markRestricted(row)
                 showMessage(context.getString(R.string.settings_cant_open))
@@ -234,14 +235,15 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
         screenStates.SaveableStateProvider(screenKey) {
         when {
             onboarding -> {
-                val finish = { OnboardingPrefs.markDone(context); onboarding = false }
+                val finish = {
+                    DevicePermissions.stop()
+                    OnboardingPrefs.markDone(context)
+                    onboarding = false
+                }
                 OnboardingScreen(
                     settings,
                     onSetup = ::requestSetup,
-                    onSkip = {
-                        DevicePermissions.stop()
-                        finish()
-                    },
+                    onSkip = finish,
                     onDone = finish,
                 )
             }
