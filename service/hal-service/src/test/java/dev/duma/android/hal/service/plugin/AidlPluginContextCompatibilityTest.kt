@@ -38,7 +38,12 @@ class AidlPluginContextCompatibilityTest {
         override fun getCapabilities() = listOf("test.plugin")
         override fun execute(method: String, jsonParams: String) = CommandResult.Success("{}")
         var descriptor = """{"pluginId":"test.plugin","name":"test","version":1,"capabilities":["test.plugin"],"groups":[]}"""
-        override fun getDescriptorJson() = descriptor
+        override fun getDescriptorPayload() = dev.duma.android.hal.client.contract.HalPayload.of(descriptor).also {
+            // Robolectric models pipes with files. Readers see EOF until the async writer finishes.
+            if (it.isStreamed) awaitStreamWriters()
+        }
+
+        override fun getDescriptorJson(): String = error("Legacy transaction")
         override fun registerEventCallback(callback: IPluginEventCallback) { registered = callback }
         override fun unregisterEventCallback(callback: IPluginEventCallback) {
             if (registered === callback) registered = null
@@ -49,7 +54,7 @@ class AidlPluginContextCompatibilityTest {
         override fun onSettingChanged(key: String, value: Boolean) = Unit
         override fun getKeyboardFilterRulesJson() = "[]"
         override fun getMetadataJson(): String? = null
-        override fun getContractVersion() = 0
+        override fun getContractVersion() = dev.duma.android.hal.contract.PluginContract.CONTRACT_VERSION
         override fun releaseForHandover(timeoutMs: Long): Int = 0
         override fun executePayload(method: String, params: dev.duma.android.hal.client.contract.HalPayload?): dev.duma.android.hal.client.contract.HalResponse =
             throw UnsupportedOperationException("contract 0 bundle has no executePayload")
@@ -179,5 +184,26 @@ class AidlPluginContextCompatibilityTest {
         val remote = RemotePluginContext(deadHost, ApplicationProvider.getApplicationContext())
         remote.setPluginAvailable(true)
         assertFalse(remote.hasCapability("anything"))
+    }
+
+    @Test
+    fun streamedDescriptorIsReadThroughTheV4Transaction() {
+        val text = "x".repeat(128 * 1024)
+        val hardware = FakeHardwarePlugin().apply {
+            descriptor = """{"pluginId":"test.plugin","name":"test","version":1,"capabilities":[],"groups":[],"description":"$text"}"""
+        }
+        assertEquals(text, AidlPluginAdapter(hardware).getDescriptor().description)
+    }
+}
+
+private fun awaitStreamWriters() {
+    Thread.sleep(30) // let a just-started writer thread become visible
+    val deadline = System.nanoTime() + 5_000_000_000L
+    while (System.nanoTime() < deadline) {
+        val busy = Thread.getAllStackTraces().keys.any {
+            it.name.startsWith("hal-payload-writer") && it.state == Thread.State.RUNNABLE
+        }
+        if (!busy) return
+        Thread.sleep(10)
     }
 }

@@ -78,8 +78,11 @@ class AidlPluginAdapter(
     override fun getCapabilities(): List<String> = binder.capabilities
 
     override fun getDescriptor(): PluginDescriptor {
-        val json = binder.descriptorJson
-        return AidlPluginAdapter.json.decodeFromString(json)
+        val protocol = contractVersion
+        require(protocol >= 4) { "Plugin contract v4 required for streamed descriptors, got v$protocol" }
+        val payload = requireNotNull(binder.descriptorPayload) { "Missing descriptor payload" }
+        val text = payload.use { requireNotNull(it.readUtf8()) { "Empty descriptor" } }
+        return json.decodeFromString(text)
     }
 
     /**

@@ -125,6 +125,8 @@ class PluginServiceWrapper(
         }
     }
 
+    override fun getDescriptorPayload() = HalPayload.of(getDescriptorJson())
+
     override fun getDescriptorJson(): String {
         enforceCaller()
         return Json.encodeToString(plugin.getDescriptor())
