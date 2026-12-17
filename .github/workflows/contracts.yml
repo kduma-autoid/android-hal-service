@@ -32,3 +32,5 @@ jobs:
       - run: ./gradlew :shared:hal-descriptors:test
       - run: ./gradlew :shared:hal-descriptor-fixture:test
       - run: scripts/contracts/check-negative.sh
+      - run: ./gradlew validateHalDescriptors
+      - run: test -z "$(git status --porcelain -- generated/hal)"

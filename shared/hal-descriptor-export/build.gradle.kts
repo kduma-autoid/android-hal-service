@@ -1,0 +1,34 @@
+plugins {
+    application
+    alias(libs.plugins.kotlin.jvm)
+}
+
+dependencies {
+    implementation(project(":shared:hal-descriptors"))
+    testImplementation(libs.kotlin.test)
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
+}
+
+tasks.withType<Test> { useJUnitPlatform() }
+application { mainClass.set("dev.duma.android.hal.export.MainKt") }
+
+// Entries are written by the host tests of migrated plugins. Never scan stale build directories.
+val exporters = listOf<String>(
+)
+val exported = exporters.map { path ->
+    project(path).layout.buildDirectory.file("exports/testDebugUnitTest/contract.json")
+}
+val buildCatalog = tasks.register<JavaExec>("exportContracts") {
+    dependsOn(exporters.map { "$it:testDebugUnitTest" })
+    inputs.files(exported)
+    mainClass.set(application.mainClass)
+    classpath = sourceSets.main.get().runtimeClasspath
+    args(rootProject.file("generated/hal").absolutePath, layout.buildDirectory.dir("variants").get().asFile.absolutePath)
+    args(exported.map { it.get().asFile.absolutePath })
+}
+tasks.register("generateHalCatalog") { dependsOn(buildCatalog) }
+tasks.register("generateHalSchemas") { dependsOn(buildCatalog) }
+tasks.register("validateHalDescriptors") {
+    dependsOn(buildCatalog, "test", ":shared:hal-descriptors:test", ":shared:hal-descriptor-fixture:test")
+}

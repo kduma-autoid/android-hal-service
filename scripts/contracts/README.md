@@ -18,3 +18,15 @@ Each TSV row records a kind, owner, name, permission, experimental status and su
 Provider rows record plugin, interface, priority and features. The reference deliberately
 excludes demo entries. Review diffs before accepting an API change with
 `node scripts/contracts/baseline.mjs --write`. The regular check is read-only.
+
+## Building the annotation-based catalog
+
+Run `./gradlew validateHalDescriptors generateHalCatalog generateHalSchemas` after changing a migrated module.
+The exporter consumes only the declared modules' host-test artifacts, validates their union, writes
+`generated/hal/catalog.json` and per-operation JSON Schema, and prints additions, removals and edits.
+Check in these files with the declarations. The catalog covers migrated plugins only during the transition.
+The four device and stability projections live under the exporter's build directory.
+
+Run `scripts/contracts/check-negative.sh` to verify that compilation rejects duplicate HAL names.
+The normal fixture checks inherited handlers, repeatable input fields, multiple named examples,
+dispatch and validation. Export does not need to construct a receiver.
