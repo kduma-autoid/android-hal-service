@@ -1,0 +1,19 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "resultCode": {
+            "type": "integer",
+            "description": "Result code reported by the printer."
+        },
+        "message": {
+            "type": "string",
+            "description": "Message returned by the printer, or an empty string."
+        }
+    },
+    "required": [
+        "resultCode",
+        "message"
+    ]
+}
