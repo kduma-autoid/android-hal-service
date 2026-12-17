@@ -4855,6 +4855,264 @@
             "isInterface": true
         },
         {
+            "id": "sunmi.card",
+            "name": "Sunmi: Magnetic Card Reader (FLEX 3, CPad)",
+            "description": "Built-in magnetic stripe reader of the Sunmi FLEX 3 and CPad, driven directly over USB; reports card swipes and stops Sunmi typing them into the foreground app.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "sunmi.card.getInfo",
+                    "description": "Card reader info: connected = the plugin holds the reader; version / sn of the module; sunmiService = Sunmi's own MSR handling (enabled competes for the reader and types swipes while it holds it; disabled; absent; unknown).",
+                    "requiredPermission": "sunmi.card",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "name": "Sunmi MSR",
+                                "version": "MEGAHUNT SecureHead Reader V5.0.0F-S",
+                                "sn": "12345678",
+                                "connected": true,
+                                "attached": true,
+                                "permission": true,
+                                "sunmiService": "disabled"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "name",
+                                "description": "Device name.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "version",
+                                "description": "Version.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "sn",
+                                "description": "Sn.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "connected",
+                                "description": "Whether the device is connected.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "attached",
+                                "description": "Attached.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "permission",
+                                "description": "Whether USB permission has been granted.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "sunmiService",
+                                "description": "Sunmi service.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "experimental": true
+                },
+                {
+                    "name": "sunmi.card.openSunmiSettings",
+                    "description": "Open Sunmi's card reader settings screen, where its MSR function can be switched off so it no longer competes for the reader.",
+                    "requiredPermission": "sunmi.card",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "opened": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "opened",
+                                "description": "Opened.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "experimental": true
+                }
+            ],
+            "events": [
+                {
+                    "name": "sunmi.card.swipe",
+                    "description": "Fired when a magnetic stripe card is swiped. Tracks keep their sentinels and are null when not on the card; raw = present tracks concatenated.",
+                    "requiredPermission": "sunmi.card",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "raw",
+                                "description": "Raw.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "track1",
+                                "description": "Data for the first track.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "track2",
+                                "description": "Data for the second track.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            },
+                            {
+                                "name": "track3",
+                                "description": "Data for the third track.",
+                                "shape": {
+                                    "type": "ANY",
+                                    "nullable": true
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "raw": "%B4111111111111111^DOE/JOHN^2512101123400001?;4111111111111111=25121011234000010001?",
+                                "track1": "%B4111111111111111^DOE/JOHN^2512101123400001?",
+                                "track2": ";4111111111111111=25121011234000010001?",
+                                "track3": null
+                            }
+                        }
+                    ]
+                }
+            ],
+            "bindings": [
+                {
+                    "interfaceId": "magneticCardReader",
+                    "priority": 50
+                }
+            ],
+            "experimental": true,
+            "devices": [
+                "sunmi"
+            ]
+        },
+        {
+            "id": "sunmi.docker",
+            "name": "Sunmi: Docker Service",
+            "description": "Controls reverse power on the Sunmi CPad docking station.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "sunmi.docker.enableReversePower",
+                    "description": "Enable reverse power (power from tablet to dock).",
+                    "requiredPermission": "sunmi.docker",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {}
+                        }
+                    ],
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        }
+                    ],
+                    "experimental": true,
+                    "superRequired": true
+                },
+                {
+                    "name": "sunmi.docker.disableReversePower",
+                    "description": "Disable reverse power.",
+                    "requiredPermission": "sunmi.docker",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {}
+                        }
+                    ],
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        }
+                    ],
+                    "experimental": true,
+                    "superRequired": true
+                },
+                {
+                    "name": "sunmi.docker.isReversePowerEnabled",
+                    "description": "Check if reverse power is currently enabled.",
+                    "requiredPermission": "sunmi.docker",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "enabled": true
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "enabled",
+                                "description": "Enable background listening.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        }
+                    ],
+                    "experimental": true
+                }
+            ],
+            "experimental": true,
+            "devices": [
+                "sunmi"
+            ]
+        },
+        {
             "id": "sunmi.nfc",
             "name": "Sunmi: NFC",
             "description": "Select built-in and external NFC readers and adjust their watermark using the Sunmi peripheral manager.",
@@ -8385,6 +8643,3200 @@
                         "tspl",
                         "image",
                         "cut"
+                    ]
+                }
+            ],
+            "devices": [
+                "sunmi"
+            ]
+        },
+        {
+            "id": "sunmi.rfid",
+            "name": "Sunmi: UHF RFID",
+            "description": "UHF RFID reader of the Sunmi L2K-UHF, through the Sunmi RFID SDK.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "sunmi.rfid.getScanModel",
+                    "description": "Gets RFID module type.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "available": true,
+                                "modelId": 101,
+                                "model": "UHF_R2000"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "available",
+                                "description": "Available.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "modelId",
+                                "description": "Model id.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "model",
+                                "description": "Reader model identifier.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "nullable": true
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.inventory",
+                    "description": "6C inventory — buffer mode. Tags via tagFound events, summary via operationSuccess.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btRepeat": 255
+                            },
+                            "output": {
+                                "status": "started"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btRepeat",
+                                "description": "Bt repeat.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.realTimeInventory",
+                    "description": "6C inventory — real-time. Emits tagFound per tag.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btRepeat": 255
+                            },
+                            "output": {
+                                "status": "started"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btRepeat",
+                                "description": "Bt repeat.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.customizedSessionTargetInventory",
+                    "description": "6C inventory — session/target (async, recommended).",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btSession": 1,
+                                "btTarget": 0,
+                                "btSL": 0,
+                                "btPhase": 0,
+                                "btPowerSave": 0,
+                                "btRepeat": 255
+                            },
+                            "output": {
+                                "status": "started"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btSession",
+                                "description": "Bt session.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btTarget",
+                                "description": "Bt target.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btSL",
+                                "description": "Bt sl.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btPhase",
+                                "description": "Bt phase.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btPowerSave",
+                                "description": "Bt power save.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btRepeat",
+                                "description": "Bt repeat.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.fastSwitchAntInventory",
+                    "description": "6C inventory — fast antenna switch.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btA": 0,
+                                "btStayA": 1,
+                                "btB": 1,
+                                "btStayB": 1,
+                                "btC": 255,
+                                "btStayC": 1,
+                                "btD": 255,
+                                "btStayD": 1,
+                                "btInterval": 10,
+                                "btRepeat": 255
+                            },
+                            "output": {
+                                "status": "started"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btA",
+                                "description": "Bt a.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btStayA",
+                                "description": "Bt stay a.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btB",
+                                "description": "Bt b.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btStayB",
+                                "description": "Bt stay b.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btC",
+                                "description": "Bt c.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btStayC",
+                                "description": "Bt stay c.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btD",
+                                "description": "Bt d.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btStayD",
+                                "description": "Bt stay d.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btInterval",
+                                "description": "Bt interval.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btRepeat",
+                                "description": "Bt repeat.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.realTimeInventoryWithTid",
+                    "description": "6C inventory with TID reading.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "scanTime": 0,
+                                "btTidLen": 6,
+                                "btTarget": 0,
+                                "btScan": 0,
+                                "btAryEpc": ""
+                            },
+                            "output": {
+                                "status": "started"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "scanTime",
+                                "description": "Scan time.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btTidLen",
+                                "description": "Bt tid len.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btTarget",
+                                "description": "Bt target.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btScan",
+                                "description": "Bt scan.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btAryEpc",
+                                "description": "Bt ary epc.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.iso180006BInventory",
+                    "description": "6B inventory. Emits tagFound per tag.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "status": "started"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getInventoryBuffer",
+                    "description": "Get buffered 6C tags. Tags via tagFound events.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "status": "started"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getAndResetInventoryBuffer",
+                    "description": "Get buffered 6C tags and clear buffer. Tags via tagFound events.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "status": "started"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "status",
+                                "description": "Device status.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.readTag",
+                    "description": "Read 6C tag data. Call setAccessEpcMatch first.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btMemBank": 2,
+                                "btWordAdd": 0,
+                                "btWordCnt": 6,
+                                "btAryPassWord": "00000000"
+                            },
+                            "output": {
+                                "data": "AABBCCDD"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btMemBank",
+                                "description": "Bt mem bank.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btWordAdd",
+                                "description": "Bt word add.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btWordCnt",
+                                "description": "Bt word cnt.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btAryPassWord",
+                                "description": "Bt ary pass word.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.writeTag",
+                    "description": "Write 6C tag data. Call setAccessEpcMatch first.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btAryPassWord": "00000000",
+                                "btMemBank": 1,
+                                "btWordAdd": 2,
+                                "btWordCnt": 6,
+                                "btAryData": "AABBCCDD..."
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btAryPassWord",
+                                "description": "Bt ary pass word.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "btMemBank",
+                                "description": "Bt mem bank.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btWordAdd",
+                                "description": "Bt word add.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btWordCnt",
+                                "description": "Bt word cnt.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btAryData",
+                                "description": "Bt ary data.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.lockTag",
+                    "description": "Lock 6C tag memory bank. lockType: 0=open, 1=lock, 2=perm.open, 3=perm.locked.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btAryPassWord": "00000000",
+                                "btMemBank": 1,
+                                "btLockType": 1
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btAryPassWord",
+                                "description": "Bt ary pass word.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "btMemBank",
+                                "description": "Bt mem bank.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btLockType",
+                                "description": "Bt lock type.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.killTag",
+                    "description": "Kill 6C tag permanently.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btAryPassWord": "00000000"
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btAryPassWord",
+                                "description": "Bt ary pass word.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.setAccessEpcMatch",
+                    "description": "Set EPC filter for tag operations.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btAryEpc": "AABBCCDD..."
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btAryEpc",
+                                "description": "Bt ary epc.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.cancelAccessEpcMatch",
+                    "description": "Clear EPC filter.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {}
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getAccessEpcMatch",
+                    "description": "Get current EPC filter.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "epcFilter": "AABBCCDD"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.setImpinjFastTid",
+                    "description": "Enable FastTID for Impinj Monza tags.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "blnOpen": true,
+                                "blnSave": false
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "blnOpen",
+                                "description": "Bln open.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "blnSave",
+                                "description": "Bln save.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getImpinjFastTid",
+                    "description": "Get FastTID status.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "fastTidStatus": 0
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.iso180006BReadTag",
+                    "description": "Read 6B tag.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btAryUID": "AABBCCDD11223344",
+                                "btWordAdd": 0,
+                                "btWordCnt": 4
+                            },
+                            "output": {
+                                "data": "AABBCCDD"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btAryUID",
+                                "description": "Bt ary uid.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "btWordAdd",
+                                "description": "Bt word add.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btWordCnt",
+                                "description": "Bt word cnt.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.iso180006BWriteTag",
+                    "description": "Write 6B tag.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btAryUID": "AABBCCDD11223344",
+                                "btWordAdd": 0,
+                                "btWordCnt": 2,
+                                "btAryBuffer": "AABB"
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btAryUID",
+                                "description": "Bt ary uid.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "btWordAdd",
+                                "description": "Bt word add.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btWordCnt",
+                                "description": "Bt word cnt.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btAryBuffer",
+                                "description": "Bt ary buffer.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.iso180006BLockTag",
+                    "description": "Lock 6B tag byte.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btAryUID": "AABBCCDD11223344",
+                                "btWordAdd": 10
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btAryUID",
+                                "description": "Bt ary uid.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "btWordAdd",
+                                "description": "Bt word add.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.iso180006BQueryLockTag",
+                    "description": "Query 6B tag lock status.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btAryUID": "AABBCCDD11223344",
+                                "btWordAdd": 10
+                            },
+                            "output": {
+                                "lockStatus": 0
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btAryUID",
+                                "description": "Bt ary uid.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "btWordAdd",
+                                "description": "Bt word add.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getInventoryBufferTagCount",
+                    "description": "Get number of buffered 6C tags.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "count": 0
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.resetInventoryBuffer",
+                    "description": "Clear 6C tag buffer.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {}
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.setWorkAntenna",
+                    "description": "Set active antenna.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btAntId": 0
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btAntId",
+                                "description": "Bt ant id.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getWorkAntenna",
+                    "description": "Get active antenna.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "workAntenna": 0
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.setOutputAllPower",
+                    "description": "Set output power for all antennas, in dBm.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btOutputPower": 26
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btOutputPower",
+                                "description": "Bt output power.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.setOutputPower",
+                    "description": "Set per-antenna output power.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btPower1": 26,
+                                "btPower2": 26,
+                                "btPower3": 26,
+                                "btPower4": 26
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btPower1",
+                                "description": "Bt power1.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btPower2",
+                                "description": "Bt power2.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btPower3",
+                                "description": "Bt power3.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btPower4",
+                                "description": "Bt power4.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getOutputPower",
+                    "description": "Get output power.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "outputPower": "26,26,26,26"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.setTemporaryOutputPower",
+                    "description": "Set non-persistent output power.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btOutputPower": 26
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btOutputPower",
+                                "description": "Bt output power.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.setFrequencyRegion",
+                    "description": "Set frequency region.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btRegion": 1,
+                                "btStart": 0,
+                                "btEnd": 0
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btRegion",
+                                "description": "Bt region.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btStart",
+                                "description": "Bt start.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btEnd",
+                                "description": "Bt end.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.setUserDefineFrequency",
+                    "description": "Set user-defined frequency.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btQuantity": 1,
+                                "btFreqInterval": 1,
+                                "nStartFreq": 920125
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btQuantity",
+                                "description": "Bt quantity.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btFreqInterval",
+                                "description": "Bt freq interval.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "nStartFreq",
+                                "description": "N start freq.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getFrequencyRegion",
+                    "description": "Get frequency region.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "frequencyRegion": 1,
+                                "frequencyStart": 0,
+                                "frequencyEnd": 0
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.setFixedFrequency",
+                    "description": "Set fixed frequency mode.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {}
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.setBeeperMode",
+                    "description": "Set beeper mode. 0=off, 1=on.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btMode": 0
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btMode",
+                                "description": "Bt mode.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getBeeperMode",
+                    "description": "Get beeper mode.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "beepMode": 0
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.setRfLinkProfile",
+                    "description": "Set RF link profile.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btProfile": 0
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btProfile",
+                                "description": "Bt profile.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getRfLinkProfile",
+                    "description": "Get RF link profile.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "rfLinkProfile": 0
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getRfPortReturnLoss",
+                    "description": "Get RF port return loss.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btFreq": 1
+                            },
+                            "output": {
+                                "rfPortReturnLoss": 0
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btFreq",
+                                "description": "Bt freq.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.setAntConnectionDetector",
+                    "description": "Set antenna connection detector.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btPower": 0
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btPower",
+                                "description": "Bt power.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getAntConnectionDetector",
+                    "description": "Get antenna connection detector.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "antConnectionDetector": 0
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.setReaderIdentifier",
+                    "description": "Set reader identifier.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btAryIdentifier": "AABB..."
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btAryIdentifier",
+                                "description": "Bt ary identifier.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getReaderIdentifier",
+                    "description": "Get reader identifier.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "readerIdentifier": "AABB0011"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getReaderSN",
+                    "description": "Get reader serial number.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "sn": "SN12345678"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getReaderCustomSN",
+                    "description": "Get reader custom serial number.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btMode": 0
+                            },
+                            "output": {
+                                "sn": "CSN12345678"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btMode",
+                                "description": "Bt mode.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getReaderVersion",
+                    "description": "Get reader hardware version.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "firmwareVersion": "1.0.0"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getFirmwareVersion",
+                    "description": "Get firmware version.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "firmwareVersion": "2.0.0"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getReaderTemperature",
+                    "description": "Get reader temperature.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "temperature": 25,
+                                "plusMinus": 0
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getBatteryRemainingPercent",
+                    "description": "Get battery remaining percentage.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "batteryRemainingPercent": "85"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getBatteryVoltage",
+                    "description": "Get battery voltage.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "batteryVoltage": "3700"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getBatteryChargeState",
+                    "description": "Get battery charge state.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "batteryCharging": "false"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getBatteryChargeNumTimes",
+                    "description": "Get battery charge cycle count.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "batteryChargingNumTimes": "100"
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.readGpioValue",
+                    "description": "Read GPIO values.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "gpio1": 0,
+                                "gpio2": 0
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.writeGpioValue",
+                    "description": "Write GPIO value.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btPort": 1,
+                                "btValue": 0
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btPort",
+                                "description": "Bt port.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btValue",
+                                "description": "Bt value.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.resetReader",
+                    "description": "Reset reader.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {}
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.reset",
+                    "description": "Reset RFID module.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {}
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.setReaderAddress",
+                    "description": "Set reader address.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btAddress": 0
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btAddress",
+                                "description": "Bt address.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.setTagMask",
+                    "description": "Set tag mask filter.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btMaskId": 0,
+                                "btTarget": 0,
+                                "btAction": 0,
+                                "btMembank": 1,
+                                "btStartAdd": 0,
+                                "btMaskLen": 0,
+                                "btAryMaskData": "AABB..."
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btMaskId",
+                                "description": "Bt mask id.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btTarget",
+                                "description": "Bt target.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btAction",
+                                "description": "Bt action.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btMembank",
+                                "description": "Bt membank.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btStartAdd",
+                                "description": "Bt start add.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btMaskLen",
+                                "description": "Bt mask len.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btAryMaskData",
+                                "description": "Bt ary mask data.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.clearTagMask",
+                    "description": "Clear tag mask.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "btMaskId": 0
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "btMaskId",
+                                "description": "Bt mask id.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.getTagMask",
+                    "description": "Get tag mask configuration.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "id": 0,
+                                "target": 0,
+                                "action": 0,
+                                "membank": 1,
+                                "startAddress": 0,
+                                "length": 0,
+                                "value": ""
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.setImpinjSaveTagFocus",
+                    "description": "Enable Impinj tag focus and save.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "blnOpen": true
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "blnOpen",
+                                "description": "Bln open.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.setPowerDown",
+                    "description": "Set power-down mode.",
+                    "requiredPermission": "sunmi.rfid",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "nIdleTime": 0,
+                                "btUnit": 0
+                            },
+                            "output": {}
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "nIdleTime",
+                                "description": "N idle time.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "btUnit",
+                                "description": "Bt unit.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "model": "RfidResponse"
+                    },
+                    "errors": [
+                        {
+                            "code": "unavailable",
+                            "type": "UNAVAILABLE",
+                            "description": "The peripheral service is disconnected."
+                        },
+                        {
+                            "code": "timeout",
+                            "type": "TIMEOUT",
+                            "description": "No response from the RFID module within the timeout."
+                        }
+                    ]
+                }
+            ],
+            "events": [
+                {
+                    "name": "sunmi.rfid.tagFound",
+                    "description": "Tag detected during inventory.",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "isNew",
+                                "description": "Is new.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            },
+                            {
+                                "name": "epc",
+                                "description": "Epc.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "pc",
+                                "description": "Pc.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "rssi",
+                                "description": "Rssi.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "readCount",
+                                "description": "Read count.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "time",
+                                "description": "Time.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "antId",
+                                "description": "Ant id.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "crc",
+                                "description": "Crc.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "tid",
+                                "description": "Tid.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "freq",
+                                "description": "Freq.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "uid",
+                                "description": "Uid.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "ant1Count",
+                                "description": "Ant1count.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "ant2Count",
+                                "description": "Ant2count.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "ant3Count",
+                                "description": "Ant3count.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            },
+                            {
+                                "name": "ant4Count",
+                                "description": "Ant4count.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "isNew": true,
+                                "epc": "E200001234567890",
+                                "pc": "3000",
+                                "rssi": "-45",
+                                "readCount": 1,
+                                "time": 1234567890,
+                                "antId": 0
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.operationSuccess",
+                    "description": "Async operation completed.",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "model": "RfidResponse"
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "dataCount": 10,
+                                "count": 10,
+                                "readRate": 50,
+                                "commandDuration": 1000
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.operationError",
+                    "description": "Async operation failed.",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "errorCode",
+                                "description": "Error code.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "message",
+                                "description": "Message.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "errorCode": 1,
+                                "message": "Tag not found"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.deviceNotFound",
+                    "description": "No RFID device found.",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "message",
+                                "description": "Message.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "message": "No RFID device found"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.deviceDisconnected",
+                    "description": "RFID device connection lost.",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "message",
+                                "description": "Message.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "message": "Device disconnected"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.batteryLow",
+                    "description": "RFID device battery low.",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "batteryPercent",
+                                "description": "Battery percent.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "batteryPercent": 10
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.deviceOpened",
+                    "description": "RFID device opened.",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "message",
+                                "description": "Message.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "message": "Device opened"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.deviceClosed",
+                    "description": "RFID device closed.",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "message",
+                                "description": "Message.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "message": "Device closed"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.deviceConnected",
+                    "description": "RFID device connected.",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "message",
+                                "description": "Message.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "message": "Device connected"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.deviceDisconnectedBroadcast",
+                    "description": "RFID device disconnected (broadcast).",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "message",
+                                "description": "Message.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "message": "Device disconnected"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.readerBoot",
+                    "description": "RFID reader booted.",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "message",
+                                "description": "Message.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "message": "Reader booted"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.serialNumber",
+                    "description": "Reader serial number received.",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "sn",
+                                "description": "Sn.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "sn": "SN12345678"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.customSerialNumber",
+                    "description": "Reader custom serial number received.",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "customSn",
+                                "description": "Custom sn.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "customSn": "CSN12345678"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.firmwareVersionBroadcast",
+                    "description": "Firmware version received.",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "firmwareVersion",
+                                "description": "Firmware version.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "firmwareVersion": "2.0.0"
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.batteryVoltageBroadcast",
+                    "description": "Battery voltage received.",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "batteryVoltage",
+                                "description": "Battery voltage.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "batteryVoltage": 3700
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.batteryPercentBroadcast",
+                    "description": "Battery percentage received.",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "batteryPercent",
+                                "description": "Battery percent.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "batteryPercent": 85
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.batteryCharging",
+                    "description": "Battery charging status.",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "charging",
+                                "description": "Charging.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "charging": true
+                            }
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.rfid.batteryChargingNumTimes",
+                    "description": "Battery charge cycle count.",
+                    "requiredPermission": "sunmi.rfid",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "numTimes",
+                                "description": "Num times.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "numTimes": 100
+                            }
+                        }
                     ]
                 }
             ],
@@ -14206,6 +17658,545 @@
             ]
         },
         {
+            "id": "sunmi.screen",
+            "name": "Sunmi: Customer Screen",
+            "description": "Sunmi USB customer screens: connection state and display settings, through the Sunmi USB screen service.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "sunmi.screen.getScreens",
+                    "description": "Get the connected customer screens with their details and settings (same body as sunmi.screen.screensChanged). A setting the Sunmi service has not saved yet is null.",
+                    "requiredPermission": "sunmi.screen",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {},
+                            "output": {
+                                "screens": [
+                                    {
+                                        "sn": "MS02P43R40005",
+                                        "model": "NP511",
+                                        "nickname": "Customer display 1",
+                                        "display": {
+                                            "widthPx": 1280,
+                                            "heightPx": 800,
+                                            "sizeInch": 10.1
+                                        },
+                                        "hasNfc": true,
+                                        "firmware": {
+                                            "app": "1.4.13",
+                                            "fw": "1.4.13",
+                                            "hw": "1.0",
+                                            "resource": "1.1.1",
+                                            "uboot": "1.2.9"
+                                        },
+                                        "settings": {
+                                            "screenEnabled": true,
+                                            "touchEnabled": true,
+                                            "brightness": 100
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    ],
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "screens",
+                                "description": "Screens.",
+                                "shape": {
+                                    "type": "ARRAY",
+                                    "items": {
+                                        "fields": [
+                                            {
+                                                "name": "sn",
+                                                "description": "Sn.",
+                                                "shape": {
+                                                    "type": "STRING"
+                                                }
+                                            },
+                                            {
+                                                "name": "model",
+                                                "description": "Reader model identifier.",
+                                                "shape": {
+                                                    "type": "STRING",
+                                                    "nullable": true
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "nickname",
+                                                "description": "Nickname.",
+                                                "shape": {
+                                                    "type": "STRING",
+                                                    "nullable": true
+                                                }
+                                            },
+                                            {
+                                                "name": "display",
+                                                "description": "Display.",
+                                                "shape": {
+                                                    "fields": [
+                                                        {
+                                                            "name": "widthPx",
+                                                            "description": "Width px.",
+                                                            "shape": {
+                                                                "type": "INTEGER",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        {
+                                                            "name": "heightPx",
+                                                            "description": "Height px.",
+                                                            "shape": {
+                                                                "type": "INTEGER",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        {
+                                                            "name": "sizeInch",
+                                                            "description": "Size inch.",
+                                                            "shape": {
+                                                                "type": "NUMBER",
+                                                                "nullable": true
+                                                            }
+                                                        }
+                                                    ]
+                                                }
+                                            },
+                                            {
+                                                "name": "hasNfc",
+                                                "description": "Has nfc.",
+                                                "shape": {
+                                                    "type": "BOOLEAN"
+                                                }
+                                            },
+                                            {
+                                                "name": "firmware",
+                                                "description": "Reader firmware revision.",
+                                                "shape": {
+                                                    "fields": [
+                                                        {
+                                                            "name": "app",
+                                                            "description": "App.",
+                                                            "shape": {
+                                                                "type": "STRING",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        {
+                                                            "name": "fw",
+                                                            "description": "Fw.",
+                                                            "shape": {
+                                                                "type": "STRING",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        {
+                                                            "name": "hw",
+                                                            "description": "Hw.",
+                                                            "shape": {
+                                                                "type": "STRING",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        {
+                                                            "name": "resource",
+                                                            "description": "Resource.",
+                                                            "shape": {
+                                                                "type": "STRING",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        {
+                                                            "name": "uboot",
+                                                            "description": "Uboot.",
+                                                            "shape": {
+                                                                "type": "STRING",
+                                                                "nullable": true
+                                                            }
+                                                        }
+                                                    ],
+                                                    "nullable": true
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "settings",
+                                                "description": "Settings.",
+                                                "shape": {
+                                                    "fields": [
+                                                        {
+                                                            "name": "screenEnabled",
+                                                            "description": "Screen enabled.",
+                                                            "shape": {
+                                                                "type": "BOOLEAN",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        {
+                                                            "name": "touchEnabled",
+                                                            "description": "Touch enabled.",
+                                                            "shape": {
+                                                                "type": "BOOLEAN",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        {
+                                                            "name": "brightness",
+                                                            "description": "Brightness.",
+                                                            "shape": {
+                                                                "type": "INTEGER",
+                                                                "nullable": true
+                                                            }
+                                                        }
+                                                    ]
+                                                }
+                                            }
+                                        ]
+                                    }
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "name": "sunmi.screen.setScreenEnabled",
+                    "description": "Turn a connected screen's display on or off.",
+                    "requiredPermission": "sunmi.screen",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "sn": "MS02P43R40005",
+                                "enabled": true
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "sn",
+                                "description": "Sn.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "enabled",
+                                "description": "Enable background listening.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "name": "sunmi.screen.setTouchEnabled",
+                    "description": "Turn a connected screen's touch panel on or off. Turning the display on does not turn touch back on.",
+                    "requiredPermission": "sunmi.screen",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "sn": "MS02P43R40005",
+                                "enabled": true
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "sn",
+                                "description": "Sn.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "enabled",
+                                "description": "Enable background listening.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "name": "sunmi.screen.setBrightness",
+                    "description": "Set a connected screen's brightness, 1-100 (the screen turns 0 into 1).",
+                    "requiredPermission": "sunmi.screen",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "sn": "MS02P43R40005",
+                                "brightness": 80
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "sn",
+                                "description": "Sn.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "brightness",
+                                "description": "Brightness.",
+                                "shape": {
+                                    "type": "INTEGER",
+                                    "minimum": 1.0,
+                                    "maximum": 100.0
+                                }
+                            }
+                        ]
+                    }
+                },
+                {
+                    "name": "sunmi.screen.setNickname",
+                    "description": "Set a connected screen's name (shown on the screen when the Sunmi name display is on).",
+                    "requiredPermission": "sunmi.screen",
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "input": {
+                                "sn": "MS02P43R40005",
+                                "nickname": "Customer display 1"
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "sn",
+                                "description": "Sn.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            },
+                            {
+                                "name": "nickname",
+                                "description": "Nickname.",
+                                "shape": {
+                                    "type": "STRING",
+                                    "minLength": 1
+                                }
+                            }
+                        ]
+                    }
+                }
+            ],
+            "events": [
+                {
+                    "name": "sunmi.screen.screensChanged",
+                    "description": "Fired with the full list when a screen is plugged in or unplugged or a screen setting changes (also when the Sunmi service changes it itself).",
+                    "requiredPermission": "sunmi.screen",
+                    "payload": {
+                        "fields": [
+                            {
+                                "name": "screens",
+                                "description": "Screens.",
+                                "shape": {
+                                    "type": "ARRAY",
+                                    "items": {
+                                        "fields": [
+                                            {
+                                                "name": "sn",
+                                                "description": "Sn.",
+                                                "shape": {
+                                                    "type": "STRING"
+                                                }
+                                            },
+                                            {
+                                                "name": "model",
+                                                "description": "Reader model identifier.",
+                                                "shape": {
+                                                    "type": "STRING",
+                                                    "nullable": true
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "nickname",
+                                                "description": "Nickname.",
+                                                "shape": {
+                                                    "type": "STRING",
+                                                    "nullable": true
+                                                }
+                                            },
+                                            {
+                                                "name": "display",
+                                                "description": "Display.",
+                                                "shape": {
+                                                    "fields": [
+                                                        {
+                                                            "name": "widthPx",
+                                                            "description": "Width px.",
+                                                            "shape": {
+                                                                "type": "INTEGER",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        {
+                                                            "name": "heightPx",
+                                                            "description": "Height px.",
+                                                            "shape": {
+                                                                "type": "INTEGER",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        {
+                                                            "name": "sizeInch",
+                                                            "description": "Size inch.",
+                                                            "shape": {
+                                                                "type": "NUMBER",
+                                                                "nullable": true
+                                                            }
+                                                        }
+                                                    ]
+                                                }
+                                            },
+                                            {
+                                                "name": "hasNfc",
+                                                "description": "Has nfc.",
+                                                "shape": {
+                                                    "type": "BOOLEAN"
+                                                }
+                                            },
+                                            {
+                                                "name": "firmware",
+                                                "description": "Reader firmware revision.",
+                                                "shape": {
+                                                    "fields": [
+                                                        {
+                                                            "name": "app",
+                                                            "description": "App.",
+                                                            "shape": {
+                                                                "type": "STRING",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        {
+                                                            "name": "fw",
+                                                            "description": "Fw.",
+                                                            "shape": {
+                                                                "type": "STRING",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        {
+                                                            "name": "hw",
+                                                            "description": "Hw.",
+                                                            "shape": {
+                                                                "type": "STRING",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        {
+                                                            "name": "resource",
+                                                            "description": "Resource.",
+                                                            "shape": {
+                                                                "type": "STRING",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        {
+                                                            "name": "uboot",
+                                                            "description": "Uboot.",
+                                                            "shape": {
+                                                                "type": "STRING",
+                                                                "nullable": true
+                                                            }
+                                                        }
+                                                    ],
+                                                    "nullable": true
+                                                },
+                                                "required": false
+                                            },
+                                            {
+                                                "name": "settings",
+                                                "description": "Settings.",
+                                                "shape": {
+                                                    "fields": [
+                                                        {
+                                                            "name": "screenEnabled",
+                                                            "description": "Screen enabled.",
+                                                            "shape": {
+                                                                "type": "BOOLEAN",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        {
+                                                            "name": "touchEnabled",
+                                                            "description": "Touch enabled.",
+                                                            "shape": {
+                                                                "type": "BOOLEAN",
+                                                                "nullable": true
+                                                            }
+                                                        },
+                                                        {
+                                                            "name": "brightness",
+                                                            "description": "Brightness.",
+                                                            "shape": {
+                                                                "type": "INTEGER",
+                                                                "nullable": true
+                                                            }
+                                                        }
+                                                    ]
+                                                }
+                                            }
+                                        ]
+                                    }
+                                }
+                            }
+                        ]
+                    },
+                    "examples": [
+                        {
+                            "title": "Example",
+                            "payload": {
+                                "screens": [
+                                    {
+                                        "sn": "MS02P43R40005",
+                                        "model": "NP511",
+                                        "nickname": "Customer display 1",
+                                        "display": {
+                                            "widthPx": 1280,
+                                            "heightPx": 800,
+                                            "sizeInch": 10.1
+                                        },
+                                        "hasNfc": true,
+                                        "firmware": {
+                                            "app": "1.4.13",
+                                            "fw": "1.4.13",
+                                            "hw": "1.0",
+                                            "resource": "1.1.1",
+                                            "uboot": "1.2.9"
+                                        },
+                                        "settings": {
+                                            "screenEnabled": true,
+                                            "touchEnabled": true,
+                                            "brightness": 100
+                                        }
+                                    }
+                                ]
+                            }
+                        }
+                    ]
+                }
+            ],
+            "devices": [
+                "sunmi"
+            ]
+        },
+        {
             "id": "sunmi.statuslight",
             "name": "Sunmi: Status Light (External)",
             "description": "External USB status light for Sunmi CPad and FLEX 3.",
@@ -15769,6 +19760,426 @@
                             "model": "NfcModule"
                         }
                     }
+                }
+            ]
+        },
+        "RfidResponse": {
+            "fields": [
+                {
+                    "name": "dataCount",
+                    "description": "Data count.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "count",
+                    "description": "Count.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "readRate",
+                    "description": "Read rate.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "commandDuration",
+                    "description": "Command duration.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "startTime",
+                    "description": "Start time.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "endTime",
+                    "description": "End time.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "pc",
+                    "description": "Pc.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "epc",
+                    "description": "Epc.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "crc",
+                    "description": "Crc.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "tid",
+                    "description": "Tid.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "data",
+                    "description": "Data.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "dataLen",
+                    "description": "Data len.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "epcFilter",
+                    "description": "Epc filter.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "readCount",
+                    "description": "Read count.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "rssi",
+                    "description": "Rssi.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "uid",
+                    "description": "Uid.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "antId",
+                    "description": "Ant id.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "fastTidStatus",
+                    "description": "Fast tid status.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "lockStatus",
+                    "description": "Lock status.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "workAntenna",
+                    "description": "Work antenna.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "outputPower",
+                    "description": "Output power.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "frequencyRegion",
+                    "description": "Frequency region.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "frequencyStart",
+                    "description": "Frequency start.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "frequencyEnd",
+                    "description": "Frequency end.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "userDefineChannelQuantity",
+                    "description": "User define channel quantity.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "userDefineStartFrequency",
+                    "description": "User define start frequency.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "userDefineFrequencyInterval",
+                    "description": "User define frequency interval.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "plusMinus",
+                    "description": "Plus minus.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "temperature",
+                    "description": "Temperature.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "gpio1",
+                    "description": "Gpio1.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "gpio2",
+                    "description": "Gpio2.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "antConnectionDetector",
+                    "description": "Ant connection detector.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "readerIdentifier",
+                    "description": "Reader identifier.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "rfLinkProfile",
+                    "description": "Rf link profile.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "rfPortReturnLoss",
+                    "description": "Rf port return loss.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "beepMode",
+                    "description": "Beep mode.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "scanType",
+                    "description": "Scan type.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "sn",
+                    "description": "Sn.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "firmwareVersion",
+                    "description": "Firmware version.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "firmwareMainVersion",
+                    "description": "Firmware main version.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "firmwareMinVersion",
+                    "description": "Firmware min version.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "batteryVoltage",
+                    "description": "Battery voltage.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "batteryRemainingPercent",
+                    "description": "Battery remaining percent.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "batteryCharging",
+                    "description": "Battery charging.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "batteryChargingNumTimes",
+                    "description": "Battery charging num times.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "id",
+                    "description": "Id.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "target",
+                    "description": "Target.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "action",
+                    "description": "Action.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "membank",
+                    "description": "Membank.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "startAddress",
+                    "description": "Start address.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "length",
+                    "description": "Length.",
+                    "shape": {
+                        "type": "INTEGER"
+                    },
+                    "required": false
+                },
+                {
+                    "name": "value",
+                    "description": "Value.",
+                    "shape": {
+                        "type": "STRING"
+                    },
+                    "required": false
                 }
             ]
         }

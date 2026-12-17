@@ -1,0 +1,58 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "name": {
+            "type": "string",
+            "description": "Device name."
+        },
+        "version": {
+            "anyOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Version."
+        },
+        "sn": {
+            "anyOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Sn."
+        },
+        "connected": {
+            "type": "boolean",
+            "description": "Whether the device is connected."
+        },
+        "attached": {
+            "type": "boolean",
+            "description": "Attached."
+        },
+        "permission": {
+            "type": "boolean",
+            "description": "Whether USB permission has been granted."
+        },
+        "sunmiService": {
+            "type": "string",
+            "description": "Sunmi service."
+        }
+    },
+    "required": [
+        "name",
+        "version",
+        "sn",
+        "connected",
+        "attached",
+        "permission",
+        "sunmiService"
+    ]
+}

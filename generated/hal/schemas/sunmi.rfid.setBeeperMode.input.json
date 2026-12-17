@@ -1,0 +1,14 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "btMode": {
+            "type": "integer",
+            "description": "Bt mode."
+        }
+    },
+    "required": [
+        "btMode"
+    ]
+}

@@ -1,0 +1,52 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "raw": {
+            "type": "string",
+            "description": "Raw."
+        },
+        "track1": {
+            "anyOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Data for the first track."
+        },
+        "track2": {
+            "anyOf": [
+                {
+                    "type": "string"
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Data for the second track."
+        },
+        "track3": {
+            "anyOf": [
+                {
+                    "not": {
+                        "type": "null"
+                    }
+                },
+                {
+                    "type": "null"
+                }
+            ],
+            "description": "Data for the third track."
+        }
+    },
+    "required": [
+        "raw",
+        "track1",
+        "track2",
+        "track3"
+    ]
+}

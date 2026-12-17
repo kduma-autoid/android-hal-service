@@ -1,5 +1,9 @@
 package dev.duma.android.hal.plugins.sunmi.card
 
+import dev.duma.android.hal.contract.toPluginDescriptor
+import dev.duma.android.hal.descriptor.*
+import kotlinx.serialization.json.*
+
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -13,10 +17,7 @@ import android.util.Log
 import androidx.core.content.ContextCompat
 import dev.duma.android.hal.contract.BaseHalPlugin
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.EventDescriptor
 import dev.duma.android.hal.contract.HalPluginEventCallback
-import dev.duma.android.hal.contract.InterfaceBinding
-import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.contract.stripExperimental
@@ -52,6 +53,8 @@ import kotlin.coroutines.cancellation.CancellationException
  * Provides the `magneticCardReader` interface as a passive provider: only `getInfo` and the
  * `magneticCardReader.onSwipe` event (no `read`/`write` features).
  */
+@HalPluginSpec("sunmi.card", "Sunmi: Magnetic Card Reader (FLEX 3, CPad)", "Built-in magnetic stripe reader of the Sunmi FLEX 3 and CPad, driven directly over USB; reports card swipes and stops Sunmi typing them into the foreground app.", devices = ["sunmi"], experimental = true)
+@HalProvider("magneticCardReader", 50, [])
 class SunmiCardPlugin(
     private val context: Context? = null
 ) : BaseHalPlugin() {
@@ -281,6 +284,8 @@ class SunmiCardPlugin(
         return SessionEnd.LOST
     }
 
+    @HalEvent("swipe", "Fired when a magnetic stripe card is swiped. Tracks keep their sentinels and are null when not on the card; raw = present tracks concatenated.", payload = SwipePayload::class)
+    @HalEventExample("Example", "{\"raw\":\"%B4111111111111111^DOE/JOHN^2512101123400001?;4111111111111111=25121011234000010001?\",\"track1\":\"%B4111111111111111^DOE/JOHN^2512101123400001?\",\"track2\":\";4111111111111111=25121011234000010001?\",\"track3\":null}")
     private fun emitSwipe(tracks: SunmiMsrProtocol.Tracks) {
         // Tracks.toString() gives lengths only: never log the track contents.
         if (Log.isLoggable(TAG, Log.DEBUG)) Log.d(TAG, "swipe: $tracks")
@@ -346,75 +351,58 @@ class SunmiCardPlugin(
 
     // --- Descriptor ---
 
-    override fun getDescriptor() = fullDescriptor().let {
+    override fun getDescriptor() = SunmiCardPluginHal.contract.toPluginDescriptor(getCapabilities()).let {
         if (BuildConfig.WITH_EXPERIMENTAL) it else it.stripExperimental()
     }
 
-    private fun fullDescriptor(): PluginDescriptor = PluginDescriptor.withFlatLists(
-        pluginId = pluginId,
-        name = "Sunmi: Magnetic Card Reader (FLEX 3, CPad)",
-        description = "Built-in magnetic stripe reader of the Sunmi FLEX 3 and CPad, driven directly over USB; " +
-            "reports card swipes and stops Sunmi typing them into the foreground app.",
-        version = version,
-        experimental = true,
-        capabilities = getCapabilities(),
-        // Passive provider of the unified `magneticCardReader` interface (below an active reader).
-        interfaces = listOf(InterfaceBinding(interfaceId = "magneticCardReader", priority = 50)),
-        methods = listOf(
-            MethodDescriptor(
-                "$CAPABILITY.getInfo",
-                "Card reader info: connected = the plugin holds the reader; version / sn of the module; " +
-                    "sunmiService = Sunmi's own MSR handling (enabled competes for the reader and types swipes " +
-                    "while it holds it; disabled; absent; unknown).",
-                CAPABILITY,
-                experimental = true,
-                exampleParameters = "{}",
-                exampleOutput = """{"name": "Sunmi MSR", "version": "MEGAHUNT SecureHead Reader V5.0.0F-S", "sn": "12345678", "connected": true, "attached": true, "permission": true, "sunmiService": "disabled"}"""
-            ),
-            MethodDescriptor(
-                "$CAPABILITY.openSunmiSettings",
-                "Open Sunmi's card reader settings screen, where its MSR function can be switched off so it " +
-                    "no longer competes for the reader.",
-                CAPABILITY,
-                experimental = true,
-                exampleParameters = "{}",
-                exampleOutput = """{"opened": true}"""
-            )
-        ),
-        events = listOf(
-            EventDescriptor(
-                EVENT_SWIPE,
-                "Fired when a magnetic stripe card is swiped. Tracks keep their sentinels and are null when not on the card; raw = present tracks concatenated.",
-                CAPABILITY,
-                exampleEvent = """{"raw": "%B4111111111111111^DOE/JOHN^2512101123400001?;4111111111111111=25121011234000010001?", "track1": "%B4111111111111111^DOE/JOHN^2512101123400001?", "track2": ";4111111111111111=25121011234000010001?", "track3": null}"""
-            )
+    private val registry by lazy {
+        val routes = SunmiCardPluginHal.routes.implement(
+            dev.duma.android.hal.interfaces.magneticCardReader, SunmiCardPluginHal.aliases, emptySet()
         )
-    )
+        Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
+            mode = ValidationMode.OBSERVE, development = BuildConfig.WITH_EXPERIMENTAL,
+            report = { java.util.logging.Logger.getLogger(pluginId).warning(it.toString()) })
+    }
 
-    // --- Execute ---
-
-    override suspend fun onExecute(method: String, params: String): CommandResult = try {
-        when (method) {
-            "$CAPABILITY.getInfo" -> CommandResult.Success(
-                JSONObject()
-                    .put("name", READER_NAME)
-                    .put("version", firmwareVersion ?: JSONObject.NULL)
-                    .put("sn", serialNumber ?: JSONObject.NULL)
-                    .put("connected", connected)
-                    .put("attached", findDevice() != null)
-                    .put("permission", findDevice()?.let { usbManager?.hasPermission(it) } == true)
-                    .put("sunmiService", sunmiServiceState())
-                    .toString()
-            )
-            "$CAPABILITY.openSunmiSettings" -> openSunmiSettings()
-            "magneticCardReader.getInfo" -> CommandResult.Success(
-                JSONObject().put("name", READER_NAME).put("connected", connected).toString()
-            )
-            else -> CommandResult.unsupportedMethod(method)
+    override suspend fun onExecute(method: String, params: String): CommandResult {
+        val input = try {
+            Json.parseToJsonElement(params.ifBlank { "{}" }).jsonObject
+        } catch (_: IllegalArgumentException) {
+            return CommandResult.badRequest("Invalid JSON params")
         }
+        return registry.dispatch(method, input)
+    }
+
+    private suspend fun guarded(block: suspend () -> CommandResult): CommandResult = try {
+        block()
     } catch (e: Exception) {
         CommandResult.internalError(e.message ?: "Card reader error")
     }
+
+    @HalImplements("magneticCardReader.getInfo")
+    @HalCommand("getInfo", "Card reader info: connected = the plugin holds the reader; version / sn of the module; sunmiService = Sunmi's own MSR handling (enabled competes for the reader and types swipes while it holds it; disabled; absent; unknown).", experimental = true, output = GetInfoOutput::class)
+    @HalExample("Example", "{}", "{\"name\":\"Sunmi MSR\",\"version\":\"MEGAHUNT SecureHead Reader V5.0.0F-S\",\"sn\":\"12345678\",\"connected\":true,\"attached\":true,\"permission\":true,\"sunmiService\":\"disabled\"}")
+    internal suspend fun handleGetInfo(unified: Boolean): CommandResult = guarded {
+        if (unified) CommandResult.Success(JSONObject().put("name", READER_NAME).put("connected", connected).toString())
+        else CommandResult.Success(
+                        JSONObject()
+                            .put("name", READER_NAME)
+                            .put("version", firmwareVersion ?: JSONObject.NULL)
+                            .put("sn", serialNumber ?: JSONObject.NULL)
+                            .put("connected", connected)
+                            .put("attached", findDevice() != null)
+                            .put("permission", findDevice()?.let { usbManager?.hasPermission(it) } == true)
+                            .put("sunmiService", sunmiServiceState())
+                            .toString()
+                    )
+    }
+
+    @HalCommand("openSunmiSettings", "Open Sunmi's card reader settings screen, where its MSR function can be switched off so it no longer competes for the reader.", experimental = true, output = OpenSunmiSettingsOutput::class)
+    @HalExample("Example", "{}", "{\"opened\":true}")
+    internal suspend fun handleOpenSunmiSettings(): CommandResult = guarded {
+        openSunmiSettings()
+    }
+
 
     companion object {
         private const val TAG = "SunmiCard"

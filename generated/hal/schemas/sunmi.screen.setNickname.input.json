@@ -1,0 +1,20 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "sn": {
+            "type": "string",
+            "description": "Sn."
+        },
+        "nickname": {
+            "type": "string",
+            "minLength": 1,
+            "description": "Nickname."
+        }
+    },
+    "required": [
+        "sn",
+        "nickname"
+    ]
+}
