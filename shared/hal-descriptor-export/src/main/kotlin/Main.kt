@@ -58,5 +58,5 @@ fun export(catalog: Catalog, target: File, variants: File) {
 
 fun main(args: Array<String>) {
     val parts = args.drop(2).map { contractJson.decodeFromString<Catalog>(File(it).readText()) }
-    export(combine(parts + Catalog(SCHEMA_VERSION, listOf(dev.duma.android.hal.interfaces.light))), File(args[0]), File(args[1]))
+    export(combine(parts + Catalog(SCHEMA_VERSION, listOf(dev.duma.android.hal.interfaces.light, dev.duma.android.hal.interfaces.barcodeScanner))), File(args[0]), File(args[1]))
 }

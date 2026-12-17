@@ -16,15 +16,19 @@ application { mainClass.set("dev.duma.android.hal.export.MainKt") }
 
 // Entries are written by the host tests of migrated plugins. Never scan stale build directories.
 val exporters = listOf<String>(
+    ":plugins:sunmi:sunmiscannersdk:plugin-sunmi-scanner-camera-lib",
+    ":plugins:zxingcpp:plugin-zxingcpp-scanner-camera-lib",
+    ":plugins:mlkit:plugin-mlkit-scanner-camera-lib",
     ":plugins:sunmi:sunmiperipher:plugin-sunmi-statuslight-lib",
     ":plugins:sunmi:tms:plugin-sunmi-led-lib",
     ":plugins:sunmi:printerx:plugin-sunmi-drawer-lib",
 )
+fun testTask(path: String) = if (path.endsWith(":plugin-sunmi-scanner-camera-lib")) "testDevelopmentDebugUnitTest" else "testDebugUnitTest"
 val exported = exporters.map { path ->
-    project(path).layout.buildDirectory.file("exports/testDebugUnitTest/contract.json")
+    project(path).layout.buildDirectory.file("exports/${testTask(path)}/contract.json")
 }
 val buildCatalog = tasks.register<JavaExec>("exportContracts") {
-    dependsOn(exporters.map { "$it:testDebugUnitTest" })
+    dependsOn(exporters.map { "$it:${testTask(it)}" })
     inputs.files(exported)
     mainClass.set(application.mainClass)
     classpath = sourceSets.main.get().runtimeClasspath

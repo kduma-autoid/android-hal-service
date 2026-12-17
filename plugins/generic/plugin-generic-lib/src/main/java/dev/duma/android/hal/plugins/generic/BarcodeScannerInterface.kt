@@ -1,7 +1,8 @@
 package dev.duma.android.hal.plugins.generic
 
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.EventDescriptor
+import dev.duma.android.hal.contract.toInterfaceContract
+import dev.duma.android.hal.interfaces.barcodeScanner
 import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.HalPluginEventCallback
 import dev.duma.android.hal.contract.InterfaceContract
@@ -52,38 +53,6 @@ class BarcodeScannerInterface : HalPlugin {
     override fun setEventCallback(callback: HalPluginEventCallback?) {}
 
     companion object {
-        private const val PERMISSION = "barcodeScanner"
-
-        val BARCODE_SCANNER_CONTRACT = InterfaceContract(
-            interfaceId = "barcodeScanner",
-            version = 1,
-            description = "Barcode scanning from whichever scanner is available: built-in, USB or camera.",
-            methods = listOf(
-                MethodDescriptor(
-                    "barcodeScanner.trigger",
-                    "Starts a barcode scan on the active provider. The result is delivered later as a barcodeScanner.onScan event.",
-                    PERMISSION,
-                    exampleParameters = "{}",
-                    exampleOutput = """{"status":"scanning"}"""
-                ),
-                MethodDescriptor(
-                    "barcodeScanner.stop",
-                    "Stops scanning on the active provider.",
-                    PERMISSION,
-                    exampleParameters = "{}",
-                    exampleOutput = """{}"""
-                )
-            ),
-            events = listOf(
-                EventDescriptor(
-                    "barcodeScanner.onScan",
-                    "A barcode was decoded. The emitting scanner is carried in the event header (source), " +
-                        "so clients can filter with barcodeScanner.onScan@<providerId>.",
-                    PERMISSION,
-                    exampleEvent = """{"data":"5901234123457","format":"EAN13"}"""
-                )
-            ),
-            features = emptyList()
-        )
+        val BARCODE_SCANNER_CONTRACT = barcodeScanner.toInterfaceContract()
     }
 }

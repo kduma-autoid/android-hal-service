@@ -1,0 +1,171 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "EAN13": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "isbn": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "off",
+                                "isbn10",
+                                "isbn13"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Decoder option isbn."
+                }
+            },
+            "required": [
+                "isbn"
+            ],
+            "description": "Options for EAN13."
+        },
+        "QR_CODE": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "inverse": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "normal",
+                                "inverseOnly",
+                                "auto"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Decoder option inverse."
+                }
+            },
+            "required": [
+                "inverse"
+            ],
+            "description": "Options for QR_CODE."
+        },
+        "MICRO_QR": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "inverse": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "normal",
+                                "inverseOnly",
+                                "auto"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Decoder option inverse."
+                }
+            },
+            "required": [
+                "inverse"
+            ],
+            "description": "Options for MICRO_QR."
+        },
+        "DATA_MATRIX": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "inverse": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "normal",
+                                "inverseOnly",
+                                "auto"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Decoder option inverse."
+                }
+            },
+            "required": [
+                "inverse"
+            ],
+            "description": "Options for DATA_MATRIX."
+        },
+        "AZTEC": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "inverse": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "normal",
+                                "inverseOnly",
+                                "auto"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Decoder option inverse."
+                }
+            },
+            "required": [
+                "inverse"
+            ],
+            "description": "Options for AZTEC."
+        },
+        "HANXIN": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "inverse": {
+                    "anyOf": [
+                        {
+                            "type": "string",
+                            "enum": [
+                                "normal",
+                                "inverseOnly",
+                                "auto"
+                            ]
+                        },
+                        {
+                            "type": "null"
+                        }
+                    ],
+                    "description": "Decoder option inverse."
+                }
+            },
+            "required": [
+                "inverse"
+            ],
+            "description": "Options for HANXIN."
+        }
+    },
+    "required": [
+        "EAN13",
+        "QR_CODE",
+        "MICRO_QR",
+        "DATA_MATRIX",
+        "AZTEC",
+        "HANXIN"
+    ]
+}

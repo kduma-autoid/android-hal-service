@@ -1,0 +1,28 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "data": {
+            "type": "string",
+            "description": "Decoded text."
+        },
+        "format": {
+            "type": "string",
+            "description": "Barcode format."
+        },
+        "rawData": {
+            "type": "string",
+            "format": "base64",
+            "description": "Original bytes when supplied by the decoder."
+        },
+        "aimId": {
+            "type": "string",
+            "description": "AIM identifier when available."
+        }
+    },
+    "required": [
+        "data",
+        "format"
+    ]
+}

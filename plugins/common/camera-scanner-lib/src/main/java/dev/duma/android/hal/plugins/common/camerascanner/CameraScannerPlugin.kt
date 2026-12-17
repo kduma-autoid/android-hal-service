@@ -5,11 +5,13 @@ import android.os.Build
 import android.util.Log
 import dev.duma.android.hal.contract.BaseHalPlugin
 import dev.duma.android.hal.contract.CommandResult
-import dev.duma.android.hal.contract.DescriptorGroup
-import dev.duma.android.hal.contract.EventDescriptor
+import dev.duma.android.hal.contract.toPluginDescriptor
+import dev.duma.android.hal.descriptor.*
+import dev.duma.android.hal.interfaces.barcodePayload
+import dev.duma.android.hal.interfaces.barcodeScanner
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
 import dev.duma.android.hal.contract.HalPluginEventCallback
-import dev.duma.android.hal.contract.InterfaceBinding
-import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.contract.PluginSetting
@@ -129,7 +131,7 @@ abstract class CameraScannerPlugin(
         }
     }
 
-    override fun getDescriptor(): PluginDescriptor = descriptor()
+    override fun getDescriptor(): PluginDescriptor = contract.toPluginDescriptor(getCapabilities())
 
     @Synchronized
     override fun initialize(pluginContext: PluginContext) {
@@ -203,103 +205,7 @@ abstract class CameraScannerPlugin(
         try {
             val input = Json.parseToJsonElement(params.ifBlank { "{}" }) as? JsonObject
                 ?: return@withLock CommandResult.badRequest("Parameters must be a JSON object")
-            val operation = when (method) {
-                "barcodeScanner.trigger" -> "trigger"
-                "barcodeScanner.stop" -> "stop"
-                else -> method.removePrefix("$pluginId.")
-            }
-            val hasOptions = decoderSettings.options.isNotEmpty()
-            val body = when (operation) {
-                "getStatus" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    status()
-                }
-                "trigger", "startContinuous" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    start(single = operation == "trigger")
-                    buildJsonObject { if (method == "barcodeScanner.trigger") put("status", "scanning") }
-                }
-                "stop" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    controller?.stop()
-                    buildJsonObject {}
-                }
-                "getDeviceInfo" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    deviceInfo()
-                }
-                "getSymbologies" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    decoderSettings.decodeSymbologies(requireController().values())
-                }
-                "setSymbologies" -> {
-                    val values = decoderSettings.parseSymbologies(input)
-                    requireController().write(values)
-                    buildJsonObject {}
-                }
-                "getSymbologyOptions" -> {
-                    if (!hasOptions) return@withLock CommandResult.unsupportedMethod(method)
-                    JsonParams.checkKeys(input, emptySet())
-                    decoderSettings.decodeOptions(requireController().values())
-                }
-                "setSymbologyOptions" -> {
-                    if (!hasOptions) return@withLock CommandResult.unsupportedMethod(method)
-                    val values = decoderSettings.parseOptions(input)
-                    requireController().write(values)
-                    buildJsonObject {}
-                }
-                "isIllumination" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    buildJsonObject { put("enabled", illumination) }
-                }
-                "setIllumination" -> {
-                    JsonParams.checkKeys(input, setOf("enabled"))
-                    illumination = JsonParams.boolean(input, "enabled")
-                    buildJsonObject {}
-                }
-                "getDuplicateFilter" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    duplicateFilterJson(requireController().duplicateFilter)
-                }
-                "setDuplicateFilter" -> {
-                    JsonParams.checkKeys(input, setOf("mode", "timeoutMs"))
-                    val active = requireController()
-                    val current = active.duplicateFilter
-                    val mode = if ("mode" in input) parseFilterMode(JsonParams.string(input, "mode")) else current.mode
-                    val timeout = if ("timeoutMs" in input) JsonParams.integer(input, "timeoutMs").toLong() else current.timeoutMs
-                    require(timeout in 0..MAX_REREAD_MS) { "timeoutMs must be 0..$MAX_REREAD_MS" }
-                    active.duplicateFilter = CameraScanController.DuplicateFilter(mode, timeout)
-                    buildJsonObject {}
-                }
-                "isPreview" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    buildJsonObject { put("enabled", preview) }
-                }
-                "setPreview" -> {
-                    JsonParams.checkKeys(input, setOf("enabled"))
-                    preview = JsonParams.boolean(input, "enabled")
-                    buildJsonObject {}
-                }
-                "isBeep" -> {
-                    JsonParams.checkKeys(input, emptySet())
-                    buildJsonObject { put("enabled", deviceBeepEnabled && readBeep) }
-                }
-                "setBeep" -> {
-                    JsonParams.checkKeys(input, setOf("enabled"))
-                    readBeep = JsonParams.boolean(input, "enabled")
-                    buildJsonObject {}
-                }
-                "beep" -> {
-                    JsonParams.checkKeys(input, setOf("kind"))
-                    val kind = if ("kind" in input) JsonParams.string(input, "kind") else "ok"
-                    require(kind == "ok" || kind == "error") { "kind must be ok or error" }
-                    val sound = beeper ?: throw ScannerException("unavailable", "The camera scanner is not initialized")
-                    if (kind == "error") sound.errorBeep() else sound.beep()
-                    buildJsonObject {}
-                }
-                else -> return@withLock CommandResult.unsupportedMethod(method)
-            }
-            CommandResult.Success(body.toString())
+            router.dispatch(method, input)
         } catch (e: CancellationException) {
             throw e
         } catch (e: IllegalArgumentException) {
@@ -417,63 +323,195 @@ abstract class CameraScannerPlugin(
         get() = "{\"decoderVersion\":${JsonPrimitive(exampleDecoderVersion)},\"cameraId\":\"0\",\"facing\":\"back\"," +
             "\"width\":1280,\"height\":720,\"flash\":true}"
 
-    private fun descriptor(): PluginDescriptor {
-        val settings = decoderSettings
-        val symbologies = settings.factorySymbologies.toString()
-        val configuration = buildList {
-            add(method("getSymbologies", "Which symbologies the decoder reads.", output = symbologies))
-            add(method("setSymbologies", "Enable or disable the given symbologies, also during a session; until HAL stops.", params = symbologies))
-            if (settings.options.isNotEmpty()) {
-                val options = settings.factoryOptions.toString()
-                add(method("getSymbologyOptions", optionsDescription, output = options))
-                add(method("setSymbologyOptions", "Change the given options; until HAL stops.", params = options))
-            }
-            add(method("isIllumination", "Whether the light is on while reading.", output = "{\"enabled\":true}"))
-            add(method("setIllumination", "Light on or off from the next scan, until the plugin restarts; the setting is the default.",
-                params = "{\"enabled\":false}"))
-            add(method("isPreview", "Whether reading shows the live camera preview window.", output = "{\"enabled\":true}"))
-            add(method("setPreview", "Live preview window on or off from the next scan, until the plugin restarts; the setting is the default.",
-                params = "{\"enabled\":false}"))
-            add(method("getDuplicateFilter", "How continuous reading reports a code it keeps seeing: reread (not again until out of " +
-                "view for timeoutMs; the default, 1000 ms), session (each code once until stop) or off (every frame it is decoded in).",
-                output = EXAMPLE_DUPLICATE_FILTER))
-            add(method("setDuplicateFilter", "Change mode and/or timeoutMs (0..$MAX_REREAD_MS), at once, also during a session; " +
-                "until the plugin restarts.", params = EXAMPLE_DUPLICATE_FILTER))
-            add(method("isBeep", "Whether a code read beeps.", output = "{\"enabled\":true}"))
-            add(method("setBeep", "Beep for codes read or not, until the plugin restarts.", params = "{\"enabled\":false}"))
-            add(method("beep", "Play a sound on the device's speaker, kind ok (default) or error.", params = "{\"kind\":\"ok\"}"))
-        }
-        return PluginDescriptor(
-            pluginId = pluginId, name = displayName, version = version,
-            description = pluginDescription,
-            capabilities = getCapabilities(),
-            interfaces = listOf(InterfaceBinding("barcodeScanner", priority = priority)),
-            groups = listOf(
-                DescriptorGroup("Scanning", methods = listOf(
-                    method("trigger", "Read one barcode with the camera, light on, until decoded or stopped. Returns once the camera runs."),
-                    method("stop", "Stop reading and turn the camera off; already idle is a successful no-op."),
-                    method("startContinuous", "Read each barcode shown to the camera until stop; a code still in view is reported as the duplicate filter says."),
-                    method("getStatus", "Session state (IDLE, STARTING, SCANNING), whether the camera scanner can be used, the session kind, " +
-                        "the light, beep and preview settings, whether the preview may be shown (overlay permission) and is shown, and whether " +
-                        "the camera foreground service runs (HAL then uses the camera in the background).",
-                        output = EXAMPLE_STATUS),
-                    method("getDeviceInfo", "The decoder library's version (null until the first scan) and the camera used: id, facing, frame size, whether it has a light.",
-                        output = exampleDevice),
-                )),
-                DescriptorGroup("Configuration", methods = configuration),
-                DescriptorGroup(events = listOf(
-                    EventDescriptor("$pluginId.barcode", "Decoded barcode. data is the bytes as UTF-8, rawData the exact bytes; $aimIdDescription", pluginId,
-                        exampleEvent = "{\"data\":\"5901234123457\",\"format\":\"EAN13\",\"rawData\":\"NTkwMTIzNDEyMzQ1Nw==\",\"aimId\":\"]E0\"}"),
-                    EventDescriptor("$pluginId.stateChanged", "The scan session changed: STARTING, SCANNING or IDLE.", pluginId, exampleEvent = "{\"state\":\"SCANNING\"}"),
-                    EventDescriptor("$pluginId.error", "The camera failed during a session, which ended.", pluginId,
-                        exampleEvent = "{\"code\":\"camera_in_use\",\"message\":\"Another app took the camera\"}"),
-                )),
+    // A shared registration template specialized to the decoder. Creating it never starts a camera.
+    private val registrations by lazy { cameraRoutes() }
+
+    val contract by lazy {
+        Contract(pluginId, displayName, pluginDescription, version,
+            methods = registrations.map { it.command },
+            events = listOf(
+                event("barcode", "Decoded barcode. $aimIdDescription", barcodePayload,
+                    """{"data":"5901234123457","format":"EAN13","rawData":"NTkwMTIzNDEyMzQ1Nw==","aimId":"]E0"}"""),
+                event("stateChanged", "The scan session changed.", Shape(fields = listOf(
+                    Field("state", "Current scan state.", Shape(Kind.STRING)))), """{"state":"SCANNING"}"""),
+                event("error", "A scan failed.", Shape(fields = listOf(
+                    Field("code", "Scanner error code.", Shape(Kind.STRING)),
+                    Field("message", "Failure details.", Shape(Kind.STRING)))), """{"code":"camera_in_use","message":"Another app is using the camera."}""")
             ),
-        )
+            bindings = listOf(Binding("barcodeScanner", priority)),
+            devices = if (pluginId.startsWith("sunmi.")) setOf("sunmi") else setOf("generic", "sunmi"))
     }
 
-    private fun method(name: String, description: String, params: String = "{}", output: String = "{}"): MethodDescriptor =
-        ScannerEvents.method(pluginId, name, description, params, output)
+    private fun event(name: String, description: String, shape: Shape, sample: String) =
+        Event("$pluginId.$name", description, pluginId, shape, listOf(EventExample("Example", Json.parseToJsonElement(sample))))
+
+    private val router by lazy {
+        val trigger = Registration<CameraScannerPlugin, CommandResult>(barcodeScanner.methods.single { it.name == "barcodeScanner.trigger" }) { receiver, input ->
+            JsonParams.checkKeys(input, emptySet())
+            receiver.start(single = true)
+            CommandResult.Success("""{"status":"scanning"}""")
+        }
+        val stop = registrations.single { it.command.name == "$pluginId.stop" }
+        val interfaceStop = Registration(barcodeScanner.methods.single { it.name == "barcodeScanner.stop" }, invoke = stop.invoke)
+        Registry(this, registrations + trigger + interfaceStop, { CommandResult.unsupportedMethod(it) },
+            { CommandResult.badRequest(it) }, ValidationMode.OBSERVE, { java.util.logging.Logger.getLogger(TAG).warning(it.toString()) })
+    }
+
+    private fun cameraRoutes(): List<Registration<CameraScannerPlugin, CommandResult>> {
+        val routes = mutableListOf<Registration<CameraScannerPlugin, CommandResult>>()
+        fun command(
+            name: String, description: String, group: String = "Configuration",
+            inputShape: Shape = Shape(), outputShape: Shape = Shape(),
+            params: String = "{}", output: String = "{}",
+            run: suspend CameraScannerPlugin.(JsonObject) -> JsonObject
+        ) {
+            val sample = CommandExample("Example", Json.parseToJsonElement(params).jsonObject, Json.parseToJsonElement(output))
+            val descriptor = Command("$pluginId.$name", description, pluginId, listOf(sample), inputShape, outputShape, group = group)
+            routes.add(Registration(descriptor) { receiver, input -> CommandResult.Success(receiver.run(input).toString()) })
+        }
+        val bool = Shape(Kind.BOOLEAN)
+        val text = Shape(Kind.STRING)
+        val enabled = Shape(fields = listOf(Field("enabled", "Enable this setting.", bool)))
+        val device = Shape(fields = listOf("decoderVersion", "cameraId", "facing", "width", "height", "flash").map {
+            val type = when (it) {
+                "width", "height" -> Kind.INTEGER
+                "flash" -> Kind.BOOLEAN
+                else -> Kind.STRING
+            }
+            Field(it, "Camera $it, if known.", Shape(type, nullable = true))
+        })
+        val statusShape = Shape(fields = listOf(Field("state", "Scanner state.", text), Field("session", "Current session.", text)) +
+            listOf("available", "illumination", "deviceBeep", "preview", "previewAllowed", "previewShown", "cameraService").map {
+                Field(it, "Current $it flag.", bool)
+            })
+        fun filterShape(required: Boolean) = Shape(fields = listOf(
+            Field("mode", "Duplicate handling.", text.copy(allowedValues = listOf("off", "reread", "session").map(::JsonPrimitive)), required),
+            Field("timeoutMs", "Delay before a repeated read.", Shape(Kind.INTEGER, minimum = 0.0, maximum = MAX_REREAD_MS.toDouble(), unit = "ms"), required)
+        ))
+        val beep = Shape(fields = listOf(Field("kind", "Sound to play.", text.copy(
+            allowedValues = listOf("ok", "error").map(::JsonPrimitive)), required = false, defaultValue = JsonPrimitive("ok"))))
+        fun symbologies(required: Boolean) = Shape(fields = decoderSettings.symbologies.keys.map {
+            Field(it, "Enable $it decoding.", bool, required)
+        })
+        fun options(required: Boolean) = Shape(fields = decoderSettings.options.map { (key, values) ->
+            Field(key, "Options for $key.", Shape(fields = values.map { (name, option) ->
+                val choices = option.wireValues.map(option::decode)
+                val type = if (choices.first().jsonPrimitive.isString) Kind.STRING else Kind.BOOLEAN
+                Field(name, "Decoder option $name.", Shape(type, allowedValues = choices, nullable = required), required)
+            }), required)
+        })
+        command("trigger", "Read one barcode with the camera.",
+            group = "Scanning") { input ->
+            JsonParams.checkKeys(input, emptySet())
+            start(single = true)
+            buildJsonObject {}
+        }
+        command("stop", "Stop reading.",
+            group = "Scanning") { input ->
+            JsonParams.checkKeys(input, emptySet())
+            controller?.stop()
+            buildJsonObject {}
+        }
+        command("startContinuous", "Read barcodes continuously until stopped.",
+            group = "Scanning") { input ->
+            JsonParams.checkKeys(input, emptySet())
+            start(single = false)
+            buildJsonObject {}
+        }
+        command("getStatus", "Return the current camera and session state.",
+            group = "Scanning", outputShape = statusShape, output = EXAMPLE_STATUS) { input ->
+            JsonParams.checkKeys(input, emptySet())
+            status()
+        }
+        command("getDeviceInfo", "Return the camera and decoder details.",
+            group = "Scanning", outputShape = device, output = exampleDevice) { input ->
+            JsonParams.checkKeys(input, emptySet())
+            deviceInfo()
+        }
+        command("getSymbologies", "List the supported symbologies.",
+            outputShape = symbologies(true), output = decoderSettings.factorySymbologies.toString()) { input ->
+            JsonParams.checkKeys(input, emptySet())
+            decoderSettings.decodeSymbologies(requireController().values())
+        }
+        command("setSymbologies", "Enable or disable specific symbologies until HAL stops.",
+            inputShape = symbologies(false), params = decoderSettings.factorySymbologies.toString()) { input ->
+            val values = decoderSettings.parseSymbologies(input)
+            requireController().write(values)
+            buildJsonObject {}
+        }
+        if (decoderSettings.options.isNotEmpty()) {
+            command("getSymbologyOptions", optionsDescription,
+                outputShape = options(true), output = decoderSettings.factoryOptions.toString()) { input ->
+                JsonParams.checkKeys(input, emptySet())
+                decoderSettings.decodeOptions(requireController().values())
+            }
+            command("setSymbologyOptions", "Change decoder options until HAL stops.",
+                inputShape = options(false), params = decoderSettings.factoryOptions.toString()) { input ->
+                val values = decoderSettings.parseOptions(input)
+                requireController().write(values)
+                buildJsonObject {}
+            }
+        }
+        command("isIllumination", "Check the scan light setting.",
+            outputShape = enabled, output = """{"enabled":true}""") { input ->
+            JsonParams.checkKeys(input, emptySet())
+            buildJsonObject { put("enabled", illumination) }
+        }
+        command("setIllumination", "Change the light setting for the next scan.",
+            inputShape = enabled, params = """{"enabled":false}""") { input ->
+            JsonParams.checkKeys(input, setOf("enabled"))
+            illumination = JsonParams.boolean(input, "enabled")
+            buildJsonObject {}
+        }
+        command("isPreview", "Check whether the camera preview is enabled.",
+            outputShape = enabled, output = """{"enabled":true}""") { input ->
+            JsonParams.checkKeys(input, emptySet())
+            buildJsonObject { put("enabled", preview) }
+        }
+        command("setPreview", "Set preview visibility for the next scan.",
+            inputShape = enabled, params = """{"enabled":true}""") { input ->
+            JsonParams.checkKeys(input, setOf("enabled"))
+            preview = JsonParams.boolean(input, "enabled")
+            buildJsonObject {}
+        }
+        command("getDuplicateFilter", "Read the current duplicate filter.",
+            outputShape = filterShape(true), output = EXAMPLE_DUPLICATE_FILTER) { input ->
+            JsonParams.checkKeys(input, emptySet())
+            duplicateFilterJson(requireController().duplicateFilter)
+        }
+        command("setDuplicateFilter", "Change duplicate detection mode or timeout.",
+            inputShape = filterShape(false), params = EXAMPLE_DUPLICATE_FILTER) { input ->
+            JsonParams.checkKeys(input, setOf("mode", "timeoutMs"))
+            val active = requireController()
+            val current = active.duplicateFilter
+            val mode = if ("mode" in input) parseFilterMode(JsonParams.string(input, "mode")) else current.mode
+            val timeout = if ("timeoutMs" in input) JsonParams.integer(input, "timeoutMs").toLong() else current.timeoutMs
+            require(timeout in 0..MAX_REREAD_MS) { "timeoutMs must be 0..$MAX_REREAD_MS" }
+            active.duplicateFilter = CameraScanController.DuplicateFilter(mode, timeout)
+            buildJsonObject {}
+        }
+        command("isBeep", "Check whether decoding plays a sound.",
+            outputShape = enabled, output = """{"enabled":true}""") { input ->
+            JsonParams.checkKeys(input, emptySet())
+            buildJsonObject { put("enabled", deviceBeepEnabled && readBeep) }
+        }
+        command("setBeep", "Enable or disable the scan sound.",
+            inputShape = enabled, params = """{"enabled":false}""") { input ->
+            JsonParams.checkKeys(input, setOf("enabled"))
+            readBeep = JsonParams.boolean(input, "enabled")
+            buildJsonObject {}
+        }
+        command("beep", "Play a sound.",
+            inputShape = beep, params = """{"kind":"ok"}""") { input ->
+            JsonParams.checkKeys(input, setOf("kind"))
+            val kind = if ("kind" in input) JsonParams.string(input, "kind") else "ok"
+            require(kind == "ok" || kind == "error") { "kind must be ok or error" }
+            val sound = beeper ?: throw ScannerException("unavailable", "The camera scanner is not initialized")
+            if (kind == "error") sound.errorBeep() else sound.beep()
+            buildJsonObject {}
+        }
+        return routes
+    }
 
     companion object {
         /** Models whose camera is the scanner, with its light as the scan light (normalized: upper case, letters and digits). */

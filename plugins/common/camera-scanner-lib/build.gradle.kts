@@ -27,6 +27,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":shared:hal-interfaces"))
     api(project(":service:hal-contract"))
     api(project(":plugins:common:usb-scanner-lib"))
     api(project(":plugins:common:scan-feedback-lib"))

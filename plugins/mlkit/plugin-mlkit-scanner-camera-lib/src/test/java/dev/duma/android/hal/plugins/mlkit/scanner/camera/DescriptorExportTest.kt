@@ -15,8 +15,8 @@ class DescriptorExportTest {
         val payload = Json.encodeToString(PluginDescriptor.serializer(), descriptor)
         assertEquals(descriptor, Json.decodeFromString<PluginDescriptor>(payload))
         assertTrue(descriptor.allMethods.any { it.name == "mlkit.scanner.camera.trigger" })
-        val file = File(checkNotNull(System.getProperty("hal.export.file")))
-        file.parentFile.mkdirs()
+        val file = File(checkNotNull(System.getProperty("hal.baseline.file")))
+        file.parentFile?.mkdirs()
         file.writeText(payload)
     }
 }
