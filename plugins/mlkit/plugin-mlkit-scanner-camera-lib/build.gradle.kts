@@ -24,6 +24,8 @@ android {
 }
 
 dependencies {
+    implementation(project(":shared:hal-descriptors"))
+    testRuntimeOnly(libs.junit.platform.launcher)
     implementation(project(":service:hal-contract"))
     // api: the plugin class extends CameraScannerPlugin.
     api(project(":plugins:common:camera-scanner-lib"))
@@ -44,6 +46,13 @@ tasks.withType<Test> { useJUnitPlatform() }
 
 tasks.withType<Test>().configureEach {
     val descriptor = layout.buildDirectory.file("exports/$name/mlkit.scanner.camera.json")
+    outputs.file(descriptor)
+    systemProperty("hal.baseline.file", descriptor.get().asFile.absolutePath)
+}
+
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
+    val descriptor = layout.buildDirectory.file("exports/$name/contract.json")
     outputs.file(descriptor)
     systemProperty("hal.export.file", descriptor.get().asFile.absolutePath)
 }

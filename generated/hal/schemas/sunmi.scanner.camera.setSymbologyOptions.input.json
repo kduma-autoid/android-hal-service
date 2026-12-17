@@ -1,0 +1,110 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "EAN13": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "isbn": {
+                    "type": "string",
+                    "enum": [
+                        "off",
+                        "isbn10",
+                        "isbn13"
+                    ],
+                    "description": "Decoder option isbn."
+                }
+            },
+            "required": [],
+            "description": "Options for EAN13."
+        },
+        "QR_CODE": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "inverse": {
+                    "type": "string",
+                    "enum": [
+                        "normal",
+                        "inverseOnly",
+                        "auto"
+                    ],
+                    "description": "Decoder option inverse."
+                }
+            },
+            "required": [],
+            "description": "Options for QR_CODE."
+        },
+        "MICRO_QR": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "inverse": {
+                    "type": "string",
+                    "enum": [
+                        "normal",
+                        "inverseOnly",
+                        "auto"
+                    ],
+                    "description": "Decoder option inverse."
+                }
+            },
+            "required": [],
+            "description": "Options for MICRO_QR."
+        },
+        "DATA_MATRIX": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "inverse": {
+                    "type": "string",
+                    "enum": [
+                        "normal",
+                        "inverseOnly",
+                        "auto"
+                    ],
+                    "description": "Decoder option inverse."
+                }
+            },
+            "required": [],
+            "description": "Options for DATA_MATRIX."
+        },
+        "AZTEC": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "inverse": {
+                    "type": "string",
+                    "enum": [
+                        "normal",
+                        "inverseOnly",
+                        "auto"
+                    ],
+                    "description": "Decoder option inverse."
+                }
+            },
+            "required": [],
+            "description": "Options for AZTEC."
+        },
+        "HANXIN": {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "inverse": {
+                    "type": "string",
+                    "enum": [
+                        "normal",
+                        "inverseOnly",
+                        "auto"
+                    ],
+                    "description": "Decoder option inverse."
+                }
+            },
+            "required": [],
+            "description": "Options for HANXIN."
+        }
+    },
+    "required": []
+}
