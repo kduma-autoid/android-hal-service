@@ -36,8 +36,7 @@ class SunmiPrinterXManagerPlugin(context: Context? = null) : BasePrinterXPlugin(
     override fun getDescriptor() = SunmiPrinterXManagerPluginHal.contract.toPluginDescriptor(getCapabilities())
 
     private val registry by lazy {
-        Registry(this, SunmiPrinterXManagerPluginHal.routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
-            mode = ValidationMode.OBSERVE, report = { java.util.logging.Logger.getLogger(pluginId).warning(it.toString()) })
+        Registry(this, SunmiPrinterXManagerPluginHal.routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) })
     }
 
     @HalCommand("getPrinters", "Gets list of available printers and default printer ID.", output = GetPrintersOutput::class)
@@ -52,6 +51,6 @@ class SunmiPrinterXManagerPlugin(context: Context? = null) : BasePrinterXPlugin(
     @HalEventExample("Example", "{\"printers\":[\"printer1\",\"printer2\"]}")
     private fun emitPrintersUpdated(body: String) = emitEvent("sunmi.printerx.manager.printersUpdated", body)
 
-    override suspend fun handleExecute(method: String, params: String, json: JSONObject): CommandResult =
-        registry.dispatch(method, Json.parseToJsonElement(json.toString()).jsonObject)
+    override suspend fun handleExecute(method: String, json: JsonObject): CommandResult =
+        registry.dispatch(method, json)
 }

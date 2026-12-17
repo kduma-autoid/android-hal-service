@@ -13,7 +13,6 @@ import dev.duma.android.hal.contract.stripExperimental
 import dev.duma.android.hal.plugins.sunmi.printerx.printer.handler.*
 import dev.duma.android.hal.plugins.sunmi.printerx.printer.receiver.PrinterBroadcastReceiver
 import dev.duma.android.hal.plugins.sunmi.printerx.sdk.BasePrinterXPlugin
-import org.json.JSONObject
 
 @HalPluginSpec("sunmi.printerx.printer", "Sunmi: Printer", "Prints on Sunmi printers through the Sunmi printer service: ESC/POS, TSPL, images and paper cutting.", devices = ["sunmi"])
 @HalProvider("printer", 100, ["escpos", "tspl", "image", "cut"])
@@ -50,8 +49,7 @@ class SunmiPrinterXPrinterPlugin(context: Context? = null) : BasePrinterXPlugin(
             spec.bindings.single().features
         )
         Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
-            mode = ValidationMode.OBSERVE, development = BuildConfig.WITH_EXPERIMENTAL,
-            report = { java.util.logging.Logger.getLogger(pluginId).warning(it.toString()) },
+            development = BuildConfig.WITH_EXPERIMENTAL,
             defaultPolicy = ExecutionPolicy { guardedExecute(it) },
             policies = mapOf("async" to ExecutionPolicy.direct()), features = spec.bindings.single().features)
     }
@@ -161,6 +159,6 @@ class SunmiPrinterXPrinterPlugin(context: Context? = null) : BasePrinterXPlugin(
     @HalEventExample("Example", "{\"broadcast\":\"woyou.aidlservice.jiuv5.PRINTER_NON_EXISTENT_ACITON\"}")
     private fun emitPrinterNotDetected(body: String) = emitEvent("sunmi.printerx.printer.status.printerNotDetected", body)
 
-    override suspend fun handleExecute(method: String, params: String, json: JSONObject): CommandResult =
-        registry.dispatch(method, Json.parseToJsonElement(json.toString()).jsonObject)
+    override suspend fun handleExecute(method: String, json: JsonObject): CommandResult =
+        registry.dispatch(method, json)
 }

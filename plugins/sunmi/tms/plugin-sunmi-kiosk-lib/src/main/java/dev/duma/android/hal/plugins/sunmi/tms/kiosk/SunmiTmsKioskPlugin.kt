@@ -24,8 +24,7 @@ class SunmiTmsKioskPlugin(context: Context? = null) : BaseTmsPlugin(context) {
 
     private val registry by lazy {
         Registry(this, nativeRoutes(), { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
-            mode = ValidationMode.OBSERVE, development = BuildConfig.WITH_EXPERIMENTAL,
-            report = { java.util.logging.Logger.getLogger(pluginId).warning(it.toString()) },
+            development = BuildConfig.WITH_EXPERIMENTAL,
             defaultPolicy = ExecutionPolicy { guardedExecute(it) })
     }
 

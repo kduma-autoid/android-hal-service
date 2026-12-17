@@ -283,8 +283,7 @@ class DymoM10Plugin(
     private val registry by lazy {
         val api = dev.duma.android.hal.interfaces.scale
         val routes = DymoM10PluginHal.routes.implement(api, DymoM10PluginHal.aliases, api.features.keys)
-        Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
-            mode = ValidationMode.OBSERVE, report = { Log.w(TAG, it.toString()) }, features = api.features.keys)
+        Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) }, features = api.features.keys)
     }
 
     override suspend fun onExecute(method: String, params: String): CommandResult {

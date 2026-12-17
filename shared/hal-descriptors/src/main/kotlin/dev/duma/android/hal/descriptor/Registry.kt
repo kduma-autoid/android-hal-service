@@ -4,8 +4,6 @@ import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import kotlinx.serialization.json.*
 
-enum class ValidationMode { OFF, OBSERVE, ENFORCE }
-
 fun interface ExecutionPolicy<R> {
     suspend fun run(block: suspend () -> R): R
 
@@ -14,8 +12,6 @@ fun interface ExecutionPolicy<R> {
         fun <R> serialized(mutex: Mutex) = ExecutionPolicy<R> { block -> mutex.withLock { block() } }
     }
 }
-
-data class Violation(val method: String, val path: String, val reason: String)
 
 /** A route is bound once at startup. Descriptor export never constructs the hardware receiver. */
 class Registration<H, R>(
@@ -31,8 +27,6 @@ class Registry<H, R>(
     registrations: List<Registration<H, R>>,
     private val unsupported: (String) -> R,
     private val badRequest: (String) -> R,
-    private val mode: ValidationMode = ValidationMode.ENFORCE,
-    private val report: (Violation) -> Unit = {},
     private val validator: Validator = Validator(),
     private val features: Set<String> = emptySet(),
     policies: Map<String, ExecutionPolicy<R>> = emptyMap(),
@@ -52,13 +46,10 @@ class Registry<H, R>(
         val route = routes[method] ?: return unsupported(method)
         val command = route.command
         if (command.feature != null && command.feature !in features) return unsupported(method)
-        val input = if (mode == ValidationMode.OFF) params else try {
-            val checked = validator.validate(command.inputs, params, features).jsonObject
-            if (mode == ValidationMode.OBSERVE) params else checked
+        val input = try {
+            validator.validate(command.inputs, params, features).jsonObject
         } catch (error: InvalidValue) {
-            if (mode == ValidationMode.ENFORCE) return badRequest(error.message.orEmpty())
-            report(Violation(method, error.path, error.reason))
-            params
+            return badRequest(error.message.orEmpty())
         }
         val policy = route.group?.let(execution::getValue) ?: defaultPolicy
         return policy.run { route.invoke(receiver, input) }

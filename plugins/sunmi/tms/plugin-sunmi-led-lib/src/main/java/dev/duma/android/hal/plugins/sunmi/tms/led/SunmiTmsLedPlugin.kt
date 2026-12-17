@@ -38,8 +38,7 @@ class SunmiTmsLedPlugin(context: Context? = null) : BaseTmsPlugin(context) {
     private val router by lazy {
         val features = spec.bindings.single().features
         Registry(rgbLedHandler, RgbLedHandlerHal.routes.implement(light, RgbLedHandlerHal.aliases, features),
-            { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) }, ValidationMode.OBSERVE,
-            { android.util.Log.w("HAL.LED", it.toString()) }, features = features)
+            { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) }, features = features)
     }
 
     override fun getDescriptor() = spec.toPluginDescriptor(getCapabilities())

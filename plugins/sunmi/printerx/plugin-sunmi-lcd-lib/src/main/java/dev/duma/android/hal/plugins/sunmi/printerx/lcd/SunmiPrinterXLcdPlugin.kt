@@ -10,7 +10,6 @@ import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.contract.stripExperimental
 import dev.duma.android.hal.plugins.sunmi.printerx.lcd.handler.*
 import dev.duma.android.hal.plugins.sunmi.printerx.sdk.BasePrinterXPlugin
-import org.json.JSONObject
 
 @HalPluginSpec("sunmi.printerx.lcd", "Sunmi: LCD", "Shows text on the small customer LCD of Sunmi devices that have one.", devices = ["sunmi"])
 class SunmiPrinterXLcdPlugin(context: Context? = null) : BasePrinterXPlugin(context) {
@@ -26,8 +25,7 @@ class SunmiPrinterXLcdPlugin(context: Context? = null) : BasePrinterXPlugin(cont
     private val registry by lazy {
         val routes = nativeRoutes()
         Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
-            mode = ValidationMode.OBSERVE, development = BuildConfig.WITH_EXPERIMENTAL,
-            report = { java.util.logging.Logger.getLogger(pluginId).warning(it.toString()) },
+            development = BuildConfig.WITH_EXPERIMENTAL,
             defaultPolicy = ExecutionPolicy { guardedExecute(it) },
             policies = mapOf("async" to ExecutionPolicy.direct()))
     }
@@ -49,6 +47,6 @@ class SunmiPrinterXLcdPlugin(context: Context? = null) : BasePrinterXPlugin(cont
         internal val spec = SunmiPrinterXLcdPluginHal.contract.copy(methods = nativeRoutes().map { it.command })
     }
 
-    override suspend fun handleExecute(method: String, params: String, json: JSONObject): CommandResult =
-        registry.dispatch(method, Json.parseToJsonElement(json.toString()).jsonObject)
+    override suspend fun handleExecute(method: String, json: JsonObject): CommandResult =
+        registry.dispatch(method, json)
 }

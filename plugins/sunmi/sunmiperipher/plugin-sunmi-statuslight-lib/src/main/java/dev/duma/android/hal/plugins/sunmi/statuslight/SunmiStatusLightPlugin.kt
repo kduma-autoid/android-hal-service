@@ -92,8 +92,7 @@ class SunmiStatusLightPlugin(
     private val router by lazy {
         val features = spec.bindings.single().features
         Registry(this, SunmiStatusLightPluginHal.routes.implement(light, SunmiStatusLightPluginHal.aliases, features),
-            { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) }, ValidationMode.OBSERVE,
-            { android.util.Log.w("HAL.StatusLight", it.toString()) }, features = features)
+            { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) }, features = features)
     }
 
     override fun initialize(pluginContext: PluginContext) {

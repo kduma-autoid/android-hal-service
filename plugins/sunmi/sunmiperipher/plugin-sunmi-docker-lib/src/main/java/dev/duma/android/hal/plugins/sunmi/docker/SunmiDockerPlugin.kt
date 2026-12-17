@@ -77,8 +77,7 @@ class SunmiDockerPlugin(
     private val registry by lazy {
         val routes = SunmiDockerPluginHal.routes
         Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
-            mode = ValidationMode.OBSERVE, development = BuildConfig.WITH_EXPERIMENTAL,
-            report = { java.util.logging.Logger.getLogger(pluginId).warning(it.toString()) })
+            development = BuildConfig.WITH_EXPERIMENTAL)
     }
 
     override suspend fun onExecute(method: String, params: String): CommandResult {

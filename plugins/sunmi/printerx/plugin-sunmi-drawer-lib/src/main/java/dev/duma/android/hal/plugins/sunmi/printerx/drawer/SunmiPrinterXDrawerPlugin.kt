@@ -1,7 +1,6 @@
 package dev.duma.android.hal.plugins.sunmi.printerx.drawer
 
 import android.content.Context
-import android.util.Log
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.toPluginDescriptor
 import dev.duma.android.hal.contract.PluginDescriptor
@@ -9,9 +8,7 @@ import dev.duma.android.hal.descriptor.*
 import dev.duma.android.hal.plugins.sunmi.printerx.drawer.handler.CashDrawerApiHandler
 import dev.duma.android.hal.plugins.sunmi.printerx.drawer.handler.CashDrawerApiHandlerHal
 import dev.duma.android.hal.plugins.sunmi.printerx.sdk.BasePrinterXPlugin
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.jsonObject
-import org.json.JSONObject
+import kotlinx.serialization.json.JsonObject
 
 class SunmiPrinterXDrawerPlugin(context: Context? = null) : BasePrinterXPlugin(context) {
     private val spec = CashDrawerApiHandlerHal.contract
@@ -22,13 +19,12 @@ class SunmiPrinterXDrawerPlugin(context: Context? = null) : BasePrinterXPlugin(c
     private val router by lazy {
         Registry(CashDrawerApiHandler(), CashDrawerApiHandlerHal.routes,
             { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
-            mode = ValidationMode.OBSERVE, report = { Log.w("HAL.Drawer", it.toString()) },
             defaultPolicy = ExecutionPolicy { guardedExecute(it) },
             policies = mapOf("direct" to ExecutionPolicy.direct()))
     }
 
     override fun getDescriptor() = spec.toPluginDescriptor(getCapabilities())
 
-    override suspend fun handleExecute(method: String, params: String, json: JSONObject): CommandResult =
-        router.dispatch(method, Json.parseToJsonElement(json.toString()).jsonObject)
+    override suspend fun handleExecute(method: String, json: JsonObject): CommandResult =
+        router.dispatch(method, json)
 }
