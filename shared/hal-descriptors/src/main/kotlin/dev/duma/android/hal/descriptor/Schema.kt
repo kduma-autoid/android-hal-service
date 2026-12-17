@@ -4,13 +4,17 @@ import kotlinx.serialization.json.*
 
 /** Render the same constraint tree as the runtime validator, specialized to a provider if known. */
 fun Shape.jsonSchema(models: Map<String, Shape> = emptyMap(), features: Set<String>? = null): JsonObject {
+    val references = mutableSetOf<String>()
     fun render(s: Shape): JsonObject = buildJsonObject {
         when {
             s.nullable -> {
                 put("anyOf", JsonArray(listOf(render(s.copy(nullable = false)), buildJsonObject { put("type", "null") })))
                 return@buildJsonObject
             }
-            s.model != null -> put("\$ref", "#/\$defs/" + s.model.replace("~", "~0").replace("/", "~1"))
+            s.model != null -> {
+                references += s.model
+                put("\$ref", "#/\$defs/" + s.model.replace("~", "~0").replace("/", "~1"))
+            }
             s.oneOf.isNotEmpty() -> put("oneOf", JsonArray(s.oneOf.map(::render)))
             s.type == Kind.ANY -> put("not", buildJsonObject { put("type", "null") })
             s.type == Kind.MAP -> {
@@ -56,7 +60,12 @@ fun Shape.jsonSchema(models: Map<String, Shape> = emptyMap(), features: Set<Stri
     }
     return buildJsonObject {
         put("\$schema", "https://json-schema.org/draft/2020-12/schema")
-        if (models.isNotEmpty()) put("\$defs", JsonObject(models.toSortedMap().mapValues { render(it.value) }))
         render(this@jsonSchema).forEach { (key, value) -> put(key, value) }
+        val definitions = sortedMapOf<String, JsonObject>()
+        while (true) {
+            val key = references.firstOrNull { it !in definitions } ?: break
+            definitions[key] = render(models.getValue(key))
+        }
+        if (definitions.isNotEmpty()) put("\$defs", JsonObject(definitions))
     }
 }

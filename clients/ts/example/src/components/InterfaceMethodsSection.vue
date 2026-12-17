@@ -94,7 +94,7 @@ function prettyJson(raw: string): string {
             </tr>
             <tr v-if="expandedMethods.has(m.name)" class="detail-row">
               <td colspan="4">
-                <MethodExecutor v-if="mode === 'provider' && isSupported(m.name)" :method="m" :provider-id="pinnedProvider" />
+                <MethodExecutor v-if="mode === 'provider' && isSupported(m.name)" :method="m" :provider-id="pinnedProvider" :provider-features="providerFeatures" />
                 <div v-else class="readonly">
                   <template v-if="mode === 'provider'">
                     <p class="note">This provider does not support the “{{ featureFor(m.name) }}” feature, so this method is unavailable here.</p>
