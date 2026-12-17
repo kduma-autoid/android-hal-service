@@ -45,6 +45,16 @@
         "types": "./dist/web.d.cts",
         "default": "./dist/web.cjs"
       }
+    },
+    "./hardware/*": {
+      "import": {
+        "types": "./dist/hardware/*.d.ts",
+        "default": "./dist/hardware/*.js"
+      },
+      "require": {
+        "types": "./dist/hardware/*.d.cts",
+        "default": "./dist/hardware/*.cjs"
+      }
     }
   },
   "files": [
