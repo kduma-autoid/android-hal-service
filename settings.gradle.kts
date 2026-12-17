@@ -66,6 +66,11 @@ dependencyResolutionManagement {
     }
 }
 
+// Read-only CI checks must be able to build a checkout before its dependencies are published.
+if (providers.environmentVariable("GITHUB_EVENT_NAME").orNull == "pull_request") {
+    apply(from = "scripts/contracts/vendor.settings.gradle")
+}
+
 rootProject.name = "HAL Service"
 
 include(":shared:hal-routing-core")
