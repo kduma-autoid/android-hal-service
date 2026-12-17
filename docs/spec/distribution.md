@@ -93,7 +93,7 @@ android {
 Biblioteki producenta w grupie `dev.duma.android.hal.vendor` zawierają POM i pojedynczy AAR.
 Gdy serwer dla żądania `HEAD` zwraca 404 mimo działającego pobierania przez `GET`, Gradle może
 szukać pliku JAR zamiast AAR. Poniższa reguła wskazuje plik dla tej grupy, zachowując zależności
-z POM. Weryfikator stosuje tę samą regułę. Nie jest ona potrzebna do samego `hal-client`.
+z POM. Projekt HAL i weryfikator stosują tę samą regułę. Nie jest ona potrzebna do samego `hal-client`.
 
 Ta reguła rozstrzyga rozszerzenie pliku. Jeśli Gradle ma już kopię z innego repozytorium,
 może nadal wysłać `HEAD`, również dla pliku POM. Przy `HEAD 404` i działającym `GET` sprawdź

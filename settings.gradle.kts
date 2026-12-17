@@ -16,6 +16,21 @@ plugins {
 }
 dependencyResolutionManagement {
     repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
+    // Vendor publications contain a POM and one AAR. Gradle's optional AAR probe
+    // can return 404 for HEAD even when GET succeeds, then fall back to a missing JAR.
+    components {
+        all {
+            if (id.group == "dev.duma.android.hal.vendor") {
+                val aar = "${id.name}-${id.version}.aar"
+                allVariants {
+                    withFiles {
+                        removeAllFiles()
+                        addFile(aar)
+                    }
+                }
+            }
+        }
+    }
     repositories {
         // Only the HAL registries serve these groups. A failure at Maven Central must
         // not prevent Gradle from reaching them.
