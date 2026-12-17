@@ -64,7 +64,7 @@ class HalSharedPluginServiceTest {
         assertEquals("t.shared1", hal.pluginId)
         assertEquals(4, hal.version)
         assertTrue(hal.isSupported)
-        assertNotNull(hal.descriptorJson)
+        assertNotNull(hal.descriptorPayload.use { it.readUtf8() })
         assertEquals(PluginContract.CONTRACT_VERSION, hal.contractVersion)
         assertEquals("t.shared1", PluginMetadata.fromJson(hal.metadataJson)?.pluginId)
         hal.capabilities; hal.settingsJson; hal.keyboardFilterRulesJson

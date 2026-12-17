@@ -125,11 +125,15 @@ class PluginServiceWrapper(
         }
     }
 
-    override fun getDescriptorPayload() = HalPayload.of(getDescriptorJson())
+    override fun getDescriptorPayload(): HalPayload {
+        enforceCaller()
+        return HalPayload.of(Json.encodeToString(plugin.getDescriptor()))
+    }
 
+    // Keep the original transaction slot reserved. Large descriptors must use the pipe.
     override fun getDescriptorJson(): String {
         enforceCaller()
-        return Json.encodeToString(plugin.getDescriptor())
+        throw UnsupportedOperationException("Use getDescriptorPayload (contract v4)")
     }
 
     override fun getSettingsJson(): String {

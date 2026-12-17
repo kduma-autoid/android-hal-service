@@ -145,9 +145,7 @@ class SunmiInnerScannerPlugin(
         val routes = SunmiInnerScannerPluginHal.routes.implement(
             dev.duma.android.hal.interfaces.barcodeScanner, SunmiInnerScannerPluginHal.aliases, emptySet()
         )
-        Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
-            mode = ValidationMode.OBSERVE, development = false,
-            report = { java.util.logging.Logger.getLogger(pluginId).warning(it.toString()) })
+        Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) })
     }
 
     override suspend fun onExecute(method: String, params: String): CommandResult {

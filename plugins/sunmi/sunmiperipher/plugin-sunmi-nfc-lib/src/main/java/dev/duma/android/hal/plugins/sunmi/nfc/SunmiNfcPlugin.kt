@@ -67,8 +67,7 @@ class SunmiNfcPlugin internal constructor(
 
     private val router by lazy {
         Registry(this, SunmiNfcPluginHal.routes, { CommandResult.unsupportedMethod(it) },
-            { CommandResult.badRequest(it) }, ValidationMode.OBSERVE,
-            { android.util.Log.w("HAL.NFC", it.toString()) }, validator = Validator(NfcSnapshotShape.models))
+            { CommandResult.badRequest(it) }, validator = Validator(NfcSnapshotShape.models))
     }
 
     override fun initialize(pluginContext: PluginContext) {

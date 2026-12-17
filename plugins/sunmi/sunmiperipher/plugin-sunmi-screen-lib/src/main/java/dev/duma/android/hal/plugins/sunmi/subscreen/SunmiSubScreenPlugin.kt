@@ -90,9 +90,7 @@ class SunmiSubScreenPlugin(
 
     private val registry by lazy {
         val routes = SunmiSubScreenPluginHal.routes
-        Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
-            mode = ValidationMode.OBSERVE, development = false,
-            report = { java.util.logging.Logger.getLogger(pluginId).warning(it.toString()) })
+        Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) })
     }
 
     override suspend fun onExecute(method: String, params: String): CommandResult {

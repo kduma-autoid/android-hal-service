@@ -245,7 +245,8 @@ class PluginPayloadAndHostedTest {
         assertEquals("echo", wrapper.pluginId)
         assertEquals(1, wrapper.version)
         assertTrue(wrapper.isSupported)
-        assertNotNull(wrapper.descriptorJson)
+        assertNotNull(wrapper.descriptorPayload.use { it.readUtf8() })
+        kotlin.test.assertFailsWith<UnsupportedOperationException> { wrapper.descriptorJson }
         assertNotNull(wrapper.metadataJson)
         assertEquals(PluginContract.CONTRACT_VERSION, wrapper.contractVersion)
         shadowOf(Looper.getMainLooper()).idle()

@@ -8,7 +8,9 @@ import dev.duma.android.hal.contract.HalPluginEventCallback
 import dev.duma.android.hal.contract.PluginContext
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
-import org.json.JSONObject
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
 
 /**
  * Thin base class for all PrinterX plugins.
@@ -44,9 +46,13 @@ abstract class BasePrinterXPlugin(
     }
 
     override suspend fun onExecute(method: String, params: String): CommandResult {
-        val json = if (params.isBlank() || params == "{}") JSONObject() else JSONObject(params)
+        val json = try {
+            Json.parseToJsonElement(params.ifBlank { "{}" }).jsonObject
+        } catch (_: IllegalArgumentException) {
+            return CommandResult.badRequest("Expected a JSON object")
+        }
         return try {
-            handleExecute(method, params, json)
+            handleExecute(method, json)
         } catch (e: Exception) {
             CommandResult.internalError(e.message ?: "Unknown error")
         }
@@ -58,8 +64,7 @@ abstract class BasePrinterXPlugin(
      */
     protected abstract suspend fun handleExecute(
         method: String,
-        params: String,
-        json: JSONObject
+        json: JsonObject
     ): CommandResult
 
     /**

@@ -12,6 +12,7 @@ interface IHardwarePlugin {
     boolean isSupported();
     List<String> getCapabilities();
     CommandResult execute(String method, String jsonParams);
+    // Reserved v1 transaction. Use getDescriptorPayload() for v4 descriptors.
     String getDescriptorJson();
     void registerEventCallback(IPluginEventCallback callback);
     void unregisterEventCallback(IPluginEventCallback callback);

@@ -10,14 +10,12 @@ class RegistryTest {
     private val method = sampleCatalog().contracts.first().methods.first().copy(
         inputs = Shape(fields = listOf(Field("ms", "Time", Shape(Kind.INTEGER), false, JsonPrimitive(0)))))
     private val input = buildJsonObject { put("ms", "private") }
-    private val violations = mutableListOf<Violation>()
     private val calls = mutableListOf<JsonObject>()
     private val route = Registration<Unit, String>(method) { _, json -> calls.add(json); "ok" }
-    private fun registry(mode: ValidationMode) = Registry(Unit, listOf(route), { "missing" }, { "invalid" },
-        mode, violations::add)
+    private fun registry() = Registry(Unit, listOf(route), { "missing" }, { "invalid" })
 
     @Test fun enforcementHappensBeforeAnyHandler() = runTest {
-        val registry = registry(ValidationMode.ENFORCE)
+        val registry = registry()
         assertEquals(listOf(method), registry.methods)
         assertEquals("missing", registry.dispatch("unknown", input))
         assertEquals("invalid", registry.dispatch(method.name, input))
@@ -26,13 +24,12 @@ class RegistryTest {
         assertEquals(JsonPrimitive(0), calls.single()["ms"])
     }
 
-    @Test fun observationPreservesInputAndDoesNotLogThePayload() = runTest {
-        for (mode in listOf(ValidationMode.OBSERVE, ValidationMode.OFF)) {
-            assertEquals("ok", registry(mode).dispatch(method.name, input))
-        }
-        assertEquals(listOf(input, input), calls)
-        assertEquals("$.ms", violations.single().path)
-        assertFalse(violations.toString().contains("private"))
+    @Test fun invalidInputNeverAcquiresTheExecutionPolicy() = runTest {
+        val registry = Registry(Unit, listOf(route), { "missing" }, { it },
+            defaultPolicy = ExecutionPolicy { error("hardware lock acquired") })
+        val error = registry.dispatch(method.name, input)
+        assertTrue(error.contains("$.ms"))
+        assertFalse(error.contains("private"))
     }
 
     @Test fun duplicateAndUnavailableRoutes() = runTest {

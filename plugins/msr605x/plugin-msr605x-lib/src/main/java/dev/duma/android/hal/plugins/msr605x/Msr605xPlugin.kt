@@ -311,8 +311,7 @@ class Msr605xPlugin(
     private val registry by lazy {
         val api = dev.duma.android.hal.interfaces.magneticCardReader
         val routes = Msr605xPluginHal.routes.implement(api, Msr605xPluginHal.aliases, api.features.keys)
-        Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) },
-            mode = ValidationMode.OBSERVE, report = { Log.w(TAG, it.toString()) }, features = api.features.keys)
+        Registry(this, routes, { CommandResult.unsupportedMethod(it) }, { CommandResult.badRequest(it) }, features = api.features.keys)
     }
 
     override suspend fun onExecute(method: String, params: String): CommandResult {

@@ -354,7 +354,7 @@ abstract class CameraScannerPlugin(
         val stop = registrations.single { it.command.name == "$pluginId.stop" }
         val interfaceStop = Registration(barcodeScanner.methods.single { it.name == "barcodeScanner.stop" }, invoke = stop.invoke)
         Registry(this, registrations + trigger + interfaceStop, { CommandResult.unsupportedMethod(it) },
-            { CommandResult.badRequest(it) }, ValidationMode.OBSERVE, { java.util.logging.Logger.getLogger(TAG).warning(it.toString()) })
+            { CommandResult.badRequest(it) })
     }
 
     private fun cameraRoutes(): List<Registration<CameraScannerPlugin, CommandResult>> {
