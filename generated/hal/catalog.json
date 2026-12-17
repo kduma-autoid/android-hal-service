@@ -1,4 +1,122 @@
 {
     "schemaVersion": 1,
-    "contracts": []
+    "contracts": [
+        {
+            "id": "sunmi.printerx.drawer",
+            "name": "Sunmi: Cash Drawer",
+            "description": "Opens the cash drawer connected to a Sunmi printer and reports whether it is open.",
+            "version": 1,
+            "methods": [
+                {
+                    "name": "sunmi.printerx.drawer.open",
+                    "description": "Opens the cash drawer and waits for hardware confirmation.",
+                    "requiredPermission": "sunmi.printerx.drawer",
+                    "examples": [
+                        {
+                            "title": "Default printer",
+                            "input": {},
+                            "output": {
+                                "resultCode": 0,
+                                "message": ""
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit or leave blank to use the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "resultCode",
+                                "description": "Result code reported by the printer.",
+                                "shape": {
+                                    "type": "INTEGER"
+                                }
+                            },
+                            {
+                                "name": "message",
+                                "description": "Message returned by the printer, or an empty string.",
+                                "shape": {
+                                    "type": "STRING"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ]
+                },
+                {
+                    "name": "sunmi.printerx.drawer.isOpen",
+                    "description": "Checks whether the cash drawer is open.",
+                    "requiredPermission": "sunmi.printerx.drawer",
+                    "examples": [
+                        {
+                            "title": "Closed drawer",
+                            "input": {
+                                "printerId": ""
+                            },
+                            "output": {
+                                "result": false
+                            }
+                        },
+                        {
+                            "title": "Open drawer",
+                            "input": {},
+                            "output": {
+                                "result": true
+                            }
+                        }
+                    ],
+                    "inputs": {
+                        "fields": [
+                            {
+                                "name": "printerId",
+                                "description": "Printer identifier. Omit or leave blank to use the default printer.",
+                                "shape": {
+                                    "type": "STRING"
+                                },
+                                "required": false
+                            }
+                        ]
+                    },
+                    "outputs": {
+                        "fields": [
+                            {
+                                "name": "result",
+                                "description": "True when the drawer is open.",
+                                "shape": {
+                                    "type": "BOOLEAN"
+                                }
+                            }
+                        ]
+                    },
+                    "errors": [
+                        {
+                            "code": "printer_not_found",
+                            "type": "UNAVAILABLE",
+                            "description": "No matching printer is available."
+                        }
+                    ]
+                }
+            ],
+            "family": "PrinterX",
+            "devices": [
+                "sunmi"
+            ]
+        }
+    ]
 }

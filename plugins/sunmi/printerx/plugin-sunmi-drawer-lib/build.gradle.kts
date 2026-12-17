@@ -1,5 +1,6 @@
 plugins {
     alias(libs.plugins.android.library)
+    alias(libs.plugins.ksp)
 }
 
 android {
@@ -33,8 +34,20 @@ android {
 }
 
 dependencies {
+    implementation(project(":shared:hal-descriptors"))
+    ksp(project(":shared:hal-descriptor-ksp"))
+    testImplementation(libs.kotlin.test)
+    testImplementation(libs.junit.jupiter)
+    testRuntimeOnly(libs.junit.platform.launcher)
     api(project(":plugins:sunmi:printerx:plugin-sunmi-printerx-sdk"))
     implementation(project(":service:hal-contract"))
     implementation(libs.androidx.core.ktx)
     implementation(libs.kotlinx.coroutines.core)
+}
+
+tasks.withType<Test>().configureEach {
+    useJUnitPlatform()
+    val descriptor = layout.buildDirectory.file("exports/$name/contract.json")
+    outputs.file(descriptor)
+    systemProperty("hal.export.file", descriptor.get().asFile.absolutePath)
 }

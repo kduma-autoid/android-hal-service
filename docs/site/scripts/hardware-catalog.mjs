@@ -1,5 +1,5 @@
 // Read declarations only. The docs build never initializes an Android service or a scanner.
-import { readFileSync, readdirSync } from 'node:fs'
+import { existsSync, readFileSync, readdirSync } from 'node:fs'
 import { join } from 'node:path'
 import { args, calls, child, literal, nodes, parseKotlin, properties } from './kotlin.mjs'
 import { scannerExamples } from './scanner-examples.mjs'
@@ -104,7 +104,28 @@ function descriptor(root, vars, path, examples) {
   }
 }
 
+// During migration only unconverted classes need the historical Kotlin reader.
+function fromContract(contract, path, className) {
+  const operations = [...contract.methods, ...(contract.events ?? [])].map(op => ({
+    ...op, permission: op.requiredPermission, event: !!op.payload,
+    ...(op.payload ? { exampleEvent: op.examples[0].payload } :
+      { exampleParameters: op.examples[0].input, exampleOutput: op.examples[0].output ?? {} }),
+  }))
+  return {
+    path, className, operations, id: contract.id, title: contract.name, description: contract.description,
+    experimental: !!contract.experimental, isInterface: !!contract.isInterface,
+    pluginId: contract.isInterface ? 'interface.' + contract.id : contract.id,
+    features: Object.entries(contract.features ?? {}).map(([key, description]) => ({ key, description })),
+    bindings: (contract.bindings ?? []).map(b => ({ id: b.interfaceId, priority: b.priority, features: b.features ?? [] })),
+  }
+}
+
 export function catalog(source) {
+  const manifest = join(source, 'generated/hal/catalog.json')
+  const generated = existsSync(manifest) ? JSON.parse(readFileSync(manifest, 'utf8')).contracts : []
+  const migrated = new Map([
+    ['SunmiPrinterXDrawerPlugin', 'sunmi.printerx.drawer'],
+  ])
   const classes = new Map()
   const constants = {}
   const settings = new Map()
@@ -136,6 +157,11 @@ export function catalog(source) {
   const items = []
   for (const [name, { node, path }] of classes) {
     if (child(node, 'modifiers')?.text().includes('abstract')) continue
+    const contract = generated.find(c => c.id === migrated.get(name))
+    if (contract) {
+      items.push(fromContract(contract, path, name))
+      continue
+    }
     try {
       const parent = nodes(node, 'constructor_invocation').find(c => classes.has(c.child(0).text()))
       const base = parent && classes.get(parent.child(0).text()).node
