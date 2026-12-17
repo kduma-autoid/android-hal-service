@@ -13,13 +13,15 @@ import dev.duma.android.hal.service.ui.hardware.severity
 import dev.duma.android.hal.service.ui.overview.AttentionKind
 import dev.duma.android.hal.service.ui.overview.OverviewMapper
 import dev.duma.android.hal.service.ui.preview.PreviewHalState
+import dev.duma.android.hal.service.ui.settings.SettingsUiState
 import dev.duma.android.hal.service.ui.settings.SettingsViewModel
+import dev.duma.android.hal.service.ui.settings.SetupProgress
+import dev.duma.android.hal.service.ui.settings.SetupStatus
 import dev.duma.android.hal.service.ui.shell.ShortcutTarget
 import dev.duma.android.hal.service.ui.state.PluginFact
 import dev.duma.android.hal.service.ui.state.PluginKind
 import dev.duma.android.hal.service.ui.state.Severity
 import org.junit.Assert.assertEquals
-import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -56,7 +58,7 @@ class PermissionsUiTest {
         assertEquals(rows.take(2), ui.visiblePermissions(true))
         assertTrue(ui.visibleSetupRows(true).isEmpty())
         assertEquals(ui.rows, ui.visibleSetupRows(false))
-        assertTrue(ui.queueActive)
+        assertEquals(SetupProgress.RequiredMissing, ui.setupProgress)
     }
 
     @Test fun `only required failures enter the problem group and driver errors survive missing permission rows`() {
@@ -104,16 +106,34 @@ class PermissionsUiTest {
         assertEquals(R.string.permission_settings, permissionAction(PermissionState.Missing, settingsOnly = true))
     }
 
-    @Test fun `queued retries supersede stale USB refusal and pending requests keep setup active`() {
+    @Test fun `queued retries supersede stale USB refusal`() {
         val queued = usb.copy(state = PermissionState.Queued)
         val current = good.copy(device = good.device.copy(permissions = listOf(queued)))
         val ui = SettingsViewModel.map(current, PreviewHalState.about)
         assertEquals(PluginStatus.PermissionPending, accessStatus("scanner", ui.permissions, UnavailableReason.UsbPermissionDenied))
         assertEquals(PluginStatus.PermissionMissing, accessStatus("scanner", listOf(usb), UnavailableReason.UsbPermissionPending))
-        assertTrue(ui.queueActive)
-        assertTrue(ui.copy(permissions = listOf(usb.copy(state = PermissionState.Pending))).queueActive)
-        assertFalse(ui.copy(permissions = listOf(usb)).queueActive)
-        val notifications = SettingsViewModel.map(PreviewHalState.setupNeeded, PreviewHalState.about)
-        assertTrue(notifications.copy(notificationState = PermissionState.Queued).queueActive)
+    }
+
+    @Test fun `only granted or inapplicable rows count as complete`() {
+        val ui = SettingsViewModel.map(good, PreviewHalState.about)
+        for (state in PermissionState.entries) {
+            val complete = state == PermissionState.Granted || state == PermissionState.NotApplicable
+            val required = ui.copy(permissions = listOf(usb.copy(state = state)))
+            val optional = ui.copy(permissions = listOf(camera.copy(state = state, required = false)))
+            assertEquals(state.name, if (complete) SetupProgress.Complete else SetupProgress.RequiredMissing, required.setupProgress)
+            assertEquals(state.name, if (complete) SetupProgress.Complete else SetupProgress.OptionalMissing, optional.setupProgress)
+        }
+    }
+
+    @Test fun `required grants take priority over optional rows and hidden rows never block setup`() {
+        val ui = SettingsViewModel.map(PreviewHalState.running, PreviewHalState.about)
+        assertEquals(SetupProgress.RequiredMissing, SettingsUiState().setupProgress)
+        assertEquals(SetupProgress.OptionalMissing, ui.setupProgress) // Keyboard filter is off.
+        assertEquals(SetupProgress.RequiredMissing, ui.copy(permissions = listOf(usb)).setupProgress)
+        assertEquals(SetupProgress.RequiredMissing, ui.copy(overlay = ui.overlay.copy(status = SetupStatus.Restricted)).setupProgress)
+        val missing = ui.copy(notifications = ui.notifications!!.copy(status = SetupStatus.Missing))
+        assertEquals(SetupProgress.RequiredMissing, missing.copy(notificationState = PermissionState.Queued).setupProgress)
+        assertEquals(SetupProgress.RequiredMissing, missing.copy(notificationState = PermissionState.Denied).setupProgress)
+        assertEquals(SetupProgress.Complete, missing.copy(notifications = null, keyboardFilter = null).setupProgress)
     }
 }

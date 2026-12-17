@@ -23,7 +23,8 @@
     <string name="permission_not_applicable">Nicht zutreffend</string>
     <string name="permission_unknown">Status unbekannt</string>
     <string name="permission_driver_error">Treiberfehler</string>
-    <string name="onboarding_intro">Bei der Ersteinrichtung fragt Android die Berechtigungen einzeln ab. Du kannst eine Anfrage überspringen und die Berechtigung später in den Einstellungen erteilen.</string>
+    <string name="onboarding_intro">Android fragt die Berechtigungen einzeln ab. Erteile die erforderlichen Berechtigungen, um fortzufahren. Optionale kannst du überspringen.</string>
+    <string name="onboarding_done">Fertig</string>
     <string name="settings_state_allowed">Erlaubt</string>
     <string name="settings_action_allow">Erlauben</string>
     <string name="settings_restricted">Eingeschränkt</string>

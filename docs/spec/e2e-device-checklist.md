@@ -50,9 +50,11 @@ On a physical Sunmi, also verify the following.
 2. Unplug during a prompt, switch the implementation source and reconnect. A late result must
    not change the new instance. Leave a system prompt open for 60 seconds and check that HAL
    does not start another one. Verify that a late grant for the same attachment is recognized.
-3. Rotate during the camera dialog. Verify no duplicate request appears. On another fresh install
-   exit setup using **Skip for now** or **Continue** while requests are waiting. Verify no pending
-   prompt opens after leaving setup. Check both screens for per-row actions and no bulk controls.
+3. Rotate during the camera dialog. Verify no duplicate request appears. Leave a required USB
+   grant outstanding and check that **Skip** and **Done** are disabled. Grant all required access
+   and leave the keyboard filter off. Only **Skip** should work and it should cancel any waiting
+   prompts. On another run, grant every permission and verify that only **Done** works. Check
+   both screens for per-row actions and no bulk controls.
 4. Repeat under lock task with the external APK or Settings blocked. Expect a recoverable state,
    no silent grant and no endless retries. When Settings is allowed, grant access there and verify
    that returning to HAL refreshes the row for the correct APK.

@@ -6,6 +6,8 @@ import dev.duma.android.hal.service.ui.state.SetupRow
 
 enum class SetupStatus { Granted, Missing, Restricted }
 
+enum class SetupProgress { RequiredMissing, OptionalMissing, Complete }
+
 data class SetupRowUi(val row: SetupRow, val status: SetupStatus)
 
 /** Version, variant and DEV flag, resolved once from the package (not from the service). */
@@ -40,12 +42,20 @@ data class SettingsUiState(
 
     val missing: Int get() = visibleSetupRows(true).size + visiblePermissions(true).size
 
-    val queueActive: Boolean get() =
-        (notifications?.status == SetupStatus.Missing && notificationState.inProgress) ||
-            permissions.any { it.state.inProgress }
-
-    private val PermissionState.inProgress: Boolean get() =
-        this == PermissionState.Queued || this == PermissionState.Pending
+    // Unknown and in-flight grants are not confirmed. Only inapplicable rows can be ignored.
+    val setupProgress: SetupProgress get() {
+        val outstanding = permissions.filter {
+            it.state != PermissionState.Granted && it.state != PermissionState.NotApplicable
+        }
+        return when {
+            overlay.status != SetupStatus.Granted ||
+                (notifications != null && notifications.status != SetupStatus.Granted) ||
+                outstanding.any { it.required } -> SetupProgress.RequiredMissing
+            (keyboardFilter != null && keyboardFilter.status != SetupStatus.Granted) ||
+                outstanding.isNotEmpty() -> SetupProgress.OptionalMissing
+            else -> SetupProgress.Complete
+        }
+    }
 }
 
 data class SettingsCallbacks(

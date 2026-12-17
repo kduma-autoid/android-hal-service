@@ -47,6 +47,7 @@ import dev.duma.android.hal.service.ui.connections.ConnectionsMessages
 import dev.duma.android.hal.service.ui.connections.ConnectionsViewModel
 import dev.duma.android.hal.service.ui.connections.ServerSettingsHost
 import dev.duma.android.hal.service.ui.permissions.PermissionLauncher
+import dev.duma.android.hal.service.ui.settings.HowToSheet
 import dev.duma.android.hal.service.ui.settings.requestSetup
 import dev.duma.android.hal.service.ui.state.ServiceState
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -245,7 +246,15 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
                     onSetup = ::requestSetup,
                     onSkip = finish,
                     onDone = finish,
+                    onHowTo = { helpRow = it.name },
                 )
+                helpRow?.let { name ->
+                    val row = SetupRow.valueOf(name)
+                    HowToSheet(row, context.packageName, onDismiss = { helpRow = null }) {
+                        helpRow = null
+                        requestSetup(row)
+                    }
+                }
             }
             nav.top == Screen.Settings || nav.top == Screen.SettingsPage -> SecurityHost(securityVm, showMessage) { security, securityCallbacks ->
                 SettingsScreen(

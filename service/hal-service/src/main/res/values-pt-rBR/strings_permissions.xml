@@ -23,7 +23,8 @@
     <string name="permission_not_applicable">Não se aplica</string>
     <string name="permission_unknown">Estado desconhecido</string>
     <string name="permission_driver_error">Erro do driver</string>
-    <string name="onboarding_intro">Na configuração inicial, o Android solicita uma permissão por vez. Você pode pular uma solicitação e conceder a permissão depois nas configurações.</string>
+    <string name="onboarding_intro">O Android solicita uma permissão por vez. Conceda as permissões obrigatórias para continuar. Você pode pular as opcionais.</string>
+    <string name="onboarding_done">Concluído</string>
     <string name="settings_state_allowed">Permitida</string>
     <string name="settings_action_allow">Permitir</string>
     <string name="settings_restricted">Restrita</string>

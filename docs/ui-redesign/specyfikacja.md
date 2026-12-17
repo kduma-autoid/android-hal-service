@@ -1264,7 +1264,7 @@ Uzasadnienie: M3 Dialogs — tytuł jako pytanie z nazwą obiektu, treść = kon
 
 ### 6.13 Onboarding uprawnień (pierwsze uruchomienie)
 
-**Cel:** wyjaśnić i zebrać uprawnienia bez zaskakującego przerzucenia do ustawień. Serwis startuje w tle niezależnie od onboardingu (jak dziś) — onboarding niczego nie blokuje.
+**Cel:** wyjaśnić i zebrać uprawnienia bez zaskakującego przerzucenia do ustawień. Serwis startuje w tle. Przejście do ekranu głównego wymaga nadania wszystkich wymaganych uprawnień.
 
 Jeden ekran-lista kroków (nie karuzela — M3/Android: proś o uprawnienie w kontekście z uzasadnieniem; jedna lista jest szybsza dla serwisanta konfigurującego wiele terminali):
 ```
@@ -1280,11 +1280,11 @@ Scaffold (bez nawigacji; bottomBar = Row z przyciskami)
    │   ├ ListItem(leading layers, "Show over other apps", supporting "To show access requests on top of the app that asks. Opens Android settings.",
    │   │          trailing FilledTonalButton("Allow") | StatusLabel(Ok,"Allowed"))
    │   └ [gdy są pluginy z regułami] ListItem(leading keyboard, "Keyboard filter (optional)", supporting "Stops scanners and card readers from typing into other apps. Opens accessibility settings.", trailing OutlinedButton("Set up"))
-   └ bottomBar: TextButton("Skip for now")  ·  Button("Done")  [Done zawsze aktywne; etykieta "Continue" gdy coś nieprzyznane]
+   └ bottomBar: TextButton("Skip")  ·  Button("Done")
 ```
 - Pokazywany raz (flaga w `SharedPreferences`/DataStore), tylko gdy czegoś brakuje. Android < 13: wiersz Notifications pominięty.
 - Po powrocie z ustawień wiersz zmienia się na „Allowed" (odświeżenie w `ON_RESUME`).
-- Pominięcie → Overview z pozycjami w „Needs attention".
+- Jeśli brakuje wymaganej zgody, oba przyciski są nieaktywne. Gdy brakuje tylko opcjonalnych zgód, działa wyłącznie „Pomiń”. Po nadaniu wszystkich zgód działa wyłącznie „Gotowe”. Oba przyciski prowadzą do Overview.
 - Expanded: ta sama kolumna 560dp wyśrodkowana na `surface`; bez dwupanelowości.
 - Dostępność: kolejność fokusu tytuł → opis → kroki → przyciski; każdy przycisk z cd „Allow notifications" itd.
 
@@ -1309,7 +1309,7 @@ Scaffold (bez nawigacji; bottomBar = Row z przyciskami)
 │ │   (optional)    [Set up] │ │
 │ └──────────────────────────┘ │
 │                              │
-│ Skip for now          [Done] │
+│ Skip                  [Done] │
 └──────────────────────────────┘
 ```
 

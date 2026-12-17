@@ -23,7 +23,8 @@
     <string name="permission_not_applicable">No aplica</string>
     <string name="permission_unknown">Estado desconocido</string>
     <string name="permission_driver_error">Error del controlador</string>
-    <string name="onboarding_intro">Durante la configuración inicial, Android solicita los permisos de uno en uno. Puedes omitir una solicitud y conceder el permiso más tarde en los ajustes.</string>
+    <string name="onboarding_intro">Android solicita los permisos de uno en uno. Concede los permisos necesarios para continuar. Puedes omitir los opcionales.</string>
+    <string name="onboarding_done">Listo</string>
     <string name="settings_state_allowed">Permitido</string>
     <string name="settings_action_allow">Permitir</string>
     <string name="settings_restricted">Restringido</string>

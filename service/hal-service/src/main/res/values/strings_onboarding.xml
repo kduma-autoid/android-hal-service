@@ -2,13 +2,11 @@
 <resources>
     <!-- First-launch onboarding (ui/onboarding). -->
     <string name="onboarding_title">Set up this device</string>
-    <string name="onboarding_intro">During initial setup, Android asks for permissions one at a time. You can skip a request and grant access later in settings.</string>
+    <string name="onboarding_intro">Android asks for permissions one at a time. Grant the required permissions to continue. You can skip optional ones.</string>
     <string name="onboarding_notifications_body">To show access requests and that the service is running.</string>
     <string name="onboarding_overlay_body">To show access requests on top of the app that asks, and to let the camera scanner read while HAL runs in the background. Opens Android settings.</string>
     <string name="onboarding_keyboard_title">Keyboard filter (optional)</string>
     <string name="onboarding_keyboard_body">Stops scanners and card readers from typing into other apps. Opens accessibility settings.</string>
     <string name="onboarding_action_set_up">Set up</string>
-    <string name="onboarding_skip">Skip for now</string>
-    <string name="onboarding_continue">Continue</string>
     <string name="onboarding_done">Done</string>
 </resources>

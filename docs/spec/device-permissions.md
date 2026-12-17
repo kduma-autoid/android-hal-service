@@ -8,8 +8,15 @@ On the first visit to **Set up this device**, HAL automatically requests missing
 that have an Android dialog. Attached USB devices go first, followed by runtime permissions
 such as notifications and camera access. Special access stays manual. HAL requests each grant
 once during setup, including grants discovered while the sequence is running. Declining a
-request lets the next one proceed. **Skip for now** and **Continue** cancel the remaining steps.
-Rotating the screen, reopening HAL or visiting settings does not restart the sequence.
+request lets the next one proceed. Rotating the screen, reopening HAL or visiting settings
+does not restart the sequence.
+
+Both footer buttons stay disabled while a required grant is outstanding. Required grants include
+notifications on Android 13 and later, display over other apps, attached USB devices and any
+permission marked required by a plugin. The keyboard filter is optional. When only optional
+grants remain, **Skip** finishes setup and cancels any waiting requests. Once all applicable
+grants are confirmed, **Done** is the only enabled button. You can change permissions later in
+settings.
 
 The **All** view groups permissions by application, with a separate section for USB devices.
 Select **Missing** to focus on outstanding requests, including those already queued or awaiting a

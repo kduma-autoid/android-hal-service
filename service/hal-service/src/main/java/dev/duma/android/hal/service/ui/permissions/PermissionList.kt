@@ -112,7 +112,9 @@ internal fun SetupPermission(
     PermissionItem(
         title = stringResource(title), state = status, action = action, highlighted = highlighted,
         warning = status == PermissionState.Restricted,
-        subtitle = if (keyboard) state.keyboardPlugins.joinToString() else "",
+        subtitle = if (keyboard) {
+            (state.keyboardPlugins + stringResource(R.string.permission_optional)).joinToString(" · ")
+        } else "",
         onClick = {
             when {
                 ui.status == SetupStatus.Restricted -> onHowTo?.invoke(ui.row)

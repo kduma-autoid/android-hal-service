@@ -31,7 +31,7 @@ import dev.duma.android.hal.service.ui.permissions.SetupPermission
 import dev.duma.android.hal.service.ui.components.SectionHeader
 import dev.duma.android.hal.service.ui.permissions.PermissionList
 import dev.duma.android.hal.service.ui.settings.SettingsUiState
-import dev.duma.android.hal.service.ui.settings.SetupStatus
+import dev.duma.android.hal.service.ui.settings.SetupProgress
 import dev.duma.android.hal.service.ui.state.SetupRow
 
 /** Remembers that the user saw (and finished or skipped) the first-launch setup. New UI only. */
@@ -56,7 +56,7 @@ object OnboardingPrefs {
 }
 
 /**
- * First-launch setup (spec 6.13): one list of steps, skippable. Uses the same rows and states as
+ * First-launch setup allows skipping only optional permissions. Uses the same rows and states as
  * Settings -> Device setup, so a step turns into "Allowed" when the user returns from Android settings.
  */
 @Composable
@@ -66,9 +66,9 @@ fun OnboardingScreen(
     onSkip: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    onHowTo: ((SetupRow) -> Unit)? = null,
 ) {
-    val anyMissing = state.queueActive || state.permissions.any { it.required && it.actionable } ||
-        listOfNotNull(state.notifications, state.overlay).any { it.status != SetupStatus.Granted }
+    val progress = state.setupProgress
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -79,11 +79,17 @@ fun OnboardingScreen(
                     Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = onSkip, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.onboarding_skip)) }
+                    TextButton(
+                        onClick = onSkip,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        enabled = progress == SetupProgress.OptionalMissing,
+                    ) { Text(stringResource(R.string.permission_skip)) }
                     Box(Modifier.weight(1f))
-                    Button(onClick = onDone, Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(if (anyMissing) R.string.onboarding_continue else R.string.onboarding_done))
-                    }
+                    Button(
+                        onClick = onDone,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        enabled = progress == SetupProgress.Complete,
+                    ) { Text(stringResource(R.string.onboarding_done)) }
                 }
             }
         },
@@ -103,7 +109,7 @@ fun OnboardingScreen(
                 Column {
                     SectionHeader(stringResource(R.string.app_name), top = 12.dp)
                     for (ui in state.rows) key(ui.row) {
-                        SetupPermission(ui, state, onSetup)
+                        SetupPermission(ui, state, onSetup, onHowTo)
                     }
                     PermissionList(state.permissions, hostSectionOpen = true)
                 }
