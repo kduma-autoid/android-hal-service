@@ -1,0 +1,60 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "result": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "packageName": {
+                        "type": "string",
+                        "description": "Android application package name."
+                    },
+                    "uid": {
+                        "type": "integer",
+                        "description": "Uid."
+                    },
+                    "rxBytes": {
+                        "type": "integer",
+                        "description": "Rx bytes."
+                    },
+                    "txBytes": {
+                        "type": "integer",
+                        "description": "Tx bytes."
+                    },
+                    "rxPackets": {
+                        "type": "integer",
+                        "description": "Rx packets."
+                    },
+                    "txPackets": {
+                        "type": "integer",
+                        "description": "Tx packets."
+                    },
+                    "beginTimeStamp": {
+                        "type": "integer",
+                        "description": "Begin time stamp."
+                    },
+                    "endTimeStamp": {
+                        "type": "integer",
+                        "description": "End time stamp."
+                    }
+                },
+                "required": [
+                    "packageName",
+                    "uid",
+                    "rxBytes",
+                    "txBytes",
+                    "rxPackets",
+                    "txPackets",
+                    "beginTimeStamp",
+                    "endTimeStamp"
+                ]
+            },
+            "description": "Gets per-app network data usage (networkType: 0=mobile, 1=wifi)"
+        }
+    },
+    "required": []
+}

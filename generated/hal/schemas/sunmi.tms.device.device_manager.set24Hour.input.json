@@ -1,0 +1,14 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "is24Hour": {
+            "type": "boolean",
+            "description": "Is24hour."
+        }
+    },
+    "required": [
+        "is24Hour"
+    ]
+}

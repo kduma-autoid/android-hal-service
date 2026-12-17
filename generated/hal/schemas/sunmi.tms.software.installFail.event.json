@@ -1,0 +1,19 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "packageName": {
+            "type": "string",
+            "description": "Android application package name."
+        },
+        "errorId": {
+            "type": "integer",
+            "description": "Error id."
+        }
+    },
+    "required": [
+        "packageName",
+        "errorId"
+    ]
+}

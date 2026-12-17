@@ -1,0 +1,34 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "longitude": {
+            "type": "string",
+            "description": "Longitude."
+        },
+        "latitude": {
+            "type": "string",
+            "description": "Latitude."
+        },
+        "altitude": {
+            "type": "string",
+            "description": "Altitude."
+        },
+        "speed": {
+            "type": "string",
+            "description": "Speed."
+        },
+        "bearing": {
+            "type": "string",
+            "description": "Bearing."
+        }
+    },
+    "required": [
+        "longitude",
+        "latitude",
+        "altitude",
+        "speed",
+        "bearing"
+    ]
+}

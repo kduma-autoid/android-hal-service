@@ -1,0 +1,18 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "appFilePath": {
+            "type": "string",
+            "description": "Absolute path to the package file on the device."
+        },
+        "autoStart": {
+            "type": "boolean",
+            "description": "Auto start."
+        }
+    },
+    "required": [
+        "appFilePath"
+    ]
+}

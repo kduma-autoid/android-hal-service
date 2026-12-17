@@ -1,0 +1,55 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "result": {
+            "type": "array",
+            "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "properties": {
+                    "packageName": {
+                        "type": "string",
+                        "description": "Android application package name."
+                    },
+                    "beginTimeStamp": {
+                        "type": "integer",
+                        "description": "Begin time stamp."
+                    },
+                    "endTimeStamp": {
+                        "type": "integer",
+                        "description": "End time stamp."
+                    },
+                    "lastTimeUsed": {
+                        "type": "integer",
+                        "description": "Last time used."
+                    },
+                    "totalTimeInForeground": {
+                        "type": "integer",
+                        "description": "Total time in foreground."
+                    },
+                    "launchCount": {
+                        "type": "integer",
+                        "description": "Launch count."
+                    },
+                    "lastEvent": {
+                        "type": "integer",
+                        "description": "Last event."
+                    }
+                },
+                "required": [
+                    "packageName",
+                    "beginTimeStamp",
+                    "endTimeStamp",
+                    "lastTimeUsed",
+                    "totalTimeInForeground",
+                    "launchCount",
+                    "lastEvent"
+                ]
+            },
+            "description": "Queries app usage stats (intervalType: 0=daily,1=weekly,2=monthly,3=yearly,4=adaptive)"
+        }
+    },
+    "required": []
+}

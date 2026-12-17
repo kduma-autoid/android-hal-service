@@ -6,15 +6,19 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import org.json.JSONObject
 
+import dev.duma.android.hal.descriptor.*
+import kotlinx.serialization.json.JsonObject
+import dev.duma.android.hal.plugins.sunmi.tms.software.*
+
+@HalHandler(SunmiTmsSoftwarePlugin::class)
 internal class PackageInfoHandler(private val api: TMSApi) {
 
-    suspend fun handle(method: String, params: String): CommandResult {
-        val op = method.removePrefix("sunmi.tms.software.packages.")
-        return when (op) {
-            "getSystemAllPackageInfo" -> withContext(Dispatchers.IO) {
-                CommandResult.Success(JSONObject().put("result", api.packageCTPA.systemAllPackageInfo).toString())
-            }
-            else -> CommandResult.unsupportedMethod(method)
+    @HalError("unavailable", "UNAVAILABLE", "TMS is not connected.")
+    @HalCommand("packages.getSystemAllPackageInfo", "Gets all installed app info as JSON array. Blocking.", output = PackagesGetSystemAllPackageInfoOutput::class)
+    @HalExample("Example", "{}", "{\"result\":\"[{\\\"packageName\\\":\\\"com.example.app\\\",\\\"versionName\\\":\\\"1.0\\\"}]\"}")
+    suspend fun getSystemAllPackageInfo(): CommandResult = run {
+        withContext(Dispatchers.IO) {
+            CommandResult.Success(JSONObject().put("result", api.packageCTPA.systemAllPackageInfo).toString())
         }
     }
 }

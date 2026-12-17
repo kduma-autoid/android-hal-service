@@ -1,0 +1,24 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "networkType": {
+            "type": "integer",
+            "description": "Network type."
+        },
+        "startTime": {
+            "type": "integer",
+            "description": "Start time."
+        },
+        "endTime": {
+            "type": "integer",
+            "description": "End time."
+        }
+    },
+    "required": [
+        "networkType",
+        "startTime",
+        "endTime"
+    ]
+}

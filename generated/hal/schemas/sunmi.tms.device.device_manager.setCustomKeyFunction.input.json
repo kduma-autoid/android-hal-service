@@ -1,0 +1,24 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "key": {
+            "type": "string",
+            "description": "Key."
+        },
+        "type": {
+            "type": "string",
+            "description": "Type."
+        },
+        "value": {
+            "type": "string",
+            "description": "Value."
+        }
+    },
+    "required": [
+        "key",
+        "type",
+        "value"
+    ]
+}

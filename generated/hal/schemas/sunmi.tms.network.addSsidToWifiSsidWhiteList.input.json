@@ -1,0 +1,17 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "ssids": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "Wi-Fi network names."
+        }
+    },
+    "required": [
+        "ssids"
+    ]
+}

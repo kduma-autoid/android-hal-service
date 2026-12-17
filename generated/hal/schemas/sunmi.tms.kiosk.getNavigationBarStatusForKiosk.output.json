@@ -1,0 +1,12 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "result": {
+            "type": "integer",
+            "description": "Gets nav bar status in kiosk mode"
+        }
+    },
+    "required": []
+}

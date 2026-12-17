@@ -1,0 +1,39 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "second": {
+            "type": "integer",
+            "description": "Second."
+        },
+        "minute": {
+            "type": "integer",
+            "description": "Minute."
+        },
+        "hour": {
+            "type": "integer",
+            "description": "Hour."
+        },
+        "day": {
+            "type": "integer",
+            "description": "Day."
+        },
+        "month": {
+            "type": "integer",
+            "description": "Month."
+        },
+        "year": {
+            "type": "integer",
+            "description": "Year."
+        }
+    },
+    "required": [
+        "second",
+        "minute",
+        "hour",
+        "day",
+        "month",
+        "year"
+    ]
+}

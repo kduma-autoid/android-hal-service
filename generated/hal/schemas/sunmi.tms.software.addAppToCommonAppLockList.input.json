@@ -1,0 +1,27 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "packageNames": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "Package names."
+        },
+        "type": {
+            "type": "integer",
+            "description": "Type."
+        },
+        "password": {
+            "type": "string",
+            "description": "Password."
+        }
+    },
+    "required": [
+        "packageNames",
+        "type",
+        "password"
+    ]
+}

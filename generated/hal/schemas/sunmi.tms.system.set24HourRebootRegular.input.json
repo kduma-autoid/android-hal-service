@@ -1,0 +1,29 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "type": {
+            "type": "integer",
+            "description": "Type."
+        },
+        "hour": {
+            "type": "integer",
+            "description": "Hour."
+        },
+        "minute": {
+            "type": "integer",
+            "description": "Minute."
+        },
+        "second": {
+            "type": "integer",
+            "description": "Second."
+        }
+    },
+    "required": [
+        "type",
+        "hour",
+        "minute",
+        "second"
+    ]
+}

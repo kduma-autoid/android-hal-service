@@ -1,0 +1,17 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "packageNames": {
+            "type": "array",
+            "items": {
+                "type": "string"
+            },
+            "description": "Package names."
+        }
+    },
+    "required": [
+        "packageNames"
+    ]
+}

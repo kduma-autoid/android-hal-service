@@ -1,0 +1,12 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "result": {
+            "type": "integer",
+            "description": "Gets currently active exit password type (-1=default, 0=4-digit, 1=8-digit, 2=local)"
+        }
+    },
+    "required": []
+}

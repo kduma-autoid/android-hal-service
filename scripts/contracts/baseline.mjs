@@ -1,7 +1,7 @@
 // The reference inventory is deliberately independent of the new descriptor model.
 import { catalog } from '../../docs/site/scripts/hardware-catalog.mjs'
 import { fileURLToPath } from 'node:url'
-import { readFileSync, writeFileSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { deepStrictEqual } from 'node:assert'
 
 const root = fileURLToPath(new URL('../../', import.meta.url))
@@ -23,8 +23,16 @@ for (const item of [...interfaces, ...plugins]) {
   }
 }
 const inventory = rows.map(row => row.join('\t')).sort().join('\n') + '\n'
-if (process.argv.includes('--write')) writeFileSync(snapshot, inventory)
-else deepStrictEqual(inventory.trimEnd().split('\n'), readFileSync(snapshot, 'utf8').trimEnd().split('\n'))
+const before = readFileSync(snapshot, 'utf8').trimEnd().split('\n')
+const additions = readFileSync(new URL('additions.tsv', import.meta.url), 'utf8').trimEnd().split('\n')
+const migrated = JSON.parse(readFileSync(new URL('../../generated/hal/catalog.json', import.meta.url))).contracts
+const exported = new Set(migrated.flatMap(c => [...c.methods,...c.events ?? []].map(op => op.name)))
+const expected = before.filter(line => /^(event|method)\t/.test(line))
+const missing = expected.filter(line => !exported.has(line.split('\t')[2]))
+console.log('Migration coverage', expected.length - missing.length, '/', expected.length)
+console.log('Additional declarations', additions.map(line => line.split('\t')[2]))
+deepStrictEqual(missing, [], 'Operations missing from the generated catalog')
+deepStrictEqual(inventory.trimEnd().split('\n'), [...before,...additions].sort())
 console.log({ interfaces: interfaces.length, plugins: plugins.length, methods, events,
   documentationCatalogBytes: Buffer.byteLength(JSON.stringify({ interfaces, plugins })) })
 
