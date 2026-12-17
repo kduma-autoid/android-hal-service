@@ -6,6 +6,7 @@ import android.hardware.usb.UsbManager
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.plugins.common.usbscanner.ScannerException
 import dev.duma.android.hal.plugins.common.usbscanner.UsbScannerLifecycle
 import dev.duma.android.hal.plugins.newland.cem200.NlsProtocol.Key
@@ -102,7 +103,11 @@ internal class Cem200Driver(context: Context, private val listener: Listener) {
         }
     }
 
-    fun open() = lifecycle.open()
+    fun open(owner: PluginContext? = null) = lifecycle.open(owner)
+
+    fun requestUsbPermission(deviceKey: String, attempt: String) = lifecycle.requestUsbPermission(deviceKey, attempt)
+
+    fun refreshUsbPermission(deviceKey: String) = lifecycle.refreshUsbPermission(deviceKey)
 
     fun close() = lifecycle.close()
 

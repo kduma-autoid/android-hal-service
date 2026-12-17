@@ -1,9 +1,11 @@
 package dev.duma.android.hal.service.ui.overview
 
+import dev.duma.android.hal.contract.PermissionState
 import dev.duma.android.hal.service.ui.access.AccessTab
 import dev.duma.android.hal.service.ui.access.RequestFilter
 import dev.duma.android.hal.service.ui.hardware.HardwareRef
 import dev.duma.android.hal.service.ui.hardware.HardwareTab
+import dev.duma.android.hal.service.ui.settings.SettingsGroup
 import dev.duma.android.hal.service.ui.shell.MainDestination
 import dev.duma.android.hal.service.ui.shell.NavTarget
 import dev.duma.android.hal.service.ui.state.HalSnapshot
@@ -53,7 +55,9 @@ object OverviewMapper {
      */
     fun attention(s: HalSnapshot): List<AttentionItem> = buildList {
         val d = s.device
-        if (d.notificationsRequired && !d.notificationsGranted) {
+        if (d.notificationsRequired && !d.notificationsGranted &&
+            d.notificationState != PermissionState.Pending && d.notificationState != PermissionState.Queued
+        ) {
             add(AttentionItem(AttentionKind.NotificationsOff, NavTarget.DeviceSetup(SetupRow.Notifications), restricted = SetupRow.Notifications in d.restricted))
         }
         if (!d.overlayGranted) {
@@ -74,7 +78,27 @@ object OverviewMapper {
         if (s.requestsNotShown > 0 && !d.overlayGranted) {
             add(AttentionItem(AttentionKind.RequestsNotShown, NavTarget.Access(AccessTab.Requests, RequestFilter.NotShown), args = listOf(s.requestsNotShown.toString())))
         }
-        val pluginProblems = pluginProblems(s)
+        // A permission can block several plugins in the same APK. One row opens the place to fix it.
+        val blocked = mutableSetOf<String>()
+        d.permissions.filter { it.problem }.forEach { row ->
+            blocked.addAll(row.pluginIds)
+            val kind = when (row.state) {
+                PermissionState.TimedOut -> AttentionKind.PermissionTimedOut
+                PermissionState.Denied -> AttentionKind.PermissionDenied
+                else -> AttentionKind.PermissionBlocked
+            }
+            add(AttentionItem(kind, NavTarget.Settings(SettingsGroup.DeviceSetup), args = listOf(row.label, row.ownerLabel)))
+        }
+        s.plugins.forEach { plugin ->
+            val kind = when {
+                plugin.kind == PluginKind.DriverError && plugin.id !in blocked -> AttentionKind.DriverError
+                plugin.kind == PluginKind.PermissionProblem && plugin.id !in blocked -> AttentionKind.PermissionDenied
+                else -> return@forEach
+            }
+            val target = NavTarget.Hardware(HardwareTab.Plugins, HardwareRef.Plugin(plugin.id))
+            add(AttentionItem(kind, target, args = listOf(plugin.name)))
+        }
+        val pluginProblems = s.plugins.count { it.kind == PluginKind.ContractIgnored } + s.bundleAppProblems
         if (pluginProblems > 0) {
             add(AttentionItem(AttentionKind.PluginProblems, NavTarget.Hardware(HardwareTab.Plugins), args = listOf(pluginProblems.toString())))
         }
@@ -95,7 +119,7 @@ object OverviewMapper {
         }
     }
 
-    /** Plugins whose contract was refused plus plugin apps that failed: the plugin-side problems. */
+    /** All affected plugins plus failed apps, even if several plugins need the same permission. */
     fun pluginProblems(s: HalSnapshot): Int =
         s.plugins.count { it.kind.severity == Severity.Problem } + s.bundleAppProblems
 
@@ -117,7 +141,7 @@ object OverviewMapper {
         return SummaryUi(
             plugins = PluginCounts(
                 working = plugins.count { it.kind == PluginKind.Active || it.kind == PluginKind.Experimental },
-                connectable = plugins.count { it.kind == PluginKind.NotConnected },
+                connectable = plugins.count { it.kind == PluginKind.NotConnected || it.kind == PluginKind.PermissionPending },
                 notApplicable = plugins.count { it.kind == PluginKind.NotSupported },
                 problems = pluginProblems(s),
             ),

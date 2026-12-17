@@ -1,0 +1,287 @@
+package dev.duma.android.hal.service.permissions
+
+import android.Manifest.permission.CAMERA
+import android.app.Application
+import android.content.pm.PackageInfo
+import android.content.pm.PermissionInfo
+import androidx.test.core.app.ApplicationProvider
+import dev.duma.android.hal.contract.CommandResult
+import dev.duma.android.hal.contract.EventBus
+import dev.duma.android.hal.contract.HalPlugin
+import dev.duma.android.hal.contract.HalPluginEventCallback
+import dev.duma.android.hal.contract.InterfaceBinding
+import dev.duma.android.hal.contract.PermissionRequirement
+import dev.duma.android.hal.contract.PermissionState
+import dev.duma.android.hal.contract.PluginContext
+import dev.duma.android.hal.contract.PluginDescriptor
+import dev.duma.android.hal.service.plugin.PluginRegistry
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.ExperimentalCoroutinesApi
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.StandardTestDispatcher
+import kotlinx.coroutines.test.TestCoroutineScheduler
+import org.junit.After
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotEquals
+import org.junit.Assert.assertTrue
+import org.junit.Test
+import org.junit.runner.RunWith
+import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows.shadowOf
+import org.robolectric.annotation.Config
+
+@OptIn(ExperimentalCoroutinesApi::class)
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [34])
+class PermissionCoordinatorTest {
+    private val app = ApplicationProvider.getApplicationContext<Application>()
+    private val registry = PluginRegistry()
+    private val clock = TestCoroutineScheduler()
+    private val dispatcher = StandardTestDispatcher(clock)
+    private var rows = emptyList<PermissionRow>()
+    private val coordinator = PermissionCoordinator(app, registry, dispatcher, dispatcher) { snapshot, _ -> rows = snapshot }
+    private val prompts = mutableListOf<Prompt>()
+    private val launches = mutableListOf<Pair<String, String>>()
+
+    private inner class Device(override val pluginId: String) : HalPlugin {
+        lateinit var context: PluginContext
+        var onRefresh = {}
+        override val version = 1
+        override fun isSupported() = true
+        override fun getCapabilities() = listOf(pluginId)
+        override fun getDescriptor() = PluginDescriptor(
+            pluginId = pluginId, name = pluginId, version = version, capabilities = getCapabilities(),
+            groups = emptyList(), interfaces = listOf(InterfaceBinding("scanner")),
+        )
+        override fun initialize(pluginContext: PluginContext) { context = pluginContext }
+        override fun setEventCallback(callback: HalPluginEventCallback?) = Unit
+        override suspend fun execute(method: String, params: String) = CommandResult.Success("{}")
+        override fun getPermissionRequirements() = listOf(PermissionRequirement(CAMERA, purpose = "camera_scan"))
+        override fun requestUsbPermission(deviceKey: String, attempt: String): Boolean {
+            launches += deviceKey to attempt
+            return true
+        }
+        override fun refreshUsbPermission(deviceKey: String) { onRefresh() }
+        fun usb(key: String, state: PermissionState, attempt: String = "") {
+            assertTrue(context.reportUsbPermission(key, state, attempt))
+        }
+    }
+
+    @Suppress("DEPRECATION")
+    private fun load(vararg plugins: Device) {
+        // The merged APK declares CAMERA. Supply the platform definition absent from Robolectric.
+        shadowOf(app.packageManager).addPermissionInfo(PermissionInfo().apply {
+            name = CAMERA
+            nonLocalizedLabel = "Camera"
+            protectionLevel = PermissionInfo.PROTECTION_DANGEROUS
+        })
+        shadowOf(app).denyPermissions(CAMERA)
+        registry.permissions = coordinator
+        plugins.forEach { registry.registerBuiltIn(it) }
+        registry.initializeAll(app, EventBus())
+        clock.advanceTimeBy(100)
+    }
+
+    private fun focus() { coordinator.focus { prompts += it } }
+    private fun row(device: String) = rows.single { it.key.endsWith(":$device") }
+
+    @After fun close() = coordinator.close()
+
+    @Test fun cameraIsSharedWithinAnApkAndAnSdkAppDoesNotExposeUnrelatedGrants() {
+        load()
+        fun owner(id: String, pkg: String) = PermissionOwner(id, 1, Device(id), pkg, embedded = true)
+        val mic = android.Manifest.permission.RECORD_AUDIO
+        val pm = shadowOf(app.packageManager)
+        @Suppress("DEPRECATION")
+        pm.addPermissionInfo(PermissionInfo().apply {
+            name = mic
+            protectionLevel = PermissionInfo.PROTECTION_DANGEROUS
+        })
+        val one = "test.bundle.one"
+        val two = "test.bundle.two"
+        for (pkg in listOf(one, two)) {
+            pm.installPackage(PackageInfo().apply {
+                packageName = pkg
+                requestedPermissions = arrayOf(CAMERA, mic)
+                requestedPermissionsFlags = intArrayOf(0, 0)
+            })
+        }
+        val data = PermissionInventory(app).read(listOf(owner("a", one), owner("b", one), owner("c", two)))
+            .filter { it.row.owner != app.packageName }
+        assertEquals(setOf(runtimeKey(one, CAMERA), runtimeKey(two, CAMERA)), data.map { it.key }.toSet())
+        assertEquals(setOf("a", "b"), data.single { it.row.owner == one }.row.pluginIds)
+        assertEquals(setOf("c"), data.single { it.row.owner == two }.row.pluginIds)
+    }
+
+    @Test fun fourDevicesAreSerializedAndDenialDoesNotBlockOrRepeat() {
+        val devices = (1..4).map { Device("reader$it") }
+        load(*devices.toTypedArray())
+        devices.forEach { it.usb(it.pluginId, PermissionState.Missing) }
+        clock.advanceTimeBy(1_000)
+        assertTrue(launches.isEmpty())
+        focus()
+        devices.forEachIndexed { index, d ->
+            clock.advanceTimeBy(1_000)
+            assertEquals(index + 1, launches.size)
+            assertEquals(d.pluginId, launches.last().first)
+            assertEquals(PermissionState.Pending, row(d.pluginId).state)
+            val outcome = if (index == 1) PermissionState.Denied else PermissionState.Granted
+            d.usb(d.pluginId, outcome, launches.last().second)
+        }
+        clock.advanceTimeBy(1_000)
+        assertEquals(4, launches.size)
+        assertTrue(row("reader2").problem)
+        coordinator.request(row("reader2").key)
+        clock.advanceTimeBy(1_000)
+        assertEquals(5, launches.size)
+        assertNotEquals(launches[1].second, launches.last().second)
+        devices[1].usb("reader2", PermissionState.Granted, launches.last().second)
+        clock.runCurrent()
+        assertFalse(row("reader2").problem)
+    }
+
+    @Test fun duplicateUsbRequestAndCameraShareOneQueueAndFocusGate() {
+        val a = Device("alpha")
+        val b = Device("beta")
+        load(a, b)
+        a.usb("same", PermissionState.Missing)
+        b.usb("same", PermissionState.Missing)
+        focus()
+        clock.advanceTimeBy(1_000)
+        assertEquals(setOf("alpha", "beta"), row("same").pluginIds)
+        val camera = row(CAMERA)
+        assertEquals(setOf("alpha", "beta"), camera.pluginIds)
+        coordinator.request(camera.key)
+        coordinator.request(camera.key)
+        coordinator.focus(null)
+        a.usb("same", PermissionState.Granted, launches.single().second)
+        clock.advanceTimeBy(5_000)
+        assertTrue(prompts.isEmpty())
+        focus()
+        clock.advanceTimeBy(1_000)
+        val prompt = prompts.single()
+        assertEquals(app.packageName, prompt.intent?.creatorPackage)
+        coordinator.result("stale", PermissionState.Denied)
+        assertEquals(PermissionState.Pending, row(CAMERA).state)
+        coordinator.result(prompt.attempt, PermissionState.Denied)
+        assertEquals(PermissionState.Denied, row(CAMERA).state)
+        assertFalse(row(CAMERA).problem)
+    }
+
+    @Test fun timeoutAndLateResultCannotFinishAnotherAttachment() {
+        val a = Device("scale")
+        load(a)
+        focus()
+        a.usb("port", PermissionState.Missing)
+        clock.advanceTimeBy(62_000)
+        assertEquals(PermissionState.TimedOut, row("port").state)
+        val old = launches.single().second
+        a.usb("port", PermissionState.NotApplicable)
+        a.usb("port", PermissionState.Missing)
+        clock.advanceTimeBy(1_000)
+        assertEquals(2, launches.size)
+        a.usb("port", PermissionState.Denied, old)
+        a.usb("port", PermissionState.Granted, old)
+        clock.runCurrent()
+        assertEquals(PermissionState.Pending, row("port").state)
+        a.usb("port", PermissionState.NotApplicable)
+        clock.runCurrent()
+        assertTrue(rows.none { it.permission == "usb" })
+    }
+
+    @Test fun missingBroadcastIsReconciledWithoutAnotherPrompt() {
+        val a = Device("scanner")
+        load(a)
+        focus()
+        a.usb("port", PermissionState.Missing)
+        clock.advanceTimeBy(1_000)
+        a.onRefresh = { a.usb("port", PermissionState.Granted, launches.single().second) }
+        clock.advanceTimeBy(61_000)
+        assertEquals(PermissionState.Granted, row("port").state)
+    }
+
+    @Test fun returningWithoutGrantAfterPermanentDenialKeepsSettingsAction() {
+        load(Device("scanner"))
+        focus()
+        coordinator.request(row(CAMERA).key)
+        clock.advanceTimeBy(1_000)
+        coordinator.result(prompts.single().attempt, PermissionState.SettingsRequired)
+        coordinator.request(row(CAMERA).key)
+        clock.advanceTimeBy(1_000)
+        assertTrue(prompts.last().target.settings)
+        coordinator.result(prompts.last().attempt, PermissionState.Missing)
+        assertEquals(PermissionState.SettingsRequired, row(CAMERA).state)
+        shadowOf(app).grantPermissions(CAMERA)
+        coordinator.refresh()
+        clock.advanceTimeBy(100)
+        assertEquals(PermissionState.Granted, row(CAMERA).state)
+    }
+
+    @Test fun firstUseJoinsPendingDialogInsteadOfOpeningAnother() {
+        val a = Device("alpha")
+        val b = Device("beta")
+        load(a, b)
+        focus()
+        val first = CoroutineScope(dispatcher).async { a.context.ensureRuntimePermission(CAMERA) }
+        clock.advanceTimeBy(1_000)
+        coordinator.focus(null)
+        val second = CoroutineScope(dispatcher).async { b.context.ensureRuntimePermission(CAMERA) }
+        clock.runCurrent()
+        assertTrue(first.isActive && second.isActive)
+        coordinator.result(prompts.single().attempt, PermissionState.Denied)
+        clock.runCurrent()
+        assertEquals(PermissionState.Denied, first.getCompleted())
+        assertEquals(PermissionState.Denied, second.getCompleted())
+    }
+
+    @Test fun cancelledScanDoesNotLaunchLaterAfterUsb() {
+        val a = Device("reader")
+        load(a)
+        focus()
+        a.usb("port", PermissionState.Missing)
+        clock.advanceTimeBy(1_000)
+        val waiting = CoroutineScope(dispatcher).async { a.context.ensureRuntimePermission(CAMERA) }
+        clock.advanceTimeBy(100)
+        assertEquals(PermissionState.Queued, row(CAMERA).state)
+        waiting.cancel()
+        clock.runCurrent()
+        a.usb("port", PermissionState.Denied, launches.single().second)
+        clock.advanceTimeBy(2_000)
+        assertTrue(prompts.isEmpty())
+        assertEquals(PermissionState.Missing, row(CAMERA).state)
+    }
+
+    @Test fun reinitializationDropsOldAccessAndIgnoresStaleReports() {
+        val a = Device("alpha")
+        load(a)
+        focus()
+        a.usb("port", PermissionState.Missing)
+        clock.advanceTimeBy(1_000)
+        val old = a.context
+        registry.initializeAll(app, EventBus())
+        a.usb("new", PermissionState.Missing)
+        old.reportUsbPermission("port", PermissionState.Denied, launches.single().second)
+        clock.advanceTimeBy(1_000)
+        assertEquals("new", launches.last().first)
+        assertEquals(PermissionState.Pending, rows.single { it.permission == "usb" }.state)
+    }
+
+    @Test fun cancellationAndSkipDiscardOnlyWaitingRequests() {
+        val a = Device("scanner")
+        load(a)
+        a.usb("first", PermissionState.Missing)
+        a.usb("second", PermissionState.Missing)
+        clock.runCurrent()
+        coordinator.skip(row("first").key)
+        focus()
+        clock.advanceTimeBy(1_000)
+        assertEquals("second", launches.single().first)
+        coordinator.requestAll()
+        coordinator.stop()
+        a.usb("second", PermissionState.Denied, launches.single().second)
+        clock.advanceTimeBy(4_000)
+        assertEquals(1, launches.size)
+        assertTrue(prompts.isEmpty())
+    }
+}

@@ -56,6 +56,8 @@ class SettingsViewModel(
                 overlay = ui(SetupRow.Overlay, d.overlayGranted),
                 keyboardFilter = if (keyboardUsers.isEmpty()) null else ui(SetupRow.KeyboardFilter, d.keyboardFilterEnabled),
                 keyboardPlugins = keyboardUsers,
+                permissions = d.permissions,
+                notificationState = d.notificationState,
                 about = about,
                 widgetShowRequests = widgetShowRequests,
                 serverPort = server.first,

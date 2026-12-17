@@ -7,6 +7,7 @@ import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
+import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.plugins.common.usbscanner.Reenumerating
 import dev.duma.android.hal.plugins.common.usbscanner.ReportedFailure
 import dev.duma.android.hal.plugins.common.usbscanner.ScannerException
@@ -244,7 +245,11 @@ class Ss2222Driver(
         retryFailedConnect = false,
     )
 
-    fun open() = lifecycle.open()
+    fun open(owner: PluginContext? = null) = lifecycle.open(owner)
+
+    fun requestUsbPermission(deviceKey: String, attempt: String) = lifecycle.requestUsbPermission(deviceKey, attempt)
+
+    fun refreshUsbPermission(deviceKey: String) = lifecycle.refreshUsbPermission(deviceKey)
 
     /** Starts a scan after the scanner acknowledges E9. Only one active scan is allowed. */
     suspend fun start(singleShot: Boolean) = controller.start(singleShot)

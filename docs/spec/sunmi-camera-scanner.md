@@ -58,11 +58,11 @@ i QR przychodziły po 1–2 s od startu.
 
 Android daje kamerę tylko aplikacji z widocznym oknem albo z foreground service typu `camera` uruchomionym, gdy
 aplikacja ma widoczne okno. HAL ma usługę typu `connectedDevice` (start przy boot), a bundle to zwykły bound service,
-więc w tle kamera odmawia (`CameraService: Access … has been restricted` → `camera_disabled`). Wtedy, albo przy braku
-uprawnienia `CAMERA` (`permission_denied`), plugin na moment otwiera `CameraScanActivity` — przezroczyste okno 1×1 bez
+więc w tle kamera odmawia (`CameraService: Access … has been restricted` → `camera_disabled`). Brakującą zgodę
+`CAMERA` obsługuje [kolejka HAL](device-permissions.md). Po uzyskaniu zgody plugin na moment otwiera `CameraScanActivity` — przezroczyste okno 1×1 bez
 animacji, które nie bierze dotyku ani fokusu — i w tym czasie uruchamia `CameraScanService`, foreground service typu
-`camera` z cichym powiadomieniem („Camera scanner”), po czym zamyka okno i próbuje drugi raz. Okno prosi też o
-uprawnienie `CAMERA`, jeśli go nie ma (wtedy przyjmuje dotyk do czasu odpowiedzi). Usługa działa do zamknięcia pluginu,
+`camera` z cichym powiadomieniem („Camera scanner”), po czym zamyka okno i próbuje drugi raz. Tylko w trybie zgodności ze starszym hostem okno samo prosi o
+uprawnienie `CAMERA`, jeśli go nie ma. Usługa działa do zamknięcia pluginu,
 więc okno miga tylko przy pierwszej sesji; `getStatus.cameraService` mówi, czy działa. Usługi nie da się uruchomić bez
 okna: Android ją wystartuje (HAL ma już foreground service), ale bez kamery („Foreground service started from background
 can not have … camera access”). Okno nie może zostać na czas sesji: na Androidzie 13+ aktywność innej aplikacji nad

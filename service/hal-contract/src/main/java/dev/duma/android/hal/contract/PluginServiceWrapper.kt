@@ -38,22 +38,43 @@ class PluginServiceWrapper(
     private val plugin: HalPlugin get() = instance.plugin
 
     /**
-     * Optional caller check, applied to every Binder transaction before the plugin is touched. Default
-     * null = no check (today's behaviour for standalone bundles). The provider SDK sets a
+     * Optional caller check applied to every Binder transaction before the plugin is touched. A
+     * standalone wrapper with application context also protects calls that can start permission
+     * dialogs when this is null, leaving legacy metadata access unchanged. The provider SDK sets a
      * [PackageCallerPolicy] so hosted plugins only serve HAL Service. Set it right after construction,
      * before the binder is handed out.
      */
     @Volatile
     var callerPolicy: CallerPolicy? = null
 
-    private fun enforceCaller() {
-        val policy = callerPolicy ?: return
+    private val permissionPolicy by lazy { applicationContext?.let { PackageCallerPolicy(it) } }
+
+    private fun enforceCaller(policy: CallerPolicy? = callerPolicy) {
+        if (policy == null) return
         val uid = Binder.getCallingUid()
         if (!policy.isAllowed(uid)) {
             Log.w("PluginServiceWrapper", "Rejected call from uid $uid")
             throw SecurityException("Caller uid $uid is not allowed to use this plugin")
         }
     }
+
+    // Guard the indirect routes too. A fake pre-v4 host must not trigger local permission
+    // dialogs by initializing a device or invoking a feature such as the camera scanner.
+    private fun enforcePermissionCaller() = enforceCaller(callerPolicy ?: permissionPolicy)
+
+    @Volatile private var permissionController: PermissionController? = null
+
+    // During inspection the host may read requirements, but cannot start any requests yet.
+    private val inspectionController by lazy {
+        applicationContext?.let { PermissionController(it, instance, ::enforcePermissionCaller) { false } }
+    }
+
+    override fun getPermissionController(): IPermissionController? {
+        if (applicationContext == null || disposed) return null
+        enforcePermissionCaller()
+        return permissionController ?: inspectionController
+    }
+
     private val callbackList = RemoteCallbackList<IPluginEventCallback>()
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var disposed = false
@@ -91,7 +112,7 @@ class PluginServiceWrapper(
     }
 
     override fun execute(method: String, jsonParams: String): CommandResult {
-        enforceCaller()
+        enforcePermissionCaller()
         return runBlocking { instance.execute(method, jsonParams) }
     }
 
@@ -102,7 +123,7 @@ class PluginServiceWrapper(
      */
     override fun executePayload(method: String, params: HalPayload?): HalResponse {
         try {
-            enforceCaller()
+            enforcePermissionCaller()
         } catch (e: SecurityException) {
             params?.close() // a rejected caller must not leave its descriptor open here
             throw e
@@ -136,7 +157,7 @@ class PluginServiceWrapper(
     }
 
     override fun onSettingChanged(key: String, value: Boolean) {
-        enforceCaller()
+        enforcePermissionCaller()
         if (!disposed) instance.onSettingChanged(key, value)
     }
 
@@ -165,7 +186,10 @@ class PluginServiceWrapper(
     override fun releaseForHandover(timeoutMs: Long): Int {
         enforceCaller()
         return try {
-            if (instance.handOver(timeoutMs.coerceAtLeast(0L))) HandoverCode.RELEASED else HandoverCode.TIMED_OUT
+            if (instance.handOver(timeoutMs.coerceAtLeast(0L))) {
+                permissionController = null
+                HandoverCode.RELEASED
+            } else HandoverCode.TIMED_OUT
         } catch (e: HandoverException) {
             if (e.reclaimed) HandoverCode.RECLAIMED else HandoverCode.FAILED
         } catch (e: Exception) {
@@ -184,10 +208,15 @@ class PluginServiceWrapper(
     }
 
     override fun initialize(pluginContext: IPluginContext) {
-        enforceCaller()
+        enforcePermissionCaller()
         if (disposed) return
         val appCtx = applicationContext ?: return
         val remoteContext = RemotePluginContext(pluginContext, appCtx)
+        lateinit var next: PermissionController
+        next = PermissionController(appCtx, instance, ::enforcePermissionCaller) {
+            !disposed && permissionController === next
+        }
+        permissionController = next
         // On the binder thread: the provider must return quickly and marshal main-thread work itself.
         instance.initialize(remoteContext)
     }
@@ -199,6 +228,7 @@ class PluginServiceWrapper(
      */
     fun release() {
         if (disposed) return
+        permissionController = null
         mainHandler.removeCallbacksAndMessages(null)
         instance.release()
     }
@@ -211,6 +241,7 @@ class PluginServiceWrapper(
     fun dispose() {
         if (disposed) return
         disposed = true
+        permissionController = null
         mainHandler.removeCallbacksAndMessages(null)
         instance.close()
         callbackList.kill()

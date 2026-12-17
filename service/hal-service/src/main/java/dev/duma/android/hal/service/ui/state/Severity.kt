@@ -12,8 +12,8 @@ enum class Severity { Ok, Problem, State, NotApplicable }
 
 val PluginKind.severity: Severity
     get() = when (this) {
-        PluginKind.ContractIgnored -> Severity.Problem
-        PluginKind.NotConnected -> Severity.State
+        PluginKind.ContractIgnored, PluginKind.PermissionProblem, PluginKind.DriverError -> Severity.Problem
+        PluginKind.NotConnected, PluginKind.PermissionPending -> Severity.State
         PluginKind.NotSupported -> Severity.NotApplicable
         PluginKind.Active, PluginKind.Experimental, PluginKind.ExperimentalOff, PluginKind.InterfaceDefiner -> Severity.Ok
     }

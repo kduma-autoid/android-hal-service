@@ -25,7 +25,7 @@ class PluginServiceWrapperMetadataTest {
     @Test
     fun `wrapper reports the current contract version`() {
         assertEquals(PluginContract.CONTRACT_VERSION, PluginServiceWrapper(OkPlugin()).contractVersion)
-        assertEquals(3, PluginContract.CONTRACT_VERSION)
+        assertEquals(4, PluginContract.CONTRACT_VERSION)
     }
 
     @Test

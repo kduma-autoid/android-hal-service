@@ -45,6 +45,10 @@ interface PluginInstanceProvider {
     /** HAL changed a plugin setting. */
     fun onSettingChanged(key: String, value: Boolean)
 
+    /** Forward only to an active instance. Inspecting a candidate must never request access. */
+    fun requestUsbPermission(deviceKey: String, attempt: String): Boolean = false
+    fun refreshUsbPermission(deviceKey: String) {}
+
     /**
      * HAL went away (unbind, binder death) but the wrapper may be bound again. Hosted: drop the REMOTE
      * lease and observer - nothing else. Owned: nothing (a bundle is disposed only with its Service).
@@ -150,6 +154,13 @@ internal class OwnedPluginInstance(override val plugin: HalPlugin) : PluginInsta
 
     override fun onSettingChanged(key: String, value: Boolean) {
         mainHandler.post { if (synchronized(lock) { accepting && !closed }) plugin.onSettingChanged(key, value) }
+    }
+
+    override fun requestUsbPermission(deviceKey: String, attempt: String): Boolean =
+        synchronized(lock) { accepting && !closed } && plugin.requestUsbPermission(deviceKey, attempt)
+
+    override fun refreshUsbPermission(deviceKey: String) {
+        if (synchronized(lock) { accepting && !closed }) plugin.refreshUsbPermission(deviceKey)
     }
 
     override fun release() {}

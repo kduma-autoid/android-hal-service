@@ -84,12 +84,14 @@ class HalTileService : TileService() {
         tile.icon = Icon.createWithResource(this, R.drawable.ic_stat_hal)
         val subtitle = when (val s = model.subtitle) {
             is TileSubtitle.Running -> getString(R.string.tile_subtitle_running, s.port)
+            TileSubtitle.NeedsAttention -> getString(R.string.attention_title)
             TileSubtitle.TapToStart -> getString(R.string.tile_subtitle_stopped)
             TileSubtitle.CrashedTapToStart -> getString(R.string.tile_subtitle_crashed)
             TileSubtitle.Starting -> getString(R.string.tile_subtitle_starting)
         }
         // The subtitle only exists from Android 10; below that the label is all there is.
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) tile.subtitle = subtitle
+        else if (model.subtitle == TileSubtitle.NeedsAttention) tile.label = "⚠ ${tile.label}"
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) tile.stateDescription = subtitle
         tile.updateTile()
     }

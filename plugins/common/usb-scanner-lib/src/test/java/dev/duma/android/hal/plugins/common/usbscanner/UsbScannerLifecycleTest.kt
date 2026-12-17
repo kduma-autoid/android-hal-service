@@ -1,5 +1,6 @@
 package dev.duma.android.hal.plugins.common.usbscanner
 
+import android.app.PendingIntent
 import android.content.Context
 import android.content.ContextWrapper
 import android.content.Intent
@@ -7,7 +8,12 @@ import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import dev.duma.android.hal.contract.PermissionState
+import dev.duma.android.hal.contract.PluginContext
+import dev.duma.android.hal.contract.UnavailableReason
+import dev.duma.android.hal.contract.UsbPermissionGate
 import io.mockk.every
+import io.mockk.verify
 import io.mockk.mockk
 import java.util.Collections
 import java.util.concurrent.TimeUnit
@@ -109,17 +115,103 @@ class UsbScannerLifecycleTest {
     }
 
     @Test
-    fun `permission broadcasts count only for the request and device they answer`() {
-        fun result(generation: Int = 7, deviceId: Int = 42, deviceName: String = "/dev/a", scanner: Boolean = true, granted: Boolean = true, has: Boolean = true) =
-            evaluatePermissionResult(7, 42, "/dev/a", generation, deviceId, deviceName, scanner, granted, has)
+    fun `legacy owner prompts once and a replacement ignores the old session even on the same path`() {
+        val scanner = device(1)
+        val key = scanner.deviceName
+        val owner = mockk<PluginContext>(relaxed = true)
+        val requests = mutableListOf<PendingIntent>()
+        every { usb.hasPermission(scanner) } returns false
+        every { owner.reportUsbPermission(any(), any(), any()) } returns false
+        every { usb.requestPermission(scanner, capture(requests)) } returns Unit
+        var opened = 0
+        fun gate() = UsbPermissionGate(context, owner, "USB_PERMISSION", { scanner }) { opened++ }
+        val old = gate()
+        assertFalse(old.observe(scanner))
+        assertFalse(old.observe(scanner))
+        assertEquals(1, requests.size)
+        old.close()
+        val replacement = gate()
+        assertFalse(replacement.observe(scanner))
+        assertEquals(2, requests.size)
+        val reply = Intent(shadowOf(requests.first()).savedIntent)
+            .putExtra(UsbManager.EXTRA_PERMISSION_GRANTED, true)
+        every { usb.hasPermission(scanner) } returns true
+        old.onResult(scanner, reply)
+        replacement.onResult(scanner, reply)
+        assertEquals(0, opened)
+        replacement.refresh(key)
+        assertEquals(1, opened)
+        replacement.close()
+    }
 
-        assertEquals(PermissionDisposition.STALE, result(generation = 6))
-        assertEquals(PermissionDisposition.STALE, result(deviceId = 43))
-        assertEquals(PermissionDisposition.STALE, result(deviceName = "/dev/b"))
-        assertEquals(PermissionDisposition.STALE, result(scanner = false))
-        assertEquals(PermissionDisposition.DENIED, result(granted = false))
-        assertEquals(PermissionDisposition.DENIED, result(has = false))
-        assertEquals(PermissionDisposition.GRANTED, result())
+    @Test
+    fun `managed requests wait for a turn and ignore stale replies across retry and detach`() {
+        val scanner = device(1)
+        val key = scanner.deviceName
+        devices[key] = scanner
+        val owner = mockk<PluginContext>(relaxed = true)
+        val requests = mutableListOf<PendingIntent>()
+        every { usb.hasPermission(scanner) } returns false
+        every { owner.reportUsbPermission(any(), any(), any()) } returns true
+        every { usb.requestPermission(scanner, capture(requests)) } returns Unit
+        val lifecycle = lifecycle()
+        lifecycle.open(owner)
+        until("queued") { lifecycle.link == UsbScannerLifecycle.Link.WAITING_FOR_PERMISSION }
+        verify(timeout = 3000) { owner.reportUsbPermission(key, PermissionState.Missing, "") }
+        assertTrue(requests.isEmpty())
+        assertFalse(lifecycle.requestUsbPermission("wrong device", "first"))
+        assertTrue(lifecycle.requestUsbPermission(key, "first"))
+        assertTrue(lifecycle.requestUsbPermission(key, "retry"))
+        assertEquals(2, requests.size)
+        fun deny(index: Int, device: UsbDevice = scanner) {
+            context.sendBroadcast(
+                Intent(shadowOf(requests[index]).savedIntent)
+                    .putExtra(UsbManager.EXTRA_DEVICE, device)
+                    .putExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false),
+            )
+            shadowOf(Looper.getMainLooper()).idle()
+        }
+        deny(0)
+        deny(1, device(2))
+        verify(exactly = 0) { owner.reportUsbPermission(any(), PermissionState.Denied, any()) }
+        deny(1)
+        verify { owner.reportUsbPermission(key, PermissionState.Denied, "retry") }
+        verify { owner.setPluginAvailability(false, UnavailableReason.UsbPermissionDenied, null) }
+        assertTrue(lifecycle.requestUsbPermission(key, "manual"))
+        assertEquals(UsbScannerLifecycle.Link.WAITING_FOR_PERMISSION, lifecycle.link)
+        detach(scanner)
+        until("detached") { lifecycle.link == UsbScannerLifecycle.Link.DISCONNECTED }
+        deny(2)
+        verify(exactly = 1) { owner.reportUsbPermission(any(), PermissionState.Denied, any()) }
+        verify { owner.reportUsbPermission(key, PermissionState.NotApplicable, "") }
+        assertFalse(lifecycle.requestUsbPermission(key, "gone"))
+    }
+
+    @Test
+    fun `refresh recovers a lost grant broadcast and reconnects once`() {
+        val scanner = device(1)
+        val key = scanner.deviceName
+        devices[key] = scanner
+        val owner = mockk<PluginContext>(relaxed = true)
+        every { usb.hasPermission(scanner) } returns false
+        every { owner.reportUsbPermission(any(), any(), any()) } returns true
+        val lifecycle = lifecycle()
+        lifecycle.open(owner)
+        until("waiting") { lifecycle.link == UsbScannerLifecycle.Link.WAITING_FOR_PERMISSION }
+        assertTrue(lifecycle.requestUsbPermission(key, "turn"))
+        lifecycle.refreshUsbPermission(key)
+        assertTrue(connector.connects.isEmpty())
+        every { usb.hasPermission(scanner) } returns true
+        lifecycle.refreshUsbPermission(key)
+        lifecycle.refreshUsbPermission(key)
+        until("connected") { lifecycle.link == UsbScannerLifecycle.Link.CONNECTED }
+        assertEquals(listOf(key), connector.connects)
+        verify(exactly = 1) { owner.reportUsbPermission(key, PermissionState.Granted, "turn") }
+        assertTrue(lifecycle.requestUsbPermission(key, "already granted"))
+        verify { owner.reportUsbPermission(key, PermissionState.Granted, "already granted") }
+        verify(exactly = 1) { usb.requestPermission(scanner, any()) }
+        lifecycle.close()
+        verify { owner.reportUsbPermission(key, PermissionState.NotApplicable, "") }
     }
 
     @Test

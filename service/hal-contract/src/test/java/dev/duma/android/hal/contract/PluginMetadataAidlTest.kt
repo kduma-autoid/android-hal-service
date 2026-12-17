@@ -32,7 +32,17 @@ class PluginMetadataAidlTest {
         }
         val adapter = AidlPluginAdapter(binder)
         assertEquals(meta.build, adapter.buildInfo)
-        assertEquals(3, adapter.contractVersion)
+        assertEquals(PluginContract.CONTRACT_VERSION, adapter.contractVersion)
+    }
+
+    @Test
+    fun `a v3 bundle has no permission endpoint and never sees the new transaction`() {
+        val binder = mockk<IHardwarePlugin> { every { contractVersion } returns 3 }
+        val adapter = AidlPluginAdapter(binder)
+        assertEquals(emptyList(), adapter.getPermissionRequirements())
+        assertNull(adapter.preparePermission("android.permission.CAMERA", "attempt"))
+        assertEquals(false, adapter.requestUsbPermission("usb", "attempt"))
+        io.mockk.verify(exactly = 0) { binder.permissionController }
     }
 
     @Test

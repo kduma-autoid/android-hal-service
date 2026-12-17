@@ -67,7 +67,7 @@ class TPlugin(
  * fixed set of plugins; each test uses its own plugin id so tests do not influence each other.
  */
 object Fixture {
-    val shared = (1..16).associate { "t.shared$it" to TPlugin("t.shared$it") }
+    val shared = (1..17).associate { "t.shared$it" to TPlugin("t.shared$it") }
     /** SHARED plugins whose `initialize` throws (a device that cannot be opened). */
     val failing = (1..3).associate { "t.failing$it" to TPlugin("t.failing$it", initFailure = "cannot open the device") }
     /** SHARED plugins for the hand-over tests. */
@@ -115,6 +115,7 @@ class TestSlotService : HalSharedPluginService() {
 
 /** HAL's side of IPluginContext. */
 class FakeHalContext : IPluginContext.Stub() {
+    override fun getPermissionHost(): dev.duma.android.hal.contract.IPermissionHost? = null
     val availability = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
 
     /** What the provider reported through `onInitialized`, in order ("ok" or "failed:<error>"), interleaved with availability in [calls]. */

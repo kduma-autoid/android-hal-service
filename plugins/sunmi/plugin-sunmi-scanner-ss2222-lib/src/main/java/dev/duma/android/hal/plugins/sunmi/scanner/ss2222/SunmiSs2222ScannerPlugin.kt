@@ -12,6 +12,7 @@ import dev.duma.android.hal.contract.InterfaceBinding
 import dev.duma.android.hal.contract.KeyboardFilter
 import dev.duma.android.hal.contract.KeyboardFilterRule
 import dev.duma.android.hal.contract.PluginContext
+import dev.duma.android.hal.contract.UnavailableReason
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.contract.PluginSetting
 import dev.duma.android.hal.contract.stripExperimental
@@ -155,7 +156,12 @@ class SunmiSs2222ScannerPlugin internal constructor(
         val listener = object : Ss2222Driver.Listener {
             override fun onStateChanged(state: Ss2222Driver.State) {
                 if (generation.get() != epoch) return
-                pluginContext.setPluginAvailable(state in READY_STATES)
+                // The gate owns the reason while waiting for access and after denial or detach.
+                when {
+                    state in READY_STATES -> pluginContext.setPluginAvailable(true)
+                    state == Ss2222Driver.State.ERROR -> pluginContext.setPluginAvailability(false, UnavailableReason.DriverError)
+                    state == Ss2222Driver.State.CONNECTING -> pluginContext.setPluginAvailability(false, UnavailableReason.None)
+                }
                 if (state !in ACTIVE_STATES) autoSession = false
                 emit("$ID.stateChanged", buildJsonObject { put("state", state.name) })
                 // Connected, or a scan (triggered, stopped or auto-stopped) ended: go back to reading.
@@ -191,8 +197,15 @@ class SunmiSs2222ScannerPlugin internal constructor(
             it.keepScanningEnabled = continuousEnabled
             it.preferDataMode = dataModeEnabled
             it.muteGoodReadBeep = deviceBeepEnabled
-            it.open()
         }
+        driver?.open(pluginContext)
+    }
+
+    override fun requestUsbPermission(deviceKey: String, attempt: String): Boolean =
+        driver?.requestUsbPermission(deviceKey, attempt) == true
+
+    override fun refreshUsbPermission(deviceKey: String) {
+        driver?.refreshUsbPermission(deviceKey)
     }
 
     @Synchronized

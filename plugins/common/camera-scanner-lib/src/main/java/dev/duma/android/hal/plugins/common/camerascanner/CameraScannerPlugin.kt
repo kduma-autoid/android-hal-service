@@ -1,5 +1,10 @@
 package dev.duma.android.hal.plugins.common.camerascanner
 
+import android.Manifest
+import android.content.pm.PackageManager
+import dev.duma.android.hal.contract.PermissionRequirement
+import dev.duma.android.hal.contract.PermissionState
+import kotlinx.coroutines.withTimeoutOrNull
 import android.content.Context
 import android.os.Build
 import android.util.Log
@@ -72,6 +77,13 @@ abstract class CameraScannerPlugin(
     protected open val aimIdDescription: String =
         "aimId is derived from the symbology (the decoder reports no AIM modifier)."
 
+    @Volatile private var permissions: PluginContext? = null
+
+    override fun getPermissionRequirements() = listOf(
+        PermissionRequirement(Manifest.permission.CAMERA, purpose = "camera_scan"),
+        PermissionRequirement(Manifest.permission.SYSTEM_ALERT_WINDOW, purpose = "camera_preview"),
+    )
+
     @Volatile private var callback: HalPluginEventCallback? = null
     @Volatile private var context: Context? = appContext?.applicationContext
     @Volatile private var controller: CameraScanController? = null
@@ -136,6 +148,7 @@ abstract class CameraScannerPlugin(
         val epoch = generation.incrementAndGet()
         closeController()
         val ctx = appContext?.applicationContext ?: pluginContext.applicationContext.applicationContext
+        permissions = pluginContext
         context = ctx
         illumination = pluginContext.getBooleanSetting(SETTING_ILLUMINATION, default = lightByDefault())
         deviceBeepEnabled = pluginContext.getBooleanSetting(SETTING_DEVICE_BEEP, default = true)
@@ -182,6 +195,7 @@ abstract class CameraScannerPlugin(
 
     @Synchronized
     override fun dispose() {
+        permissions = null
         generation.incrementAndGet()
         closeController()
         context?.let { ui.releaseCameraAccess(it) }
@@ -358,7 +372,19 @@ abstract class CameraScannerPlugin(
             if (e.code !in ACCESS_CODES || ui.cameraAccess) throw e
             Log.i(TAG, "Camera refused (${e.code}); getting camera access")
             val context = requireContext()
-            if (!ui.acquireCameraAccess(context)) {
+            val owner = permissions ?: throw ScannerException("unavailable", "Scanner stopped")
+            val grant = if (context.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) {
+                PermissionState.Granted
+            } else {
+                withTimeoutOrNull(30_000L) { owner.ensureRuntimePermission(Manifest.permission.CAMERA) }
+                    ?: PermissionState.TimedOut
+            }
+            // Only legacy contexts ask from CameraScanActivity. A v4 host owns the entire prompt.
+            if (grant != PermissionState.Granted && grant != PermissionState.Unknown) {
+                throw ScannerException("permission_denied", "Camera permission required ($grant)")
+            }
+            if (permissions !== owner) throw ScannerException("unavailable", "Scanner stopped")
+            if (!ui.acquireCameraAccess(context, grant == PermissionState.Unknown)) {
                 // Android opens a window of an app in the background only with an exemption such as this permission.
                 val hint = if (ui.canShowPreview(context)) "" else "; HAL needs the display-over-other-apps permission to use the camera in the background"
                 throw ScannerException(e.code, "${e.message}; camera access could not be gained or the permission was refused$hint")

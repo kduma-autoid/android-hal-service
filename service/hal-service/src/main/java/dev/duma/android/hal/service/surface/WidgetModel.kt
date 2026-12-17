@@ -46,7 +46,7 @@ data class WidgetData(
     /** Problems first, then by name. */
     val devices: List<WidgetDevice> = emptyList(),
     val plugins: Int = 0,
-    /** Plugins with a refused contract plus plugin apps that failed; absent hardware does not count. */
+    /** Plugin and app problems; absent hardware does not count. */
     val pluginIssues: Int = 0,
     val tokens: Int = 0,
     val fullAccessTokens: Int = 0,

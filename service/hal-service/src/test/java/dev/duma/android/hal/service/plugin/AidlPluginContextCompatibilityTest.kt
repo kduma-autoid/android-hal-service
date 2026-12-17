@@ -12,6 +12,8 @@ import dev.duma.android.hal.contract.HalPluginEventCallback
 import dev.duma.android.hal.contract.IHardwarePlugin
 import dev.duma.android.hal.contract.IPluginContext
 import dev.duma.android.hal.contract.IPluginEventCallback
+import dev.duma.android.hal.contract.PermissionState
+import dev.duma.android.hal.contract.UnavailableReason
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.RemotePluginContext
 import kotlinx.coroutines.runBlocking
@@ -28,6 +30,7 @@ import org.robolectric.annotation.Config
 class AidlPluginContextCompatibilityTest {
 
     private class FakeHardwarePlugin : IHardwarePlugin.Stub() {
+        override fun getPermissionController(): dev.duma.android.hal.contract.IPermissionController? = null
         var registered: IPluginEventCallback? = null
         var unregistered = 0
         var context: IPluginContext? = null
@@ -164,11 +167,19 @@ class AidlPluginContextCompatibilityTest {
         // Generated AIDL transaction ids are allocated in declaration order. The new methods are
         // last, preserving execute/getAvailableCapabilities/hasCapability for old peers.
         assertEquals(listOf(1, 2, 3, 4, 6, 4), oldBinder.transactionCodes)
+
+        // Transaction 7 is a one-time negotiation. A v3 host needs legacy USB and camera handling.
+        assertFalse(remote.supportsPermissions)
+        assertFalse(remote.reportUsbPermission("usb", PermissionState.Missing))
+        assertEquals(PermissionState.Unknown, remote.ensureRuntimePermission("android.permission.CAMERA"))
+        remote.setPluginAvailability(false, UnavailableReason.UsbPermissionDenied)
+        assertEquals(listOf(7, 4), oldBinder.transactionCodes.drop(6))
     }
 
     @Test
     fun `dead availability transaction is a no-op`() {
         val deadHost = object : IPluginContext.Stub() {
+            override fun getPermissionHost(): dev.duma.android.hal.contract.IPermissionHost? = null
             override fun execute(method: String, jsonParams: String) = throw RemoteException("dead")
             override fun getAvailableCapabilities() = throw RemoteException("dead")
             override fun hasCapability(capability: String) = throw RemoteException("dead")

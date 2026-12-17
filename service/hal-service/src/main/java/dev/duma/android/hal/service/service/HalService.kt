@@ -1,5 +1,6 @@
 package dev.duma.android.hal.service.service
 
+import dev.duma.android.hal.service.permissions.DevicePermissions
 import dev.duma.android.hal.service.R
 import android.app.NotificationManager
 import android.app.Service
@@ -261,6 +262,7 @@ class HalService : Service() {
 
         // 4. PluginRegistry
         pluginRegistry = PluginRegistry()
+        pluginRegistry.permissions = DevicePermissions.start(applicationContext, pluginRegistry)
         // Before anything registers: the very first selection of every plugin already honours the
         // implementation the user pinned.
         pluginRegistry.implementationPreferenceConfig = ImplementationPreferenceConfig(applicationContext)
@@ -480,7 +482,10 @@ class HalService : Service() {
         val transportsStoppedAt = SystemClock.elapsedRealtime()
         if (::ktorServerManager.isInitialized) ktorServerManager.stop()
         val serverStoppedAt = SystemClock.elapsedRealtime()
-        if (::pluginRegistry.isInitialized) pluginRegistry.disconnectAll(this)
+        if (::pluginRegistry.isInitialized) {
+            DevicePermissions.close(applicationContext, pluginRegistry)
+            pluginRegistry.disconnectAll(this)
+        }
         scope.cancel()
         if (::stopLog.isInitialized) stopLog.markStoppedCleanly()
         // Tile and widgets show "stopped" (or why) now rather than at the next panel opening.

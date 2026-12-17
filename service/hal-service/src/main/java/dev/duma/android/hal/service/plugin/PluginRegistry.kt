@@ -1,5 +1,6 @@
 package dev.duma.android.hal.service.plugin
 
+import dev.duma.android.hal.service.permissions.PermissionCoordinator
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -83,6 +84,7 @@ import java.util.concurrent.atomic.AtomicLong
  *    field, so the Dashboard reads slots without locking.
  */
 class PluginRegistry {
+    internal var permissions: PermissionCoordinator? = null
 
     companion object {
         private const val TAG = "PluginRegistry"
@@ -842,6 +844,7 @@ class PluginRegistry {
             failedInitialization.remove(id)
             if (plugin != null) capabilityToPlugin.values.removeAll { it === plugin }
         }
+        permissions?.remove(id)
         pluginInfo.remove(id)
         unindexInterfaces(id)
         unindexKeyboardRules(id)
@@ -1820,6 +1823,7 @@ class PluginRegistry {
             activeInitialization[pluginId] = InitializationToken(plugin, generation)
             failedInitialization.remove(pluginId) // a report of the previous generation no longer applies
         }
+        permissions?.register(pluginId, generation, plugin, getPluginInfo(pluginId)?.packageName ?: appContext.packageName)
         val context = PluginContextImpl(
             ownerPluginId = pluginId,
             registry = this,

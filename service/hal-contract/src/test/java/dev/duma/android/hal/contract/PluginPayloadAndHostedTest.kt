@@ -47,6 +47,7 @@ private class EchoPlugin : HalPlugin {
 
 /** A bundle of a given age, answering through a plain Stub (what an old or new APK looks like to the adapter). */
 private class FakeBundle(private val contract: Int?, private val v3: Boolean) : IHardwarePlugin.Stub() {
+    override fun getPermissionController(): dev.duma.android.hal.contract.IPermissionController? = null
     val legacyCalls = CopyOnWriteArrayList<String>()
     val payloadCalls = CopyOnWriteArrayList<String>()
     override fun getPluginId() = "p"
@@ -226,6 +227,7 @@ class PluginPayloadAndHostedTest {
     }
 
     private class NoopContext : IPluginContext.Stub() {
+        override fun getPermissionHost(): dev.duma.android.hal.contract.IPermissionHost? = null
         override fun execute(method: String, jsonParams: String) = CommandResult.Success(null)
         override fun getAvailableCapabilities() = emptyList<String>()
         override fun hasCapability(capability: String) = false

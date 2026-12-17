@@ -9,9 +9,12 @@ interface HalPlugin {
     fun getCapabilities(): List<String>
     fun getDescriptor(): PluginDescriptor
     fun initialize(pluginContext: PluginContext)
-    suspend fun execute(method: String, params: String): String
+    suspend fun execute(method: String, params: String): CommandResult
     fun setEventCallback(callback: HalPluginEventCallback?)
     fun dispose() {}
+    fun getPermissionRequirements(): List<PermissionRequirement> = emptyList()
+    fun requestUsbPermission(deviceKey: String, attempt: String): Boolean = false
+    fun refreshUsbPermission(deviceKey: String) {}
     fun getSettings(): List<PluginSetting> = emptyList()          // ustawienia użytkownika
     fun onSettingChanged(key: String, value: Boolean) {}
     fun getKeyboardFilterRules(): List<KeyboardFilterRule> = emptyList()  // patrz keyboard-filter.md
@@ -98,12 +101,16 @@ Używane przez:
 
 ```kotlin
 interface PluginContext {
-    suspend fun execute(method: String, params: String): String
+    suspend fun execute(method: String, params: String): CommandResult
     fun getAvailableCapabilities(): List<String>
     fun hasCapability(capability: String): Boolean
     fun emitEvent(eventName: String, jsonData: String)
     fun onEvent(pattern: String, callback: (eventName: String, jsonData: String) -> Unit)
     val applicationContext: android.content.Context
+    fun setPluginAvailable(available: Boolean)
+    fun setPluginAvailability(available: Boolean, reason: UnavailableReason, message: String? = null)
+    fun reportUsbPermission(deviceKey: String, state: PermissionState, attempt: String = ""): Boolean
+    suspend fun ensureRuntimePermission(permission: String): PermissionState
     fun getBooleanSetting(key: String, default: Boolean): Boolean   // wartość z HalPlugin.getSettings()
 }
 ```
@@ -173,8 +180,9 @@ IHardwarePlugin.aidl:
 interface IHardwarePlugin {
     String getPluginId();
     int getVersion();
+    boolean isSupported();
     List<String> getCapabilities();
-    String execute(String method, String jsonParams);
+    CommandResult execute(String method, String jsonParams);
     String getDescriptorJson();     // JSON serialized PluginDescriptor
     void registerEventCallback(IPluginEventCallback callback);
     void unregisterEventCallback(IPluginEventCallback callback);
@@ -184,9 +192,10 @@ interface IHardwarePlugin {
     void onSettingChanged(String key, boolean value);
     String getKeyboardFilterRulesJson();  // dopisane na końcu; JSON List<KeyboardFilterRule>
     String getMetadataJson();       // dopisane (kontrakt v2); JSON PluginMetadata
-    int getContractVersion();       // dopisane (kontrakt v2); PluginContract.CONTRACT_VERSION = 3
+    int getContractVersion();       // dopisane (kontrakt v2); PluginContract.CONTRACT_VERSION = 4
     HalResponse executePayload(String method, in HalPayload params);  // dopisane (kontrakt v3)
     int releaseForHandover(long timeoutMs);  // dopisane (kontrakt v3): 1 = zwolnione, 2 = timeout, 3 = błąd, 4 = odzyskanie, 0 = nieznane
+    IPermissionController getPermissionController();  // v4
 }
 ```
 
@@ -201,6 +210,7 @@ interface IPluginContext {
     String getSetting(String key);  // "true"/"false" albo null, gdy użytkownik nie zmieniał → default
     // dopisane (kontrakt v3); starszy hal-service ignoruje nieznaną transakcję
     void onInitialized(boolean success, String error);  // wynik jednego initialize, wiązany z jego generacją
+    IPermissionHost getPermissionHost();  // v4
 }
 ```
 
@@ -211,6 +221,41 @@ interface IPluginEventCallback {
     void onError(String deviceType, int code, String message);
 }
 ```
+
+## Android permissions (contract v4)
+
+A plugin declares Android permissions separately from the permissions protecting HAL methods and events.
+For example, a camera plugin can contribute two rows to the owning APK's settings.
+
+```kotlin
+override fun getPermissionRequirements() = listOf(
+    PermissionRequirement(Manifest.permission.CAMERA, purpose = "camera_scan"),
+    PermissionRequirement(Manifest.permission.SYSTEM_ALERT_WINDOW, purpose = "camera_preview"),
+)
+```
+
+Declare each permission in the merged manifest as well. Set `required = true` when a missing grant
+prevents the plugin from operating. Metadata must be safe to read before initialization. A standalone
+bundle exposing permissions passes its application context to `PluginServiceWrapper`.
+
+- `IPermissionController` belongs to the APK. It reports requirements and special access. Before
+  initialization it rejects permission requests. A new initialization invalidates the old controller.
+  The wrapper checks the caller on each transaction, including in standalone APKs.
+- `IPermissionHost` belongs to one HAL initialization. Use `setPluginAvailability` for the status of
+  the driver. The reason travels as a stable enum name, with unknown reasons mapped to `DriverError`.
+  Report grants independently of availability so optional features can share permissions.
+- For USB use `UsbPermissionGate`. Report `Missing` with the current device name and let the host
+  select the next request. Return the supplied attempt ID with the result. Refresh must only
+  recheck the grant. Detach reports `NotApplicable`. A false result from `reportUsbPermission`
+  enables legacy local handling.
+- For first use, await `ensureRuntimePermission` with the operation's timeout. The callback binder
+  identifies the waiter so cancellation cannot cancel a different scan. `Unknown` allows legacy handling.
+  When the UI asks for a grant, the owning APK prepares a single-use immutable activity token. HAL
+  launches it for result and verifies the grant in the owning package. The private activity only asks
+  for the declared permission. Granting access in setup does not start hardware.
+- A pre-v4 host has no permission endpoint, so updated bundles keep their local permission flows.
+  HAL cannot coordinate dialogs from a pre-v4 bundle. Android application settings remain available
+  for its runtime permissions. See the [device tests](e2e-device-checklist.md#permissions-across-apks).
 
 ## AidlPluginAdapter
 
@@ -226,11 +271,11 @@ Opakowuje IHardwarePlugin (Binder) → HalPlugin:
 - `contractVersion` czyta `getContractVersion()`; stary bundle → `0`, nigdy nie rzuca.
 - `releaseForHandover(timeoutMs)` implementuje `ConfirmedRelease`. Adapter rozpoznaje odpowiedzi
   `RELEASED`, `TIMED_OUT`, `FAILED`, `RECLAIMED` oraz `UNSUPPORTED`. `DeadObjectException` oznacza
-  `GONE`. Pozostałe wyjątki wskazują na niepotwierdzone zwolnienie. `dispose()` adaptera jedynie
-  odłącza callback. [Zasady wyboru następcy](plugin-sources.md) opisują zachowanie po błędzie.
+  `GONE`. Pozostałe wyjątki wskazują na niepotwierdzone zwolnienie. `dispose()` adaptera odłącza callback i anuluje
+  oczekujące wywołania uprawnień. [Zasady wyboru następcy](plugin-sources.md) opisują zachowanie po błędzie.
 - `initialize()` podaje bundle'owi `IPluginContext`, którego `onInitialized` adapter przekazuje do
   `PluginContext` hosta, jeśli ten implementuje `InitializationObserver` (kontekst HAL tak robi; wyjątek
-  obserwatora jest połykany). Publiczny `PluginContext` pozostaje bez zmian.
+  obserwatora jest połykany).
 - `execute()` dla bundle z `contractVersion >= 3` zawsze idzie przez `executePayload` (nie tylko dla dużych
   parametrów: rozmiaru *wyniku* nie znamy z góry, a wynik > ~1 MiB przekroczyłby bufor transakcji). Bundle
   z kontraktem 0/2 dostaje dotychczasowe `execute(String, String)`.
@@ -256,7 +301,7 @@ Zarządzanie instancją pluginu jest delegowane do `PluginInstanceProvider` (hal
 ### Potwierdzone zwolnienie przy zmianie kopii (kontrakt v3)
 
 Zmiana implementacji nie może zainicjalizować następcy, dopóki poprzednia kopia nie oddała urządzenia
-(plan §5.4, §8). `dispose()` adaptera odłącza tylko callback, więc HAL woła na poprzedniej kopii
+(plan §5.4, §8). `dispose()` adaptera nie zwalnia sprzętu, więc HAL woła na poprzedniej kopii
 `IHardwarePlugin.releaseForHandover(timeoutMs)` (poza wątkiem głównym i poza monitorem rejestru) i czeka na
 wynik. `PluginServiceWrapper.releaseForHandover` sprawdza wołającego (`callerPolicy`, jak każda transakcja),
 po czym woła `instance.handOver(timeoutMs)`. Zwraca `1` po zwolnieniu, `2` po przekroczeniu limitu,
@@ -328,8 +373,10 @@ nie goi się sam. Klienci mogą na chwilę zobaczyć `implementation(nowa kopia)
 
 ### Kontrola wołającego (`callerPolicy`)
 
-`PluginServiceWrapper.callerPolicy: CallerPolicy?` (domyślnie `null` = bez kontroli, jak dotychczas w
-bundle'ach). Gdy ustawiona, **każda** transakcja `IHardwarePlugin` jest sprawdzana przez
+`PluginServiceWrapper.callerPolicy: CallerPolicy?` domyślnie ma wartość `null`. W kontrakcie v4
+wrapper z kontekstem aplikacji stosuje wtedy domyślną `PackageCallerPolicy` dla kontrolera uprawnień,
+`initialize`, `execute`, `executePayload` i `onSettingChanged`. Ogranicza to również pośrednie
+wywoływanie dialogów przez obce aplikacje. Gdy ustawiona, **każda** transakcja `IHardwarePlugin` jest sprawdzana przez
 `CallerPolicy.isAllowed(Binder.getCallingUid())`; odmowa → `SecurityException` bez dotykania pluginu.
 Provider SDK włącza ją zawsze (własny uid + HAL, zob. [`embedded-plugins.md`](embedded-plugins.md)).
 Autor bundla może się zdecydować od razu po utworzeniu wrappera:
@@ -338,7 +385,8 @@ Autor bundla może się zdecydować od razu po utworzeniu wrappera:
 val wrapper = PluginServiceWrapper(plugin, applicationContext)
 wrapper.callerPolicy = PackageCallerPolicy(this, listOf(PackageCallerPolicy.HAL_SERVICE_PACKAGE))
 ```
-(na API 30+ potrzebne `<queries><package android:name="dev.duma.android.hal.service"/></queries>`).
+Manifest `hal-contract` deklaruje widoczność pakietu HAL na API 30+.
+
 `PackageCallerPolicy` akceptuje własny uid i uid podanych pakietów; uid rozwiązuje leniwie i odświeża
 przy nieznanym wołającym (maks. co 2 s).
 
@@ -383,13 +431,13 @@ wersja aplikacji nie wpływa na ranking implementacji.
 
 Dopisane na końcu `IHardwarePlugin` (kolejność = kody transakcji, nie zmieniać):
 - `getMetadataJson()` — `PluginMetadata` opakowanego pluginu (z `build`, jeśli dostępne).
-- `getContractVersion()` — `PluginContract.CONTRACT_VERSION` (obecnie `3`). Bundle zbudowany wcześniej
+- `getContractVersion()` — `PluginContract.CONTRACT_VERSION` (obecnie `4`). Bundle zbudowany wcześniej
   nie zna tych transakcji: odpowiedź jest pusta (`null` / `0`) albo wyjątek — host traktuje to jako
   „brak metadanych" i „kontrakt 0".
 
 Wersje kontraktu: `1` — transakcje do `getKeyboardFilterRulesJson`; `2` — `getMetadataJson`,
-`getContractVersion`; `3` — `executePayload`, `IPluginContext.onInitialized` i `IHardwarePlugin.releaseForHandover` (wersja 3 jest jeszcze
-niewydana: jej nowe członki są dopisywane bez podnoszenia numeru; opublikowane paczki 0.0.17 zgłaszają `0`).
+`getContractVersion`; `3` — `executePayload`, `IPluginContext.onInitialized` i `IHardwarePlugin.releaseForHandover`;
+`4` — `IHardwarePlugin.getPermissionController` i `IPluginContext.getPermissionHost`.
 Nowy bundle działa ze starym HAL (stary HAL woła
 `execute(String, String)`, które wrapper nadal implementuje), a stary bundle z nowym HAL (kontrakt < 3 →
 `execute(String, String)`).

@@ -37,6 +37,12 @@ class CameraScanActivity : Activity() {
         current = this
         created?.complete(Unit)
         if (checkSelfPermission(Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            if (!intent.getBooleanExtra(EXTRA_ALLOW_PROMPT, false)) {
+                ready?.complete(false)
+                finish()
+                return
+            }
+            if (savedInstanceState != null) return
             // The permission dialog needs focus and touches.
             window.clearFlags(WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE or WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE)
             requestPermissions(arrayOf(Manifest.permission.CAMERA), REQUEST_CAMERA)
@@ -70,6 +76,7 @@ class CameraScanActivity : Activity() {
     }
 
     internal companion object {
+        private const val EXTRA_ALLOW_PROMPT = "allowPrompt"
         private const val REQUEST_CAMERA = 1
         @Volatile private var current: CameraScanActivity? = null
         @Volatile private var ready: CompletableDeferred<Boolean>? = null
@@ -82,7 +89,7 @@ class CameraScanActivity : Activity() {
          * Android did not open the window within [CREATE_TIMEOUT_MS] (blocked in the background) or show it in time, or
          * it closed.
          */
-        suspend fun show(context: Context, timeoutMs: Long): Boolean {
+        suspend fun show(context: Context, timeoutMs: Long, allowPrompt: Boolean = true): Boolean {
             current?.let { if (!it.isFinishing && it.checkSelfPermission(Manifest.permission.CAMERA) == PackageManager.PERMISSION_GRANTED) return true }
             val waiting = CompletableDeferred<Boolean>()
             val opened = CompletableDeferred<Unit>()
@@ -90,6 +97,7 @@ class CameraScanActivity : Activity() {
             created = opened
             context.startActivity(
                 Intent(context, CameraScanActivity::class.java)
+                    .putExtra(EXTRA_ALLOW_PROMPT, allowPrompt)
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_NO_ANIMATION),
             )
             if (withTimeoutOrNull(CREATE_TIMEOUT_MS) { opened.await() } == null) {

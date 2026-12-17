@@ -1,0 +1,49 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_summary_device_missing">
+        <item quantity="one">%d item a configurar</item>
+        <item quantity="other">%d itens a configurar</item>
+    </plurals>
+    <string name="permission_request_all">Conceder permissões pendentes</string>
+    <string name="permission_stop">Parar fila</string>
+    <string name="permission_skip">Pular</string>
+    <string name="permission_retry">Tentar de novo</string>
+    <string name="permission_settings">Abrir configurações</string>
+    <string name="permission_usb_devices">Dispositivos USB</string>
+    <string name="permission_usb_purpose">Permite que o plugin use este dispositivo até ele ser desconectado.</string>
+    <string name="permission_camera_scan">Lê códigos com a câmera.</string>
+    <string name="permission_camera_preview">Exibe a prévia da câmera sobre outros apps e ajuda a iniciar o leitor em segundo plano.</string>
+    <string name="permission_required">Obrigatório</string>
+    <string name="permission_optional">Opcional</string>
+    <string name="permission_missing">Não concedida</string>
+    <string name="permission_queued">Na fila</string>
+    <string name="permission_waiting">Aguardando permissão</string>
+    <string name="permission_denied">Permissão negada</string>
+    <string name="permission_settings_required">Alterar nas configurações do Android</string>
+    <string name="permission_timed_out">Sem resposta</string>
+    <string name="permission_timeout_help">Veja se há uma caixa de diálogo aberta. Se não houver, tente de novo com o app aberto ou fale com o administrador.</string>
+    <string name="permission_not_applicable">Não se aplica</string>
+    <string name="permission_unknown">Estado desconhecido</string>
+    <string name="permission_driver_error">Erro do driver</string>
+    <string name="onboarding_intro">O HAL Service permite que apps usem o hardware. Escolha as permissões necessárias. Você pode alterá-las depois nas configurações.</string>
+    <string name="settings_state_allowed">Permitida</string>
+    <string name="settings_action_allow">Permitir</string>
+    <string name="settings_restricted">Restrita</string>
+    <string name="settings_restricted_body">O dispositivo bloqueia essa configuração. Contate o administrador.</string>
+    <string name="attention_title">Requer atenção</string>
+    <string name="settings_notifications_title">Notificações</string>
+    <string name="settings_cant_open">Não foi possível abrir as configurações do Android</string>
+    <string name="permission_filter_missing">Pendentes %1$d</string>
+    <string name="hw_chip_group_all">Todas %1$d</string>
+    <string name="ui_expand">Expandir</string>
+    <string name="ui_collapse">Recolher</string>
+    <string name="settings_summary_device_ok">Todas as permissões concedidas</string>
+    <string name="settings_overlay_title">Exibir sobre outros apps</string>
+    <string name="settings_keyboard_title">Filtro de teclado</string>
+    <string name="settings_action_turn_on">Ativar</string>
+    <string name="settings_how_to">Como ativar</string>
+    <string name="settings_notifications_body">Mostra solicitações de acesso e o status do serviço.</string>
+    <string name="settings_overlay_body">Mostra solicitações de acesso e a prévia da câmera sobre outros apps.</string>
+    <string name="settings_keyboard_body">Impede que scanners e leitores de cartão digitem em outros apps.</string>
+    <string name="settings_restricted_overlay_body">Somente um administrador pode ativar esta opção. As solicitações chegam como notificações.</string>
+</resources>

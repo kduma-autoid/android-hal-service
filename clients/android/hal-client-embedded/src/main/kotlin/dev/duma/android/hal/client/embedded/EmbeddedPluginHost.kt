@@ -1,5 +1,7 @@
 package dev.duma.android.hal.client.embedded
 
+import dev.duma.android.hal.contract.PermissionState
+import dev.duma.android.hal.contract.UnavailableReason
 import android.content.Context
 import android.os.Handler
 import android.os.Looper
@@ -103,6 +105,10 @@ internal class HostedEntry(
     @Volatile var lastError: String? = null
     val listeners = CopyOnWriteArrayList<EventListener>()
     val observers = CopyOnWriteArrayList<RemoteObserver>()
+    // Serialized separately from the catalog. Observer notifications enqueue work, never call Binder inline.
+    val usbStates = mutableMapOf<String, PermissionState>()
+    @Volatile var permissions: PermissionObserver? = null
+    var reason = UnavailableReason.None
     /** (lock) Callers of [EmbeddedPluginHost.releaseOwnershipAndAwait] waiting for the live generation to be disposed. */
     val disposeWaiters = ArrayList<CompletableDeferred<Unit>>()
 }
@@ -489,6 +495,10 @@ class EmbeddedPluginHost internal constructor(
 
     private fun initialize(entry: HostedEntry, generation: Long) {
         // A fresh instance is available until it says otherwise (HAL's default for registered plugins).
+        synchronized(entry.usbStates) {
+            entry.usbStates.clear()
+            entry.reason = UnavailableReason.None
+        }
         applyAvailability(entry, true)
         val plugin = entry.plugin
         try {
@@ -965,6 +975,22 @@ class EmbeddedPluginHost internal constructor(
         if (entry.observerState == value) return
         entry.observerState = value
         for (o in entry.observers) runCatching { o.onAvailabilityChanged(value) }
+    }
+
+    override fun observePermissions(pluginId: String, observer: PermissionObserver): AutoCloseable {
+        val entry = requireEntry(pluginId)
+        synchronized(entry.usbStates) {
+            entry.permissions = observer
+            if (entry.activeGeneration != 0L) {
+                entry.usbStates.forEach { (key, state) -> observer.usb(key, state, "") }
+                if (!entry.available) observer.availability(false, entry.reason, null)
+            }
+        }
+        return AutoCloseable {
+            synchronized(entry.usbStates) {
+                if (entry.permissions === observer) entry.permissions = null
+            }
+        }
     }
 
     override fun addRemoteObserver(pluginId: String, observer: RemoteObserver): AutoCloseable {

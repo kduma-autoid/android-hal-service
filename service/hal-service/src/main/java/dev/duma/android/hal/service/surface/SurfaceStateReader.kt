@@ -3,6 +3,7 @@ package dev.duma.android.hal.service.surface
 import android.content.Context
 import dev.duma.android.hal.service.auth.AccessRequestEntity
 import dev.duma.android.hal.service.auth.TokenDatabase
+import dev.duma.android.hal.service.permissions.DevicePermissions
 import dev.duma.android.hal.service.service.HalService
 import dev.duma.android.hal.service.service.ServiceStopLog
 import dev.duma.android.hal.service.ui.state.AndroidHalSource
@@ -26,7 +27,8 @@ class SurfaceStateReader(private val context: Context) {
         if (!running) runCatching { stopLog.resolveDirtyExit() }
         return withStarting(SurfaceMapper.map(
             running, HalService.boundHost, HalService.boundPort,
-            if (running) null else stopLog.lastStop(), attention = 0,
+            if (running) null else stopLog.lastStop(),
+            attention = if (running && DevicePermissions.hasProblems(context)) 1 else 0,
         ))
     }
 

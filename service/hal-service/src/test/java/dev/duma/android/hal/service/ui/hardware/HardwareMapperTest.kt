@@ -1,5 +1,7 @@
 package dev.duma.android.hal.service.ui.hardware
 
+import dev.duma.android.hal.contract.PermissionState
+import dev.duma.android.hal.service.permissions.PermissionRow
 import android.content.Context
 import androidx.test.core.app.ApplicationProvider
 import dev.duma.android.hal.contract.DescriptorGroup
@@ -290,6 +292,24 @@ class HardwareMapperTest {
         hw.builtIn(FakePlugin("evt", "Eventful", experimental = true, groups = listOf(DescriptorGroup(methods = listOf(method("evt.m"))))))
         val noConfig = HardwareMapper({ hw.registry }, { null }, hw.settings, { false })
         assertNull((noConfig.readPlugin("evt") as DetailState.Ready).value.experimental)
+    }
+
+    @Test fun `permission only changes reach the list and detail without an availability transition`() {
+        hw.builtIn(FakePlugin("reader", groups = listOf(DescriptorGroup(methods = listOf(method("reader.read"))))))
+        hw.registry.setPluginAvailability("reader", false)
+        var row = PermissionRow(
+            "hal:usb:1", "hal", "HAL", "usb", "Reader", setOf("reader"), listOf("Reader"), "usb",
+            required = true, state = PermissionState.Queued, settingsOnly = false,
+        )
+        val mapper = HardwareMapper({ hw.registry }, { null }, hw.settings, { false }, permissions = {
+            listOf(row, row.copy(key = "other", pluginIds = setOf("other")))
+        })
+        assertEquals(PluginStatus.PermissionPending, mapper.readLists()!!.plugins.items.single().status)
+        row = row.copy(state = PermissionState.Denied)
+        val detail = (mapper.readPlugin("reader") as DetailState.Ready).value
+        assertEquals(PluginStatus.PermissionDenied, detail.status)
+        assertEquals(listOf(row), detail.permissions)
+        assertEquals(1, mapper.readLists()!!.plugins.problems)
     }
 
     @Test fun `an unavailable plugin is marked in its detail, the old screen only did so in the list`() {

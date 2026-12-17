@@ -20,3 +20,36 @@ Przed startem: `adb install` czterech APK z README, HAL *stable* (bez wbudowanyc
 | 9 | Prawdziwa sieć: nasłuch tylko na localhost, nagłówek `Origin` z przeglądarki, CORS | 5 | Z przeglądarki (inny origin niż HAL) pobierz token HTTP i otwórz WS tym samym tokenem | Token związany z originem; ten sam token działa w HTTP i WS, inny origin go nie użyje |
 
 Zgodność z krokami: 1-2 (poz. 6, 7), 3 (3, 8), 4 (2, 6), 5 (1, 3, 4, 7, 9), 6-8 (2, 5, 6), 9-10 (2), 11-14 (1, 2, 4, 5), 15 (2, 8).
+
+## Permissions across APKs
+
+Run on an isolated, unlocked AOSP test device with a camera and no USB peripherals. Start with
+fresh installs of HAL and the ML Kit bundle. The opt-in test operates Android's permission dialog,
+first declining and then granting camera access to the ML Kit APK. It restores the selected plugin
+source afterwards. It leaves camera access enabled for the bundle.
+
+```sh
+./gradlew :plugins:mlkit:plugin-mlkit-bundle:installDevelopmentDebug
+./gradlew :service:hal-service:connectedGenericDevelopmentDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=dev.duma.android.hal.service.permissions.ExternalPermissionTest \
+  -Pandroid.testInstrumentationRunnerArguments.halPermissionBundle=true
+```
+
+Repeat on Android 14, 15 and 16. The two dialogs should show the ML Kit app label. HAL must
+come back into focus after each decision. Confirm that no camera service or preview starts and
+the permission of the HAL APK stays unchanged. For vendor-specific permission controllers use
+the same sequence manually in Device setup with the external ML Kit implementation selected.
+
+On a physical Sunmi, also verify the following.
+
+1. Start with four supported USB devices attached and no existing grants. Accept the first
+   request, decline the second and accept the last two. Verify three ready drivers, one denial,
+   and no overlapping HAL prompts. Retry the denied device without unplugging or restarting it.
+2. Unplug during a prompt, switch the implementation source and reconnect. A late result must
+   not change the new instance. Repeat with an interrupted or unanswered prompt and verify a
+   manual retry becomes available after 60 seconds.
+3. Request all missing permissions, rotate during the camera dialog, then skip or stop the
+   remaining steps. Ensure no duplicate request appears and the queue resumes only with HAL visible.
+4. Repeat under lock task with the external APK or Settings blocked. Expect a recoverable state,
+   no silent grant and no endless retries. When Settings is allowed, grant access there and verify
+   that returning to HAL refreshes the row for the correct APK.

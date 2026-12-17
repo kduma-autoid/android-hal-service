@@ -1,0 +1,377 @@
+package dev.duma.android.hal.service.permissions
+
+import android.Manifest.permission.POST_NOTIFICATIONS
+import android.Manifest.permission.SYSTEM_ALERT_WINDOW
+import android.app.PendingIntent
+import android.content.Context
+import android.os.Build
+import dev.duma.android.hal.contract.HalPlugin
+import dev.duma.android.hal.contract.PermissionState
+import dev.duma.android.hal.contract.PluginPermissionActivity
+import dev.duma.android.hal.contract.UnavailableReason
+import dev.duma.android.hal.routing.CandidateState
+import dev.duma.android.hal.routing.PluginSource
+import dev.duma.android.hal.service.plugin.PluginRegistry
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+
+internal data class Prompt(val attempt: String, val target: Target, val intent: PendingIntent?)
+
+/**
+ * One coordinator per running service. All mutations are serialized on Main (including Binder reports).
+ * No plugin calls under registry locks. Only the focused HAL activity can advance the queue.
+ */
+internal class PermissionCoordinator(
+    private val app: Context,
+    private val registry: PluginRegistry,
+    private val main: CoroutineDispatcher = Dispatchers.Main,
+    private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val publish: (List<PermissionRow>, Map<String, UnavailableReason>) -> Unit,
+) {
+    private val scope = CoroutineScope(SupervisorJob() + main)
+    private val inventory = PermissionInventory(app)
+    private val queue = PermissionQueue()
+    private val owners = mutableMapOf<String, PermissionOwner>()
+    private val reasons = mutableMapOf<String, UnavailableReason>()
+    private val targets = linkedMapOf<String, Target>()
+    private val usbOwners = mutableMapOf<String, MutableSet<PermissionOwner>>()
+    private val timedOutUsb = mutableMapOf<String, String>()
+    private var refreshJob: Job? = null
+    private var timeout: Job? = null
+    private var dispatch: Job? = null
+    private var batch = false
+    private var screen: ((Prompt) -> Unit)? = null
+
+    fun register(id: String, generation: Long, plugin: HalPlugin, pkg: String) {
+        scope.launch {
+            if (!registry.isContextCurrent(id, plugin, generation)) return@launch
+            drop(id)
+            owners[id] = PermissionOwner(id, generation, plugin, pkg,
+                registry.getPluginInfo(id)?.source == PluginSource.APP_EMBEDDED)
+            refresh()
+        }
+    }
+
+    fun remove(id: String) {
+        scope.launch { drop(id); refresh() }
+    }
+
+    private fun drop(id: String) {
+        val old = owners.remove(id) ?: return
+        reasons.remove(id)
+        targets.values.toList().filter { it.owner === old || id in it.row.pluginIds }.forEach { target ->
+            if (target.device != null) detach(target.key, old) else discard(target.key)
+        }
+        render()
+    }
+
+    private fun discard(key: String) {
+        targets.remove(key)
+        finish(key, PermissionState.NotApplicable)
+    }
+
+    fun reason(id: String, generation: Long, reason: UnavailableReason) {
+        scope.launch {
+            if (owners[id]?.generation == generation) {
+                reasons[id] = reason
+                render()
+            }
+        }
+    }
+
+    fun focus(launcher: ((Prompt) -> Unit)?) {
+        screen = launcher
+        if (launcher != null) {
+            refresh()
+            usbOwners.forEach { (key, sources) ->
+                val device = targets[key]?.device ?: return@forEach
+                sources.forEach { reconcile(it, device) }
+            }
+            advance()
+        }
+    }
+
+    /** Rebuild on registration, package change or return from settings, never on every Compose read. */
+    fun refresh() {
+        refreshJob?.cancel()
+        refreshJob = scope.launch {
+            val snapshot = owners.values.toList()
+            // Collapse the burst of registrations during initial discovery into a single scan.
+            delay(50)
+            val rows = withContext(io) { inventory.read(snapshot) }
+            usbOwners.forEach { (key, sources) ->
+                val old = targets.getValue(key)
+                updateUsb(key, old.device!!, sources, old.row.state)
+            }
+            val keys = rows.mapTo(mutableSetOf()) { it.key }
+            targets.values.filter { it.device == null && it.key != "keyboard" && it.key !in keys }.forEach { discard(it.key) }
+            for (target in rows) {
+                val old = targets[target.key]
+                val actual = target.row.state
+                val previous = old?.row?.state
+                val state = if (actual == PermissionState.Missing && old?.owner === target.owner &&
+                    previous != null && previous in remembered) previous else actual
+                targets[target.key] = target.copy(row = target.row.copy(state = state))
+                if (state == PermissionState.Granted && queue.active?.key != target.key) finish(target.key, state)
+            }
+            render()
+            advance()
+        }
+    }
+
+    /** A physical grant belongs to a package and attachment. Other plugins in that APK reuse it. */
+    fun usb(id: String, generation: Long, device: String, state: PermissionState, attempt: String) {
+        scope.launch {
+            val source = owners[id]?.takeIf { it.generation == generation && it.current(registry) } ?: return@launch
+            if (device.isBlank()) return@launch
+            val key = "usb:${source.pkg}:$device"
+            if (state == PermissionState.NotApplicable) {
+                detach(key, source)
+            } else {
+                val previous = targets[key]
+                if (attempt.isNotEmpty()) {
+                    val active = queue.active
+                    val current = active?.id == attempt && active.key == key && previous?.owner === source
+                    // A verified grant may still arrive for this attachment after its timeout.
+                    val lateGrant = state == PermissionState.Granted && timedOutUsb[key] == attempt
+                    if (!current && !lateGrant) return@launch
+                }
+                if (state !in setOf(PermissionState.Granted, PermissionState.Denied, PermissionState.Missing)) return@launch
+                val sources = usbOwners.getOrPut(key) { linkedSetOf() }
+                sources.add(source)
+                val actual = if (state == PermissionState.Missing && previous?.row?.state in remembered)
+                    previous!!.row.state else state
+                updateUsb(key, device, sources, actual)
+                if (state == PermissionState.Missing && previous != null && previous.row.state != PermissionState.Granted) {
+                    render()
+                    return@launch
+                }
+                when (actual) {
+                    PermissionState.Missing -> if (previous == null || previous.row.state == PermissionState.Granted) queue.enqueue(key)
+                    PermissionState.Granted -> {
+                        finish(key, actual)
+                        if (previous?.row?.state != actual) sources.filter { it !== source }.forEach { reconcile(it, device) }
+                    }
+                    else -> finish(key, actual)
+                }
+            }
+            render()
+            advance()
+        }
+    }
+
+    private fun updateUsb(key: String, device: String, sources: Set<PermissionOwner>, state: PermissionState) {
+        val owner = sources.first()
+        // Descriptor reads happen on IO during inventory refresh.
+        val names = sources.map { it.displayName }
+        val row = PermissionRow(key, owner.pkg, owner.appLabel, "usb", names.first(),
+            sources.map { it.id }.toSet(), names, "usb", true, state, false)
+        targets[key] = Target(row, owner, device)
+    }
+
+    private fun detach(key: String, source: PermissionOwner) {
+        val sources = usbOwners[key] ?: return
+        if (!sources.remove(source)) return
+        val old = targets.getValue(key)
+        if (sources.isEmpty()) {
+            usbOwners.remove(key)
+            discard(key)
+        } else {
+            if (old.owner === source) {
+                finish(key, PermissionState.NotApplicable)
+                if (old.row.state == PermissionState.Missing) queue.enqueue(key)
+            }
+            updateUsb(key, old.device!!, sources, old.row.state)
+        }
+    }
+
+    private fun reconcile(owner: PermissionOwner, device: String) {
+        scope.launch(io) {
+            if (owner.current(registry)) runCatching { owner.plugin.refreshUsbPermission(device) }
+        }
+    }
+
+    suspend fun ensure(id: String, generation: Long, permission: String): PermissionState = withContext(main) {
+        // A focus change can replace an in-flight inventory read.
+        while (refreshJob?.isActive == true) refreshJob?.join()
+        val owner = owners[id]?.takeIf { it.generation == generation && it.current(registry) }
+            ?: return@withContext PermissionState.Restricted
+        val key = if (owner.pkg == app.packageName && permission == POST_NOTIFICATIONS)
+            POST_NOTIFICATIONS else runtimeKey(owner.pkg, permission)
+        val target = targets[key]?.takeIf { id in it.row.pluginIds } ?: return@withContext PermissionState.NotApplicable
+        if (target.settings) return@withContext PermissionState.SettingsRequired
+        // Unknown is reserved for legacy hosts. Never let an IPC/read failure opt out of serialization.
+        if (target.row.state == PermissionState.Unknown) return@withContext PermissionState.Restricted
+        if (target.row.state != PermissionState.Missing) return@withContext target.row.state
+        if (screen == null && queue.active == null && queue.state(key) == null) return@withContext PermissionState.Missing
+        val request = queue.enqueue(key, explicit = false)
+        request.waiters++
+        render()
+        advance()
+        try {
+            request.result.await()
+        } finally {
+            request.waiters--
+            if (request.waiters == 0 && !request.explicit && !request.result.isCompleted &&
+                queue.state(key) == PermissionState.Queued
+            ) skip(key)
+        }
+    }
+
+    fun request(key: String) {
+        if (key == "keyboard" || key == SYSTEM_ALERT_WINDOW || key == POST_NOTIFICATIONS && key !in targets) {
+            val row = PermissionRow(key, app.packageName, app.packageName, key, key, emptySet(), emptyList(),
+                "", false, PermissionState.Missing, true)
+            targets.putIfAbsent(key, Target(row))
+        }
+        val target = targets[key] ?: return
+        if (target.row.actionable || key == SYSTEM_ALERT_WINDOW || key == "keyboard") queue.enqueue(key)
+        render()
+        advance()
+    }
+
+    fun requestAll() {
+        batch = true
+        targets.values.filter { !it.settings && it.row.actionable }.forEach { queue.enqueue(it.key) }
+        render()
+        advance()
+    }
+
+    fun skip(key: String) {
+        if (queue.state(key) == PermissionState.Queued) finish(key, PermissionState.Missing)
+        render()
+    }
+
+    fun stop() {
+        batch = false
+        queue.stop()
+        render()
+    }
+
+    private fun render() {
+        publish(targets.values.map { it.row.copy(state = queue.state(it.key) ?: it.row.state) }, reasons.toMap())
+    }
+
+    private fun ready(target: Target): Boolean {
+        val owner = target.owner ?: return true
+        if (!owner.current(registry)) return false
+        val slot = registry.getPluginSlot(owner.id)?.slot ?: return false
+        return slot.candidates.none { it.state == CandidateState.INSPECTING || it.state == CandidateState.ACTIVATING }
+    }
+
+    /** A short gap allows a just-closed system window to give focus back to HAL. */
+    private fun advance() {
+        if (screen == null || queue.active != null || dispatch?.isActive == true) return
+        dispatch = scope.launch {
+            delay(if (batch) 2_000 else 350)
+            dispatch = null
+            if (screen == null) return@launch
+            val request = queue.begin { key -> targets[key]?.let(::ready) == true }
+            if (request == null) {
+                if (targets.keys.any { queue.state(it) == PermissionState.Queued }) advance() else batch = false
+                return@launch
+            }
+            val target = targets.getValue(request.key)
+            timedOutUsb.remove(request.key)
+            render()
+            timeout = scope.launch deadline@{
+                delay(60_000)
+                if (queue.active !== request) return@deadline
+                if (target.device != null) {
+                    reconcile(target.owner!!, target.device)
+                    delay(500)
+                }
+                result(request.id, PermissionState.TimedOut)
+            }
+            try {
+                if (target.device != null) {
+                    val owner = target.owner!!
+                    val accepted = withContext(io) {
+                        owner.current(registry) && owner.plugin.requestUsbPermission(target.device, request.id)
+                    }
+                    if (!accepted) result(request.id, PermissionState.Restricted)
+                } else {
+                    launchActivity(request, target)
+                }
+            } catch (_: Exception) {
+                if (isActive) result(request.id, PermissionState.Restricted)
+            }
+        }
+    }
+
+    private suspend fun launchActivity(request: PermissionQueue.Request, target: Target) {
+        val row = target.row
+        val settings = target.settings
+        if (!settings && app.grant(row.owner, row.permission) == PermissionState.Granted) {
+            result(request.id, PermissionState.Granted)
+            return
+        }
+        val intent = when {
+            settings -> null
+            row.owner == app.packageName -> PluginPermissionActivity.prepare(app, row.permission, request.id)
+            else -> withContext(io) {
+                target.owner?.remote?.preparePermission(row.permission, request.id)
+            }
+        }
+        if (queue.active !== request) return
+        if (!settings && (intent == null || intent.creatorPackage != row.owner ||
+            (Build.VERSION.SDK_INT >= 31 && (!intent.isActivity || !intent.isImmutable)))
+        ) {
+            result(request.id, PermissionState.SettingsRequired)
+            return
+        }
+        val launch = screen
+        if (launch == null || !ready(target)) {
+            // Lost focus during a Binder call. Keep the turn for the next visible window.
+            timeout?.cancel()
+            queue.defer(request)
+            render()
+            advance()
+            return
+        }
+        launch(Prompt(request.id, target, intent))
+    }
+
+    fun result(attempt: String, outcome: PermissionState) {
+        val key = queue.active?.takeIf { it.id == attempt }?.key ?: return
+        val target = targets[key] ?: return
+        val actual = when {
+            target.device != null || target.row.settingsOnly -> outcome
+            app.grant(target.row.owner, target.row.permission) == PermissionState.Granted -> PermissionState.Granted
+            target.settings && outcome == PermissionState.Missing -> PermissionState.SettingsRequired
+            outcome == PermissionState.Granted || outcome == PermissionState.Unknown -> PermissionState.Missing
+            else -> outcome
+        }
+        finish(key, actual)
+        targets[key] = target.copy(row = target.row.copy(state = actual))
+        render()
+        advance()
+    }
+
+    private fun finish(key: String, state: PermissionState) {
+        timedOutUsb.remove(key)
+        queue.active?.takeIf { it.key == key }?.let {
+            if (state == PermissionState.TimedOut && targets[key]?.device != null) timedOutUsb[key] = it.id
+            timeout?.cancel()
+        }
+        queue.finish(key, state)
+    }
+
+    fun close() {
+        scope.cancel()
+        queue.stop(includeActive = true)
+        screen = null
+    }
+
+    private companion object {
+        val remembered = setOf(PermissionState.Denied, PermissionState.SettingsRequired, PermissionState.Restricted, PermissionState.TimedOut)
+    }
+}

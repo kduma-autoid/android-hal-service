@@ -7,7 +7,10 @@ import dev.duma.android.hal.service.ui.state.Severity
 /** Service state as the Overview shows it. [StoppedUnexpectedly] is [dev.duma.android.hal.service.ui.state.ServiceState.Stopped] with a non-user [LastStopUi]. */
 enum class OverviewService { Running, Stopped, Starting, Failed, StoppedUnexpectedly }
 
-enum class AttentionKind { NotificationsOff, OverlayOff, KeyboardFilterOff, InterfaceProviderOff, InterfaceWanted, PluginProblems, LanReachable, RequestsNotShown }
+enum class AttentionKind {
+    NotificationsOff, OverlayOff, KeyboardFilterOff, InterfaceProviderOff, InterfaceWanted, PluginProblems,
+    LanReachable, RequestsNotShown, PermissionDenied, PermissionBlocked, PermissionTimedOut, DriverError,
+}
 
 /**
  * One "Needs attention" row; a chevron-only link to [target]. Texts are chosen by the screen from
@@ -15,7 +18,7 @@ enum class AttentionKind { NotificationsOff, OverlayOff, KeyboardFilterOff, Inte
  *
  * Args: KeyboardFilterOff = first plugin name; InterfaceProviderOff = interface name, the switched-off provider's
  * name, interface id; InterfaceWanted = interface name, name of a token that may use it, interface id;
- * PluginProblems = the count; RequestsNotShown = the count.
+ * PluginProblems and RequestsNotShown = count. Permission and driver problems = name and optional owner.
  */
 data class AttentionItem(
     val kind: AttentionKind,
@@ -36,7 +39,7 @@ data class ConnectUi(val thisDevice: List<Endpoint> = emptyList(), val network: 
 
 /**
  * [working] = active plus opted-in experimental; [connectable] = not connected (neutral); [notApplicable] = not
- * supported (neutral, muted); [problems] = contract ignored plus plugin apps that failed (the only warning level).
+ * supported (neutral, muted); [problems] = plugin and app failures.
  */
 data class PluginCounts(val working: Int = 0, val connectable: Int = 0, val notApplicable: Int = 0, val problems: Int = 0)
 

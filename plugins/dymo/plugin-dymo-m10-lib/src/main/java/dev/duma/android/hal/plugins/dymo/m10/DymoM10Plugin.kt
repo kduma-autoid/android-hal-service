@@ -1,6 +1,5 @@
 package dev.duma.android.hal.plugins.dymo.m10
 
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -8,7 +7,6 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
-import android.os.Build
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
@@ -21,6 +19,7 @@ import dev.duma.android.hal.contract.InterfaceBinding
 import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
+import dev.duma.android.hal.contract.UsbPermissionGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -56,9 +55,9 @@ class DymoM10Plugin(
     private var callback: HalPluginEventCallback? = null
     private var pluginContext: PluginContext? = null
     private var receiversRegistered = false
-    @Volatile private var permissionPending = false
+    @Volatile private var permissions: UsbPermissionGate? = null
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val readLock = Any()
     /** Guarded by [readLock]. */
     private var readJob: Job? = null
@@ -75,18 +74,13 @@ class DymoM10Plugin(
 
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
-            if (intent.action == ACTION_USB_PERMISSION) permissionPending = false
             @Suppress("DEPRECATION")
             val dev = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE) ?: return
             if (!isDymo(dev)) return
             when (intent.action) {
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> onAttached(dev)
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> onDetached()
-                ACTION_USB_PERMISSION -> {
-                    val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
-                    pluginContext?.setPluginAvailable(granted)
-                    if (granted) startReading()
-                }
+                ACTION_USB_PERMISSION -> permissions?.onResult(dev, intent)
             }
         }
     }
@@ -99,8 +93,14 @@ class DymoM10Plugin(
     override fun getCapabilities(): List<String> = listOf(CAPABILITY)
 
     override fun initialize(pluginContext: PluginContext) {
+        if (receiversRegistered) dispose()
         this.pluginContext = pluginContext
         val ctx = appContext ?: return
+        if (disposed) {
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            disposed = false
+        }
+        permissions = UsbPermissionGate(ctx, pluginContext, ACTION_USB_PERMISSION, ::findDevice) { onGranted() }
         val filter = IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
@@ -113,8 +113,17 @@ class DymoM10Plugin(
         if (dev != null) onAttached(dev, emit = false) else pluginContext.setPluginAvailable(false)
     }
 
+    override fun requestUsbPermission(deviceKey: String, attempt: String): Boolean =
+        permissions?.request(deviceKey, attempt) == true
+
+    override fun refreshUsbPermission(deviceKey: String) {
+        permissions?.refresh(deviceKey)
+    }
+
     override fun dispose() {
         disposed = true
+        permissions?.close()
+        permissions = null
         stopReading()
         scope.cancel()
         if (receiversRegistered) {
@@ -132,30 +141,21 @@ class DymoM10Plugin(
     }
 
     private fun onAttached(dev: UsbDevice, emit: Boolean = true) {
-        val granted = usbManager?.hasPermission(dev) == true
-        if (!granted) requestPermission(dev)
-        pluginContext?.setPluginAvailable(granted)
+        if (permissions?.observe(dev) == true) onGranted()
         if (emit) emitEvent(EVENT_ATTACHED, "{}")
-        if (granted) startReading()
+    }
+
+    private fun onGranted() {
+        pluginContext?.setPluginAvailable(true)
+        startReading()
     }
 
     private fun onDetached() {
         stopReading()
         synchronized(stateLock) { state.clear() }
-        permissionPending = false
+        permissions?.reset()
         pluginContext?.setPluginAvailable(false)
         emitEvent(EVENT_DETACHED, "{}")
-    }
-
-    private fun requestPermission(dev: UsbDevice) {
-        val ctx = appContext ?: return
-        val usb = usbManager ?: return
-        if (permissionPending) return
-        permissionPending = true
-        val intent = Intent(ACTION_USB_PERMISSION).setPackage(ctx.packageName)
-        // The system fills in EXTRA_DEVICE / EXTRA_PERMISSION_GRANTED, so the intent must be mutable.
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-        usb.requestPermission(dev, PendingIntent.getBroadcast(ctx, 0, intent, flags))
     }
 
     private fun findDevice(): UsbDevice? = usbManager?.deviceList?.values?.firstOrNull(::isDymo)

@@ -1,5 +1,7 @@
 package dev.duma.android.hal.service.ui.settings
 
+import dev.duma.android.hal.contract.PermissionState
+import dev.duma.android.hal.service.permissions.PermissionRow
 import dev.duma.android.hal.service.ui.state.SetupRow
 
 enum class SetupStatus { Granted, Missing, Restricted }
@@ -25,11 +27,29 @@ data class SettingsUiState(
     /** Saved server settings, for the Developer group's summary. */
     val serverPort: Int = 8400,
     val serverNetwork: Boolean = false,
+    val permissions: List<PermissionRow> = emptyList(),
+    val notificationState: PermissionState = PermissionState.Missing,
 ) {
     val rows: List<SetupRowUi> get() = listOfNotNull(notifications, overlay, keyboardFilter)
 
-    /** Rows that are not granted (restricted ones included): what "Device and permissions" summarises. */
-    val missing: Int get() = rows.count { it.status != SetupStatus.Granted }
+    fun visibleSetupRows(missingOnly: Boolean) = if (missingOnly) rows.filter { it.status != SetupStatus.Granted } else rows
+
+    fun visiblePermissions(missingOnly: Boolean) = if (missingOnly) permissions.filter {
+        it.state != PermissionState.Granted && it.state != PermissionState.NotApplicable && it.state != PermissionState.Unknown
+    } else permissions
+
+    val missing: Int get() = visibleSetupRows(true).size + visiblePermissions(true).size
+
+    val notificationInQueue: Boolean get() = notifications?.status == SetupStatus.Missing &&
+        (notificationState == PermissionState.Queued || notificationState == PermissionState.Pending)
+
+    val hasQueued: Boolean get() = (notificationInQueue && notificationState == PermissionState.Queued) ||
+        permissions.any { it.state == PermissionState.Queued }
+
+    val queueActive: Boolean get() = hasQueued || notificationInQueue || permissions.any { it.state == PermissionState.Pending }
+
+    val canRequestAll: Boolean get() = (notifications?.status == SetupStatus.Missing && notificationState != PermissionState.SettingsRequired) ||
+        permissions.any { it.actionable && !it.settingsOnly && it.state != PermissionState.SettingsRequired }
 }
 
 data class SettingsCallbacks(

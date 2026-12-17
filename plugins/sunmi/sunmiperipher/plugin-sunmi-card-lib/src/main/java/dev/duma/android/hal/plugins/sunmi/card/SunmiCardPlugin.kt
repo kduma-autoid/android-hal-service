@@ -19,6 +19,7 @@ import dev.duma.android.hal.contract.InterfaceBinding
 import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
+import dev.duma.android.hal.contract.UsbPermissionGate
 import dev.duma.android.hal.contract.stripExperimental
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -63,7 +64,7 @@ class SunmiCardPlugin(
     private var pluginContext: PluginContext? = null
     private var receiverRegistered = false
 
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val readerLock = Any()
     /** Guarded by [readerLock]. */
     private var readerJob: Job? = null
@@ -77,9 +78,7 @@ class SunmiCardPlugin(
     private val usbManager: UsbManager?
         get() = context?.getSystemService(Context.USB_SERVICE) as? UsbManager
 
-    private val permissions: UsbPermissionRequester? = context?.let { ctx ->
-        UsbPermissionRequester(ctx, ACTION_USB_PERMISSION, scope, TAG, ::findDevice) { startReader(settle = false) }
-    }
+    @Volatile private var permissions: UsbPermissionGate? = null
 
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
@@ -89,8 +88,7 @@ class SunmiCardPlugin(
             when (intent.action) {
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> onAttached(dev, settle = true)
                 UsbManager.ACTION_USB_DEVICE_DETACHED -> onDetached()
-                ACTION_USB_PERMISSION ->
-                    permissions?.onResult(intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false))
+                ACTION_USB_PERMISSION -> permissions?.onResult(dev, intent)
             }
         }
     }
@@ -103,8 +101,14 @@ class SunmiCardPlugin(
     override fun getCapabilities(): List<String> = listOf(CAPABILITY)
 
     override fun initialize(pluginContext: PluginContext) {
+        if (receiverRegistered) dispose()
         this.pluginContext = pluginContext
         val ctx = context ?: return
+        if (disposed) {
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            disposed = false
+        }
+        permissions = UsbPermissionGate(ctx, pluginContext, ACTION_USB_PERMISSION, ::findDevice) { startReader(settle = false) }
         val filter = IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
@@ -113,20 +117,24 @@ class SunmiCardPlugin(
         ContextCompat.registerReceiver(ctx, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         receiverRegistered = true
         pluginContext.setPluginAvailable(false)
-        // Already attached: Sunmi opened it long ago, so there is nothing to wait for.
-        val dev = findDevice() ?: return
-        if (usbManager?.hasPermission(dev) == true) {
-            startReader(settle = false)
-            return
-        }
-        // Not at once: a bundle serving this plugin may be about to displace this built-in copy.
-        permissions?.requestAfterStartup()
+        findDevice()?.let { onAttached(it, settle = false) }
+    }
+
+    override fun requestUsbPermission(deviceKey: String, attempt: String): Boolean =
+        permissions?.request(deviceKey, attempt) == true
+
+    override fun refreshUsbPermission(deviceKey: String) {
+        permissions?.refresh(deviceKey)
     }
 
     override fun dispose() {
         disposed = true
         permissions?.close()
+        permissions = null
         stopReader()
+        connected = false
+        firmwareVersion = null
+        serialNumber = null
         scope.cancel()
         if (receiverRegistered) {
             try {
@@ -143,11 +151,7 @@ class SunmiCardPlugin(
     }
 
     private fun onAttached(dev: UsbDevice, settle: Boolean) {
-        if (usbManager?.hasPermission(dev) != true) {
-            permissions?.request(dev)
-            return
-        }
-        startReader(settle)
+        if (permissions?.observe(dev) == true) startReader(settle)
     }
 
     private fun onDetached() {
@@ -199,7 +203,7 @@ class SunmiCardPlugin(
                 val usb = usbManager ?: return
                 val dev = findDevice() ?: return
                 if (!usb.hasPermission(dev)) {
-                    permissions?.request(dev)
+                    permissions?.observe(dev)
                     return
                 }
                 val uart = try {
@@ -240,7 +244,8 @@ class SunmiCardPlugin(
         } catch (e: CancellationException) {
             throw e
         } finally {
-            if (!disposed) markDisconnected()
+            // A cancelled loop may finish after the same plugin instance has been re-initialized.
+            if (currentCoroutineContext().isActive && !disposed && permissions?.blocked != true) markDisconnected()
         }
     }
 

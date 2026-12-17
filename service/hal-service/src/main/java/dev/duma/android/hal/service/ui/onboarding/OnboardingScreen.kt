@@ -12,37 +12,25 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.duma.android.hal.service.R
 import dev.duma.android.hal.service.ui.components.BrandTile
 import dev.duma.android.hal.service.ui.components.CenteredColumn
-import dev.duma.android.hal.service.ui.components.Status
-import dev.duma.android.hal.service.ui.components.StatusLabel
+import dev.duma.android.hal.service.ui.permissions.SetupPermission
+import dev.duma.android.hal.service.ui.components.SectionHeader
+import dev.duma.android.hal.service.ui.permissions.PermissionList
+import dev.duma.android.hal.service.ui.permissions.QueueControls
 import dev.duma.android.hal.service.ui.settings.SettingsUiState
 import dev.duma.android.hal.service.ui.settings.SetupStatus
 import dev.duma.android.hal.service.ui.state.SetupRow
@@ -71,7 +59,8 @@ fun OnboardingScreen(
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
 ) {
-    val anyMissing = listOfNotNull(state.notifications, state.overlay).any { it.status != SetupStatus.Granted }
+    val anyMissing = state.queueActive || state.permissions.any { it.required && it.actionable } ||
+        listOfNotNull(state.notifications, state.overlay).any { it.status != SetupStatus.Granted }
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -93,61 +82,25 @@ fun OnboardingScreen(
     ) { pad ->
         CenteredColumn(560.dp, Modifier.padding(pad)) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 BrandTile(size = 72.dp)
-                Text(stringResource(R.string.onboarding_title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                Text(stringResource(R.string.onboarding_title), modifier = Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                 Text(
                     stringResource(R.string.onboarding_intro),
-                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
                 )
-                OutlinedCard(Modifier.fillMaxWidth()) {
-                    Column {
-                        state.notifications?.let {
-                            Step(Icons.Outlined.Notifications, stringResource(R.string.settings_notifications_title), stringResource(R.string.onboarding_notifications_body), it.status, R.string.settings_state_allowed, R.string.settings_action_allow, true) { onSetup(SetupRow.Notifications) }
-                            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                        }
-                        Step(Icons.Outlined.Layers, stringResource(R.string.settings_overlay_title), stringResource(R.string.onboarding_overlay_body), state.overlay.status, R.string.settings_state_allowed, R.string.settings_action_allow, true) { onSetup(SetupRow.Overlay) }
-                        state.keyboardFilter?.let {
-                            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                            Step(Icons.Outlined.Keyboard, stringResource(R.string.onboarding_keyboard_title), stringResource(R.string.onboarding_keyboard_body), it.status, R.string.settings_state_on, R.string.onboarding_action_set_up, false) { onSetup(SetupRow.KeyboardFilter) }
-                        }
+                Column {
+                    QueueControls(state)
+                    SectionHeader(stringResource(R.string.app_name), top = 12.dp)
+                    for (ui in state.rows) key(ui.row) {
+                        SetupPermission(ui, state, onSetup)
                     }
+                    PermissionList(state.permissions, hostSectionOpen = true)
                 }
             }
         }
     }
-}
-
-@Composable
-private fun Step(
-    icon: ImageVector,
-    title: String,
-    body: String,
-    status: SetupStatus,
-    okText: Int,
-    action: Int,
-    tonal: Boolean,
-    onClick: () -> Unit,
-) {
-    val label = stringResource(action)
-    // Compact width: the button goes under the text so the text keeps the full width (spec 6.13 wireframe).
-    val button = @Composable {
-        val m = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $title" }
-        if (tonal) FilledTonalButton(onClick, m) { Text(label) } else OutlinedButton(onClick, m) { Text(label) }
-    }
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = { Icon(icon, null) },
-        headlineContent = { Text(title) },
-        supportingContent = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(body)
-                if (status != SetupStatus.Granted) button()
-            }
-        },
-        trailingContent = { if (status == SetupStatus.Granted) StatusLabel(Status.Ok, stringResource(okText)) },
-    )
 }

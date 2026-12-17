@@ -1,10 +1,13 @@
 package dev.duma.android.hal.client.provider
 
+import dev.duma.android.hal.contract.PermissionState
+import dev.duma.android.hal.contract.UnavailableReason
 import android.util.Log
 import dev.duma.android.hal.client.embedded.HostedPluginAccess
 import dev.duma.android.hal.client.embedded.LeaseOwner
 import dev.duma.android.hal.client.embedded.PluginLease
 import dev.duma.android.hal.client.embedded.RemoteObserver
+import dev.duma.android.hal.client.embedded.PermissionObserver
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.HalPluginEventCallback
@@ -82,6 +85,18 @@ class HostedPluginInstance(
         val lease = AtomicReference<PluginLease?>()
         val reacquireLock = Mutex()
         var registration: AutoCloseable? = null
+        @Volatile var permissionRegistration: AutoCloseable? = null
+
+        val permissionObserver = object : PermissionObserver {
+            override fun usb(deviceKey: String, state: PermissionState, attempt: String) =
+                dispatch { remoteContext.reportUsbPermission(deviceKey, state, attempt) }
+
+            override fun availability(available: Boolean, reason: UnavailableReason, message: String?) =
+                dispatch { remoteContext.setPluginAvailability(available, reason, message) }
+
+            override suspend fun ensure(permission: String) =
+                if (active) remoteContext.ensureRuntimePermission(permission) else PermissionState.Restricted
+        }
 
         /** The attachment this one replaces; its lease is released only after this one's is taken. */
         var superseded: Attachment? = null
@@ -93,8 +108,13 @@ class HostedPluginInstance(
             override fun onError(deviceType: String, code: Int, message: String) =
                 dispatch { events?.onError(deviceType, code, message) }
 
-            override fun onAvailabilityChanged(available: Boolean) =
-                dispatch { remoteContext.setPluginAvailable(available) }
+            override fun onAvailabilityChanged(available: Boolean) {
+                // A v4 observer also receives the reason (including the replay on attachment).
+                // Only use the old boolean for legacy hosts and ownership release.
+                if (permissionRegistration == null || lease.get()?.isActive != true) {
+                    dispatch { remoteContext.setPluginAvailable(available) }
+                }
+            }
         }
 
         /**
@@ -163,8 +183,15 @@ class HostedPluginInstance(
             return
         }
         val lease = try {
+            if ((next.remoteContext as? RemotePluginContext)?.supportsPermissions == true) {
+                val registration = access.observePermissions(pluginId, next.permissionObserver)
+                synchronized(lock) {
+                    if (next.active) next.permissionRegistration = registration else registration.close()
+                }
+            }
             access.acquireOnMainThread(pluginId, LeaseOwner.REMOTE)
         } catch (e: Exception) {
+            next.permissionRegistration?.close()
             // Not retried by execute. What HAL is told depends on why (plan 5.5): a plugin that cannot start
             // is an initialization failure (HAL fails over to the next copy), while "not supported on this
             // device" is the no-hardware case that only makes the logical plugin unavailable.
@@ -243,6 +270,18 @@ class HostedPluginInstance(
         return withTimeoutOrNull(LEASE_WAIT_MS) { job.await() }
     }
 
+    private fun hasPermissionLease(): Boolean {
+        val current = synchronized(lock) { attachment } ?: return false
+        return current.active && current.lease.get()?.isActive == true
+    }
+
+    override fun requestUsbPermission(deviceKey: String, attempt: String): Boolean =
+        hasPermissionLease() && plugin.requestUsbPermission(deviceKey, attempt)
+
+    override fun refreshUsbPermission(deviceKey: String) {
+        if (hasPermissionLease()) plugin.refreshUsbPermission(deviceKey)
+    }
+
     override fun onSettingChanged(key: String, value: Boolean) {
         // The host persists it (so it does not revert) and notifies the plugin on the main thread if it runs.
         try {
@@ -296,6 +335,7 @@ class HostedPluginInstance(
         older?.let { detach(it) }
         val registration = synchronized(lock) { a.registration.also { a.registration = null } }
         runCatching { registration?.close() }
+        runCatching { a.permissionRegistration?.close() }
         a.lease.getAndSet(null)?.release()
         // Unblock waiters. A main-thread start still in flight sees the attachment is no longer current
         // and releases whatever lease it took.

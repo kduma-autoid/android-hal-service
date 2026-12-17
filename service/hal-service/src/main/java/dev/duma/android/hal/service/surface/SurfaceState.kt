@@ -26,6 +26,7 @@ data class SurfaceState(
 /** What the tile's subtitle says. */
 sealed interface TileSubtitle {
     data class Running(val port: Int) : TileSubtitle
+    data object NeedsAttention : TileSubtitle
     data object TapToStart : TileSubtitle
     data object CrashedTapToStart : TileSubtitle
     data object Starting : TileSubtitle
@@ -74,6 +75,7 @@ object SurfaceMapper {
 
     fun tile(state: SurfaceState, starting: Boolean = false): TileModel = when {
         (starting || state.status == SurfaceStatus.Starting) && !state.running -> TileModel(TileKind.Unavailable, TileSubtitle.Starting)
+        state.status == SurfaceStatus.NeedsAttention -> TileModel(TileKind.Active, TileSubtitle.NeedsAttention)
         state.running -> TileModel(TileKind.Active, TileSubtitle.Running(state.port))
         state.status == SurfaceStatus.Crashed -> TileModel(TileKind.Inactive, TileSubtitle.CrashedTapToStart)
         else -> TileModel(TileKind.Inactive, TileSubtitle.TapToStart)

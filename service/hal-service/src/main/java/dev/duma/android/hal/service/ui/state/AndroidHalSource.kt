@@ -9,11 +9,14 @@ import androidx.core.content.ContextCompat
 import dev.duma.android.hal.contract.KeyboardFilter
 import dev.duma.android.hal.service.auth.TokenDatabase
 import dev.duma.android.hal.contract.isInterfaceDefinerOnly
+import dev.duma.android.hal.service.permissions.DevicePermissions
 import dev.duma.android.hal.service.service.HalService
 import dev.duma.android.hal.service.service.HalServiceControl
 import dev.duma.android.hal.service.service.ServiceStopLog
 import dev.duma.android.hal.service.ui.hardware.HardwareMapper
+import dev.duma.android.hal.service.ui.hardware.PluginStatus
 import dev.duma.android.hal.service.ui.hardware.ResourceInterfaceNamer
+import dev.duma.android.hal.service.ui.hardware.accessStatus
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -45,13 +48,18 @@ class AndroidHalSource(private val context: Context) : HalSource {
         val unavailable = registry?.getUnavailablePluginIds().orEmpty()
         val experimental = registry?.getExperimentalPluginIds().orEmpty()
 
+        val permissions = DevicePermissions.pluginRows()
         val plugins = descriptors.map { d ->
             // Same precedence as the Hardware list: a pure definer whose contracts are all honoured has nothing of its own.
             val held = registry?.heldInterfaces(d.pluginId).orEmpty()
             val contractIgnored = d.definesInterfaces.any { it.interfaceId !in held }
+            val access = accessStatus(d.pluginId, permissions, DevicePermissions.reason(d.pluginId))
             val kind = when {
                 d.isInterfaceDefinerOnly && !contractIgnored -> PluginKind.InterfaceDefiner
                 d.pluginId in unsupported -> PluginKind.NotSupported
+                access == PluginStatus.DriverError -> PluginKind.DriverError
+                access == PluginStatus.PermissionPending || access == PluginStatus.PermissionMissing -> PluginKind.PermissionPending
+                access != null -> PluginKind.PermissionProblem
                 d.pluginId in unavailable -> PluginKind.NotConnected
                 contractIgnored -> PluginKind.ContractIgnored
                 d.pluginId in experimental ->
@@ -121,6 +129,8 @@ class AndroidHalSource(private val context: Context) : HalSource {
         val required = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
         return DeviceSetup(
             notificationsRequired = required,
+            permissions = DevicePermissions.rows(context),
+            notificationState = DevicePermissions.notificationState.value,
             // Notification permission check; below Android 13 there is nothing to grant.
             notificationsGranted = !required ||
                 ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,

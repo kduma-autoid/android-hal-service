@@ -9,6 +9,8 @@ import dev.duma.android.hal.contract.AidlPluginAdapter
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.IHardwarePlugin
 import dev.duma.android.hal.contract.IPluginEventCallback
+import dev.duma.android.hal.contract.PermissionState
+import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginContract
 import dev.duma.android.hal.contract.PluginMetadata
 import kotlinx.coroutines.launch
@@ -54,6 +56,45 @@ class HalSharedPluginServiceTest {
     }
 
     @Test
+    fun `a shared plugin hands existing USB state and first use requests to the active HAL lease`() {
+        val plugin = Fixture.shared.getValue("t.shared17")
+        val local = Fixture.access().acquireOnMainThread(plugin.pluginId, LeaseOwner.LOCAL)
+        val shared = plugin.ctx
+        val usb = CopyOnWriteArrayList<PermissionState>()
+        val controller = bindable(plugin.pluginId)
+        val adapter = AidlPluginAdapter(IHardwarePlugin.Stub.asInterface(controller.get().onBind(Intent())))
+        try {
+            assertTrue(!shared.reportUsbPermission("device", PermissionState.Granted))
+            adapter.initialize(object : PluginContext {
+                override val applicationContext = controller.get().applicationContext
+                override suspend fun execute(method: String, params: String) = CommandResult.Success(null)
+                override fun getAvailableCapabilities() = emptyList<String>()
+                override fun hasCapability(capability: String) = false
+                override fun emitEvent(eventName: String, jsonData: String) {}
+                override fun onEvent(pattern: String, callback: (String, String) -> Unit) {}
+                override fun reportUsbPermission(deviceKey: String, state: PermissionState, attempt: String): Boolean {
+                    usb.add(state)
+                    return true
+                }
+                override suspend fun ensureRuntimePermission(permission: String) = PermissionState.Denied
+            })
+            idle()
+            assertEquals(PermissionState.Granted, await { usb.firstOrNull() })
+            assertTrue(shared.reportUsbPermission("device", PermissionState.NotApplicable))
+            assertEquals(PermissionState.NotApplicable, await { usb.getOrNull(1) })
+            assertEquals(PermissionState.Denied, runBlocking { shared.ensureRuntimePermission("camera") })
+            controller.get().onUnbind(Intent())
+            idle()
+            assertTrue(!shared.reportUsbPermission("device", PermissionState.Granted))
+        } finally {
+            adapter.dispose()
+            controller.destroy()
+            local.release()
+            idle()
+        }
+    }
+
+    @Test
     fun `bind and metadata reads never initialize the plugin`() {
         val plugin = Fixture.shared.getValue("t.shared1")
         val controller = bindable("t.shared1")
@@ -91,7 +132,7 @@ class HalSharedPluginServiceTest {
         assertEquals(1, plugin.initCount)
 
         val adapter = AidlPluginAdapter(WriterAwaitingPlugin(hal)) // Robolectric pipes do not block: see awaitStreamWriters
-        assertEquals(3, adapter.contractVersion)
+        assertEquals(PluginContract.CONTRACT_VERSION, adapter.contractVersion)
         val ok = adapter.execute("do.it", "{}"); assertIs<CommandResult.Success>(ok, ok.toString())
         assertEquals("""{"ran":"do.it","id":"t.shared2"}""", assertIs<CommandResult.Success>(ok).body)
         // Large result streams through executePayload.

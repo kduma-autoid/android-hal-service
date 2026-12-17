@@ -70,6 +70,7 @@ class PluginHandoverTest {
     }
 
     private class HalSide : IPluginContext.Stub() {
+        override fun getPermissionHost(): dev.duma.android.hal.contract.IPermissionHost? = null
         override fun execute(method: String, jsonParams: String) = CommandResult.Success(null)
         override fun getAvailableCapabilities() = emptyList<String>()
         override fun hasCapability(capability: String) = false
@@ -229,6 +230,7 @@ class PluginHandoverTest {
         private val contract: Int,
         private val answer: () -> Int,
     ) : IHardwarePlugin.Stub() {
+        override fun getPermissionController(): dev.duma.android.hal.contract.IPermissionController? = null
         val releaseCalls = AtomicInteger()
         val timeouts = CopyOnWriteArrayList<Long>()
         override fun getPluginId() = "p"

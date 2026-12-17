@@ -1,5 +1,6 @@
 package dev.duma.android.hal.contract
 
+import android.app.PendingIntent
 import android.os.RemoteException
 import android.util.Log
 import dev.duma.android.hal.client.contract.HalPayload
@@ -131,8 +132,40 @@ class AidlPluginAdapter(
             }
         }
 
+    @Volatile private var permissionHost: PermissionHost? = null
+
+    /** Never cache a controller across a hand-over: it belongs to one activation. */
+    private fun <T> withPermissions(fallback: T, action: (IPermissionController) -> T): T = try {
+        if (contractVersion >= 4) binder.permissionController?.let(action) ?: fallback else fallback
+    } catch (_: Exception) {
+        fallback
+    }
+
+    override fun getPermissionRequirements(): List<PermissionRequirement> = withPermissions(emptyList()) {
+        json.decodeFromString<List<PermissionRequirement>>(it.requirementsJson)
+    }
+
+    override fun requestUsbPermission(deviceKey: String, attempt: String): Boolean =
+        withPermissions(false) { it.requestUsbPermission(deviceKey, attempt) }
+
+    override fun refreshUsbPermission(deviceKey: String) {
+        withPermissions(Unit) { it.refreshUsbPermission(deviceKey) }
+    }
+
+    fun preparePermission(permission: String, attempt: String): PendingIntent? =
+        withPermissions<PendingIntent?>(null) { it.preparePermission(permission, attempt) }
+
+    fun specialPermissionState(permission: String): PermissionState = withPermissions(PermissionState.Unknown) {
+        PermissionState.fromWire(it.specialPermissionState(permission))
+    }
+
     override fun initialize(pluginContext: PluginContext) {
+        permissionHost?.close()
+        val host = PermissionHost(pluginContext)
+        permissionHost = host
         val pluginContextBinder = object : IPluginContext.Stub() {
+            override fun getPermissionHost(): IPermissionHost = host
+
             override fun execute(method: String, jsonParams: String): CommandResult {
                 return runBlocking(Dispatchers.IO) {
                     pluginContext.execute(method, jsonParams)
@@ -318,6 +351,8 @@ class AidlPluginAdapter(
     }
 
     override fun dispose() {
+        permissionHost?.close()
+        permissionHost = null
         // HalPlugin.dispose is also used when a remote process disconnects. Do not leave the
         // callback object retained by a still-running/late Binder endpoint.
         setEventCallback(null)

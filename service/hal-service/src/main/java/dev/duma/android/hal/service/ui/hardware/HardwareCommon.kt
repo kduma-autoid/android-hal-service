@@ -74,6 +74,12 @@ fun pluginStatusText(status: PluginStatus): String = stringResource(
         PluginStatus.NotConnected -> R.string.hw_status_not_connected
         PluginStatus.NotSupported -> R.string.hw_status_not_supported
         PluginStatus.ContractIgnored -> R.string.hw_status_contract_ignored
+        PluginStatus.PermissionMissing -> R.string.permission_missing
+        PluginStatus.PermissionPending -> R.string.permission_waiting
+        PluginStatus.PermissionDenied -> R.string.permission_denied
+        PluginStatus.PermissionBlocked -> R.string.permission_settings_required
+        PluginStatus.PermissionTimedOut -> R.string.permission_timed_out
+        PluginStatus.DriverError -> R.string.permission_driver_error
     },
 )
 
@@ -87,6 +93,8 @@ fun PluginStatusLabel(status: PluginStatus, modifier: Modifier = Modifier) {
         PluginStatus.ExperimentalOff -> StatusLabel(Status.Neutral, text, modifier, icon = Icons.Outlined.Science)
         PluginStatus.NotConnected -> StatusLabel(Status.Neutral, text, modifier, icon = Icons.Outlined.UsbOff)
         PluginStatus.NotSupported -> StatusLabel(Status.Neutral, text, modifier, icon = Icons.Outlined.Block)
+        PluginStatus.PermissionPending, PluginStatus.PermissionMissing -> StatusLabel(Status.Neutral, text, modifier)
+        PluginStatus.PermissionDenied, PluginStatus.PermissionBlocked, PluginStatus.PermissionTimedOut, PluginStatus.DriverError,
         PluginStatus.ContractIgnored -> StatusLabel(Status.Warning, text, modifier)
     }
 }
