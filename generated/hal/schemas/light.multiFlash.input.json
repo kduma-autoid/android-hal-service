@@ -1,0 +1,95 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "oneOf": [
+        {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "steps": {
+                    "type": "array",
+                    "items": {
+                        "type": "object",
+                        "additionalProperties": false,
+                        "properties": {
+                            "color": {
+                                "type": "string",
+                                "enum": [
+                                    "red",
+                                    "green",
+                                    "blue",
+                                    "yellow",
+                                    "cyan",
+                                    "magenta",
+                                    "white"
+                                ],
+                                "description": "Light color."
+                            },
+                            "onMs": {
+                                "type": "integer",
+                                "minimum": 0.0,
+                                "x-hal-unit": "ms",
+                                "description": "Duration of each pulse."
+                            },
+                            "offMs": {
+                                "type": "integer",
+                                "minimum": 0.0,
+                                "x-hal-unit": "ms",
+                                "description": "Delay between pulses."
+                            }
+                        },
+                        "required": [
+                            "color",
+                            "onMs",
+                            "offMs"
+                        ]
+                    },
+                    "minItems": 1,
+                    "description": "Individual pulse timings."
+                }
+            },
+            "required": [
+                "steps"
+            ]
+        },
+        {
+            "type": "object",
+            "additionalProperties": false,
+            "properties": {
+                "colors": {
+                    "type": "array",
+                    "items": {
+                        "type": "string",
+                        "enum": [
+                            "red",
+                            "green",
+                            "blue",
+                            "yellow",
+                            "cyan",
+                            "magenta",
+                            "white"
+                        ]
+                    },
+                    "minItems": 1,
+                    "description": "Sequence with common timings."
+                },
+                "onMs": {
+                    "type": "integer",
+                    "minimum": 0.0,
+                    "x-hal-unit": "ms",
+                    "description": "Duration of each pulse."
+                },
+                "offMs": {
+                    "type": "integer",
+                    "minimum": 0.0,
+                    "x-hal-unit": "ms",
+                    "description": "Delay between pulses."
+                }
+            },
+            "required": [
+                "colors",
+                "onMs",
+                "offMs"
+            ]
+        }
+    ]
+}

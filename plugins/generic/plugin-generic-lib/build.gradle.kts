@@ -33,6 +33,7 @@ android {
 }
 
 dependencies {
+    implementation(project(":shared:hal-interfaces"))
     implementation(project(":service:hal-contract"))
     implementation(libs.kotlinx.coroutines.core)
 

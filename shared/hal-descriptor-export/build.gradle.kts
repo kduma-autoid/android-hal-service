@@ -4,6 +4,7 @@ plugins {
 }
 
 dependencies {
+    implementation(project(":shared:hal-interfaces"))
     implementation(project(":shared:hal-descriptors"))
     testImplementation(libs.kotlin.test)
     testImplementation(libs.junit.jupiter)
@@ -15,6 +16,8 @@ application { mainClass.set("dev.duma.android.hal.export.MainKt") }
 
 // Entries are written by the host tests of migrated plugins. Never scan stale build directories.
 val exporters = listOf<String>(
+    ":plugins:sunmi:sunmiperipher:plugin-sunmi-statuslight-lib",
+    ":plugins:sunmi:tms:plugin-sunmi-led-lib",
     ":plugins:sunmi:printerx:plugin-sunmi-drawer-lib",
 )
 val exported = exporters.map { path ->
@@ -31,5 +34,5 @@ val buildCatalog = tasks.register<JavaExec>("exportContracts") {
 tasks.register("generateHalCatalog") { dependsOn(buildCatalog) }
 tasks.register("generateHalSchemas") { dependsOn(buildCatalog) }
 tasks.register("validateHalDescriptors") {
-    dependsOn(buildCatalog, "test", ":shared:hal-descriptors:test", ":shared:hal-descriptor-fixture:test")
+    dependsOn(buildCatalog, "test", ":shared:hal-interfaces:test", ":shared:hal-descriptors:test", ":shared:hal-descriptor-fixture:test")
 }

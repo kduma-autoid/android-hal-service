@@ -1,0 +1,46 @@
+{
+    "$schema": "https://json-schema.org/draft/2020-12/schema",
+    "type": "object",
+    "additionalProperties": false,
+    "properties": {
+        "color": {
+            "oneOf": [
+                {
+                    "type": "string",
+                    "enum": [
+                        "red",
+                        "green",
+                        "blue",
+                        "yellow",
+                        "cyan",
+                        "magenta",
+                        "white",
+                        "1",
+                        "2",
+                        "3",
+                        "4",
+                        "5",
+                        "6",
+                        "7"
+                    ]
+                },
+                {
+                    "type": "integer",
+                    "minimum": 1.0,
+                    "maximum": 7.0
+                }
+            ],
+            "description": "Light color."
+        },
+        "timeoutMs": {
+            "type": "integer",
+            "minimum": 0.0,
+            "x-hal-unit": "ms",
+            "description": "Release automatically after this duration. Zero disables auto-release.",
+            "default": 0
+        }
+    },
+    "required": [
+        "color"
+    ]
+}
