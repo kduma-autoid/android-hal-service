@@ -75,6 +75,7 @@ rootProject.name = "HAL Service"
 
 include(":shared:hal-routing-core")
 include(":shared:hal-descriptors")
+include(":shared:hal-descriptor-export")
 include(":shared:hal-descriptor-ksp", ":shared:hal-descriptor-fixture")
 
 include(":clients:android:hal-client-contract")
