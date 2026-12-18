@@ -1,5 +1,8 @@
 package dev.duma.android.hal.service.ui.state
 
+import dev.duma.android.hal.contract.PermissionState
+import dev.duma.android.hal.service.permissions.PermissionRow
+
 /** Lifecycle of the service as the UI sees it. "Stopped unexpectedly" is derived from [LastStop]. */
 enum class ServiceState { Running, Stopped, Starting, Failed }
 
@@ -8,7 +11,10 @@ enum class StopReason { User, System, Error }
 /** Why and when the service last stopped (improvement #2). Null while the backend records nothing. */
 data class LastStop(val reason: StopReason, val atMillis: Long, val error: String? = null)
 
-enum class PluginKind { Active, Experimental, ExperimentalOff, NotConnected, NotSupported, InterfaceDefiner, ContractIgnored }
+enum class PluginKind {
+    Active, Experimental, ExperimentalOff, NotConnected, NotSupported, InterfaceDefiner, ContractIgnored,
+    PermissionPending, PermissionProblem, DriverError,
+}
 
 data class PluginFact(
     val id: String,
@@ -48,6 +54,11 @@ data class DeviceSetup(
     val keyboardFilterEnabled: Boolean = false,
     /** Rows whose Android settings screen could not be opened (kiosk/MDM), improvement #4. */
     val restricted: Set<SetupRow> = emptySet(),
+    val permissions: List<PermissionRow> = emptyList(),
+    val notificationState: PermissionState = PermissionState.Missing,
+    val overlayState: PermissionState = PermissionState.Unknown,
+    val keyboardState: PermissionState = PermissionState.Unknown,
+    val setupReady: Boolean = false,
 )
 
 /** Everything the UI knows about HAL at one moment. Raw facts only; texts and ordering are the mappers' job. */

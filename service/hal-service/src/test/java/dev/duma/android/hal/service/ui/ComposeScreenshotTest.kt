@@ -87,6 +87,7 @@ abstract class ComposeScreenshotTest(private val subdir: String = "compose") {
          * The PNG name gets an `-inset` suffix.
          */
         navBarPx: Int = 0,
+        beforeCapture: () -> Unit = {},
         content: @Composable () -> Unit,
     ) {
         RuntimeEnvironment.setQualifiers(device.qualifiers(dark, locale))
@@ -121,6 +122,8 @@ abstract class ComposeScreenshotTest(private val subdir: String = "compose") {
             }
             rule.waitForIdle()
         }
+        beforeCapture()
+        rule.waitForIdle()
         val file = File(ScreenshotConfig.dir(subdir), "$name${if (navBarPx > 0) "-inset" else ""}${if (locale != null) "-" + locale.replace("+", "") else ""}-${device.id}-${if (dark) "dark" else "light"}.png")
         rule.onRoot().captureRoboImage(file.path)
         scenario.close()

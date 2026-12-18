@@ -26,6 +26,18 @@ interface HalPlugin {
     /** User-facing settings shown on the plugin's detail screen in hal-service. Default: none. */
     fun getSettings(): List<PluginSetting> = emptyList()
 
+    /** Stable metadata. Reading this must not access hardware or start a dialog. */
+    fun getPermissionRequirements(): List<PermissionRequirement> = emptyList()
+
+    /** The coordinator selected this attached device. Recheck access before requesting it. */
+    fun requestUsbPermission(deviceKey: String, attempt: String): Boolean = false
+
+    /** An embedded instance kept alive locally gained or lost a HAL permission coordinator. */
+    fun onUsbPermissionHostChanged(managed: Boolean) {}
+
+    /** Recheck and report actual USB access without starting a dialog. */
+    fun refreshUsbPermission(deviceKey: String) {}
+
     /** Called when the user changes one of [getSettings] (on the thread that made the change). */
     fun onSettingChanged(key: String, value: Boolean) {}
 

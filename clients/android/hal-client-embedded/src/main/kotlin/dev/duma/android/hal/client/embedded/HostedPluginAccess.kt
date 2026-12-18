@@ -1,5 +1,7 @@
 package dev.duma.android.hal.client.embedded
 
+import dev.duma.android.hal.contract.PermissionState
+import dev.duma.android.hal.contract.UnavailableReason
 import dev.duma.android.hal.contract.HalPlugin
 
 /** Receives what a SHARED plugin does, so the provider component can forward it to HAL Service. */
@@ -29,6 +31,10 @@ interface RemoteObserver {
  * ```
  */
 interface HostedPluginAccess {
+    /** Install before taking the lease: USB detection can run synchronously inside initialize. */
+    fun observePermissions(pluginId: String, observer: PermissionObserver): AutoCloseable = AutoCloseable {}
+
+
     /** Ids of the plugins registered as [PluginExposure.SHARED] (and usable on this device). */
     val sharedPluginIds: Set<String>
 
@@ -77,4 +83,11 @@ interface HostedPluginAccess {
     suspend fun releaseOwnershipAndAwait(pluginId: String) {
         throw dev.duma.android.hal.contract.HandoverException()
     }
+}
+
+/** An observer forwards requests to the HAL instance holding the remote lease. */
+interface PermissionObserver {
+    fun usb(deviceKey: String, state: PermissionState, attempt: String)
+    fun availability(available: Boolean, reason: UnavailableReason, message: String?)
+    suspend fun ensure(permission: String): PermissionState
 }

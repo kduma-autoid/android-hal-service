@@ -1,5 +1,6 @@
 package dev.duma.android.hal.service.plugin
 
+import dev.duma.android.hal.service.permissions.PermissionCoordinator
 import android.content.BroadcastReceiver
 import android.content.ComponentName
 import android.content.Context
@@ -83,6 +84,7 @@ import java.util.concurrent.atomic.AtomicLong
  *    field, so the Dashboard reads slots without locking.
  */
 class PluginRegistry {
+    internal var permissions: PermissionCoordinator? = null
 
     companion object {
         private const val TAG = "PluginRegistry"
@@ -335,7 +337,9 @@ class PluginRegistry {
     private class InitializationToken(
         val plugin: HalPlugin,
         val generation: Long
-    )
+    ) {
+        @Volatile var awaitingReport = plugin is AidlPluginAdapter
+    }
 
     /** Process-lifetime monotonic generation; never reset on disconnect/re-register. */
     private val nextInitializationGeneration = AtomicLong(0L)
@@ -396,6 +400,13 @@ class PluginRegistry {
             bindForInspection(record)
         }
     }
+
+    /** Includes services still binding, even when no permission row exists for them yet. */
+    @Synchronized
+    internal fun discoveringPermissions(): Boolean =
+        pendingInit == null || handovers.isNotEmpty() || externalRecords.values.any {
+            it.meta.state == CandidateState.INSPECTING || it.meta.state == CandidateState.ACTIVATING
+        } || activeInitialization.values.any { it.awaitingReport }
 
     fun getPluginSlots(): List<PluginSlotView> =
         slots.keys.sorted().mapNotNull { getPluginSlot(it) }
@@ -842,6 +853,7 @@ class PluginRegistry {
             failedInitialization.remove(id)
             if (plugin != null) capabilityToPlugin.values.removeAll { it === plugin }
         }
+        permissions?.remove(id)
         pluginInfo.remove(id)
         unindexInterfaces(id)
         unindexKeyboardRules(id)
@@ -1740,6 +1752,7 @@ class PluginRegistry {
                 onInitializationFailed(plugin, e)
             }
         }
+        permissions?.refresh()
         Log.i(TAG, "Initialized ${plugins.size} plugins")
     }
 
@@ -1790,6 +1803,7 @@ class PluginRegistry {
                 return
             }
             if (success) {
+                activeInitialization[pluginId]?.awaitingReport = false
                 Log.i(TAG, "Plugin $pluginId: initialization confirmed by the provider")
                 return
             }
@@ -1820,6 +1834,7 @@ class PluginRegistry {
             activeInitialization[pluginId] = InitializationToken(plugin, generation)
             failedInitialization.remove(pluginId) // a report of the previous generation no longer applies
         }
+        permissions?.register(pluginId, generation, plugin, getPluginInfo(pluginId)?.packageName ?: appContext.packageName)
         val context = PluginContextImpl(
             ownerPluginId = pluginId,
             registry = this,

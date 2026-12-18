@@ -1,6 +1,5 @@
 package dev.duma.android.hal.plugins.msr605x
 
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
@@ -8,7 +7,6 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
-import android.os.Build
 import android.util.Log
 import androidx.core.content.ContextCompat
 import dev.duma.android.hal.contract.BaseHalPlugin
@@ -20,6 +18,8 @@ import dev.duma.android.hal.contract.InterfaceBinding
 import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
+import dev.duma.android.hal.contract.UsbDeviceSelection
+import dev.duma.android.hal.contract.UsbPermissionGate
 import dev.duma.android.hal.contract.PluginSetting
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
@@ -48,8 +48,8 @@ import kotlin.coroutines.cancellation.CancellationException
  * directly over USB HID. Ported from the `msr605x.py` driver.
  *
  * The reader is hot-pluggable: the plugin reports itself available only while the device is
- * attached *and* the app holds USB permission for it. Permission is requested automatically when
- * the reader is detected — there is no API method for it.
+ * attached *and* the app holds USB permission for it. The operator grants access in HAL settings.
+ * No client API method can open the permission dialog.
  *
  * The MSR605X only reads a card after it was armed with a read command, one swipe per command.
  * By default the plugin keeps it armed in the background ("listening") and reports every swipe as
@@ -76,14 +76,14 @@ class Msr605xPlugin(
     @Volatile private var transport: Msr605xTransport? = null
     @Volatile private var device: Msr605xDevice? = null
     @Volatile private var pendingSwipe: Deferred<*>? = null
-    @Volatile private var permissionPending = false
+    @Volatile private var permissions: UsbPermissionGate? = null
 
     /** Model / firmware of the opened device, so `getInfo` doesn't have to interrupt listening. */
     @Volatile private var cachedModel: String? = null
     @Volatile private var cachedFirmware: String? = null
 
     // --- Background listening ---
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val listenLock = Any()
     /** Guarded by [listenLock]. */
     private var listenJob: Job? = null
@@ -95,20 +95,17 @@ class Msr605xPlugin(
     private val usbManager: UsbManager?
         get() = appContext?.getSystemService(Context.USB_SERVICE) as? UsbManager
 
+    private val selection = UsbDeviceSelection(::isMsr605x)
+
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
-            if (intent.action == ACTION_USB_PERMISSION) permissionPending = false
             @Suppress("DEPRECATION")
             val dev = intent.getParcelableExtra<UsbDevice>(UsbManager.EXTRA_DEVICE) ?: return
             if (!isMsr605x(dev)) return
             when (intent.action) {
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> onAttached(dev)
-                UsbManager.ACTION_USB_DEVICE_DETACHED -> onDetached()
-                ACTION_USB_PERMISSION -> {
-                    val granted = intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false)
-                    pluginContext?.setPluginAvailable(granted)
-                    if (granted) startListeningIfIdle()
-                }
+                UsbManager.ACTION_USB_DEVICE_DETACHED -> onDetached(dev)
+                ACTION_USB_PERMISSION -> permissions?.onResult(dev, intent)
             }
         }
     }
@@ -138,9 +135,15 @@ class Msr605xPlugin(
     }
 
     override fun initialize(pluginContext: PluginContext) {
+        if (receiversRegistered) dispose()
         this.pluginContext = pluginContext
         listeningEnabled = pluginContext.getBooleanSetting(SETTING_AUTO_LISTEN, default = true)
         val ctx = appContext ?: return
+        if (disposed) {
+            scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+            disposed = false
+        }
+        permissions = UsbPermissionGate(ctx, pluginContext, ACTION_USB_PERMISSION, ::findDevice) { onGranted() }
         val filter = IntentFilter().apply {
             addAction(UsbManager.ACTION_USB_DEVICE_ATTACHED)
             addAction(UsbManager.ACTION_USB_DEVICE_DETACHED)
@@ -149,12 +152,26 @@ class Msr605xPlugin(
         ContextCompat.registerReceiver(ctx, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         receiversRegistered = true
 
-        val dev = findDevice()
+        val dev = selection.first(usbManager)
         if (dev != null) onAttached(dev, emit = false) else pluginContext.setPluginAvailable(false)
+    }
+
+    override fun requestUsbPermission(deviceKey: String, attempt: String): Boolean =
+        permissions?.request(deviceKey, attempt) == true
+
+    override fun onUsbPermissionHostChanged(managed: Boolean) {
+        permissions?.hostChanged(managed)
+    }
+
+    override fun refreshUsbPermission(deviceKey: String) {
+        permissions?.refresh(deviceKey)
     }
 
     override fun dispose() {
         disposed = true
+        permissions?.close()
+        permissions = null
+        selection.clear()
         stopListening()
         pendingSwipe?.cancel()
         scope.cancel()
@@ -174,34 +191,28 @@ class Msr605xPlugin(
     }
 
     private fun onAttached(dev: UsbDevice, emit: Boolean = true) {
-        val granted = usbManager?.hasPermission(dev) == true
-        if (!granted) requestPermission(dev)
-        pluginContext?.setPluginAvailable(granted)
+        if (!selection.attach(dev)) return
+        if (permissions?.observe(dev) == true) onGranted()
         if (emit) emitEvent(EVENT_ATTACHED, "{}")
-        if (granted) startListeningIfIdle()
     }
 
-    private fun onDetached() {
+    private fun onGranted() {
+        pluginContext?.setPluginAvailable(true)
+        startListeningIfIdle()
+    }
+
+    private fun onDetached(dev: UsbDevice) {
+        if (!selection.detach(dev)) return
         stopListening() // before closing: the loop must not keep polling a closed connection
         pendingSwipe?.cancel()
         closeDevice()
-        permissionPending = false
+        permissions?.reset(dev)
         pluginContext?.setPluginAvailable(false)
         emitEvent(EVENT_DETACHED, "{}")
+        selection.first(usbManager, excluding = dev)?.let { onAttached(it) }
     }
 
-    private fun requestPermission(dev: UsbDevice) {
-        val ctx = appContext ?: return
-        val usb = usbManager ?: return
-        if (permissionPending) return
-        permissionPending = true
-        val intent = Intent(ACTION_USB_PERMISSION).setPackage(ctx.packageName)
-        // The system fills in EXTRA_DEVICE / EXTRA_PERMISSION_GRANTED, so the intent must be mutable.
-        val flags = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) PendingIntent.FLAG_MUTABLE else 0
-        usb.requestPermission(dev, PendingIntent.getBroadcast(ctx, 0, intent, flags))
-    }
-
-    private fun findDevice(): UsbDevice? = usbManager?.deviceList?.values?.firstOrNull(::isMsr605x)
+    private fun findDevice(): UsbDevice? = selection.current(usbManager)
 
     private fun isMsr605x(dev: UsbDevice) =
         dev.vendorId == Msr605xProtocol.VENDOR_ID && dev.productId == Msr605xProtocol.PRODUCT_ID
@@ -212,7 +223,7 @@ class Msr605xPlugin(
         val usb = usbManager ?: throw DeviceUnavailableException("USB host not available")
         val dev = findDevice() ?: throw DeviceUnavailableException("MSR605X not connected")
         if (!usb.hasPermission(dev)) {
-            requestPermission(dev)
+            permissions?.observe(dev)
             throw DeviceUnavailableException("USB permission not granted")
         }
         val t = UsbHidTransport(usb, dev)

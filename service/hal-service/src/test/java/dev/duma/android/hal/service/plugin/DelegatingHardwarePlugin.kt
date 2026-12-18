@@ -13,6 +13,7 @@ import dev.duma.android.hal.contract.IPluginEventCallback
  * It stands for "the provider process" as the registry's real binding sees it.
  */
 open class DelegatingHardwarePlugin(protected val inner: IHardwarePlugin) : IHardwarePlugin.Stub() {
+    override fun getPermissionController(): dev.duma.android.hal.contract.IPermissionController? = inner.permissionController
     override fun getPluginId(): String = inner.pluginId
     override fun getVersion(): Int = inner.version
     override fun isSupported(): Boolean = inner.isSupported

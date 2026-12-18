@@ -47,7 +47,7 @@ class SurfaceMapperTest {
 
     @Test fun `tile follows the spec table`() {
         assertEquals(TileModel(TileKind.Active, TileSubtitle.Running(8400)), SurfaceMapper.tile(map(true)))
-        assertEquals(TileModel(TileKind.Active, TileSubtitle.Running(8400)), SurfaceMapper.tile(map(true, attention = 1)))
+        assertEquals(TileModel(TileKind.Active, TileSubtitle.NeedsAttention), SurfaceMapper.tile(map(true, attention = 1)))
         assertEquals(TileModel(TileKind.Inactive, TileSubtitle.TapToStart), SurfaceMapper.tile(map(false)))
         assertEquals(
             TileModel(TileKind.Inactive, TileSubtitle.CrashedTapToStart),

@@ -1,14 +1,21 @@
 package dev.duma.android.hal.client.provider
 
+import android.Manifest
 import android.content.Intent
 import android.os.Looper
 import dev.duma.android.hal.client.embedded.HalEmbeddedPlugins
+import dev.duma.android.hal.client.embedded.HostedPluginAccess
 import dev.duma.android.hal.client.embedded.LeaseOwner
+import dev.duma.android.hal.client.embedded.PermissionObserver
 import dev.duma.android.hal.client.contract.HalPayload
 import dev.duma.android.hal.contract.AidlPluginAdapter
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.IHardwarePlugin
+import dev.duma.android.hal.contract.IPermissionHost
+import dev.duma.android.hal.contract.IPluginContext
 import dev.duma.android.hal.contract.IPluginEventCallback
+import dev.duma.android.hal.contract.PermissionState
+import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginContract
 import dev.duma.android.hal.contract.PluginMetadata
 import kotlinx.coroutines.launch
@@ -54,6 +61,118 @@ class HalSharedPluginServiceTest {
     }
 
     @Test
+    fun `a shared plugin hands existing USB state and first use requests to the active HAL lease`() {
+        val plugin = Fixture.shared.getValue("t.shared17")
+        val local = Fixture.access().acquireOnMainThread(plugin.pluginId, LeaseOwner.LOCAL)
+        val shared = plugin.ctx
+        val usb = CopyOnWriteArrayList<PermissionState>()
+        val controller = bindable(plugin.pluginId)
+        val adapter = AidlPluginAdapter(IHardwarePlugin.Stub.asInterface(controller.get().onBind(Intent())))
+        try {
+            assertTrue(!shared.reportUsbPermission("device", PermissionState.Granted))
+            adapter.initialize(object : PluginContext {
+                override val applicationContext = controller.get().applicationContext
+                override suspend fun execute(method: String, params: String) = CommandResult.Success(null)
+                override fun getAvailableCapabilities() = emptyList<String>()
+                override fun hasCapability(capability: String) = false
+                override fun emitEvent(eventName: String, jsonData: String) {}
+                override fun onEvent(pattern: String, callback: (String, String) -> Unit) {}
+                override fun reportUsbPermission(deviceKey: String, state: PermissionState, attempt: String): Boolean {
+                    usb.add(state)
+                    return true
+                }
+                override suspend fun ensureRuntimePermission(permission: String) = PermissionState.Denied
+            })
+            idle()
+            assertEquals(listOf(true), plugin.usbHosts)
+            assertEquals(PermissionState.Granted, await { usb.firstOrNull() })
+            assertTrue(shared.reportUsbPermission("device", PermissionState.NotApplicable))
+            assertEquals(PermissionState.NotApplicable, await { usb.getOrNull(1) })
+            assertEquals(PermissionState.Denied, runBlocking { shared.ensureRuntimePermission("camera") })
+            controller.get().onUnbind(Intent())
+            idle()
+            assertEquals(listOf(true, false), plugin.usbHosts)
+            assertTrue(!shared.reportUsbPermission("device", PermissionState.Granted))
+        } finally {
+            adapter.dispose()
+            controller.destroy()
+            local.release()
+            idle()
+        }
+    }
+
+    @Test
+    fun `a local POS camera request cannot start a second dialog while HAL is in the background`() {
+        val plugin = Fixture.shared.getValue("t.shared18")
+        val host = Fixture.access()
+        val local = host.acquireOnMainThread(plugin.pluginId, LeaseOwner.LOCAL)
+        var replace: (() -> Unit)? = null
+        TestSlotService.access = object : HostedPluginAccess by host {
+            override fun observePermissions(pluginId: String, observer: PermissionObserver): AutoCloseable {
+                val registration = host.observePermissions(pluginId, observer)
+                replace?.also { replace = null }?.invoke()
+                return registration
+            }
+        }
+        val controller = bindable(plugin.pluginId)
+        val adapter = AidlPluginAdapter(IHardwarePlugin.Stub.asInterface(controller.get().onBind(Intent())))
+        val requests = CopyOnWriteArrayList<String>()
+        val backgroundHal = object : PluginContext {
+            override val applicationContext = controller.get().applicationContext
+            override suspend fun execute(method: String, params: String) = CommandResult.Success(null)
+            override fun getAvailableCapabilities() = emptyList<String>()
+            override fun hasCapability(capability: String) = false
+            override fun emitEvent(eventName: String, jsonData: String) {}
+            override fun onEvent(pattern: String, callback: (String, String) -> Unit) {}
+            override suspend fun ensureRuntimePermission(permission: String): PermissionState {
+                requests += permission
+                return PermissionState.Missing
+            }
+        }
+        fun cameraState() = runBlocking { plugin.ctx.ensureRuntimePermission(Manifest.permission.CAMERA) }
+        try {
+            // Supersede the observer before registration returns. Local prompts stay disabled.
+            replace = { adapter.initialize(backgroundHal) }
+            adapter.initialize(backgroundHal)
+            idle()
+            assertEquals(listOf(true, true), plugin.usbHosts)
+            assertEquals(PermissionState.Missing, cameraState())
+            assertEquals(listOf(Manifest.permission.CAMERA), requests)
+            controller.get().onUnbind(Intent())
+            idle()
+            // Only now can the scanner use its legacy local request path.
+            assertEquals(PermissionState.Unknown, cameraState())
+            assertEquals(listOf(true, true, false), plugin.usbHosts)
+        } finally {
+            adapter.dispose()
+            controller.destroy()
+            local.release()
+            idle()
+        }
+    }
+
+    @Test
+    fun `losing the sole remote lease disposes USB without starting the local queue`() {
+        val plugin = Fixture.shared.getValue("t.shared19")
+        val controller = bindable(plugin.pluginId)
+        try {
+            val hal = IHardwarePlugin.Stub.asInterface(controller.get().onBind(Intent()))
+            hal.initialize(object : IPluginContext.Default() {
+                override fun getPermissionHost() = IPermissionHost.Default()
+            })
+            idle()
+            assertEquals(1, plugin.initCount)
+            controller.get().onUnbind(Intent())
+            idle()
+            assertEquals(1, plugin.disposeCount)
+            assertTrue(plugin.usbHosts.isEmpty())
+        } finally {
+            controller.destroy()
+            idle()
+        }
+    }
+
+    @Test
     fun `bind and metadata reads never initialize the plugin`() {
         val plugin = Fixture.shared.getValue("t.shared1")
         val controller = bindable("t.shared1")
@@ -91,7 +210,7 @@ class HalSharedPluginServiceTest {
         assertEquals(1, plugin.initCount)
 
         val adapter = AidlPluginAdapter(WriterAwaitingPlugin(hal)) // Robolectric pipes do not block: see awaitStreamWriters
-        assertEquals(3, adapter.contractVersion)
+        assertEquals(PluginContract.CONTRACT_VERSION, adapter.contractVersion)
         val ok = adapter.execute("do.it", "{}"); assertIs<CommandResult.Success>(ok, ok.toString())
         assertEquals("""{"ran":"do.it","id":"t.shared2"}""", assertIs<CommandResult.Success>(ok).body)
         // Large result streams through executePayload.

@@ -15,6 +15,7 @@ interface ScanUi {
      * CAMERA permission) and starts the `camera` foreground service while it is visible. False if it could not be.
      */
     suspend fun acquireCameraAccess(context: Context): Boolean
+    suspend fun acquireCameraAccess(context: Context, allowPrompt: Boolean): Boolean = acquireCameraAccess(context)
 
     /** This plugin no longer needs camera access; the service stops once no camera scanner of the app needs it. */
     fun releaseCameraAccess(context: Context)
@@ -40,12 +41,14 @@ class AndroidScanUi : ScanUi {
 
     override val cameraAccess: Boolean get() = CameraScanService.running
 
-    override suspend fun acquireCameraAccess(context: Context): Boolean = acquiring.withLock {
+    override suspend fun acquireCameraAccess(context: Context): Boolean = acquireCameraAccess(context, true)
+
+    override suspend fun acquireCameraAccess(context: Context, allowPrompt: Boolean): Boolean = acquiring.withLock {
         val acquired = CameraScanService.running || try {
             // Android may let the service start in the background (HAL runs one already), but such a service gets no
             // camera; it does only if started while a window of the app is visible, so the window is always shown first.
             Log.i(TAG, "Opening the camera window to start the camera service")
-            CameraScanActivity.show(context, WINDOW_TIMEOUT_MS) && CameraScanService.start(context, SERVICE_TIMEOUT_MS)
+            CameraScanActivity.show(context, WINDOW_TIMEOUT_MS, allowPrompt) && CameraScanService.start(context, SERVICE_TIMEOUT_MS)
         } finally {
             CameraScanActivity.hide()
         }

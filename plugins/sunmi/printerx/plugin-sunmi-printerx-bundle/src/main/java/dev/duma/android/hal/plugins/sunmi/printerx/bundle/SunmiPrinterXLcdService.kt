@@ -8,5 +8,5 @@ import dev.duma.android.hal.plugins.sunmi.printerx.lcd.SunmiPrinterXLcdPlugin
 
 class SunmiPrinterXLcdService : Service() {
     override fun onBind(intent: Intent): IBinder =
-        PluginServiceWrapper(SunmiPrinterXLcdPlugin(applicationContext))
+        PluginServiceWrapper(SunmiPrinterXLcdPlugin(applicationContext), applicationContext)
 }

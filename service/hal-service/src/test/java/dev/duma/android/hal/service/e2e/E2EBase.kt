@@ -22,7 +22,6 @@ import kotlinx.serialization.json.jsonPrimitive
 import org.junit.After
 import org.junit.Before
 import org.robolectric.Shadows.shadowOf
-import org.robolectric.shadows.ShadowBinder
 import java.util.concurrent.CopyOnWriteArrayList
 
 /**
@@ -50,7 +49,6 @@ abstract class E2EBase {
         closeables.clear()
         scope.cancel()
         world.tearDown()
-        ShadowBinder.reset()
     }
 
     protected fun <T : AutoCloseable> T.autoClose(): T = also { closeables += it }

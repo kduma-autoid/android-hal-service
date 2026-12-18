@@ -12,6 +12,7 @@ import dev.duma.android.hal.contract.InterfaceBinding
 import dev.duma.android.hal.contract.KeyboardFilter
 import dev.duma.android.hal.contract.KeyboardFilterRule
 import dev.duma.android.hal.contract.PluginContext
+import dev.duma.android.hal.contract.UnavailableReason
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.contract.PluginSetting
 import dev.duma.android.hal.contract.stripExperimental
@@ -130,7 +131,12 @@ class NewlandCem200ScannerPlugin internal constructor(
         val listener = object : Cem200Driver.Listener {
             override fun onStateChanged(state: Cem200Driver.State) {
                 if (generation.get() != epoch) return
-                pluginContext.setPluginAvailable(state in READY_STATES)
+                // The gate owns the reason while waiting for access and after denial or detach.
+                when {
+                    state in READY_STATES -> pluginContext.setPluginAvailable(true)
+                    state == Cem200Driver.State.ERROR -> pluginContext.setPluginAvailability(false, UnavailableReason.DriverError)
+                    state == Cem200Driver.State.CONNECTING -> pluginContext.setPluginAvailability(false, UnavailableReason.None)
+                }
                 if (state != Cem200Driver.State.SCANNING) autoSession = false
                 emit("$ID.stateChanged", buildJsonObject { put("state", state.name) })
                 if (state == Cem200Driver.State.IDLE) resumeContinuous()
@@ -149,8 +155,19 @@ class NewlandCem200ScannerPlugin internal constructor(
         }
         driver = newDriver(context!!, listener).also {
             it.muteScannerBeep = deviceBeepEnabled
-            it.open()
         }
+        driver?.open(pluginContext)
+    }
+
+    override fun requestUsbPermission(deviceKey: String, attempt: String): Boolean =
+        driver?.requestUsbPermission(deviceKey, attempt) == true
+
+    override fun onUsbPermissionHostChanged(managed: Boolean) {
+        driver?.onUsbPermissionHostChanged(managed)
+    }
+
+    override fun refreshUsbPermission(deviceKey: String) {
+        driver?.refreshUsbPermission(deviceKey)
     }
 
     @Synchronized

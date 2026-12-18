@@ -27,6 +27,19 @@ interface PluginContext {
      */
     fun setPluginAvailable(available: Boolean) {}
 
+    /** Keep availability and diagnostics separate. An old host still receives availability. */
+    fun setPluginAvailability(available: Boolean, reason: UnavailableReason, message: String? = null) =
+        setPluginAvailable(available)
+
+    /**
+     * Report an attached device (its UsbDevice.deviceName), a result for [attempt], or removal
+     * (NotApplicable). Only false authorizes the legacy, plugin-local permission flow.
+     */
+    fun reportUsbPermission(deviceKey: String, state: PermissionState, attempt: String = ""): Boolean = false
+
+    /** Await a declared permission on first use. Unknown means this host lacks the coordinator. */
+    suspend fun ensureRuntimePermission(permission: String): PermissionState = PermissionState.Unknown
+
     /**
      * Executes a method of a registered [InterfaceContract], routing to a specific provider when
      * [providerPluginId] is given, otherwise to the interface's default provider. Fails if the

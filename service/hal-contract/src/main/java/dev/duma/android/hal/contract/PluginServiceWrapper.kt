@@ -4,6 +4,7 @@ import android.content.Context
 import android.os.Binder
 import android.os.Handler
 import android.os.Looper
+import android.os.Process
 import android.os.RemoteCallbackList
 import android.util.Log
 import dev.duma.android.hal.client.contract.HalPayload
@@ -21,8 +22,8 @@ import java.io.IOException
  * with AIDL. Serializes PluginDescriptor to JSON, uses RemoteCallbackList
  * to manage event callbacks.
  *
- * Instance management is delegated to a [PluginInstanceProvider]: `PluginServiceWrapper(plugin)` keeps
- * the standalone behaviour (the wrapper initializes and disposes the plugin), while a provider app
+ * Instance management is delegated to a [PluginInstanceProvider]. In a standalone bundle,
+ * `PluginServiceWrapper(plugin, applicationContext)` initializes and disposes the plugin. A provider app
  * passes a hosted provider that leases the plugin from its embedded host. Both constructors are
  * source- and binary-compatible with bundles built against earlier versions.
  */
@@ -38,22 +39,43 @@ class PluginServiceWrapper(
     private val plugin: HalPlugin get() = instance.plugin
 
     /**
-     * Optional caller check, applied to every Binder transaction before the plugin is touched. Default
-     * null = no check (today's behaviour for standalone bundles). The provider SDK sets a
-     * [PackageCallerPolicy] so hosted plugins only serve HAL Service. Set it right after construction,
-     * before the binder is handed out.
+     * An explicit policy covers every transaction, including metadata. Without one, standalone
+     * bundles allow discovery but restrict calls controlling the plugin or receiving its events
+     * to HAL and their own uid. Pass the application context to resolve HAL's uid. The provider
+     * SDK sets its own [PackageCallerPolicy] before handing out the binder.
      */
     @Volatile
     var callerPolicy: CallerPolicy? = null
 
-    private fun enforceCaller() {
-        val policy = callerPolicy ?: return
+    private val operationPolicy: CallerPolicy by lazy {
+        applicationContext?.let { PackageCallerPolicy(it) } ?: CallerPolicy { it == Process.myUid() }
+    }
+
+    private fun enforceCaller(policy: CallerPolicy? = callerPolicy) {
+        if (policy == null) return
         val uid = Binder.getCallingUid()
         if (!policy.isAllowed(uid)) {
             Log.w("PluginServiceWrapper", "Rejected call from uid $uid")
             throw SecurityException("Caller uid $uid is not allowed to use this plugin")
         }
     }
+
+    // A context-free wrapper cannot authenticate a remote uid. Only local callers may operate it.
+    private fun enforceOperationCaller() = enforceCaller(callerPolicy ?: operationPolicy)
+
+    @Volatile private var permissionController: PermissionController? = null
+
+    // During inspection the host may read requirements, but cannot start any requests yet.
+    private val inspectionController by lazy {
+        applicationContext?.let { PermissionController(it, instance, ::enforceOperationCaller) { false } }
+    }
+
+    override fun getPermissionController(): IPermissionController? {
+        enforceOperationCaller()
+        if (applicationContext == null || disposed) return null
+        return permissionController ?: inspectionController
+    }
+
     private val callbackList = RemoteCallbackList<IPluginEventCallback>()
     private val mainHandler = Handler(Looper.getMainLooper())
     @Volatile private var disposed = false
@@ -91,7 +113,7 @@ class PluginServiceWrapper(
     }
 
     override fun execute(method: String, jsonParams: String): CommandResult {
-        enforceCaller()
+        enforceOperationCaller()
         return runBlocking { instance.execute(method, jsonParams) }
     }
 
@@ -102,7 +124,7 @@ class PluginServiceWrapper(
      */
     override fun executePayload(method: String, params: HalPayload?): HalResponse {
         try {
-            enforceCaller()
+            enforceOperationCaller()
         } catch (e: SecurityException) {
             params?.close() // a rejected caller must not leave its descriptor open here
             throw e
@@ -136,7 +158,7 @@ class PluginServiceWrapper(
     }
 
     override fun onSettingChanged(key: String, value: Boolean) {
-        enforceCaller()
+        enforceOperationCaller()
         if (!disposed) instance.onSettingChanged(key, value)
     }
 
@@ -163,9 +185,12 @@ class PluginServiceWrapper(
      * thread. A failed or interrupted release is reported separately.
      */
     override fun releaseForHandover(timeoutMs: Long): Int {
-        enforceCaller()
+        enforceOperationCaller()
         return try {
-            if (instance.handOver(timeoutMs.coerceAtLeast(0L))) HandoverCode.RELEASED else HandoverCode.TIMED_OUT
+            if (instance.handOver(timeoutMs.coerceAtLeast(0L))) {
+                permissionController = null
+                HandoverCode.RELEASED
+            } else HandoverCode.TIMED_OUT
         } catch (e: HandoverException) {
             if (e.reclaimed) HandoverCode.RECLAIMED else HandoverCode.FAILED
         } catch (e: Exception) {
@@ -174,20 +199,25 @@ class PluginServiceWrapper(
     }
 
     override fun registerEventCallback(callback: IPluginEventCallback) {
-        enforceCaller()
+        enforceOperationCaller()
         if (!disposed) callbackList.register(callback)
     }
 
     override fun unregisterEventCallback(callback: IPluginEventCallback) {
-        enforceCaller()
+        enforceOperationCaller()
         callbackList.unregister(callback)
     }
 
     override fun initialize(pluginContext: IPluginContext) {
-        enforceCaller()
+        enforceOperationCaller()
         if (disposed) return
         val appCtx = applicationContext ?: return
         val remoteContext = RemotePluginContext(pluginContext, appCtx)
+        lateinit var next: PermissionController
+        next = PermissionController(appCtx, instance, ::enforceOperationCaller) {
+            !disposed && permissionController === next
+        }
+        permissionController = next
         // On the binder thread: the provider must return quickly and marshal main-thread work itself.
         instance.initialize(remoteContext)
     }
@@ -199,6 +229,7 @@ class PluginServiceWrapper(
      */
     fun release() {
         if (disposed) return
+        permissionController = null
         mainHandler.removeCallbacksAndMessages(null)
         instance.release()
     }
@@ -211,6 +242,7 @@ class PluginServiceWrapper(
     fun dispose() {
         if (disposed) return
         disposed = true
+        permissionController = null
         mainHandler.removeCallbacksAndMessages(null)
         instance.close()
         callbackList.kill()

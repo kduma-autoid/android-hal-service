@@ -1,4 +1,16 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android">
 
+    <queries>
+        <!-- PackageCallerPolicy checks the caller of the permission endpoint in standalone APKs too. -->
+        <package android:name="dev.duma.android.hal.service" />
+    </queries>
+
+    <application>
+        <activity
+            android:name="dev.duma.android.hal.contract.PluginPermissionActivity"
+            android:exported="false"
+            android:excludeFromRecents="true"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" />
+    </application>
 </manifest>

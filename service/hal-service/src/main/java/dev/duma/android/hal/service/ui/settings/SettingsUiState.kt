@@ -1,8 +1,12 @@
 package dev.duma.android.hal.service.ui.settings
 
+import dev.duma.android.hal.contract.PermissionState
+import dev.duma.android.hal.service.permissions.PermissionRow
 import dev.duma.android.hal.service.ui.state.SetupRow
 
 enum class SetupStatus { Granted, Missing, Restricted }
+
+enum class SetupProgress { Preparing, RequiredMissing, OptionalMissing, Complete }
 
 data class SetupRowUi(val row: SetupRow, val status: SetupStatus)
 
@@ -25,11 +29,54 @@ data class SettingsUiState(
     /** Saved server settings, for the Developer group's summary. */
     val serverPort: Int = 8400,
     val serverNetwork: Boolean = false,
+    val permissions: List<PermissionRow> = emptyList(),
+    val notificationState: PermissionState = PermissionState.Missing,
+    val overlayState: PermissionState = PermissionState.Unknown,
+    val keyboardState: PermissionState = PermissionState.Unknown,
+    val setupReady: Boolean = false,
 ) {
     val rows: List<SetupRowUi> get() = listOfNotNull(notifications, overlay, keyboardFilter)
 
-    /** Rows that are not granted (restricted ones included): what "Device and permissions" summarises. */
-    val missing: Int get() = rows.count { it.status != SetupStatus.Granted }
+    /** A retry can be queued even while the last failed launch is still marked restricted. */
+    fun permissionState(ui: SetupRowUi): PermissionState {
+        val state = when (ui.row) {
+            SetupRow.Notifications -> notificationState
+            SetupRow.Overlay -> overlayState
+            SetupRow.KeyboardFilter -> keyboardState
+        }
+        return when {
+            state == PermissionState.Queued || state == PermissionState.Pending -> state
+            ui.status == SetupStatus.Granted -> PermissionState.Granted
+            ui.status == SetupStatus.Restricted -> PermissionState.Restricted
+            state == PermissionState.Unknown || state == PermissionState.Granted -> PermissionState.Missing
+            else -> state
+        }
+    }
+
+    fun visibleSetupRows(missingOnly: Boolean) =
+        if (missingOnly) rows.filter { permissionState(it) != PermissionState.Granted } else rows
+
+    fun visiblePermissions(missingOnly: Boolean) = if (missingOnly) permissions.filter {
+        it.state != PermissionState.Granted && it.state != PermissionState.NotApplicable && it.state != PermissionState.Unknown
+    } else permissions
+
+    val missing: Int get() = visibleSetupRows(true).size + visiblePermissions(true).size
+
+    // Unknown and in-flight grants are not confirmed. Only inapplicable rows can be ignored.
+    val setupProgress: SetupProgress get() {
+        if (!setupReady) return SetupProgress.Preparing
+        val outstanding = permissions.filter {
+            it.state != PermissionState.Granted && it.state != PermissionState.NotApplicable
+        }
+        return when {
+            permissionState(overlay) != PermissionState.Granted ||
+                (notifications != null && permissionState(notifications) != PermissionState.Granted) ||
+                outstanding.any { it.required } -> SetupProgress.RequiredMissing
+            (keyboardFilter != null && permissionState(keyboardFilter) != PermissionState.Granted) ||
+                outstanding.isNotEmpty() -> SetupProgress.OptionalMissing
+            else -> SetupProgress.Complete
+        }
+    }
 }
 
 data class SettingsCallbacks(

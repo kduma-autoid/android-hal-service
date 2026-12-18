@@ -143,7 +143,7 @@ class SunmiSs2222PluginLifecycleTest {
         listeners.last().onStateChanged(Ss2222Driver.State.IDLE)
         verify { currentOwner.setPluginAvailable(true) }
         assertEquals("sunmi.scanner.ss2222.stateChanged", events.single().first)
-        verify { drivers.last().open() }
+        verify { drivers.last().open(currentOwner) }
     }
 
     @Test fun diagnosticsAndNamedWritesShareValidationBeforeUsb() = runTest {

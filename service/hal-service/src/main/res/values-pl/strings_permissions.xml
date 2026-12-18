@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="permission_skip">Pomiń</string>
+    <string name="permission_retry">Ponów</string>
+    <string name="permission_settings">Otwórz ustawienia</string>
+    <string name="permission_usb_devices">Urządzenia USB</string>
+    <string name="permission_usb_purpose">Zgoda jest ważna do odłączenia urządzenia USB.</string>
+    <string name="permission_camera_scan">Umożliwia skanowanie kodów kamerą.</string>
+    <string name="permission_camera_preview">Pozwala wyświetlać podgląd kamery nad aplikacjami i uruchamiać skaner w tle.</string>
+    <string name="permission_required">Wymagane</string>
+    <string name="permission_optional">Opcjonalne</string>
+    <string name="permission_missing">Nie przyznano</string>
+    <string name="permission_queued">W kolejce</string>
+    <string name="permission_waiting">Oczekiwanie na zgodę</string>
+    <string name="permission_denied">Odmówiono dostępu</string>
+    <string name="permission_settings_required">Zmień w ustawieniach Androida</string>
+    <string name="permission_timed_out">Brak odpowiedzi</string>
+    <string name="permission_timeout_help">Jeśli okno zgody nadal jest otwarte, wybierz w nim odpowiedź. W przeciwnym razie ponów prośbę.</string>
+    <string name="permission_not_applicable">Nie dotyczy</string>
+    <string name="permission_unknown">Nieznany stan</string>
+    <string name="permission_driver_error">Błąd sterownika</string>
+    <string name="permission_filter_missing">Brakujące %1$d</string>
+</resources>

@@ -25,6 +25,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import dev.duma.android.hal.service.BuildConfig
 import dev.duma.android.hal.service.R
+import dev.duma.android.hal.service.permissions.DevicePermissions
 import dev.duma.android.hal.service.ui.components.LocalShowMessage
 import dev.duma.android.hal.contract.KeyboardFilter
 import dev.duma.android.hal.service.config.PluginSettingsConfig
@@ -45,6 +46,9 @@ import dev.duma.android.hal.service.ui.connections.ConnectionsMapper
 import dev.duma.android.hal.service.ui.connections.ConnectionsMessages
 import dev.duma.android.hal.service.ui.connections.ConnectionsViewModel
 import dev.duma.android.hal.service.ui.connections.ServerSettingsHost
+import dev.duma.android.hal.service.ui.permissions.PermissionLauncher
+import dev.duma.android.hal.service.ui.settings.HowToSheet
+import dev.duma.android.hal.service.ui.settings.requestSetup
 import dev.duma.android.hal.service.ui.state.ServiceState
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
@@ -75,10 +79,11 @@ import dev.duma.android.hal.service.ui.settings.SettingsGroup
 import dev.duma.android.hal.service.ui.settings.SettingsCallbacks
 import dev.duma.android.hal.service.ui.settings.SettingsScreen
 import dev.duma.android.hal.service.ui.settings.SettingsViewModel
+import dev.duma.android.hal.service.ui.settings.SetupProgress
 import dev.duma.android.hal.service.ui.settings.SystemSettingsLauncher
-import dev.duma.android.hal.service.ui.settings.rememberDeviceSetupActions
 import dev.duma.android.hal.service.ui.state.HalStateRepository
 import dev.duma.android.hal.service.ui.state.SetupRow
+import dev.duma.android.hal.service.ui.state.readDeviceSetup
 import kotlinx.coroutines.launch
 
 internal fun aboutInfo(context: Context): AboutInfo {
@@ -147,6 +152,8 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
             settings = PluginSettingsConfig(app),
             keyboardFilterEnabled = { KeyboardFilter.isEnabled(app) },
             namer = ResourceInterfaceNamer(app),
+            permissions = DevicePermissions::pluginRows,
+            reason = DevicePermissions::reason,
         )
     }
     val factory = remember { HalViewModelFactory(repository, about, hardwareBackend, AndroidConnectionsBackend(context), AndroidAccessBackend(context), AndroidSecurityBackend(context), context.applicationContext) }
@@ -191,17 +198,29 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
         LocalShowMessage provides showMessage,
         LocalHardwareInitial provides HardwareInitialState(filter = nav.pluginFilter, filterNonce = nav.pluginFilterNonce),
     ) {
-        val setupActions = rememberDeviceSetupActions(onRestricted = settingsVm::markRestricted, onResult = settingsVm::refresh)
-        val settings by settingsVm.uiState.collectAsStateWithLifecycle()
-        // The Keyboard filter card of a plugin: open Android's accessibility settings; when that is refused (kiosk/MDM)
-        // fall back to Settings -> Device setup, which explains how to get past the restriction.
-        val openKeyboardSettings = {
-            if (!SystemSettingsLauncher.accessibility(context)) {
-                settingsVm.markRestricted(SetupRow.KeyboardFilter)
+        PermissionLauncher(
+            onboarding = onboarding,
+            onRestricted = { row ->
+                settingsVm.markRestricted(row)
                 showMessage(context.getString(R.string.settings_cant_open))
-                nav.openSettings(SettingsGroup.DeviceSetup, SetupRow.KeyboardFilter)
-            }
-        }
+                if (!onboarding && nav.destination == MainDestination.Hardware && nav.top == null) {
+                    nav.openSettings(SettingsGroup.DeviceSetup, row)
+                }
+            },
+            onResult = settingsVm::refresh,
+        )
+        val stored by settingsVm.uiState.collectAsStateWithLifecycle()
+        // The regular snapshot polls once per second. Reflect skips and queue progress immediately.
+        val permissions by DevicePermissions.state.collectAsStateWithLifecycle()
+        val notifications by DevicePermissions.notificationState.collectAsStateWithLifecycle()
+        val overlay by DevicePermissions.overlayState.collectAsStateWithLifecycle()
+        val keyboard by DevicePermissions.keyboardState.collectAsStateWithLifecycle()
+        val ready by DevicePermissions.setupReady.collectAsStateWithLifecycle()
+        val settings = stored.copy(
+            permissions = permissions, notificationState = notifications,
+            overlayState = overlay, keyboardState = keyboard, setupReady = ready,
+        )
+        val openKeyboardSettings = { requestSetup(SetupRow.KeyboardFilter) }
         val openUrl: (String) -> Unit = { url ->
             val ok = SystemSettingsLauncher.launch(context, Intent(Intent.ACTION_VIEW, url.toUri()))
             if (!ok) showMessage(context.getString(R.string.settings_no_browser))
@@ -225,8 +244,32 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
         screenStates.SaveableStateProvider(screenKey) {
         when {
             onboarding -> {
-                val finish = { OnboardingPrefs.markDone(context); onboarding = false }
-                OnboardingScreen(settings, onSetup = setupActions, onSkip = finish, onDone = finish)
+                fun finish(expected: SetupProgress) {
+                    // A device can arrive between composition and the click. Read the live grants
+                    // and coordinator rows again before committing either footer action.
+                    val latest = repository.snapshot.value.copy(device = readDeviceSetup(context))
+                    if (SettingsViewModel.map(latest, about).setupProgress != expected) {
+                        settingsVm.refresh()
+                        return
+                    }
+                    DevicePermissions.stop()
+                    OnboardingPrefs.markDone(context)
+                    onboarding = false
+                }
+                OnboardingScreen(
+                    settings,
+                    onSetup = ::requestSetup,
+                    onSkip = { finish(SetupProgress.OptionalMissing) },
+                    onDone = { finish(SetupProgress.Complete) },
+                    onHowTo = { helpRow = it.name },
+                )
+                helpRow?.let { name ->
+                    val row = SetupRow.valueOf(name)
+                    HowToSheet(row, context.packageName, onDismiss = { helpRow = null }) {
+                        helpRow = null
+                        requestSetup(row)
+                    }
+                }
             }
             nav.top == Screen.Settings || nav.top == Screen.SettingsPage -> SecurityHost(securityVm, showMessage) { security, securityCallbacks ->
                 SettingsScreen(
@@ -234,7 +277,7 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
                     security = security,
                     callbacks = SettingsCallbacks(
                         onBack = { nav.back() },
-                        onSetup = setupActions,
+                        onSetup = ::requestSetup,
                         onOpenDiagnostics = { nav.push(Screen.Diagnostics) },
                         // A phone opens the group as a page, a wide window shows it beside the hub.
                         onSelectGroup = { if (wide) nav.selectSettingsGroup(it) else nav.openSettings(it) },
@@ -242,7 +285,7 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
                         onOpenApiDocs = openApiDocs,
                         onHowTo = { helpRow = it.name },
                         onDismissHelp = { helpRow = null },
-                        onTryAgain = { row -> helpRow = null; setupActions(row) },
+                        onTryAgain = { row -> helpRow = null; requestSetup(row) },
                         onWidgetShowRequests = settingsVm::setWidgetShowRequests,
                     ),
                     securityCallbacks = securityCallbacks,

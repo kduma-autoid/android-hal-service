@@ -11,6 +11,10 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.performClick
+import dev.duma.android.hal.contract.PermissionState
+import dev.duma.android.hal.service.permissions.PermissionRow
 import dev.duma.android.hal.service.ui.diagnostics.DiagnosticsCallbacks
 import dev.duma.android.hal.service.ui.diagnostics.DiagnosticsScreen
 import dev.duma.android.hal.service.ui.diagnostics.DiagnosticsViewModel
@@ -103,6 +107,50 @@ class Stage2ScreenshotTest : ComposeScreenshotTest("") {
                     }
                 }
             }
+        }
+    }
+
+    @Test fun settingsPermissions() {
+        val host = "dev.duma.android.hal.service"
+        val bundle = "dev.duma.android.hal.plugins.mlkit"
+        fun usb(name: String, owner: String, state: PermissionState) = PermissionRow(
+            "usb:$name", owner, "HAL Service", "usb", name, setOf(name), listOf(name), "usb", true, state, false,
+        )
+        val rows = listOf(
+            PermissionRow("camera", host, "HAL Service", "android.permission.CAMERA", "Aparat",
+                setOf("zx"), listOf("ZXing-C++"), "camera_scan", false, PermissionState.Granted, false),
+            usb("Newland CEM200", host, PermissionState.Granted),
+            usb("Sunmi SS2222", host, PermissionState.Denied),
+            usb("Sunmi Card", host, PermissionState.TimedOut),
+            PermissionRow("bundle:camera", bundle, "ML Kit Scanner", "android.permission.CAMERA", "Aparat",
+                setOf("ml"), listOf("ML Kit"), "camera_scan", false, PermissionState.Missing, false),
+        )
+        val good = PreviewHalState.allGood
+        val sample = good.copy(device = good.device.copy(permissions = rows))
+        captureScreen("settings-permissions", phone, locale = "pl") {
+            Settings(sample, SettingsGroup.DeviceSetup)
+        }
+        captureScreen("settings-missing", phone, locale = "pl", beforeCapture = {
+            rule.onNodeWithText("Brakujące 3").performClick()
+            rule.onNodeWithText("Newland CEM200").assertDoesNotExist()
+            rule.onNodeWithText("Sunmi Card").performClick()
+            rule.onNodeWithText(host, substring = true).assertExists()
+        }) { Settings(sample, SettingsGroup.DeviceSetup) }
+        val waiting = rows.map { row ->
+            when (row.state) {
+                PermissionState.Denied -> row.copy(state = PermissionState.Pending)
+                PermissionState.TimedOut, PermissionState.Missing -> row.copy(state = PermissionState.Queued)
+                else -> row
+            }
+        }
+        captureScreen("settings-queued", ScreenshotDevice.PhoneTall, locale = "pl", fontScale = 1.35f) {
+            Settings(good.copy(device = good.device.copy(permissions = waiting)), SettingsGroup.DeviceSetup)
+        }
+        captureScreen("setup-permissions", phone, locale = "pl") {
+            OnboardingScreen(SettingsViewModel.map(sample, PreviewHalState.about), {}, {}, {})
+        }
+        captureScreen("settings-permissions", ScreenshotDevice.Pos, dark = true, locale = "pl") {
+            Settings(sample, SettingsGroup.DeviceSetup)
         }
     }
 

@@ -1,5 +1,7 @@
 package dev.duma.android.hal.service.e2e
 
+import android.os.Binder
+import android.os.Process
 import dev.duma.android.hal.client.HalClient
 import dev.duma.android.hal.client.HalMode
 import dev.duma.android.hal.client.core.ConnectionState
@@ -23,6 +25,9 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
+import java.util.concurrent.FutureTask
+import java.util.concurrent.TimeUnit
+import kotlin.concurrent.thread
 
 /**
  * Plan section 18.4 end to end, inside one JVM (Robolectric): the real SDK, the real embedded host, HAL Service's real
@@ -32,8 +37,20 @@ import org.robolectric.annotation.Config
  * the step and tests stay independent of one another and of the order JUnit picks.
  */
 @RunWith(RobolectricTestRunner::class)
-@Config(sdk = [34])
+@Config(sdk = [34], shadows = [E2EBinderShadow::class])
 class E2EScenarioTest : E2EBase() {
+
+    @Test
+    fun `a plugin worker sees HAL even while a client transaction is in progress`() {
+        val halUid = Process.myUid()
+        E2EBinderShadow.asUid(E2EWorld.CLIENT_UID) {
+            assertEquals(E2EWorld.CLIENT_UID, Binder.getCallingUid())
+            val workerUid = FutureTask { Binder.getCallingUid() }
+            thread { workerUid.run() }
+            assertEquals(halUid, workerUid.get(5, TimeUnit.SECONDS))
+        }
+        assertEquals(halUid, Binder.getCallingUid())
+    }
 
     // ------------------------------------------------------------------------------------ T1
 

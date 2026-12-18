@@ -4,11 +4,13 @@ import dev.duma.android.hal.contract.EventDescriptor
 import dev.duma.android.hal.contract.InterfaceContract
 import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginDescriptor
+import dev.duma.android.hal.contract.UnavailableReason
 import dev.duma.android.hal.contract.allEvents
 import dev.duma.android.hal.contract.allMethods
 import dev.duma.android.hal.contract.isInterfaceDefinerOnly
 import dev.duma.android.hal.service.config.ExperimentalConfig
 import dev.duma.android.hal.service.config.PluginSettingsConfig
+import dev.duma.android.hal.service.permissions.PermissionRow
 import dev.duma.android.hal.service.plugin.BundleBindState
 import dev.duma.android.hal.service.plugin.BundleRecord
 import dev.duma.android.hal.routing.CandidateState
@@ -38,6 +40,8 @@ class HardwareMapper(
     private val settings: PluginSettingsConfig?,
     private val keyboardFilterEnabled: () -> Boolean,
     private val namer: InterfaceNamer = InterfaceNamer.Raw,
+    private val permissions: () -> List<PermissionRow> = { emptyList() },
+    private val reason: (String) -> UnavailableReason = { UnavailableReason.None },
 ) : HardwareBackend {
 
     // ------------------------------------------------------------------ lists
@@ -172,6 +176,7 @@ class HardwareMapper(
                 },
                 description = d.description,
                 implementation = reg.getPluginSlot(id)?.let(::implementation),
+                permissions = facts.permissions.filter { id in it.pluginIds },
             ),
         )
     }
@@ -256,11 +261,16 @@ class HardwareMapper(
         private val byId = descriptors.associateBy { it.pluginId }
         private val unsupported = reg.getUnsupportedPluginIds()
         private val unavailable = reg.getUnavailablePluginIds()
+        val permissions = this@HardwareMapper.permissions()
 
         fun nameOf(pluginId: String) = byId[pluginId]?.name ?: pluginId
 
-        fun status(d: PluginDescriptor): PluginStatus = when {
-            d.pluginId in unsupported -> PluginStatus.NotSupported
+        fun status(d: PluginDescriptor): PluginStatus {
+            if (d.pluginId in unsupported) return PluginStatus.NotSupported
+            return accessStatus(d.pluginId, permissions, reason(d.pluginId)) ?: availability(d)
+        }
+
+        private fun availability(d: PluginDescriptor): PluginStatus = when {
             d.pluginId in unavailable -> PluginStatus.NotConnected
             reg.heldInterfaces(d.pluginId).let { held -> d.definesInterfaces.any { it.interfaceId !in held } } -> PluginStatus.ContractIgnored
             d.experimental ->

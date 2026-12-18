@@ -11,6 +11,8 @@ import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.plugins.common.feedback.Beeper
 import dev.duma.android.hal.plugins.common.camerascanner.Sym
 import dev.duma.android.hal.plugins.common.camerascanner.BarcodeDecoder.Decoded
+import dev.duma.android.hal.contract.PermissionState
+import io.mockk.coEvery
 import io.mockk.every
 import io.mockk.mockk
 import io.mockk.verify
@@ -56,9 +58,10 @@ class SunmiCameraScannerPluginTest {
         })
     }
 
-    private fun initialize(illumination: Boolean = true, beep: Boolean = true, preview: Boolean = false) {
+    private fun initialize(illumination: Boolean = true, beep: Boolean = true, preview: Boolean = false, permission: PermissionState = PermissionState.Unknown) {
         plugin.initialize(mockk<PluginContext>(relaxed = true).also {
             every { it.applicationContext } returns context
+            coEvery { it.ensureRuntimePermission(android.Manifest.permission.CAMERA) } returns permission
             every { it.getBooleanSetting("illumination", any()) } returns illumination
             every { it.getBooleanSetting("deviceBeep", true) } returns beep
             every { it.getBooleanSetting("preview", true) } returns preview
@@ -160,6 +163,23 @@ class SunmiCameraScannerPluginTest {
         assertEquals("SCANNING", status["state"]!!.jsonPrimitive.content)
         assertEquals("false", status["previewAllowed"].toString())
         assertEquals("false", status["previewShown"].toString())
+    }
+
+    @Test fun `a missing grant in a shared app directs the operator to HAL without a local prompt`() {
+        initialize(permission = PermissionState.Missing)
+        frames.failures += "permission_denied"
+        val failure = run("barcodeScanner.trigger") as CommandResult.Failure
+        assertEquals("permission_denied", failure.code)
+        assertTrue(failure.message.contains("Device and permissions"))
+        assertEquals(0, ui.acquired)
+    }
+
+    @Test fun `denied by coordinator does not open a second permission window`() {
+        initialize(permission = PermissionState.Denied)
+        frames.failures += "permission_denied"
+        assertEquals("permission_denied", (run("barcodeScanner.trigger") as CommandResult.Failure).code)
+        assertEquals(0, ui.acquired)
+        assertEquals(1, frames.starts)
     }
 
     @Test fun `camera access that cannot be gained fails the trigger with the camera's code`() {

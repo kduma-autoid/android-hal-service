@@ -2,6 +2,8 @@ package dev.duma.android.hal.contract;
 
 import dev.duma.android.hal.contract.CommandResult;
 
+import dev.duma.android.hal.contract.IPermissionHost;
+
 interface IPluginContext {
     CommandResult execute(String method, String jsonParams);
     List<String> getAvailableCapabilities();
@@ -19,4 +21,7 @@ interface IPluginContext {
     // initialized once IHardwarePlugin.initialize returned).
     /** `success=false`: the plugin could not start (HAL fails over to the next copy); `error` is a short reason. */
     void onInitialized(boolean success, String error);
+
+    // Contract 4. A missing endpoint means the peer predates coordinated permissions.
+    IPermissionHost getPermissionHost();
 }

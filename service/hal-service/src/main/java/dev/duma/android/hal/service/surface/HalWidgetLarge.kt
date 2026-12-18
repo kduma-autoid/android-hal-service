@@ -70,6 +70,10 @@ internal fun attentionTexts(context: Context, item: WidgetAttention): Pair<Strin
         context.getString(R.string.attention_interface_off_body, item.args[1], item.args[2])
     AttentionKind.InterfaceWanted -> context.getString(R.string.attention_interface_wanted_title, item.args[0]) to
         context.getString(R.string.attention_interface_wanted_body, item.args[1], item.args[2])
+    AttentionKind.PermissionDenied -> context.getString(R.string.permission_denied) to item.args.joinToString(" · ")
+    AttentionKind.PermissionBlocked -> context.getString(R.string.permission_settings_required) to item.args.joinToString(" · ")
+    AttentionKind.PermissionTimedOut -> context.getString(R.string.permission_timed_out) to item.args.joinToString(" · ")
+    AttentionKind.DriverError -> context.getString(R.string.permission_driver_error) to item.args.first()
     AttentionKind.PluginProblems -> {
         val n = item.args[0].toInt()
         context.resources.getQuantityString(R.plurals.attention_plugins_title, n, n) to context.getString(R.string.attention_plugins_body)

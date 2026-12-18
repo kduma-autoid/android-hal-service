@@ -1,6 +1,9 @@
 package dev.duma.android.hal.service.ui.hardware
 
+import dev.duma.android.hal.contract.PermissionState
+import dev.duma.android.hal.contract.UnavailableReason
 import dev.duma.android.hal.routing.SelectionReason
+import dev.duma.android.hal.service.permissions.PermissionRow
 import dev.duma.android.hal.service.plugin.BundleErrorKind
 import dev.duma.android.hal.service.ui.components.EventDocUi
 import dev.duma.android.hal.service.ui.components.MethodDocUi
@@ -32,10 +35,31 @@ sealed interface HardwareRef {
 enum class SourceKind { BuiltIn, External, AppEmbedded, Unknown }
 
 /**
- * One state per plugin, by precedence: NotSupported > NotConnected > ContractIgnored > Experimental
+ * One state per plugin, by precedence: NotSupported > access or driver issue > NotConnected > ContractIgnored > Experimental
  * (opted in or not) > Active. The list groups by its [group] and [severity].
  */
-enum class PluginStatus { Active, Experimental, ExperimentalOff, NotConnected, NotSupported, ContractIgnored }
+enum class PluginStatus {
+    Active, Experimental, ExperimentalOff, NotConnected, NotSupported, ContractIgnored,
+    PermissionMissing, PermissionPending, PermissionDenied, PermissionBlocked, PermissionTimedOut, DriverError,
+}
+
+/** Resolve the reason before the legacy availability bit turns every failure into "not connected". */
+internal fun accessStatus(id: String, rows: List<PermissionRow>, reason: UnavailableReason): PluginStatus? {
+    val own = rows.filter { id in it.pluginIds }
+    return when {
+        reason == UnavailableReason.DriverError -> PluginStatus.DriverError
+        own.any { it.problem && it.state == PermissionState.TimedOut } -> PluginStatus.PermissionTimedOut
+        own.any { it.problem && it.state == PermissionState.Denied } -> PluginStatus.PermissionDenied
+        own.any { it.problem } -> PluginStatus.PermissionBlocked
+        own.any { it.state == PermissionState.Queued || it.state == PermissionState.Pending } -> PluginStatus.PermissionPending
+        // Skipping a request leaves the device attached but no system dialog outstanding.
+        own.any { it.permission == "usb" && it.state == PermissionState.Missing } -> PluginStatus.PermissionMissing
+        own.any { it.permission == "usb" } -> null
+        reason == UnavailableReason.UsbPermissionPending -> PluginStatus.PermissionPending
+        reason == UnavailableReason.UsbPermissionDenied -> PluginStatus.PermissionDenied
+        else -> null
+    }
+}
 
 /** [Experimental] shows every experimental plugin, opted in or not; they are left out of the other sections. */
 enum class PluginFilter { All, Experimental }
@@ -55,16 +79,17 @@ data class PluginListItem(
 )
 
 /**
- * Sections of the plugin list, in display order (round 9). [Problem] is the only warning: a contract the registry
- * refused. [Working] is active plus opted-in experimental; [Connectable] is not connected (neutral);
+ * Sections of the plugin list, in display order. [Problem] covers contract, permission or driver failures.
+ * [Working] is active plus opted-in experimental. [Connectable] includes devices awaiting permission.
  * [NotApplicable] is not supported (muted, collapsed); [Experimental] exists only under the Experimental filter.
  */
 enum class PluginGroup { Problem, Working, Connectable, NotApplicable, Experimental }
 
 val PluginStatus.severity: Severity
     get() = when (this) {
-        PluginStatus.ContractIgnored -> Severity.Problem
-        PluginStatus.NotConnected -> Severity.State
+        PluginStatus.ContractIgnored, PluginStatus.PermissionDenied, PluginStatus.PermissionBlocked,
+        PluginStatus.PermissionTimedOut, PluginStatus.DriverError -> Severity.Problem
+        PluginStatus.NotConnected, PluginStatus.PermissionPending, PluginStatus.PermissionMissing -> Severity.State
         PluginStatus.NotSupported -> Severity.NotApplicable
         PluginStatus.Active, PluginStatus.Experimental, PluginStatus.ExperimentalOff -> Severity.Ok
     }
@@ -74,8 +99,9 @@ val PluginStatus.group: PluginGroup?
     get() = when (this) {
         PluginStatus.Active, PluginStatus.Experimental -> PluginGroup.Working
         PluginStatus.ExperimentalOff -> null
-        PluginStatus.ContractIgnored -> PluginGroup.Problem
-        PluginStatus.NotConnected -> PluginGroup.Connectable
+        PluginStatus.ContractIgnored, PluginStatus.PermissionDenied, PluginStatus.PermissionBlocked,
+        PluginStatus.PermissionTimedOut, PluginStatus.DriverError -> PluginGroup.Problem
+        PluginStatus.NotConnected, PluginStatus.PermissionPending, PluginStatus.PermissionMissing -> PluginGroup.Connectable
         PluginStatus.NotSupported -> PluginGroup.NotApplicable
     }
 
@@ -123,7 +149,7 @@ data class PluginListUi(val items: List<PluginListItem> = emptyList(), val apps:
     val working get() = items.count { it.status.group == PluginGroup.Working }
 
     /**
-     * Problems = plugins with a refused contract + apps with at least one problem service. An app counts once however
+     * Problems = plugins in the Problem section + apps with at least one problem service. An app counts once however
      * many of its services failed. Absent hardware (not connected, not supported) is not a problem.
      */
     val problems get() = items.count { it.status.severity == Severity.Problem } + apps.count { it.isIssue }
@@ -244,6 +270,7 @@ data class PluginDetailUi(
     val description: String? = null,
     /** Which implementation serves the plugin; null when there is nothing to choose or explain (one active candidate). */
     val implementation: ImplementationUi? = null,
+    val permissions: List<PermissionRow> = emptyList(),
 ) {
     val interfaceCount get() = provides.size + defines.size
     val methodGroups get() = methods.map { it.doc.group }.filter { it.isNotEmpty() }.distinct()

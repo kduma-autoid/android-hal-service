@@ -1,5 +1,7 @@
 package dev.duma.android.hal.client.embedded
 
+import dev.duma.android.hal.contract.PermissionState
+import dev.duma.android.hal.contract.UnavailableReason
 import android.content.Context
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.PluginContext
@@ -49,7 +51,34 @@ internal class EmbeddedPluginContext(
     override fun onEvent(pattern: String, callback: (eventName: String, jsonData: String) -> Unit) =
         host.addListener(entry, generation, pattern, callback)
 
-    override fun setPluginAvailable(available: Boolean) = host.setAvailabilityFrom(entry, generation, available)
+    override fun setPluginAvailable(available: Boolean) = setPluginAvailability(
+        available, if (available) UnavailableReason.None else UnavailableReason.DeviceNotAttached,
+    )
+
+    override fun setPluginAvailability(available: Boolean, reason: UnavailableReason, message: String?) {
+        host.setAvailabilityFrom(entry, generation, available)
+        synchronized(entry.usbStates) {
+            if (!isCurrent()) return
+            entry.reason = reason
+            entry.permissions?.availability(available, reason, message)
+        }
+    }
+
+    override fun reportUsbPermission(deviceKey: String, state: PermissionState, attempt: String): Boolean {
+        synchronized(entry.usbStates) {
+            if (!isCurrent()) return true
+            if (state == PermissionState.NotApplicable) entry.usbStates.remove(deviceKey)
+            else entry.usbStates[deviceKey] = state
+            val observer = entry.permissions ?: return false
+            observer.usb(deviceKey, state, attempt)
+            return true
+        }
+    }
+
+    override suspend fun ensureRuntimePermission(permission: String): PermissionState {
+        if (!isCurrent()) return PermissionState.Restricted
+        return entry.permissions?.ensure(permission) ?: PermissionState.Unknown
+    }
 
     override fun getBooleanSetting(key: String, default: Boolean): Boolean = host.booleanSetting(entry.pluginId, key, default)
 

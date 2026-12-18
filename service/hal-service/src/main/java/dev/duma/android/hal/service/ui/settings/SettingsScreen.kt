@@ -2,7 +2,6 @@
 
 package dev.duma.android.hal.service.ui.settings
 
-import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -27,28 +26,20 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.defaultMinSize
 import androidx.compose.foundation.layout.fillMaxSize
-import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.outlined.OpenInNew
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Description
-import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Lock
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material.icons.outlined.Widgets
 import androidx.compose.material3.Switch
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.ui.semantics.Role
 import androidx.compose.material3.ExperimentalMaterial3Api
-import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.ListItem
 import androidx.compose.material3.ListItemDefaults
@@ -63,6 +54,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
@@ -76,6 +68,9 @@ import dev.duma.android.hal.service.ui.components.DevBadge
 import dev.duma.android.hal.service.ui.components.SectionHeader
 import dev.duma.android.hal.service.ui.components.Status
 import dev.duma.android.hal.service.ui.components.StatusLabel
+import dev.duma.android.hal.service.ui.permissions.SetupPermission
+import dev.duma.android.hal.service.ui.permissions.PermissionFilters
+import dev.duma.android.hal.service.ui.permissions.PermissionList
 import dev.duma.android.hal.service.ui.shell.Breakpoints
 import dev.duma.android.hal.service.ui.shell.HalTopBar
 import dev.duma.android.hal.service.ui.shell.LocalComfortable
@@ -234,11 +229,13 @@ private fun SettingsPage(
 ) {
     val listState = rememberLazyListState()
     var highlighted by remember(highlight) { mutableStateOf(highlight) }
-    val rows = state.rows
+    var missingOnly by rememberSaveable(group, highlight) { mutableStateOf(false) }
+    val rows = state.visibleSetupRows(missingOnly)
     LaunchedEffect(highlight, group) {
+        if (highlight != null) missingOnly = false
         if (highlight != null && group == SettingsGroup.DeviceSetup) {
-            val index = rows.indexOfFirst { it.row == highlight }
-            if (index >= 0) listState.animateScrollToItem(index + if (titleInPane) 1 else 0)
+            val index = state.rows.indexOfFirst { it.row == highlight }
+            if (index >= 0) listState.animateScrollToItem(index + if (titleInPane) 2 else 1)
             delay(2_000)
             highlighted = null
         }
@@ -254,8 +251,22 @@ private fun SettingsPage(
             }
         }
         when (group) {
-            SettingsGroup.DeviceSetup -> rows.forEach { ui ->
-                item(key = ui.row) { SetupRowItem(ui, state, callbacks, highlighted == ui.row) }
+            SettingsGroup.DeviceSetup -> {
+                item(key = "permission-filters") {
+                    PermissionFilters(state, missingOnly) { missingOnly = it }
+                    if (rows.isNotEmpty()) SectionHeader(stringResource(R.string.app_name), top = 8.dp)
+                    if (missingOnly && state.missing == 0) {
+                        StatusLabel(Status.Ok, stringResource(R.string.settings_summary_device_ok), Modifier.padding(16.dp))
+                    }
+                }
+                rows.forEach { ui ->
+                    item(key = ui.row) {
+                        SetupPermission(ui, state, callbacks.onSetup, callbacks.onHowTo, highlighted == ui.row)
+                    }
+                }
+                item(key = "permissions") {
+                    PermissionList(state.visiblePermissions(missingOnly), hostSectionOpen = rows.isNotEmpty())
+                }
             }
             SettingsGroup.Security -> item(key = "security") { SecurityContent(security, securityCallbacks) }
             SettingsGroup.Widget -> {
@@ -265,68 +276,6 @@ private fun SettingsPage(
             SettingsGroup.Developer -> item(key = "developer") { DeveloperRows(state, callbacks) }
             SettingsGroup.About -> item(key = "about") { AboutRows(state.about, callbacks) }
         }
-    }
-}
-
-private data class SetupTexts(val icon: ImageVector, val title: Int, val okText: Int, val action: Int)
-
-private fun SetupRow.texts() = when (this) {
-    SetupRow.Notifications -> SetupTexts(Icons.Outlined.Notifications, R.string.settings_notifications_title, R.string.settings_state_allowed, R.string.settings_action_allow)
-    SetupRow.Overlay -> SetupTexts(Icons.Outlined.Layers, R.string.settings_overlay_title, R.string.settings_state_allowed, R.string.settings_action_allow)
-    SetupRow.KeyboardFilter -> SetupTexts(Icons.Outlined.Keyboard, R.string.settings_keyboard_title, R.string.settings_state_on, R.string.settings_action_turn_on)
-}
-
-@Composable
-private fun SetupRowItem(ui: SetupRowUi, state: SettingsUiState, callbacks: SettingsCallbacks, highlighted: Boolean) {
-    val t = ui.row.texts()
-    val wide = windowWidthDp() >= Breakpoints.AppBarStatus
-    val container by animateColorAsState(
-        if (highlighted) MaterialTheme.colorScheme.secondaryContainer else Color.Transparent,
-        label = "highlight",
-    )
-    val body = when (ui.row) {
-        SetupRow.Notifications -> stringResource(R.string.settings_notifications_body)
-        SetupRow.Overlay ->
-            if (ui.status == SetupStatus.Restricted) stringResource(R.string.settings_restricted_overlay_body)
-            else stringResource(R.string.settings_overlay_body)
-        SetupRow.KeyboardFilter -> keyboardBody(state)
-    }.let { if (ui.status == SetupStatus.Restricted && ui.row != SetupRow.Overlay) stringResource(R.string.settings_restricted_body) else it }
-
-    val title = stringResource(t.title)
-    val button = @Composable {
-        FilledTonalButton(
-            onClick = { callbacks.onSetup(ui.row) },
-            modifier = Modifier.heightIn(min = if (LocalComfortable.current) 56.dp else 40.dp),
-        ) { Text(stringResource(t.action)) }
-    }
-    ListItem(
-        modifier = Modifier.defaultMinSize(minHeight = if (LocalComfortable.current) 72.dp else 56.dp),
-        colors = ListItemDefaults.colors(containerColor = container),
-        leadingContent = { Icon(t.icon, null) },
-        headlineContent = { Text(title) },
-        supportingContent = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(body)
-                // Compact: the action sits under the text so the text keeps the full width.
-                if (ui.status == SetupStatus.Missing && !wide) button()
-            }
-        },
-        trailingContent = {
-            when (ui.status) {
-                SetupStatus.Granted -> StatusLabel(Status.Ok, stringResource(t.okText))
-                SetupStatus.Restricted -> StatusLabel(Status.Neutral, stringResource(R.string.settings_restricted), icon = Icons.Outlined.Lock)
-                SetupStatus.Missing -> if (wide) button()
-            }
-        },
-    )
-    if (ui.status == SetupStatus.Restricted) {
-        ListItem(
-            modifier = Modifier.clickable(onClickLabel = stringResource(R.string.settings_how_to)) { callbacks.onHowTo(ui.row) },
-            colors = ListItemDefaults.colors(containerColor = container),
-            leadingContent = { Spacer(Modifier.size(24.dp)) },
-            headlineContent = { Text(stringResource(R.string.settings_how_to), color = MaterialTheme.colorScheme.primary) },
-            trailingContent = { Icon(Icons.Outlined.ChevronRight, null) },
-        )
     }
 }
 
@@ -380,18 +329,6 @@ private fun DeveloperRows(state: SettingsUiState, callbacks: SettingsCallbacks) 
             supportingContent = { Text(stringResource(R.string.settings_api_docs_body)) },
         )
     }
-}
-
-@Composable
-private fun keyboardBody(state: SettingsUiState): String {
-    val base = stringResource(R.string.settings_keyboard_body)
-    val names = state.keyboardPlugins
-    val used = when {
-        names.isEmpty() -> ""
-        names.size <= 2 -> " " + stringResource(R.string.settings_keyboard_used_by, names.joinToString(", "))
-        else -> " " + pluralStringResource(R.plurals.settings_keyboard_used_by_count, names.size, names.size)
-    }
-    return base + used
 }
 
 @Composable

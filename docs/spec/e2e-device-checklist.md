@@ -20,3 +20,47 @@ Przed startem: `adb install` czterech APK z README, HAL *stable* (bez wbudowanyc
 | 9 | Prawdziwa sieć: nasłuch tylko na localhost, nagłówek `Origin` z przeglądarki, CORS | 5 | Z przeglądarki (inny origin niż HAL) pobierz token HTTP i otwórz WS tym samym tokenem | Token związany z originem; ten sam token działa w HTTP i WS, inny origin go nie użyje |
 
 Zgodność z krokami: 1-2 (poz. 6, 7), 3 (3, 8), 4 (2, 6), 5 (1, 3, 4, 7, 9), 6-8 (2, 5, 6), 9-10 (2), 11-14 (1, 2, 4, 5), 15 (2, 8).
+
+## Permissions across APKs
+
+Run on an isolated, unlocked AOSP test device with a camera and no USB peripherals. Start with
+fresh installs of HAL and the ML Kit bundle. The opt-in test operates Android's permission dialog,
+first declining and then granting camera access to the ML Kit APK. It restores the selected plugin
+source and the onboarding preference afterwards. The test revokes the bundle's camera grant
+and clears its decision flags on Android 11+ so it can be repeated on the same test device.
+
+```sh
+./gradlew :plugins:mlkit:plugin-mlkit-bundle:installDevelopmentDebug
+./gradlew :service:hal-service:connectedGenericDevelopmentDebugAndroidTest \
+  -Pandroid.testInstrumentationRunnerArguments.class=dev.duma.android.hal.service.permissions.ExternalPermissionTest \
+  -Pandroid.testInstrumentationRunnerArguments.halPermissionBundle=true
+```
+
+Repeat on Android 14, 15 and 16. The two dialogs should show the ML Kit app label. HAL must
+come back into focus after each decision. Confirm that no camera service or preview starts and
+the permission of the HAL APK stays unchanged. For vendor-specific permission controllers use
+the same sequence manually in Device setup with the external ML Kit implementation selected.
+
+On a physical Sunmi, also verify the following.
+
+1. Start a fresh install with four supported USB devices attached. Wait for the first prompt
+   without tapping a row. Accept the first, decline the second and accept the other two. Verify
+   that HAL requests each grant once, then offers runtime prompts without opening special settings.
+   Retry the denied device manually. Reopen HAL, enter device settings and reconnect a device.
+   HAL should wait for an explicit request. Android may show its own attach chooser.
+2. Unplug during a prompt, switch the implementation source and reconnect. A late result must
+   not change the new instance. Leave a system prompt open for 60 seconds and check that HAL
+   does not start another one. Verify that a late grant for the same attachment is recognized.
+3. Rotate during the camera dialog. Verify no duplicate request appears. Leave a required USB
+   grant outstanding and check that **Skip** and **Done** are disabled. Grant all required access
+   and leave the keyboard filter off. Only **Skip** should work and it should cancel any waiting
+   prompts. On another run, grant every permission and verify that only **Done** works. Check
+   both screens for per-row actions and no bulk controls.
+4. Repeat under lock task with the external APK or Settings blocked. Expect a recoverable state,
+   no silent grant and no endless retries. When Settings is allowed, grant access there and verify
+   that returning to HAL refreshes the row for the correct APK.
+5. On FLEX 3, start with SS2222 in HID mode, automatic DATA mode enabled, Sunmi Card and
+   CEM200 attached. Grant SS2222 access. Check that Android's “always open” chooser finishes
+   before HAL asks about the next device. If a chooser hides a USB prompt, return to HAL without
+   a decision. Within about three seconds expect **Retry** on the unanswered device and the other
+   rows available for manual action. Retry that device and verify only its row changes.

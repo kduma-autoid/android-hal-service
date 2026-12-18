@@ -8,5 +8,5 @@ import dev.duma.android.hal.plugins.sunmi.rfid.SunmiRfidPlugin
 
 class SunmiRfidService : Service() {
     override fun onBind(intent: Intent): IBinder =
-        PluginServiceWrapper(SunmiRfidPlugin(applicationContext))
+        PluginServiceWrapper(SunmiRfidPlugin(applicationContext), applicationContext)
 }

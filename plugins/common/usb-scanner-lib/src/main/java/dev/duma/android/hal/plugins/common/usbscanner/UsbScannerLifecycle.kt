@@ -1,21 +1,20 @@
 package dev.duma.android.hal.plugins.common.usbscanner
 
-import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
-import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.os.SystemClock
 import android.util.Log
 import androidx.core.content.ContextCompat
+import dev.duma.android.hal.contract.PluginContext
+import dev.duma.android.hal.contract.UsbPermissionGate
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicBoolean
-import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -46,28 +45,8 @@ class Reenumerating(val timeoutMs: Long) : ScannerException("reenumerating", "Th
 class ReportedFailure(cause: Throwable) :
     ScannerException((cause as? ScannerException)?.code ?: "connect_failed", cause.message ?: "Could not open the scanner", cause)
 
-internal enum class PermissionDisposition { STALE, DENIED, GRANTED }
-
-/** A permission broadcast counts only for the request and device it answers. */
-internal fun evaluatePermissionResult(
-    expectedGeneration: Int,
-    expectedDeviceId: Int,
-    expectedDeviceName: String,
-    resultGeneration: Int,
-    resultDeviceId: Int,
-    resultDeviceName: String,
-    isScanner: Boolean,
-    granted: Boolean,
-    hasPermission: Boolean,
-): PermissionDisposition = when {
-    resultGeneration != expectedGeneration || resultDeviceId != expectedDeviceId ||
-        resultDeviceName != expectedDeviceName || !isScanner -> PermissionDisposition.STALE
-    !granted || !hasPermission -> PermissionDisposition.DENIED
-    else -> PermissionDisposition.GRANTED
-}
-
 /**
- * Finds the one USB scanner [matches] accepts, asks for permission, opens it through [connector], follows hot-plug and
+ * Finds the one USB scanner [matches] accepts, waits for permission, opens it through [connector], follows hot-plug and
  * closes it again. One scanner at a time: two attached are reported, not guessed between.
  *
  * Closing restores the scanner in the background, so the caller (often the main thread) waits at most
@@ -131,15 +110,12 @@ class UsbScannerLifecycle<C : UsbScannerLifecycle.Connection>(
         fun onError(code: String, message: String) {}
     }
 
-    private data class PermissionRequest(val generation: Int, val deviceId: Int, val deviceName: String)
-
     private val app = context.applicationContext
     private val usb = app.getSystemService(Context.USB_SERVICE) as UsbManager
     private val main = Handler(Looper.getMainLooper())
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val wantOpen = AtomicBoolean(false)
     private val closing = AtomicBoolean(false)
-    private val permissionGeneration = AtomicInteger(0)
     private val generation = AtomicLong(0)
     private val permissionAction = "${app.packageName}.$name.USB_PERMISSION.${hashCode()}"
     private val connectMutex = Mutex()
@@ -148,7 +124,7 @@ class UsbScannerLifecycle<C : UsbScannerLifecycle.Connection>(
     @Volatile private var active: C? = null
     /** The device [Connector.connect] is preparing. */
     @Volatile private var connecting: UsbDevice? = null
-    @Volatile private var pendingPermission: PermissionRequest? = null
+    @Volatile private var permissions: UsbPermissionGate? = null
     @Volatile private var receiversRegistered = false
     @Volatile private var closed = false
     @Volatile private var linkValue = Link.DISCONNECTED
@@ -164,14 +140,31 @@ class UsbScannerLifecycle<C : UsbScannerLifecycle.Connection>(
     /** The open scanner, if any. */
     val connection: C? get() = active
 
-    fun open() {
+    fun open(owner: PluginContext? = null) {
         if (closing.get() || closed) {
             publishError("closing", "This driver instance is closing and cannot be reopened")
             return
         }
         if (!wantOpen.compareAndSet(false, true)) return
         generation.incrementAndGet()
+        permissions = UsbPermissionGate(
+            app, owner, permissionAction,
+            findDevice = { usb.deviceList.values.singleOrNull(matches) },
+            onWaiting = { publish(Link.WAITING_FOR_PERMISSION) },
+            onDenied = {
+                publish(Link.DISCONNECTED)
+                publishError("permission_denied", "USB permission was denied")
+            },
+            onRequestFailed = {
+                publish(Link.ERROR)
+                publishError("permission_request_failed", "Could not request USB permission")
+            },
+            onGranted = { scope.launch { discoverAndConnect() } },
+        )
         registerReceivers()
+        // Report initial permissions before initialize returns. Opening the transport and handling
+        // ambiguous or changing attachments stays in the serialized background discovery path.
+        if (owner != null) usb.deviceList.values.singleOrNull(matches)?.let { permissions?.observe(it) }
         scope.launch { discoverAndConnect() }
     }
 
@@ -248,8 +241,7 @@ class UsbScannerLifecycle<C : UsbScannerLifecycle.Connection>(
         if (closed || !closing.compareAndSet(false, true)) return
         wantOpen.set(false)
         generation.incrementAndGet()
-        permissionGeneration.incrementAndGet()
-        pendingPermission = null
+        permissions?.close()
         val cleanup = chain(name) {
             try {
                 connector.closing()
@@ -276,12 +268,14 @@ class UsbScannerLifecycle<C : UsbScannerLifecycle.Connection>(
             if (!wantOpen.get() || closing.get() || replugDeviceName != null) return@withLock
             val found = usb.deviceList.values.filter(matches)
             when (found.size) {
-                0 -> if (active == null) publish(Link.DISCONNECTED)
-                1 -> if (active == null && pendingPermission == null) connectLocked(found.single())
+                0 -> if (active == null) {
+                    permissions?.reset()
+                    publish(Link.DISCONNECTED)
+                }
+                1 -> if (active == null) connectLocked(found.single())
                 else -> {
                     // Also when one is open already: which of them HAL talks to must not depend on plug order.
-                    permissionGeneration.incrementAndGet()
-                    pendingPermission = null
+                    permissions?.reset()
                     generation.incrementAndGet()
                     active?.let {
                         active = null
@@ -295,10 +289,7 @@ class UsbScannerLifecycle<C : UsbScannerLifecycle.Connection>(
     }
 
     private suspend fun connectLocked(device: UsbDevice) {
-        if (!usb.hasPermission(device)) {
-            requestPermission(device)
-            return
-        }
+        if (permissions?.observe(device) != true) return
         val myGeneration = generation.incrementAndGet()
         publish(Link.CONNECTING)
         connecting = device
@@ -336,37 +327,21 @@ class UsbScannerLifecycle<C : UsbScannerLifecycle.Connection>(
         publish(Link.CONNECTED)
     }
 
-    private fun requestPermission(device: UsbDevice) {
-        val request = permissionGeneration.incrementAndGet()
-        pendingPermission = PermissionRequest(request, device.deviceId, device.deviceName)
-        publish(Link.WAITING_FOR_PERMISSION)
-        val intent = Intent(permissionAction).setPackage(app.packageName).putExtra(EXTRA_GENERATION, request)
-        val flags = PendingIntent.FLAG_UPDATE_CURRENT or if (Build.VERSION.SDK_INT >= 31) PendingIntent.FLAG_MUTABLE else 0
-        usb.requestPermission(device, PendingIntent.getBroadcast(app, request, intent, flags))
+    fun requestUsbPermission(deviceKey: String, attempt: String): Boolean =
+        permissions?.request(deviceKey, attempt) == true
+
+    fun onUsbPermissionHostChanged(managed: Boolean) {
+        permissions?.hostChanged(managed)
+    }
+
+    fun refreshUsbPermission(deviceKey: String) {
+        permissions?.refresh(deviceKey)
     }
 
     private val permissionReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action != permissionAction) return
-            val request = pendingPermission ?: return
             val device = intent.usbDevice() ?: return
-            when (
-                evaluatePermissionResult(
-                    request.generation, request.deviceId, request.deviceName,
-                    intent.getIntExtra(EXTRA_GENERATION, -1), device.deviceId, device.deviceName, matches(device),
-                    intent.getBooleanExtra(UsbManager.EXTRA_PERMISSION_GRANTED, false), usb.hasPermission(device),
-                )
-            ) {
-                PermissionDisposition.STALE -> return
-                PermissionDisposition.DENIED -> {
-                    pendingPermission = null
-                    publish(Link.DISCONNECTED)
-                    publishError("permission_denied", "USB permission was denied")
-                    return
-                }
-                PermissionDisposition.GRANTED -> pendingPermission = null
-            }
-            scope.launch { discoverAndConnect() }
+            if (matches(device)) permissions?.onResult(device, intent)
         }
     }
 
@@ -396,7 +371,7 @@ class UsbScannerLifecycle<C : UsbScannerLifecycle.Connection>(
             replugDeviceName = null
             lost = true
         }
-        pendingPermission?.takeIf { it.deviceId == device.deviceId && it.deviceName == device.deviceName }?.let { pendingPermission = null }
+        permissions?.reset(device)
         // Anything else is settled by looking again: another scanner may be left, or none.
         if (lost) publish(Link.DISCONNECTED)
         if (wantOpen.get() && !closing.get()) scope.launch { discoverAndConnect() }
@@ -443,7 +418,6 @@ class UsbScannerLifecycle<C : UsbScannerLifecycle.Connection>(
     private fun Intent.usbDevice(): UsbDevice? = getParcelableExtra(UsbManager.EXTRA_DEVICE)
 
     companion object {
-        private const val EXTRA_GENERATION = "generation"
         private const val CONNECT_BARRIER_TIMEOUT_MS = 3_500L
         private const val RETRY_BASE_MS = 1_000L
         private const val RETRY_MAX_MS = 30_000L

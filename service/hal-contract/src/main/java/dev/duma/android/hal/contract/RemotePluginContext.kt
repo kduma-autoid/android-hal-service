@@ -1,7 +1,9 @@
 package dev.duma.android.hal.contract
 
 import android.content.Context
+import android.os.IBinder
 import android.os.RemoteException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -39,6 +41,70 @@ class RemotePluginContext(
             binder.hasCapability(capability)
         } catch (e: RemoteException) {
             false
+        }
+    }
+
+    // Missing endpoint (old Binder replies null) is the only signal to fall back to a local
+    // prompt. Losing contact with a coordinator must never start a second dialog.
+    private val permissionHost by lazy {
+        try {
+            binder.permissionHost
+        } catch (_: UnsupportedOperationException) {
+            null
+        }
+    }
+
+    /** An unavailable host is not a legacy host. Suppress uncoordinated prompts on IPC failure. */
+    val supportsPermissions: Boolean
+        get() = try { permissionHost != null } catch (_: Exception) { true }
+
+    override fun setPluginAvailability(available: Boolean, reason: UnavailableReason, message: String?) {
+        try {
+            permissionHost?.setPluginAvailability(available, reason.name, message) ?: setPluginAvailable(available)
+        } catch (_: Exception) {
+            setPluginAvailable(available)
+        }
+    }
+
+    override fun reportUsbPermission(deviceKey: String, state: PermissionState, attempt: String): Boolean = try {
+        permissionHost?.reportUsbPermission(deviceKey, state.name, attempt) ?: false
+    } catch (_: Exception) {
+        true
+    }
+
+    override suspend fun ensureRuntimePermission(permission: String): PermissionState = withContext(Dispatchers.IO) {
+        val host = try {
+            permissionHost ?: return@withContext PermissionState.Unknown
+        } catch (_: Exception) {
+            return@withContext PermissionState.Restricted
+        }
+        val result = CompletableDeferred<PermissionState>()
+        val callback = object : IPermissionResult.Stub() {
+            override fun complete(state: String?) {
+                // Only a missing endpoint authorizes legacy local prompts. An unfamiliar v4+
+                // reply must not let a camera plugin start a second Android dialog.
+                val decoded = PermissionState.fromWire(state)
+                result.complete(if (decoded == PermissionState.Unknown) PermissionState.Restricted else decoded)
+            }
+        }
+        val endpoint = host.asBinder()
+        val death = IBinder.DeathRecipient { result.complete(PermissionState.Restricted) }
+        try {
+            endpoint.linkToDeath(death, 0)
+        } catch (_: RemoteException) {
+            return@withContext PermissionState.Restricted
+        }
+        try {
+            try {
+                host.ensureRuntimePermission(permission, callback)
+            } catch (_: Exception) {
+                return@withContext PermissionState.Restricted
+            }
+            // The calling operation owns its timeout. Losing HAL ends the wait immediately.
+            result.await()
+        } finally {
+            runCatching { endpoint.unlinkToDeath(death, 0) }
+            if (!result.isCompleted) runCatching { host.cancelRuntimePermission(callback) }
         }
     }
 

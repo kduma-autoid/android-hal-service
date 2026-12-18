@@ -41,6 +41,7 @@ class PluginInitializationReportTest {
 
     /** HAL's side of IPluginContext; [onInitialized] is what the provider reported. */
     private class HalSide(private val failOnReport: Throwable? = null) : IPluginContext.Stub() {
+        override fun getPermissionHost(): dev.duma.android.hal.contract.IPermissionHost? = null
         val reports = CopyOnWriteArrayList<String>()
         override fun execute(method: String, jsonParams: String) = CommandResult.Success(null)
         override fun getAvailableCapabilities() = emptyList<String>()
@@ -78,6 +79,7 @@ class PluginInitializationReportTest {
 
     /** The hardware stub only keeps the context the adapter hands it, like a real bundle would. */
     private class Bundle : IHardwarePlugin.Stub() {
+        override fun getPermissionController(): dev.duma.android.hal.contract.IPermissionController? = null
         var ctx: IPluginContext? = null
         override fun getPluginId() = "p"
         override fun getVersion() = 1

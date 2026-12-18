@@ -52,6 +52,7 @@ import dev.duma.android.hal.service.ui.components.LabeledValue
 import dev.duma.android.hal.service.ui.components.SectionHeader
 import dev.duma.android.hal.service.ui.components.Status
 import dev.duma.android.hal.service.ui.components.StatusLabel
+import dev.duma.android.hal.service.ui.permissions.PermissionList
 import dev.duma.android.hal.service.ui.theme.HalType
 
 enum class PluginTab { Overview, Methods, Events, Interfaces }
@@ -145,6 +146,9 @@ fun List<MethodItem>.commonPermission(): String? =
 private fun PluginOverview(ui: PluginDetailUi, callbacks: HardwareCallbacks, modifier: Modifier = Modifier) {
     LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
         if (hasBanner(ui)) item(key = "banner") { Box16 { StatusBanner(ui) } }
+        if (ui.permissions.isNotEmpty()) {
+            item(key = "permissions") { PermissionList(ui.permissions) }
+        }
         if (ui.settings.isNotEmpty()) {
             item(key = "settings-h") { SectionHeader(stringResource(R.string.hw_settings_title), top = 16.dp) }
             items(ui.settings.size, key = { "s-" + ui.settings[it].key }) { i ->
@@ -241,7 +245,7 @@ private fun StatusBanner(ui: PluginDetailUi) {
         ui.status == PluginStatus.ContractIgnored ->
             Banner(Status.Warning, stringResource(R.string.hw_banner_ignored_title), stringResource(R.string.hw_banner_ignored_body))
         // Only a plugin that is experimental as a whole gets the banner; partly experimental ones just have the opt-in row.
-        ui.wholePluginExperimental -> {
+        ui.wholePluginExperimental && ui.status.isExperimental -> {
             val on = ui.experimental?.enabled == true
             Banner(
                 Status.Warning, stringResource(R.string.hw_banner_experimental_title),

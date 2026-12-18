@@ -12,47 +12,55 @@ import androidx.compose.foundation.layout.navigationBarsPadding
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.outlined.Keyboard
-import androidx.compose.material.icons.outlined.Layers
-import androidx.compose.material.icons.outlined.Notifications
 import androidx.compose.material3.Button
-import androidx.compose.material3.FilledTonalButton
-import androidx.compose.material3.HorizontalDivider
-import androidx.compose.material3.Icon
-import androidx.compose.material3.ListItem
-import androidx.compose.material3.ListItemDefaults
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedButton
-import androidx.compose.material3.OutlinedCard
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.key
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.res.stringResource
-import androidx.compose.ui.semantics.contentDescription
-import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import dev.duma.android.hal.service.R
 import dev.duma.android.hal.service.ui.components.BrandTile
 import dev.duma.android.hal.service.ui.components.CenteredColumn
-import dev.duma.android.hal.service.ui.components.Status
-import dev.duma.android.hal.service.ui.components.StatusLabel
+import dev.duma.android.hal.service.ui.permissions.SetupPermission
+import dev.duma.android.hal.service.ui.components.SectionHeader
+import dev.duma.android.hal.service.ui.permissions.PermissionList
 import dev.duma.android.hal.service.ui.settings.SettingsUiState
-import dev.duma.android.hal.service.ui.settings.SetupStatus
+import dev.duma.android.hal.service.ui.settings.SetupProgress
 import dev.duma.android.hal.service.ui.state.SetupRow
 
 /** Remembers that the user saw (and finished or skipped) the first-launch setup. New UI only. */
 object OnboardingPrefs {
     private const val FILE = "hal_ui"
     private const val KEY = "onboarding_done"
+    private const val PROMPTS_STARTED = "onboarding_prompts_started"
 
     fun isDone(context: Context) = context.getSharedPreferences(FILE, Context.MODE_PRIVATE).getBoolean(KEY, false)
+
+    /** Called on Main when the setup window first gains focus. A restored UI must not replay prompts. */
+    fun claimPrompts(context: Context): Boolean {
+        val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY, false) || prefs.getBoolean(PROMPTS_STARTED, false)) return false
+        prefs.edit().putBoolean(PROMPTS_STARTED, true).apply()
+        return true
+    }
+
+    /** Suppress onboarding in a device test. Restore even an absent key and leave the prompt claim untouched. */
+    internal fun temporarilyDoneForTest(context: Context): () -> Unit {
+        val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val previous = if (prefs.contains(KEY)) prefs.getBoolean(KEY, false) else null
+        markDone(context)
+        return {
+            val editor = prefs.edit()
+            if (previous == null) editor.remove(KEY) else editor.putBoolean(KEY, previous)
+            editor.apply()
+        }
+    }
 
     fun markDone(context: Context) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY, true).apply()
@@ -60,7 +68,7 @@ object OnboardingPrefs {
 }
 
 /**
- * First-launch setup (spec 6.13): one list of steps, skippable. Uses the same rows and states as
+ * First-launch setup allows skipping only optional permissions. Uses the same rows and states as
  * Settings -> Device setup, so a step turns into "Allowed" when the user returns from Android settings.
  */
 @Composable
@@ -70,8 +78,9 @@ fun OnboardingScreen(
     onSkip: () -> Unit,
     onDone: () -> Unit,
     modifier: Modifier = Modifier,
+    onHowTo: ((SetupRow) -> Unit)? = null,
 ) {
-    val anyMissing = listOfNotNull(state.notifications, state.overlay).any { it.status != SetupStatus.Granted }
+    val progress = state.setupProgress
     Scaffold(
         modifier = modifier,
         containerColor = MaterialTheme.colorScheme.surface,
@@ -82,72 +91,50 @@ fun OnboardingScreen(
                     Modifier.fillMaxWidth().padding(horizontal = 24.dp, vertical = 16.dp),
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
-                    TextButton(onClick = onSkip, Modifier.heightIn(min = 48.dp)) { Text(stringResource(R.string.onboarding_skip)) }
+                    TextButton(
+                        onClick = onSkip,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        enabled = progress == SetupProgress.OptionalMissing,
+                    ) { Text(stringResource(R.string.permission_skip)) }
                     Box(Modifier.weight(1f))
-                    Button(onClick = onDone, Modifier.heightIn(min = 48.dp)) {
-                        Text(stringResource(if (anyMissing) R.string.onboarding_continue else R.string.onboarding_done))
-                    }
+                    Button(
+                        onClick = onDone,
+                        modifier = Modifier.heightIn(min = 48.dp),
+                        enabled = progress == SetupProgress.Complete,
+                    ) { Text(stringResource(R.string.onboarding_done)) }
                 }
             }
         },
     ) { pad ->
         CenteredColumn(560.dp, Modifier.padding(pad)) {
             Column(
-                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(24.dp),
+                Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(vertical = 24.dp),
                 horizontalAlignment = Alignment.CenterHorizontally,
                 verticalArrangement = Arrangement.spacedBy(16.dp),
             ) {
                 BrandTile(size = 72.dp)
-                Text(stringResource(R.string.onboarding_title), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
+                Text(stringResource(R.string.onboarding_title), modifier = Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.headlineMedium, textAlign = TextAlign.Center)
                 Text(
                     stringResource(R.string.onboarding_intro),
-                    style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
+                    modifier = Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
                 )
-                OutlinedCard(Modifier.fillMaxWidth()) {
-                    Column {
-                        state.notifications?.let {
-                            Step(Icons.Outlined.Notifications, stringResource(R.string.settings_notifications_title), stringResource(R.string.onboarding_notifications_body), it.status, R.string.settings_state_allowed, R.string.settings_action_allow, true) { onSetup(SetupRow.Notifications) }
-                            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                        }
-                        Step(Icons.Outlined.Layers, stringResource(R.string.settings_overlay_title), stringResource(R.string.onboarding_overlay_body), state.overlay.status, R.string.settings_state_allowed, R.string.settings_action_allow, true) { onSetup(SetupRow.Overlay) }
-                        state.keyboardFilter?.let {
-                            HorizontalDivider(Modifier.padding(horizontal = 16.dp))
-                            Step(Icons.Outlined.Keyboard, stringResource(R.string.onboarding_keyboard_title), stringResource(R.string.onboarding_keyboard_body), it.status, R.string.settings_state_on, R.string.onboarding_action_set_up, false) { onSetup(SetupRow.KeyboardFilter) }
-                        }
+                if (progress == SetupProgress.Preparing) {
+                    Text(
+                        stringResource(R.string.onboarding_preparing),
+                        Modifier.padding(horizontal = 24.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
+                Column {
+                    SectionHeader(stringResource(R.string.app_name), top = 12.dp)
+                    for (ui in state.rows) key(ui.row) {
+                        SetupPermission(ui, state, onSetup, onHowTo)
                     }
+                    PermissionList(state.permissions, hostSectionOpen = true)
                 }
             }
         }
     }
-}
-
-@Composable
-private fun Step(
-    icon: ImageVector,
-    title: String,
-    body: String,
-    status: SetupStatus,
-    okText: Int,
-    action: Int,
-    tonal: Boolean,
-    onClick: () -> Unit,
-) {
-    val label = stringResource(action)
-    // Compact width: the button goes under the text so the text keeps the full width (spec 6.13 wireframe).
-    val button = @Composable {
-        val m = Modifier.heightIn(min = 48.dp).semantics { contentDescription = "$label: $title" }
-        if (tonal) FilledTonalButton(onClick, m) { Text(label) } else OutlinedButton(onClick, m) { Text(label) }
-    }
-    ListItem(
-        colors = ListItemDefaults.colors(containerColor = Color.Transparent),
-        leadingContent = { Icon(icon, null) },
-        headlineContent = { Text(title) },
-        supportingContent = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(body)
-                if (status != SetupStatus.Granted) button()
-            }
-        },
-        trailingContent = { if (status == SetupStatus.Granted) StatusLabel(Status.Ok, stringResource(okText)) },
-    )
 }

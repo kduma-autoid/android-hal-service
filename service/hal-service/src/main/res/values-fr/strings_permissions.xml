@@ -1,0 +1,50 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <plurals name="settings_summary_device_missing">
+        <item quantity="one">%d élément à configurer</item>
+        <item quantity="other">%d éléments à configurer</item>
+    </plurals>
+    <string name="permission_skip">Ignorer</string>
+    <string name="permission_retry">Réessayer</string>
+    <string name="permission_settings">Ouvrir les paramètres</string>
+    <string name="permission_usb_devices">Appareils USB</string>
+    <string name="permission_usb_purpose">Permet au module d’utiliser cet appareil jusqu’à sa déconnexion.</string>
+    <string name="permission_camera_scan">Scanne les codes avec la caméra.</string>
+    <string name="permission_camera_preview">Affiche l’aperçu au-dessus des autres applis et facilite le démarrage du scanner en arrière-plan.</string>
+    <string name="permission_required">Obligatoire</string>
+    <string name="permission_optional">Facultative</string>
+    <string name="permission_missing">Non accordée</string>
+    <string name="permission_queued">Dans la file</string>
+    <string name="permission_waiting">En attente d’autorisation</string>
+    <string name="permission_denied">Autorisation refusée</string>
+    <string name="permission_settings_required">Modifier dans les paramètres Android</string>
+    <string name="permission_timed_out">Sans réponse</string>
+    <string name="permission_timeout_help">Vérifiez si une fenêtre est ouverte. Sinon, réessayez avec l’appli ouverte ou contactez votre administrateur.</string>
+    <string name="permission_not_applicable">Sans objet</string>
+    <string name="permission_unknown">État inconnu</string>
+    <string name="permission_driver_error">Erreur du pilote</string>
+    <string name="onboarding_title">Configurer cet appareil</string>
+    <string name="onboarding_intro">Android demande les autorisations une par une. Accordez les autorisations requises pour continuer. Vous pouvez ignorer les autorisations facultatives.</string>
+    <string name="onboarding_preparing">Vérification des appareils et des autorisations…</string>
+    <string name="onboarding_done">Terminé</string>
+    <string name="settings_state_allowed">Autorisée</string>
+    <string name="settings_action_allow">Autoriser</string>
+    <string name="settings_restricted">Accès restreint</string>
+    <string name="settings_restricted_body">Cet appareil bloque ce réglage. Contactez votre administrateur.</string>
+    <string name="attention_title">À vérifier</string>
+    <string name="settings_notifications_title">Notifications</string>
+    <string name="settings_cant_open">Impossible d’ouvrir les paramètres Android</string>
+    <string name="permission_filter_missing">Manquantes %1$d</string>
+    <string name="hw_chip_group_all">Toutes %1$d</string>
+    <string name="ui_expand">Développer</string>
+    <string name="ui_collapse">Réduire</string>
+    <string name="settings_summary_device_ok">Toutes les autorisations sont accordées</string>
+    <string name="settings_overlay_title">Affichage par-dessus les autres applications</string>
+    <string name="settings_keyboard_title">Filtre du clavier</string>
+    <string name="settings_action_turn_on">Activer</string>
+    <string name="settings_how_to">Comment activer</string>
+    <string name="settings_notifications_body">Affiche les demandes d’accès et l’état du service.</string>
+    <string name="settings_overlay_body">Affiche les demandes d’accès et l’aperçu de la caméra par-dessus les autres applications.</string>
+    <string name="settings_keyboard_body">Empêche les scanners et les lecteurs de cartes de saisir du texte dans les autres applications.</string>
+    <string name="settings_restricted_overlay_body">Seul un administrateur peut activer cette option. Les demandes arrivent sous forme de notifications.</string>
+</resources>

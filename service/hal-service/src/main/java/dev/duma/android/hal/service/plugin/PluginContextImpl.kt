@@ -1,5 +1,7 @@
 package dev.duma.android.hal.service.plugin
 
+import dev.duma.android.hal.contract.PermissionState
+import dev.duma.android.hal.contract.UnavailableReason
 import android.content.Context
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.EventBus
@@ -66,7 +68,26 @@ class PluginContextImpl(
     override fun getBooleanSetting(key: String, default: Boolean): Boolean =
         PluginSettingsConfig(applicationContext).getBoolean(ownerPluginId, key, default)
 
-    override fun setPluginAvailable(available: Boolean) {
+    override fun reportUsbPermission(deviceKey: String, state: PermissionState, attempt: String): Boolean {
+        if (!isCurrent()) return true
+        val coordinator = registry.permissions ?: return false
+        initializeGeneration?.let { coordinator.usb(ownerPluginId, it, deviceKey, state, attempt) }
+        return true
+    }
+
+    override suspend fun ensureRuntimePermission(permission: String): PermissionState {
+        if (!isCurrent()) return PermissionState.Restricted
+        val coordinator = registry.permissions ?: return PermissionState.Unknown
+        val generation = initializeGeneration ?: return PermissionState.Restricted
+        return coordinator.ensure(ownerPluginId, generation, permission)
+    }
+
+    override fun setPluginAvailable(available: Boolean) = setPluginAvailability(
+        available, if (available) UnavailableReason.None else UnavailableReason.DeviceNotAttached
+    )
+
+    override fun setPluginAvailability(available: Boolean, reason: UnavailableReason, message: String?) {
+        initializeGeneration?.let { registry.permissions?.reason(ownerPluginId, it, if (available) UnavailableReason.None else reason) }
         registry.setPluginAvailability(
             ownerPluginId,
             available,

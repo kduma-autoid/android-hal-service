@@ -92,6 +92,7 @@ class HostedInitializationReportTest {
         val controller = bindable("t.failing2")
         val calls = java.util.concurrent.CopyOnWriteArrayList<String>()
         val oldHal = object : IPluginContext.Stub() {
+            override fun getPermissionHost(): dev.duma.android.hal.contract.IPermissionHost? = null
             override fun execute(method: String, jsonParams: String) = dev.duma.android.hal.contract.CommandResult.Success(null)
             override fun getAvailableCapabilities() = emptyList<String>()
             override fun hasCapability(capability: String) = false

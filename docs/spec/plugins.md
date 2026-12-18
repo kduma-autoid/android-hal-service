@@ -220,7 +220,7 @@ Do tego `dymo.m10.attached` /
 `dymo.m10.detached`.
 
 **USB i dostępność:** plugin jest dostępny tylko gdy waga jest podłączona **i** aplikacja ma uprawnienie USB
-(prosi sam przy wykryciu). Błąd stanu wagi (np. `overWeight`) nie zmienia dostępności. Odłączenie →
+(użytkownik wybiera wagę w [ustawieniach HAL](device-permissions.md)). Błąd stanu wagi (np. `overWeight`) nie zmienia dostępności. Odłączenie →
 `detached`, `available = false`, ostatni odczyt jest czyszczony. Pętla odczytu (`UsbScaleTransport`, timeout
 250 ms) po błędzie otwiera urządzenie ponownie co 1 s. Raporty: `adb shell setprop log.tag.DymoM10 DEBUG`.
 
@@ -276,9 +276,8 @@ feature report), `UsbHidTransport` (odpowiedzi z interrupt IN; komendy zawsze ja
 endpointu OUT i ignoruje `SET_REPORT(Output)` z report id 0, tak jak sterownik referencyjny na macOS), `Msr605xPlugin`.
 
 **USB i uprawnienia:** plugin jest dostępny (`setPluginAvailable`) tylko gdy MSR605X jest podłączony **i**
-aplikacja ma uprawnienie USB. O uprawnienie prosi sam, gdy wykryje czytnik (przy starcie albo
-`ACTION_USB_DEVICE_ATTACHED`) — nie ma do tego metody API. Komenda bez uprawnienia ponawia prośbę i zwraca
-`unavailable`.
+aplikacja ma uprawnienie USB. Przy starcie i przy `ACTION_USB_DEVICE_ATTACHED` dodaje urządzenie do listy w ustawieniach HAL.
+Komenda bez uprawnienia zwraca `unavailable`. Po odmowie operator może ponowić prośbę w ustawieniach HAL.
 
 **Nasłuchiwanie w tle (domyślnie włączone):** MSR605X czyta kartę tylko po uzbrojeniu komendą odczytu
 (jedna komenda = jedno przeciągnięcie) i dopóki czeka, nie odpowiada na nic poza hard resetem. Plugin
@@ -371,16 +370,12 @@ Przy `false` Peripheral Manager przy starcie wyłącza `CardService` i `MsrManag
 (`setComponentEnabledSetting`), więc na CPad nie ma ani usługi, ani ekranu MSR w Ustawieniach, a
 `openSunmiSettings` nie ma czego otworzyć. To ustawienie firmware, którego aplikacja nie zmieni.
 
-**USB i dostępność:** plugin jest dostępny, gdy czytnik jest podłączony, aplikacja ma uprawnienie USB (prosi
-sama przy wykryciu) **i** moduł odpowiedział na `R 0x22` jak czytnik kart. Gdy kilka pluginów prosi o
-uprawnienie USB naraz, system pokazuje jeden dialog, a reszta żądań nie dostaje odpowiedzi (FLEX: `msr605x`
-dostał dialog, `sunmi.card` nie). Dlatego plugin co 2 s sprawdza uprawnienie i ponawia żądanie bez odpowiedzi
-po 60 s; po wyraźnej odmowie czeka na ponowne podłączenie. Plugin
-deklaruje filtr urządzenia `1A86:7523` (`SunmiCardUsbAttachActivity`), więc dialog oferuje „zawsze”.
-Na CPad po restarcie system nadał uprawnienie aplikacjom z tym filtrem sam, bez dialogu. Ponowna instalacja
-aplikacji kasuje jej uprawnienie USB. Przy starcie plugin prosi o uprawnienie dopiero po 5 s: wbudowana kopia
-startuje przed wykryciem bundli, a bundle zaraz ją zastępuje, więc bez zwłoki zostawiałaby dialog dla
-hal-service.
+**USB i dostępność:** plugin jest dostępny, gdy czytnik jest podłączony, aplikacja ma uprawnienie USB
+i moduł odpowiedział na `R 0x22` jak czytnik kart. Dostęp do USB użytkownik nadaje w [ustawieniach HAL](device-permissions.md)
+osobno dla każdego urządzenia. Wtyczka deklaruje filtr urządzenia `1A86:7523`
+(`SunmiCardUsbAttachActivity`), więc dialog oferuje „zawsze”. Na CPad po restarcie system nadał
+uprawnienie aplikacjom z tym filtrem sam, bez dialogu. Ponowna instalacja aplikacji kasuje jej uprawnienie USB.
+
 `1A86:7523` to ogólny identyfikator CH340 — urządzenie, które nie odpowie (3 próby), zostaje zwolnione do następnego podłączenia. Dane ścieżek w
 logach: `adb shell setprop log.tag.SunmiCard DEBUG`.
 

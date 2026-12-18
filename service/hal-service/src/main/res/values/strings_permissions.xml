@@ -1,0 +1,23 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <string name="permission_skip">Skip</string>
+    <string name="permission_retry">Retry</string>
+    <string name="permission_settings">Open settings</string>
+    <string name="permission_usb_devices">USB devices</string>
+    <string name="permission_usb_purpose">Allows the plugin to communicate with this device until it is disconnected.</string>
+    <string name="permission_camera_scan">Scans barcodes with the camera.</string>
+    <string name="permission_camera_preview">Shows the camera preview over other apps and helps start the scanner in the background.</string>
+    <string name="permission_required">Required</string>
+    <string name="permission_optional">Optional</string>
+    <string name="permission_missing">Not granted</string>
+    <string name="permission_queued">Queued</string>
+    <string name="permission_waiting">Waiting for permission</string>
+    <string name="permission_denied">Permission denied</string>
+    <string name="permission_settings_required">Change in Android settings</string>
+    <string name="permission_timed_out">No response</string>
+    <string name="permission_timeout_help">Check for an open dialog. If none appeared, try again with the app open or ask your administrator.</string>
+    <string name="permission_not_applicable">Not applicable</string>
+    <string name="permission_unknown">Unknown status</string>
+    <string name="permission_driver_error">Driver error</string>
+    <string name="permission_filter_missing">Missing %1$d</string>
+</resources>

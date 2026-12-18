@@ -1264,54 +1264,25 @@ Uzasadnienie: M3 Dialogs — tytuł jako pytanie z nazwą obiektu, treść = kon
 
 ### 6.13 Onboarding uprawnień (pierwsze uruchomienie)
 
-**Cel:** wyjaśnić i zebrać uprawnienia bez zaskakującego przerzucenia do ustawień. Serwis startuje w tle niezależnie od onboardingu (jak dziś) — onboarding niczego nie blokuje.
+HAL wyświetla ekran „Skonfiguruj to urządzenie” przy pierwszym uruchomieniu, również jeśli administrator nadał już wszystkie zgody. Dopóki operator nie zakończy konfiguracji, ekran wraca po ponownym otwarciu aplikacji. Automatyczne pytania uruchamiają się tylko przy pierwszej wizycie. Obrót ekranu i powrót z ustawień nie rozpoczynają ich od nowa.
 
-Jeden ekran-lista kroków (nie karuzela — M3/Android: proś o uprawnienie w kontekście z uzasadnieniem; jedna lista jest szybsza dla serwisanta konfigurującego wiele terminali):
-```
-Scaffold (bez nawigacji; bottomBar = Row z przyciskami)
-└ Column(max 560dp, wyśrodkowana, padding 24dp)
-   ├ Kafel gradientowy ze znakiem 72dp
-   ├ Text(headlineMedium) "Set up this device"
-   ├ Text(bodyLarge, onSurfaceVariant) "HAL Service runs in the background and lets apps use this device's hardware. Two permissions make access requests work."
-   ├ OutlinedCard
-   │   ├ ListItem(leading notifications, "Notifications", supporting "To show access requests and that the service is running.",
-   │   │          trailing FilledTonalButton("Allow") | StatusLabel(Ok,"Allowed"))
-   │   ├ HorizontalDivider
-   │   ├ ListItem(leading layers, "Show over other apps", supporting "To show access requests on top of the app that asks. Opens Android settings.",
-   │   │          trailing FilledTonalButton("Allow") | StatusLabel(Ok,"Allowed"))
-   │   └ [gdy są pluginy z regułami] ListItem(leading keyboard, "Keyboard filter (optional)", supporting "Stops scanners and card readers from typing into other apps. Opens accessibility settings.", trailing OutlinedButton("Set up"))
-   └ bottomBar: TextButton("Skip for now")  ·  Button("Done")  [Done zawsze aktywne; etykieta "Continue" gdy coś nieprzyznane]
-```
-- Pokazywany raz (flaga w `SharedPreferences`/DataStore), tylko gdy czegoś brakuje. Android < 13: wiersz Notifications pominięty.
-- Po powrocie z ustawień wiersz zmienia się na „Allowed" (odświeżenie w `ON_RESUME`).
-- Pominięcie → Overview z pozycjami w „Needs attention".
-- Expanded: ta sama kolumna 560dp wyśrodkowana na `surface`; bez dwupanelowości.
-- Dostępność: kolejność fokusu tytuł → opis → kroki → przyciski; każdy przycisk z cd „Allow notifications" itd.
+**Układ.** Przewijana kolumna o szerokości do 560 dp jest wyśrodkowana również na dużym ekranie. Nad listą znajdują się znak HAL, tytuł i objaśnienie. Przyciski „Pomiń” i „Gotowe” pozostają na dole ekranu. Lista korzysta z tych samych rozwijanych wierszy co „Ustawienia → Urządzenie i uprawnienia”.
 
-```
-┌──────────────────────────────┐
-│            ╭────╮            │
-│            │ H  │            │
-│            ╰────╯            │
-│     Set up this device       │
-│ HAL Service runs in the      │
-│ background and lets apps use │
-│ this device's hardware…      │
-│ ┌──────────────────────────┐ │
-│ │ 🔔 Notifications [Allow] │ │
-│ │   To show access reques… │ │
-│ │──────────────────────────│ │
-│ │ ▤ Show over other apps   │ │
-│ │   To show access requests│ │
-│ │   on top of the… [Allow] │ │
-│ │──────────────────────────│ │
-│ │ ⌨ Keyboard filter        │ │
-│ │   (optional)    [Set up] │ │
-│ └──────────────────────────┘ │
-│                              │
-│ Skip for now          [Done] │
-└──────────────────────────────┘
-```
+- Sekcja HAL Service zawiera powiadomienia od Androida 13, wyświetlanie nad innymi aplikacjami, opcjonalny filtr klawiatury (gdy korzystają z niego wtyczki) oraz uprawnienia wbudowanych wtyczek.
+- W sekcji USB widać wykryte urządzenia. Zgoda dotyczy konkretnego urządzenia i aplikacji, która je obsługuje.
+- Osobne sekcje aplikacji zewnętrznych grupują ich uprawnienia. Wtyczki działające w tej samej aplikacji współdzielą np. dostęp do kamery.
+
+**Kolejka.** HAL pyta kolejno o dostęp do urządzeń USB i uprawnienia obsługiwane przez okna systemowe. Wyświetlanie nad innymi aplikacjami i filtr klawiatury wymagają ręcznego otwarcia odpowiedniej strony ustawień Androida. Po powrocie HAL odczytuje aktualne zgody. Rozwinięcie wiersza pokazuje szczegóły. Przycisk w wierszu pozwala poprosić o dostęp, ponowić próbę lub pominąć oczekujące żądanie. Pominięcie żądania w kolejce nie nadaje uprawnienia ani nie kończy konfiguracji.
+
+**Zakończenie konfiguracji.** Podczas wykrywania urządzeń i sprawdzania uprawnień HAL pokazuje komunikat o przygotowaniu listy. Po dotknięciu przycisku HAL jeszcze raz sprawdza dostępne zgody, aby uwzględnić urządzenia wykryte przed kliknięciem.
+
+| Stan | Pomiń | Gotowe |
+|---|---|---|
+| Trwa przygotowanie listy lub brakuje wymaganej zgody | nieaktywne | nieaktywne |
+| Brakuje wyłącznie opcjonalnych zgód | aktywne | nieaktywne |
+| Wszystkie mające zastosowanie zgody zostały nadane | nieaktywne | aktywne |
+
+Oba przyciski kończą konfigurację, anulują oczekujące żądania i zapisują zakończenie w `SharedPreferences`. Szczegóły dotyczące wymaganych zgód i zachowania po odmowie zawiera [opis uprawnień urządzenia](../spec/device-permissions.md).
 
 ### 6.14 Stany wspólne — podsumowanie
 

@@ -56,7 +56,7 @@ object PreviewHalState {
         InterfaceFact("scale", "Scale", 1, 1, "Dymo M10 Postal Scale"),
     )
 
-    private val grantedDevice = DeviceSetup(notificationsGranted = true, overlayGranted = true, keyboardFilterEnabled = false)
+    private val grantedDevice = DeviceSetup(setupReady = true, notificationsGranted = true, overlayGranted = true, keyboardFilterEnabled = false)
 
     /** The V2A-01 state: running, keyboard filter off, Light not plugged in. */
     val running = HalSnapshot(
@@ -97,10 +97,10 @@ object PreviewHalState {
     val lan = running.copy(host = "0.0.0.0", lanAddresses = listOf("192.168.1.42"))
 
     /** Fresh install: nothing granted. */
-    val setupNeeded = running.copy(device = DeviceSetup())
+    val setupNeeded = running.copy(device = DeviceSetup(setupReady = true))
 
     /** Android 12: no notification permission to grant. */
-    val setupNeededNoNotifications = running.copy(device = DeviceSetup(notificationsRequired = false, notificationsGranted = true))
+    val setupNeededNoNotifications = running.copy(device = DeviceSetup(setupReady = true, notificationsRequired = false, notificationsGranted = true))
 
     /** I-04: the overlay setting can't be opened on this device. */
     val restricted = running.copy(

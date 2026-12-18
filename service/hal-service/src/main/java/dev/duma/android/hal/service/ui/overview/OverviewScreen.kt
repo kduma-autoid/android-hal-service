@@ -401,6 +401,10 @@ private fun attentionTexts(item: AttentionItem): Pair<String, String> = when (it
         stringResource(R.string.attention_interface_off_body, item.args[1], item.args[2])
     AttentionKind.InterfaceWanted -> stringResource(R.string.attention_interface_wanted_title, item.args[0]) to
         stringResource(R.string.attention_interface_wanted_body, item.args[1], item.args[2])
+    AttentionKind.PermissionDenied -> stringResource(R.string.permission_denied) to item.args.joinToString(" · ")
+    AttentionKind.PermissionBlocked -> stringResource(R.string.permission_settings_required) to item.args.joinToString(" · ")
+    AttentionKind.PermissionTimedOut -> stringResource(R.string.permission_timed_out) to item.args.joinToString(" · ")
+    AttentionKind.DriverError -> stringResource(R.string.permission_driver_error) to item.args.first()
     AttentionKind.PluginProblems -> {
         val n = item.args[0].toInt()
         pluralStringResource(R.plurals.attention_plugins_title, n, n) to stringResource(R.string.attention_plugins_body)
