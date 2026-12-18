@@ -23,7 +23,9 @@
     <string name="permission_not_applicable">Sans objet</string>
     <string name="permission_unknown">État inconnu</string>
     <string name="permission_driver_error">Erreur du pilote</string>
+    <string name="onboarding_title">Configurer cet appareil</string>
     <string name="onboarding_intro">Android demande les autorisations une par une. Accordez les autorisations requises pour continuer. Vous pouvez ignorer les autorisations facultatives.</string>
+    <string name="onboarding_preparing">Vérification des appareils et des autorisations…</string>
     <string name="onboarding_done">Terminé</string>
     <string name="settings_state_allowed">Autorisée</string>
     <string name="settings_action_allow">Autoriser</string>

@@ -79,9 +79,11 @@ import dev.duma.android.hal.service.ui.settings.SettingsGroup
 import dev.duma.android.hal.service.ui.settings.SettingsCallbacks
 import dev.duma.android.hal.service.ui.settings.SettingsScreen
 import dev.duma.android.hal.service.ui.settings.SettingsViewModel
+import dev.duma.android.hal.service.ui.settings.SetupProgress
 import dev.duma.android.hal.service.ui.settings.SystemSettingsLauncher
 import dev.duma.android.hal.service.ui.state.HalStateRepository
 import dev.duma.android.hal.service.ui.state.SetupRow
+import dev.duma.android.hal.service.ui.state.readDeviceSetup
 import kotlinx.coroutines.launch
 
 internal fun aboutInfo(context: Context): AboutInfo {
@@ -211,7 +213,13 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
         // The regular snapshot polls once per second. Reflect skips and queue progress immediately.
         val permissions by DevicePermissions.state.collectAsStateWithLifecycle()
         val notifications by DevicePermissions.notificationState.collectAsStateWithLifecycle()
-        val settings = stored.copy(permissions = permissions, notificationState = notifications)
+        val overlay by DevicePermissions.overlayState.collectAsStateWithLifecycle()
+        val keyboard by DevicePermissions.keyboardState.collectAsStateWithLifecycle()
+        val ready by DevicePermissions.setupReady.collectAsStateWithLifecycle()
+        val settings = stored.copy(
+            permissions = permissions, notificationState = notifications,
+            overlayState = overlay, keyboardState = keyboard, setupReady = ready,
+        )
         val openKeyboardSettings = { requestSetup(SetupRow.KeyboardFilter) }
         val openUrl: (String) -> Unit = { url ->
             val ok = SystemSettingsLauncher.launch(context, Intent(Intent.ACTION_VIEW, url.toUri()))
@@ -236,7 +244,14 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
         screenStates.SaveableStateProvider(screenKey) {
         when {
             onboarding -> {
-                val finish = {
+                fun finish(expected: SetupProgress) {
+                    // A device can arrive between composition and the click. Read the live grants
+                    // and coordinator rows again before committing either footer action.
+                    val latest = repository.snapshot.value.copy(device = readDeviceSetup(context))
+                    if (SettingsViewModel.map(latest, about).setupProgress != expected) {
+                        settingsVm.refresh()
+                        return
+                    }
                     DevicePermissions.stop()
                     OnboardingPrefs.markDone(context)
                     onboarding = false
@@ -244,8 +259,8 @@ fun HalApp(initialTarget: String? = null, newTarget: DeepLinkRequest? = null) {
                 OnboardingScreen(
                     settings,
                     onSetup = ::requestSetup,
-                    onSkip = finish,
-                    onDone = finish,
+                    onSkip = { finish(SetupProgress.OptionalMissing) },
+                    onDone = { finish(SetupProgress.Complete) },
                     onHowTo = { helpRow = it.name },
                 )
                 helpRow?.let { name ->

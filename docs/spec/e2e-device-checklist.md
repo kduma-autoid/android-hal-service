@@ -26,7 +26,8 @@ Zgodność z krokami: 1-2 (poz. 6, 7), 3 (3, 8), 4 (2, 6), 5 (1, 3, 4, 7, 9), 6-
 Run on an isolated, unlocked AOSP test device with a camera and no USB peripherals. Start with
 fresh installs of HAL and the ML Kit bundle. The opt-in test operates Android's permission dialog,
 first declining and then granting camera access to the ML Kit APK. It restores the selected plugin
-source afterwards. It leaves camera access enabled for the bundle.
+source and the onboarding preference afterwards. The test revokes the bundle's camera grant
+and clears its decision flags on Android 11+ so it can be repeated on the same test device.
 
 ```sh
 ./gradlew :plugins:mlkit:plugin-mlkit-bundle:installDevelopmentDebug

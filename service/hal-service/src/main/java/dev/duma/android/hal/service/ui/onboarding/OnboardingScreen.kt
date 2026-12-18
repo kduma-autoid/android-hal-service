@@ -50,6 +50,18 @@ object OnboardingPrefs {
         return true
     }
 
+    /** Suppress onboarding in a device test. Restore even an absent key and leave the prompt claim untouched. */
+    internal fun temporarilyDoneForTest(context: Context): () -> Unit {
+        val prefs = context.getSharedPreferences(FILE, Context.MODE_PRIVATE)
+        val previous = if (prefs.contains(KEY)) prefs.getBoolean(KEY, false) else null
+        markDone(context)
+        return {
+            val editor = prefs.edit()
+            if (previous == null) editor.remove(KEY) else editor.putBoolean(KEY, previous)
+            editor.apply()
+        }
+    }
+
     fun markDone(context: Context) {
         context.getSharedPreferences(FILE, Context.MODE_PRIVATE).edit().putBoolean(KEY, true).apply()
     }
@@ -106,6 +118,15 @@ fun OnboardingScreen(
                     stringResource(R.string.onboarding_intro),
                     modifier = Modifier.padding(horizontal = 24.dp), style = MaterialTheme.typography.bodyLarge, color = MaterialTheme.colorScheme.onSurfaceVariant, textAlign = TextAlign.Center,
                 )
+                if (progress == SetupProgress.Preparing) {
+                    Text(
+                        stringResource(R.string.onboarding_preparing),
+                        Modifier.padding(horizontal = 24.dp),
+                        style = MaterialTheme.typography.bodyMedium,
+                        color = MaterialTheme.colorScheme.primary,
+                        textAlign = TextAlign.Center,
+                    )
+                }
                 Column {
                     SectionHeader(stringResource(R.string.app_name), top = 12.dp)
                     for (ui in state.rows) key(ui.row) {

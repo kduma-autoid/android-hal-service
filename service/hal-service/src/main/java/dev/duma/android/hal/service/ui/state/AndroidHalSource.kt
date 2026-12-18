@@ -110,7 +110,7 @@ class AndroidHalSource(private val context: Context) : HalSource {
             host = host,
             port = HalService.boundPort,
             lanAddresses = if (host == HalSnapshot.ALL_INTERFACES) HalServiceControl.deviceLanAddresses() else emptyList(),
-            device = readDevice(),
+            device = readDeviceSetup(context),
             plugins = plugins,
             interfaces = interfaces,
             tokenCount = tokenFacts.count,
@@ -122,21 +122,6 @@ class AndroidHalSource(private val context: Context) : HalSource {
             broadcastOn = broadcast?.isRunning,
             lastStop = if (!running) stopLog.lastStop() else null,
             requestsNotShown = readNotShown(),
-        )
-    }
-
-    private fun readDevice(): DeviceSetup {
-        val required = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
-        return DeviceSetup(
-            notificationsRequired = required,
-            permissions = DevicePermissions.rows(context),
-            notificationState = DevicePermissions.notificationState.value,
-            // Notification permission check; below Android 13 there is nothing to grant.
-            notificationsGranted = !required ||
-                ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
-            overlayGranted = Settings.canDrawOverlays(context),
-            // Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES: reflects the setting, not that events arrive.
-            keyboardFilterEnabled = KeyboardFilter.isEnabled(context),
         )
     }
 
@@ -197,4 +182,23 @@ class AndroidHalSource(private val context: Context) : HalSource {
             definerName?.removePrefix("[Interface]")?.trim()?.takeIf { it.isNotEmpty() }
                 ?: interfaceId.replaceFirstChar { it.uppercase() }
     }
+}
+
+/** Also used to recheck the onboarding footer without waiting for the next repository poll. */
+internal fun readDeviceSetup(context: Context): DeviceSetup {
+    val required = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU
+    return DeviceSetup(
+        notificationsRequired = required,
+        permissions = DevicePermissions.rows(context),
+        notificationState = DevicePermissions.notificationState.value,
+        overlayState = DevicePermissions.overlayState.value,
+        keyboardState = DevicePermissions.keyboardState.value,
+        setupReady = DevicePermissions.setupReady.value,
+        // Notification permission check; below Android 13 there is nothing to grant.
+        notificationsGranted = !required ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED,
+        overlayGranted = Settings.canDrawOverlays(context),
+        // Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES: reflects the setting, not that events arrive.
+        keyboardFilterEnabled = KeyboardFilter.isEnabled(context),
+    )
 }

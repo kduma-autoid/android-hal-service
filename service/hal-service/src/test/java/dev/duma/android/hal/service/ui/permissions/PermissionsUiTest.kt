@@ -17,9 +17,11 @@ import dev.duma.android.hal.service.ui.settings.SettingsUiState
 import dev.duma.android.hal.service.ui.settings.SettingsViewModel
 import dev.duma.android.hal.service.ui.settings.SetupProgress
 import dev.duma.android.hal.service.ui.settings.SetupStatus
+import dev.duma.android.hal.service.ui.settings.requestKey
 import dev.duma.android.hal.service.ui.shell.ShortcutTarget
 import dev.duma.android.hal.service.ui.state.PluginFact
 import dev.duma.android.hal.service.ui.state.PluginKind
+import dev.duma.android.hal.service.ui.state.SetupRow
 import dev.duma.android.hal.service.ui.state.Severity
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -127,7 +129,7 @@ class PermissionsUiTest {
 
     @Test fun `required grants take priority over optional rows and hidden rows never block setup`() {
         val ui = SettingsViewModel.map(PreviewHalState.running, PreviewHalState.about)
-        assertEquals(SetupProgress.RequiredMissing, SettingsUiState().setupProgress)
+        assertEquals(SetupProgress.Preparing, SettingsUiState().setupProgress)
         assertEquals(SetupProgress.OptionalMissing, ui.setupProgress) // Keyboard filter is off.
         assertEquals(SetupProgress.RequiredMissing, ui.copy(permissions = listOf(usb)).setupProgress)
         assertEquals(SetupProgress.RequiredMissing, ui.copy(overlay = ui.overlay.copy(status = SetupStatus.Restricted)).setupProgress)
@@ -135,5 +137,43 @@ class PermissionsUiTest {
         assertEquals(SetupProgress.RequiredMissing, missing.copy(notificationState = PermissionState.Queued).setupProgress)
         assertEquals(SetupProgress.RequiredMissing, missing.copy(notificationState = PermissionState.Denied).setupProgress)
         assertEquals(SetupProgress.Complete, missing.copy(notifications = null, keyboardFilter = null).setupProgress)
+    }
+
+    @Test fun `empty and optional only inventories cannot finish until discovery is ready`() {
+        val empty = SettingsViewModel.map(good.copy(device = good.device.copy(setupReady = false)), PreviewHalState.about)
+        val optional = empty.copy(permissions = listOf(camera.copy(required = false)))
+        assertEquals(SetupProgress.Preparing, empty.setupProgress)
+        assertEquals(SetupProgress.Preparing, optional.setupProgress)
+        assertEquals(SetupProgress.Complete, empty.copy(setupReady = true).setupProgress)
+        assertEquals(SetupProgress.OptionalMissing, optional.copy(setupReady = true).setupProgress)
+        assertEquals(SetupProgress.RequiredMissing, optional.copy(setupReady = true, permissions = listOf(usb)).setupProgress)
+    }
+
+    @Test fun `built in requests expose independent queue states and use the matching key when skipped`() {
+        val source = PreviewHalState.setupNeeded
+        val snapshot = source.copy(device = source.device.copy(
+            notificationState = PermissionState.Denied,
+            overlayState = PermissionState.Queued,
+            keyboardState = PermissionState.Pending,
+            restricted = setOf(SetupRow.Overlay),
+        ))
+        val ui = SettingsViewModel.map(snapshot, PreviewHalState.about)
+        assertEquals(PermissionState.Denied, ui.permissionState(ui.notifications!!))
+        assertEquals(PermissionState.Queued, ui.permissionState(ui.overlay))
+        assertEquals(PermissionState.Pending, ui.permissionState(ui.keyboardFilter!!))
+        assertEquals("android.permission.POST_NOTIFICATIONS", SetupRow.Notifications.requestKey)
+        assertEquals("android.permission.SYSTEM_ALERT_WINDOW", SetupRow.Overlay.requestKey)
+        assertEquals("keyboard", SetupRow.KeyboardFilter.requestKey)
+        assertEquals(listOf(AttentionKind.NotificationsOff), OverviewMapper.attention(snapshot).map { it.kind })
+        assertEquals(SetupProgress.RequiredMissing, ui.setupProgress)
+    }
+
+    @Test fun `an in flight action takes precedence over a stale grant until the queue has finished`() {
+        val ui = SettingsViewModel.map(good, PreviewHalState.about)
+        val queued = ui.copy(overlayState = PermissionState.Pending, keyboardState = PermissionState.Queued)
+        assertEquals(listOf(SetupRow.Overlay, SetupRow.KeyboardFilter), queued.visibleSetupRows(true).map { it.row })
+        assertEquals(SetupProgress.RequiredMissing, queued.setupProgress)
+        assertEquals(SetupProgress.OptionalMissing, queued.copy(overlayState = PermissionState.Granted).setupProgress)
+        assertEquals(SetupProgress.Complete, ui.setupProgress)
     }
 }

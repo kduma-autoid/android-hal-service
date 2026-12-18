@@ -337,7 +337,9 @@ class PluginRegistry {
     private class InitializationToken(
         val plugin: HalPlugin,
         val generation: Long
-    )
+    ) {
+        @Volatile var awaitingReport = plugin is AidlPluginAdapter
+    }
 
     /** Process-lifetime monotonic generation; never reset on disconnect/re-register. */
     private val nextInitializationGeneration = AtomicLong(0L)
@@ -398,6 +400,13 @@ class PluginRegistry {
             bindForInspection(record)
         }
     }
+
+    /** Includes services still binding, even when no permission row exists for them yet. */
+    @Synchronized
+    internal fun discoveringPermissions(): Boolean =
+        pendingInit == null || handovers.isNotEmpty() || externalRecords.values.any {
+            it.meta.state == CandidateState.INSPECTING || it.meta.state == CandidateState.ACTIVATING
+        } || activeInitialization.values.any { it.awaitingReport }
 
     fun getPluginSlots(): List<PluginSlotView> =
         slots.keys.sorted().mapNotNull { getPluginSlot(it) }
@@ -1743,6 +1752,7 @@ class PluginRegistry {
                 onInitializationFailed(plugin, e)
             }
         }
+        permissions?.refresh()
         Log.i(TAG, "Initialized ${plugins.size} plugins")
     }
 
@@ -1793,6 +1803,7 @@ class PluginRegistry {
                 return
             }
             if (success) {
+                activeInitialization[pluginId]?.awaitingReport = false
                 Log.i(TAG, "Plugin $pluginId: initialization confirmed by the provider")
                 return
             }

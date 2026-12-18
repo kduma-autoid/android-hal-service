@@ -22,13 +22,14 @@ object SystemSettingsLauncher {
     }
 }
 
-/** Keep even one-off actions behind the same queue as USB prompts. */
+/** Use the same queue key to request and to skip each built-in action. */
+internal val SetupRow.requestKey: String
+    get() = when (this) {
+        SetupRow.Notifications -> Manifest.permission.POST_NOTIFICATIONS
+        SetupRow.Overlay -> Manifest.permission.SYSTEM_ALERT_WINDOW
+        SetupRow.KeyboardFilter -> "keyboard"
+    }
+
 fun requestSetup(row: SetupRow) {
-    DevicePermissions.request(
-        when (row) {
-            SetupRow.Notifications -> Manifest.permission.POST_NOTIFICATIONS
-            SetupRow.Overlay -> Manifest.permission.SYSTEM_ALERT_WINDOW
-            SetupRow.KeyboardFilter -> "keyboard"
-        },
-    )
+    DevicePermissions.request(row.requestKey)
 }

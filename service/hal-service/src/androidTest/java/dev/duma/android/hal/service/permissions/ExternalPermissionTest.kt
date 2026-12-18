@@ -4,6 +4,7 @@ import android.Manifest
 import android.accessibilityservice.AccessibilityServiceInfo
 import android.app.UiAutomation
 import android.content.pm.PackageManager
+import android.os.Build
 import android.os.SystemClock
 import android.view.accessibility.AccessibilityNodeInfo
 import androidx.test.core.app.ActivityScenario
@@ -39,9 +40,9 @@ class ExternalPermissionTest {
         automation.serviceInfo = automation.serviceInfo.apply {
             flags = flags or AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
         }
+        val restoreOnboarding = OnboardingPrefs.temporarilyDoneForTest(context)
         try {
             // Isolate the bundle's manual dialog from automatic first-run requests.
-            OnboardingPrefs.markDone(context)
             ActivityScenario.launch(MainActivity::class.java).use { scenario ->
                 val registry = await("HAL startup") { HalService.pluginRegistry }
                 val slot = await("ML Kit bundle discovery") {
@@ -67,8 +68,24 @@ class ExternalPermissionTest {
                 }
             }
         } finally {
+            restoreOnboarding()
             automation.serviceInfo = previous
+            // This opt-in fixture starts with the bundle denied. Restore that precondition
+            // and clear the user's decision flags, including after an assertion failure.
+            if (pm.checkPermission(camera, bundle) == PackageManager.PERMISSION_GRANTED) {
+                shell(automation, "pm revoke $bundle $camera")
+            }
+            if (Build.VERSION.SDK_INT >= 30) {
+                shell(automation, "pm clear-permission-flags $bundle $camera user-set user-fixed")
+            }
+            assertEquals(PackageManager.PERMISSION_DENIED, pm.checkPermission(camera, bundle))
         }
+    }
+
+    private fun shell(automation: UiAutomation, command: String) {
+        val output = android.os.ParcelFileDescriptor.AutoCloseInputStream(automation.executeShellCommand(command))
+            .bufferedReader().use { it.readText() }
+        check(output.isBlank()) { "Could not reset the test bundle permission: $output" }
     }
 
     private fun rowWithState(state: PermissionState): PermissionRow? =

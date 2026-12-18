@@ -12,6 +12,7 @@ import dev.duma.android.hal.contract.AidlPluginAdapter
 import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.PermissionState
 import dev.duma.android.hal.service.plugin.PluginRegistry
+import kotlinx.coroutines.CompletableDeferred
 
 data class PermissionRow(
     val key: String,
@@ -40,6 +41,7 @@ internal class PermissionOwner(
     val pkg: String,
     val embedded: Boolean,
 ) {
+    val removed = CompletableDeferred<Unit>()
     val remote get() = plugin as? AidlPluginAdapter
     @Volatile var appLabel = pkg
     @Volatile var displayName = id

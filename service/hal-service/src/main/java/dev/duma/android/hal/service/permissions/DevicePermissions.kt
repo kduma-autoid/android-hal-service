@@ -7,6 +7,8 @@ import dev.duma.android.hal.contract.PermissionState
 import dev.duma.android.hal.contract.UnavailableReason
 import dev.duma.android.hal.service.plugin.PluginRegistry
 import dev.duma.android.hal.service.surface.HalSurfaces
+import kotlinx.coroutines.CoroutineDispatcher
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.asStateFlow
 
@@ -17,6 +19,12 @@ object DevicePermissions {
 
     private val rows = MutableStateFlow<List<PermissionRow>>(emptyList())
     val state = rows.asStateFlow()
+    private val ready = MutableStateFlow(false)
+    val setupReady = ready.asStateFlow()
+    private val overlay = MutableStateFlow(PermissionState.Unknown)
+    val overlayState = overlay.asStateFlow()
+    private val keyboard = MutableStateFlow(PermissionState.Unknown)
+    val keyboardState = keyboard.asStateFlow()
     private val notifications = MutableStateFlow(PermissionState.Unknown)
     val notificationState = notifications.asStateFlow()
     @Volatile private var reasons = emptyMap<String, UnavailableReason>()
@@ -39,9 +47,9 @@ object DevicePermissions {
 
     fun reason(pluginId: String) = reasons[pluginId] ?: UnavailableReason.None
 
-    internal fun start(app: Context, registry: PluginRegistry): PermissionCoordinator {
+    internal fun start(app: Context, registry: PluginRegistry, io: CoroutineDispatcher = Dispatchers.IO): PermissionCoordinator {
         serviceRunning = true
-        return create(app, registry).also { if (setupPending) beginSetup() }
+        return create(app, registry, io).also { if (setupPending) beginSetup() }
     }
 
     // Focus can arrive before the service replaces the settings-only coordinator.
@@ -50,11 +58,14 @@ object DevicePermissions {
         if (serviceRunning) coordinator?.beginSetup()
     }
 
-    private fun create(app: Context, registry: PluginRegistry): PermissionCoordinator {
+    private fun create(app: Context, registry: PluginRegistry, io: CoroutineDispatcher = Dispatchers.IO): PermissionCoordinator {
         coordinator?.close()
-        return PermissionCoordinator(app, registry) { all, diagnostics ->
+        ready.value = false
+        return PermissionCoordinator(app, registry, io = io, onSetupReady = { ready.value = true }) { all, diagnostics ->
             allRows = all
             val visible = all.filter { it.key !in static }
+            overlay.value = all.firstOrNull { it.key == SYSTEM_ALERT_WINDOW }?.state ?: PermissionState.Unknown
+            keyboard.value = all.firstOrNull { it.key == "keyboard" }?.state ?: PermissionState.Unknown
             notifications.value = all.firstOrNull { it.key == POST_NOTIFICATIONS }?.state ?: PermissionState.Unknown
             if (visible != rows.value || diagnostics != reasons) {
                 reasons = diagnostics
@@ -76,6 +87,9 @@ object DevicePermissions {
         reasons = emptyMap()
         allRows = emptyList()
         rows.value = emptyList()
+        ready.value = false
+        overlay.value = PermissionState.Unknown
+        keyboard.value = PermissionState.Unknown
         notifications.value = PermissionState.Unknown
         if (screen != null) create(app, PluginRegistry())
     }

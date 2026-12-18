@@ -56,6 +56,9 @@ data class DeviceSetup(
     val restricted: Set<SetupRow> = emptySet(),
     val permissions: List<PermissionRow> = emptyList(),
     val notificationState: PermissionState = PermissionState.Missing,
+    val overlayState: PermissionState = PermissionState.Unknown,
+    val keyboardState: PermissionState = PermissionState.Unknown,
+    val setupReady: Boolean = false,
 )
 
 /** Everything the UI knows about HAL at one moment. Raw facts only; texts and ordering are the mappers' job. */

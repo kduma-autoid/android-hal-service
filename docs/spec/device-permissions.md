@@ -11,7 +11,11 @@ once during setup, including grants discovered while the sequence is running. De
 request lets the next one proceed. Rotating the screen, reopening HAL or visiting settings
 does not restart the sequence.
 
-Both footer buttons stay disabled while a required grant is outstanding. Required grants include
+During initial discovery, HAL waits for the permission list, pending plugin bindings and
+initialization reports, and for USB changes to settle. An initially empty queue can still pick up
+late device reports. The startup wait is bounded at 12 seconds so an unresponsive bundle cannot
+block setup indefinitely. Both footer buttons stay disabled during discovery and while a required
+grant is outstanding. HAL checks the current grants again when either button is pressed. Required grants include
 notifications on Android 13 and later, display over other apps, attached USB devices and any
 permission marked required by a plugin. The keyboard filter is optional. When only optional
 grants remain, **Skip** finishes setup and cancels any waiting requests. Once all applicable
@@ -27,10 +31,13 @@ needed and which package owns it. Use the action button to grant, retry, skip or
   appear in the list when detected. After initial setup, tap **Allow** beside the device you want
   to use. Retry a declined device from its row without restarting HAL or reconnecting the cable.
   Android's own attach chooser and remembered “always open” behavior remain under system control.
+  Dymo M10, MSR605x and Sunmi Card each operate one unit at a time. A second matching unit
+  cannot displace the selected device. Disconnecting the selected unit selects a remaining one.
 - **Runtime permissions** are per package. ML Kit, ZXing and Sunmi camera scanners in one APK share
   one camera grant. A separate bundle gets its own Android prompt under its own app name.
   A scanner's first use can join the queue when HAL is visible. If HAL is in the background,
-  open setup to grant the missing permission. Configuring a grant does not start the camera.
+  open setup to grant the missing permission. This also applies to a local scan in a POS app
+  while its shared plugin uses HAL for permissions. Configuring a grant does not start the camera.
 - **Special access** such as display over other apps and the keyboard accessibility filter uses
   Android settings. On some versions you must select the named application from a system list.
   Return to HAL to refresh. If policies prevent access, ask the device administrator to allow the
@@ -50,11 +57,15 @@ If HAL keeps or regains focus for two seconds without a USB decision, it checks 
 and allows another half second for the driver's reply. While Android keeps focus, the normal
 60-second deadline applies. If the grant is still missing and no decision arrived, HAL shows
 **No response** and releases the remaining rows for manual action. Tap **Retry** on the unanswered
-device. Android may bring the original dialog back. HAL checks the actual grant and correlates
+device. Android may bring the original dialog back. This deadline applies only to USB.
+A runtime dialog or a visit to Android settings keeps its turn until Android returns a result. HAL checks the actual grant and correlates
 replies to the attempt and plugin initialization. A plugin process dying or losing selection invalidates its requests.
 
 See the [v4 plugin contract](plugin-contract.md#android-permissions-contract-v4) for declaring a
 new permission. Rebuild HAL and each bundle or provider app together for full coordination.
-Older USB drivers may still display their own prompts. HAL offers app settings for legacy
+Without a v4 HAL, updated drivers serialize USB prompts within their own process. They check
+access every two seconds and move an unanswered request to the end of the local queue after
+60 seconds. An explicit refusal stops retries. Separate legacy APKs cannot coordinate with
+one another. Older USB drivers may still display their own prompts. HAL offers app settings for legacy
 runtime grants when available. Permissions unrelated to a shared plugin in a client app are
 excluded. See the [device checklist](e2e-device-checklist.md#permissions-across-apks).

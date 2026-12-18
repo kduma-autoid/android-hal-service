@@ -60,11 +60,13 @@ object OverviewMapper {
         ) {
             add(AttentionItem(AttentionKind.NotificationsOff, NavTarget.DeviceSetup(SetupRow.Notifications), restricted = SetupRow.Notifications in d.restricted))
         }
-        if (!d.overlayGranted) {
+        if (!d.overlayGranted && d.overlayState != PermissionState.Queued && d.overlayState != PermissionState.Pending) {
             add(AttentionItem(AttentionKind.OverlayOff, NavTarget.DeviceSetup(SetupRow.Overlay), restricted = SetupRow.Overlay in d.restricted))
         }
         val keyboardUsers = s.keyboardFilterPluginNames
-        if (!d.keyboardFilterEnabled && keyboardUsers.isNotEmpty()) {
+        if (!d.keyboardFilterEnabled && keyboardUsers.isNotEmpty() &&
+            d.keyboardState != PermissionState.Queued && d.keyboardState != PermissionState.Pending
+        ) {
             add(
                 AttentionItem(
                     AttentionKind.KeyboardFilterOff, NavTarget.DeviceSetup(SetupRow.KeyboardFilter),

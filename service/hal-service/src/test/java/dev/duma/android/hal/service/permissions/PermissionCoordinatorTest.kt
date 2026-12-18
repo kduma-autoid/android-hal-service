@@ -6,7 +6,9 @@ import android.Manifest.permission.SYSTEM_ALERT_WINDOW
 import android.app.Application
 import android.content.pm.PackageInfo
 import android.content.pm.PermissionInfo
+import android.os.Looper
 import androidx.test.core.app.ApplicationProvider
+import dev.duma.android.hal.contract.AidlPluginAdapter
 import dev.duma.android.hal.contract.CommandResult
 import dev.duma.android.hal.contract.EventBus
 import dev.duma.android.hal.contract.HalPlugin
@@ -16,14 +18,18 @@ import dev.duma.android.hal.contract.PermissionRequirement
 import dev.duma.android.hal.contract.PermissionState
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
+import dev.duma.android.hal.contract.PluginServiceWrapper
 import dev.duma.android.hal.service.plugin.PluginRegistry
 import dev.duma.android.hal.service.ui.onboarding.OnboardingPrefs
 import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.async
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.StandardTestDispatcher
 import kotlinx.coroutines.test.TestCoroutineScheduler
+import kotlinx.coroutines.test.resetMain
+import kotlinx.coroutines.test.setMain
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -45,7 +51,10 @@ class PermissionCoordinatorTest {
     private val dispatcher = StandardTestDispatcher(clock)
     private var rows = emptyList<PermissionRow>()
     private var onPending: () -> Unit = {}
-    private val coordinator = PermissionCoordinator(app, registry, dispatcher, StandardTestDispatcher(clock)) { snapshot, _ ->
+    private var setupReady = false
+    private val coordinator = PermissionCoordinator(
+        app, registry, dispatcher, StandardTestDispatcher(clock), onSetupReady = { setupReady = true },
+    ) { snapshot, _ ->
         rows = snapshot
         if (snapshot.any { it.state == PermissionState.Pending }) onPending()
     }
@@ -125,6 +134,112 @@ class PermissionCoordinatorTest {
         assertEquals(setOf(runtimeKey(one, CAMERA), runtimeKey(two, CAMERA)), data.map { it.key }.toSet())
         assertEquals(setOf("a", "b"), data.single { it.row.owner == one }.row.pluginIds)
         assertEquals(setOf("c"), data.single { it.row.owner == two }.row.pluginIds)
+    }
+
+    @Test fun initiallyEmptySetupWaitsForTheFirstDriverReport() {
+        val scanner = Device("late")
+        load(scanner)
+        shadowOf(app).grantPermissions(CAMERA, POST_NOTIFICATIONS)
+        focus()
+        coordinator.beginSetup()
+        clock.advanceTimeBy(3_000)
+        assertFalse(setupReady)
+        assertTrue(prompts.isEmpty())
+        scanner.usb("late", PermissionState.Missing)
+        clock.advanceTimeBy(2_200)
+        assertTrue(setupReady)
+        assertEquals("late", launches.single().first)
+        scanner.usb("late", PermissionState.Denied, launches.single().second)
+        clock.advanceTimeBy(3_000)
+        scanner.usb("new", PermissionState.Missing)
+        clock.advanceTimeBy(4_000)
+        assertEquals(1, launches.size)
+    }
+
+    @Test fun noDevicesEventuallyAllowsCompletionWithoutOpeningNewPromptsOnHotplug() {
+        val scanner = Device("reader")
+        load(scanner)
+        shadowOf(app).grantPermissions(CAMERA, POST_NOTIFICATIONS)
+        focus()
+        coordinator.beginSetup()
+        clock.advanceTimeBy(15_000)
+        assertTrue(setupReady)
+        scanner.usb("arrivedLater", PermissionState.Missing)
+        clock.advanceTimeBy(5_000)
+        assertTrue(launches.isEmpty())
+    }
+
+    @Test fun connectedBundleStillInitializingKeepsTheFirstPassOpen() {
+        val driver = Device("slow")
+        val wrapper = PluginServiceWrapper(driver, app)
+        val adapter = AidlPluginAdapter(wrapper)
+        try {
+            assertTrue(registry.registerExternal(adapter, "test.bundle.slow"))
+            load()
+            focus()
+            coordinator.beginSetup()
+            // The standalone wrapper posted initialization to the Android main looper.
+            clock.advanceTimeBy(4_000)
+            assertFalse(setupReady)
+            assertTrue(prompts.isEmpty())
+            shadowOf(Looper.getMainLooper()).idle()
+            driver.usb("slowDevice", PermissionState.Missing)
+            clock.advanceTimeBy(2_200)
+            assertTrue(setupReady)
+            assertEquals("slowDevice", launches.single().first)
+            assertTrue(prompts.isEmpty())
+        } finally {
+            adapter.dispose()
+            wrapper.dispose()
+        }
+    }
+
+    @Test fun startupWaitsForTheRegistryEvenAfterASettingsOnlyInventory() {
+        focus()
+        clock.advanceTimeBy(4_000)
+        assertFalse(setupReady)
+        load(Device("scanner"))
+        assertFalse(setupReady)
+        clock.advanceTimeBy(2_200)
+        assertTrue(setupReady)
+    }
+
+    @Test fun firstFocusBeforeServiceStartTransfersThePassOnlyOnce() {
+        Dispatchers.setMain(dispatcher)
+        val launch: (Prompt) -> Unit = { prompts += it }
+        val scanner = Device("reader")
+        val active = PluginRegistry()
+        try {
+            DevicePermissions.focus(app, launch)
+            DevicePermissions.beginSetup()
+            assertFalse(DevicePermissions.setupReady.value)
+            active.permissions = DevicePermissions.start(app, active, dispatcher)
+            active.registerBuiltIn(scanner)
+            active.initializeAll(app, EventBus())
+            scanner.usb("one", PermissionState.Missing)
+            clock.advanceTimeBy(2_200)
+            assertTrue(DevicePermissions.setupReady.value)
+            assertEquals("one", launches.single().first)
+            DevicePermissions.blur(launch)
+            DevicePermissions.close(app, active)
+            assertFalse(DevicePermissions.setupReady.value)
+            assertTrue(DevicePermissions.state.value.isEmpty())
+
+            DevicePermissions.beginSetup()
+            DevicePermissions.stop()
+            active.permissions = DevicePermissions.start(app, active, dispatcher)
+            DevicePermissions.focus(app, launch)
+            active.initializeAll(app, EventBus())
+            scanner.usb("two", PermissionState.Missing)
+            clock.advanceTimeBy(15_000)
+            assertEquals(1, launches.size)
+            assertEquals(PermissionState.Missing, DevicePermissions.state.value.single { it.permission == "usb" }.state)
+        } finally {
+            DevicePermissions.stop()
+            DevicePermissions.blur(launch)
+            DevicePermissions.close(app, active)
+            Dispatchers.resetMain()
+        }
     }
 
     @Test fun firstFocusClaimsPromptsOnlyOnceEvenIfSetupIsNotFinished() {
@@ -476,6 +591,45 @@ class PermissionCoordinatorTest {
         a.onRefresh = { a.usb("port", PermissionState.Granted, launches.single().second) }
         clock.advanceTimeBy(61_000)
         assertEquals(PermissionState.Granted, row("port").state)
+    }
+
+    @Test fun longRuntimeAndSettingsVisitsKeepTheAttemptUntilAndroidReturns() {
+        load(Device("camera"))
+        focus()
+        for (decision in listOf(PermissionState.Denied, PermissionState.SettingsRequired, PermissionState.Missing)) {
+            coordinator.request(row(CAMERA).key)
+            clock.advanceTimeBy(1_000)
+            val request = prompts.last()
+            assertEquals(decision == PermissionState.Missing, request.target.settings)
+            coordinator.focus(null)
+            clock.advanceTimeBy(120_000)
+            assertEquals(PermissionState.Pending, row(CAMERA).state)
+            coordinator.result(request.attempt, decision)
+            focus()
+            clock.advanceTimeBy(200)
+            val expected = if (decision == PermissionState.Missing) PermissionState.SettingsRequired else decision
+            assertEquals(expected, row(CAMERA).state)
+        }
+    }
+
+    @Test fun sharedCameraSurvivesRemovalOfAnotherUserAndDetachesOnlyItsWaiter() {
+        val a = Device("alpha")
+        val b = Device("beta")
+        load(a, b)
+        focus()
+        val first = CoroutineScope(dispatcher).async { a.context.ensureRuntimePermission(CAMERA) }
+        val second = CoroutineScope(dispatcher).async { b.context.ensureRuntimePermission(CAMERA) }
+        clock.advanceTimeBy(1_000)
+        coordinator.remove(a.pluginId)
+        clock.advanceTimeBy(100)
+        assertEquals(PermissionState.Restricted, first.getCompleted())
+        assertTrue(second.isActive)
+        assertEquals(PermissionState.Pending, row(CAMERA).state)
+        assertEquals(setOf("beta"), row(CAMERA).pluginIds)
+        shadowOf(app).grantPermissions(CAMERA)
+        coordinator.result(prompts.single().attempt, PermissionState.Granted)
+        clock.runCurrent()
+        assertEquals(PermissionState.Granted, second.getCompleted())
     }
 
     @Test fun returningWithoutGrantAfterPermanentDenialKeepsSettingsAction() {

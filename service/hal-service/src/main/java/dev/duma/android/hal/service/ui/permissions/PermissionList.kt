@@ -1,6 +1,5 @@
 package dev.duma.android.hal.service.ui.permissions
 
-import android.Manifest
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -51,7 +50,7 @@ import dev.duma.android.hal.service.permissions.PermissionRow
 import dev.duma.android.hal.service.ui.components.SectionHeader
 import dev.duma.android.hal.service.ui.settings.SettingsUiState
 import dev.duma.android.hal.service.ui.settings.SetupRowUi
-import dev.duma.android.hal.service.ui.settings.SetupStatus
+import dev.duma.android.hal.service.ui.settings.requestKey
 import dev.duma.android.hal.service.ui.shell.LocalComfortable
 import dev.duma.android.hal.service.ui.state.SetupRow
 import dev.duma.android.hal.service.ui.theme.HalTheme
@@ -84,26 +83,21 @@ internal fun SetupPermission(
 ) {
     val notification = ui.row == SetupRow.Notifications
     val keyboard = ui.row == SetupRow.KeyboardFilter
-    val status = when (ui.status) {
-        SetupStatus.Granted -> PermissionState.Granted
-        SetupStatus.Restricted -> PermissionState.Restricted
-        SetupStatus.Missing -> if (notification && state.notificationState != PermissionState.Granted &&
-            state.notificationState != PermissionState.Unknown) state.notificationState else PermissionState.Missing
-    }
+    val status = state.permissionState(ui)
     val title = when (ui.row) {
         SetupRow.Notifications -> R.string.settings_notifications_title
         SetupRow.Overlay -> R.string.settings_overlay_title
         SetupRow.KeyboardFilter -> R.string.settings_keyboard_title
     }
     val body = when {
-        ui.status == SetupStatus.Restricted && ui.row == SetupRow.Overlay -> R.string.settings_restricted_overlay_body
-        ui.status == SetupStatus.Restricted -> R.string.settings_restricted_body
+        status == PermissionState.Restricted && ui.row == SetupRow.Overlay -> R.string.settings_restricted_overlay_body
+        status == PermissionState.Restricted -> R.string.settings_restricted_body
         notification -> R.string.settings_notifications_body
         keyboard -> R.string.settings_keyboard_body
         else -> R.string.settings_overlay_body
     }
     val action = when {
-        ui.status == SetupStatus.Restricted -> onHowTo?.let { R.string.settings_how_to }
+        status == PermissionState.Restricted -> onHowTo?.let { R.string.settings_how_to }
         status == PermissionState.Granted || status == PermissionState.Pending -> null
         status == PermissionState.Queued -> R.string.permission_skip
         keyboard -> R.string.settings_action_turn_on
@@ -117,8 +111,8 @@ internal fun SetupPermission(
         } else "",
         onClick = {
             when {
-                ui.status == SetupStatus.Restricted -> onHowTo?.invoke(ui.row)
-                status == PermissionState.Queued -> DevicePermissions.skip(Manifest.permission.POST_NOTIFICATIONS)
+                status == PermissionState.Restricted -> onHowTo?.invoke(ui.row)
+                status == PermissionState.Queued -> DevicePermissions.skip(ui.row.requestKey)
                 else -> onSetup(ui.row)
             }
         },

@@ -12,6 +12,7 @@ import dev.duma.android.hal.contract.UnavailableReason
 import dev.duma.android.hal.routing.CandidateState
 import dev.duma.android.hal.routing.PluginSource
 import dev.duma.android.hal.service.plugin.PluginRegistry
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineDispatcher
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -21,7 +22,9 @@ import kotlinx.coroutines.cancel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.selects.select
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
 
 internal data class Prompt(val attempt: String, val target: Target, val intent: PendingIntent?)
 
@@ -34,6 +37,7 @@ internal class PermissionCoordinator(
     private val registry: PluginRegistry,
     private val main: CoroutineDispatcher = Dispatchers.Main,
     private val io: CoroutineDispatcher = Dispatchers.IO,
+    private val onSetupReady: () -> Unit = {},
     private val publish: (List<PermissionRow>, Map<String, UnavailableReason>) -> Unit,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + main)
@@ -55,10 +59,43 @@ internal class PermissionCoordinator(
     private var usbRecovery: Job? = null
     private var screen: ((Prompt) -> Unit)? = null
 
+    private val firstInventory = CompletableDeferred<Unit>()
+    private var discoveryFinished = false
+    private var settling: Job? = null
+
+    init {
+        // A provisional settings coordinator has no initialized registry. Replacing it
+        // cancels this job, so it cannot unlock the real service's onboarding screen.
+        scope.launch {
+            firstInventory.await()
+            withTimeoutOrNull(DISCOVERY_TIMEOUT_MS) {
+                // A bind can fail without registering a plugin or publishing another row.
+                while (refreshJob?.isActive == true || settling?.isActive == true ||
+                    registry.discoveringPermissions() || awaitingFirstDevice()
+                ) delay(100)
+            }
+            discoveryFinished = true
+            onSetupReady()
+            advance()
+        }
+    }
+
+    // With pre-granted runtime permissions the initial queue can be empty before USB reports.
+    private fun awaitingFirstDevice() = setupKeys?.isEmpty() == true && targets.values.none {
+        it.device != null || (!it.settings && it.row.state == PermissionState.Missing)
+    }
+
+    private fun discoveryChanged() {
+        if (discoveryFinished) return
+        settling?.cancel()
+        settling = scope.launch { delay(USB_QUIET_MS) }
+    }
+
     fun register(id: String, generation: Long, plugin: HalPlugin, pkg: String) {
         scope.launch {
             if (!registry.isContextCurrent(id, plugin, generation)) return@launch
             drop(id)
+            discoveryChanged()
             owners[id] = PermissionOwner(id, generation, plugin, pkg,
                 registry.getPluginInfo(id)?.source == PluginSource.APP_EMBEDDED)
             refresh()
@@ -71,9 +108,25 @@ internal class PermissionCoordinator(
 
     private fun drop(id: String) {
         val old = owners.remove(id) ?: return
+        old.removed.complete(Unit)
         reasons.remove(id)
         targets.values.toList().filter { it.owner === old || id in it.row.pluginIds }.forEach { target ->
-            if (target.device != null) detach(target.key, old) else discard(target.key)
+            if (target.device != null) {
+                detach(target.key, old)
+                return@forEach
+            }
+            // Android grants belong to an APK. A co-user disappearing must not
+            // cancel another plugin's dialog or its waiting first-use calls.
+            val users = target.row.pluginIds - id
+            val replacement = users.firstNotNullOfOrNull { owners[it]?.takeIf { user -> user.pkg == old.pkg } }
+            if (replacement == null) {
+                discard(target.key)
+            } else {
+                targets[target.key] = target.copy(
+                    owner = if (target.owner === old) replacement else target.owner,
+                    row = target.row.copy(pluginIds = users),
+                )
+            }
         }
         render()
     }
@@ -133,6 +186,7 @@ internal class PermissionCoordinator(
                 if (state == PermissionState.Granted && queue.active?.key != target.key) finish(target.key, state)
             }
             render()
+            firstInventory.complete(Unit)
             advance()
         }
     }
@@ -221,7 +275,10 @@ internal class PermissionCoordinator(
         render()
         advance()
         try {
-            request.result.await()
+            select {
+                owner.removed.onAwait { PermissionState.Restricted }
+                request.result.onAwait { it }
+            }
         } finally {
             request.waiters--
             if (request.waiters == 0 && !request.explicit && !request.result.isCompleted &&
@@ -296,6 +353,7 @@ internal class PermissionCoordinator(
     // A scanner switching USB modes (e.g. SS2222 HID to DATA) can trigger Android's
     // own attach chooser after a successful grant. Restart the gap on each bus change.
     private fun settleUsb() {
+        discoveryChanged()
         usbSettling = true
         cancelDispatch()
     }
@@ -315,10 +373,9 @@ internal class PermissionCoordinator(
     private suspend fun checkUnanswered(request: PermissionQueue.Request) {
         if (queue.active !== request) return
         val target = targets[request.key] ?: return
-        if (target.device != null) {
-            reconcile(target.owner!!, target.device)
-            delay(500) // Allow the owner's grant report to reach the main dispatcher.
-        }
+        val device = target.device ?: return
+        reconcile(target.owner!!, device)
+        delay(500) // Allow the owner's grant report to reach the main dispatcher.
         result(request.id, PermissionState.TimedOut)
     }
 
@@ -330,7 +387,9 @@ internal class PermissionCoordinator(
             dispatch = null
             if (screen == null) return@launch
             setupKeys?.let { seen ->
-                if (refreshJob?.isActive == true) return@launch // refresh schedules the next turn
+                // The initial inventory may be missing an entire APK, including its USB devices.
+                // Both the inventory read and the end of discovery schedule the next turn.
+                if (refreshJob?.isActive == true || (!discoveryFinished && registry.discoveringPermissions())) return@launch
                 enqueueSetupDialogs(seen)
             }
             val request = queue.begin { key -> targets[key]?.let(::ready) == true }
@@ -338,17 +397,13 @@ internal class PermissionCoordinator(
                 if (targets.keys.any { queue.state(it) == PermissionState.Queued }) {
                     render()
                     advance()
-                } else {
+                } else if (discoveryFinished) {
                     setupKeys = null
                 }
                 return@launch
             }
             val target = targets.getValue(request.key)
             render()
-            timeout = scope.launch {
-                delay(60_000)
-                checkUnanswered(request)
-            }
             preparing = request
             try {
                 if (target.device != null) launchUsb(request, target, target.device)
@@ -363,6 +418,10 @@ internal class PermissionCoordinator(
 
     private suspend fun launchUsb(request: PermissionQueue.Request, target: Target, device: String) {
         val owner = target.owner!!
+        timeout = scope.launch {
+            delay(60_000)
+            checkUnanswered(request)
+        }
         dispatchingUsb = request
         val accepted = withContext(io) {
             // The IO dispatcher may have been busy while HAL lost focus or the device changed.
@@ -404,6 +463,11 @@ internal class PermissionCoordinator(
             }
         }
         if (queue.active !== request) return
+        if (targets[request.key]?.owner !== target.owner) {
+            // The provider changed while it was preparing this one-shot intent.
+            defer(request)
+            return
+        }
         if (!settings && (intent == null || intent.creatorPackage != row.owner ||
             (Build.VERSION.SDK_INT >= 31 && (!intent.isActivity || !intent.isImmutable)))
         ) {
@@ -462,6 +526,8 @@ internal class PermissionCoordinator(
     }
 
     private companion object {
+        // The registry allows 10 s for a binding, followed by one USB quiet period.
+        const val DISCOVERY_TIMEOUT_MS = 12_000L
         const val USB_QUIET_MS = 2_000L
         val remembered = setOf(PermissionState.Denied, PermissionState.SettingsRequired, PermissionState.Restricted, PermissionState.TimedOut)
     }
