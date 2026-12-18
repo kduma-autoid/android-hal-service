@@ -979,18 +979,35 @@ class EmbeddedPluginHost internal constructor(
 
     override fun observePermissions(pluginId: String, observer: PermissionObserver): AutoCloseable {
         val entry = requireEntry(pluginId)
-        synchronized(entry.usbStates) {
+        val generation = synchronized(entry.usbStates) {
             entry.permissions = observer
             if (entry.activeGeneration != 0L) {
                 entry.usbStates.forEach { (key, state) -> observer.usb(key, state, "") }
                 if (!entry.available) observer.availability(false, entry.reason, null)
             }
+            entry.activeGeneration
         }
+        notifyUsbHostChanged(entry, generation, observer)
         return AutoCloseable {
-            synchronized(entry.usbStates) {
-                if (entry.permissions === observer) entry.permissions = null
+            val detachedGeneration = synchronized(entry.usbStates) {
+                if (entry.permissions !== observer) return@AutoCloseable
+                entry.permissions = null
+                entry.activeGeneration
             }
+            notifyUsbHostChanged(entry, detachedGeneration, null)
         }
+    }
+
+    /** A live LOCAL instance survives the HAL lease. Transfer its USB queue outside the host locks. */
+    private fun notifyUsbHostChanged(entry: HostedEntry, generation: Long, expected: PermissionObserver?) {
+        if (generation == 0L) return
+        val notify = Runnable {
+            if (entry.activeGeneration != generation || entry.permissions !== expected) return@Runnable
+            if (synchronized(lock) { entry !in wantedLocked() }) return@Runnable
+            runCatching { entry.plugin.onUsbPermissionHostChanged(expected != null) }
+                .onFailure { Log.w(TAG, "USB host switch failed for ${entry.pluginId}", it) }
+        }
+        if (mainThread.isCurrent()) notify.run() else mainThread.post(notify)
     }
 
     override fun addRemoteObserver(pluginId: String, observer: RemoteObserver): AutoCloseable {

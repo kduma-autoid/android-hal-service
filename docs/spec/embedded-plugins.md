@@ -59,6 +59,24 @@ Wynik tego `initialize` provider zgłasza HAL (`onInitialized`, raz na dołącze
 pluginu rzuca, HAL traktuje kopię jako uszkodzoną i przechodzi na następną. Plugin bez sprzętu ma wywołać
 `setPluginAvailable(false)` i wrócić normalnie (zob. [`plugin-contract.md`](plugin-contract.md)).
 
+## Uprawnienia podczas pracy aplikacji POS
+
+Uprawnienie należy do APK providera. Gdy HAL v4 inicjalizuje plugin `SHARED`, obejmuje swoją kolejką
+także wywołania z lokalnej aplikacji POS. Jeśli POS jest na pierwszym planie, a HAL działa w tle,
+`ensureRuntimePermission(CAMERA)` przy braku zgody i braku trwającego żądania zwraca `Missing`.
+Skaner zgłasza `permission_denied`. Aplikacja POS nie otwiera wtedy drugiego dialogu. Operator może
+nadać dostęp do kamery pakietowi POS na ekranie „Urządzenie i uprawnienia” w HAL i ponowić skan.
+Aplikacja POS może też zadbać o zgodę podczas własnej konfiguracji przed uruchomieniem pluginu.
+
+Jeśli HAL nie jest podłączony lub używa kontraktu sprzed v4, plugin może poprosić o zgodę lokalnie
+(`Unknown`). Błąd połączenia z aktywnym HAL zwraca `Restricted` i nie upoważnia do lokalnego pytania.
+
+Gdy do działającego pluginu dołącza HAL v4, host przekazuje mu bieżące stany USB i zawiesza
+lokalną kolejkę. Po zwykłym odłączeniu HAL lokalna kolejka wznawia obsługę, jeśli aplikacja nadal
+korzysta z tej instancji. Ponowna inicjalizacja przez HAL nie włącza chwilowo lokalnych pytań.
+Sterowniki korzystające z `UsbPermissionGate` przekazują zmianę przez
+`onUsbPermissionHostChanged(managed)` do `gate.hostChanged(managed)`.
+
 ## Deklaracja w manifeście
 
 ### Aplikacje natywne (ręcznie)

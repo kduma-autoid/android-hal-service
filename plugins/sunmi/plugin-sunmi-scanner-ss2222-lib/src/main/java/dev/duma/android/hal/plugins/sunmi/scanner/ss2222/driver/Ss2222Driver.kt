@@ -249,6 +249,8 @@ class Ss2222Driver(
 
     fun requestUsbPermission(deviceKey: String, attempt: String) = lifecycle.requestUsbPermission(deviceKey, attempt)
 
+    fun onUsbPermissionHostChanged(managed: Boolean) = lifecycle.onUsbPermissionHostChanged(managed)
+
     fun refreshUsbPermission(deviceKey: String) = lifecycle.refreshUsbPermission(deviceKey)
 
     /** Starts a scan after the scanner acknowledges E9. Only one active scan is allowed. */

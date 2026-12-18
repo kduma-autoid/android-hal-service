@@ -15,6 +15,7 @@ interface HalPlugin {
     fun getPermissionRequirements(): List<PermissionRequirement> = emptyList()
     fun requestUsbPermission(deviceKey: String, attempt: String): Boolean = false
     fun refreshUsbPermission(deviceKey: String) {}
+    fun onUsbPermissionHostChanged(managed: Boolean) {}
     fun getSettings(): List<PluginSetting> = emptyList()          // ustawienia użytkownika
     fun onSettingChanged(key: String, value: Boolean) {}
     fun getKeyboardFilterRules(): List<KeyboardFilterRule> = emptyList()  // patrz keyboard-filter.md
@@ -235,8 +236,8 @@ override fun getPermissionRequirements() = listOf(
 ```
 
 Declare each permission in the merged manifest as well. Set `required = true` when a missing grant
-prevents the plugin from operating. Metadata must be safe to read before initialization. A standalone
-bundle exposing permissions passes its application context to `PluginServiceWrapper`.
+prevents the plugin from operating. Metadata must be safe to read before initialization. Every standalone
+bundle passes its application context to `PluginServiceWrapper`.
 
 - `IPermissionController` belongs to the APK. It reports requirements and special access. Before
   initialization it rejects permission requests. A new initialization invalidates the old controller.
@@ -248,9 +249,12 @@ bundle exposing permissions passes its application context to `PluginServiceWrap
   requests during first-run setup or when the operator selects a device. Return the supplied
   attempt ID with the result. Refresh must only
   recheck the grant. Detach reports `NotApplicable`. A false result from `reportUsbPermission`
-  enables legacy local handling.
+  enables legacy local handling. A shared embedded driver forwards `onUsbPermissionHostChanged`
+  to its gate's `hostChanged` method so the queue follows the current HAL connection.
 - For first use, await `ensureRuntimePermission` with the operation's timeout. The callback binder
-  identifies the waiter so cancellation cannot cancel a different scan. `Unknown` allows legacy handling.
+  identifies the waiter so cancellation cannot cancel a different scan. Only an absent permission
+  host returns `Unknown` to authorize a local prompt. The remote context maps unrecognized replies
+  (including a literal `Unknown`) to `Restricted`. HAL process death ends the wait with `Restricted` too.
   When the UI asks for a grant, the owning APK prepares a single-use immutable activity token. HAL
   launches it for result and verifies the grant in the owning package. The private activity only asks
   for the declared permission. Granting access in setup does not start hardware.
@@ -290,7 +294,7 @@ Zarządzanie instancją pluginu jest delegowane do `PluginInstanceProvider` (hal
 
 | Tryb | Konstruktor | Kto zarządza pluginem |
 |---|---|---|
-| własny (standalone) | `PluginServiceWrapper(plugin, appContext)` — bez zmian dla bundle'i | wrapper: `initialize` na żądanie HAL (wątek główny), `dispose()` przy zniszczeniu Service |
+| własny (standalone) | `PluginServiceWrapper(plugin, appContext)` | wrapper: `initialize` na żądanie HAL (wątek główny), `dispose()` przy zniszczeniu Service |
 | hostowany (provider SDK) | `PluginServiceWrapper(HostedPluginInstance(access, pluginId), appContext)` | `EmbeddedPluginHost` aplikacji; HAL jest dzierżawcą `REMOTE` |
 
 `PluginInstanceProvider`: `plugin` (tylko metadane), `open(events)` (przy tworzeniu wrappera),
@@ -304,7 +308,7 @@ Zarządzanie instancją pluginu jest delegowane do `PluginInstanceProvider` (hal
 Zmiana implementacji nie może zainicjalizować następcy, dopóki poprzednia kopia nie oddała urządzenia
 (plan §5.4, §8). `dispose()` adaptera nie zwalnia sprzętu, więc HAL woła na poprzedniej kopii
 `IHardwarePlugin.releaseForHandover(timeoutMs)` (poza wątkiem głównym i poza monitorem rejestru) i czeka na
-wynik. `PluginServiceWrapper.releaseForHandover` sprawdza wołającego (`callerPolicy`, jak każda transakcja),
+wynik. `PluginServiceWrapper.releaseForHandover` sprawdza UID wołającego,
 po czym woła `instance.handOver(timeoutMs)`. Zwraca `1` po zwolnieniu, `2` po przekroczeniu limitu,
 `3` przy błędzie i `4`, gdy host odzyskał instancję w trakcie zwalniania. HAL przeznacza domyślnie
 7 s na próbę, z czego 6,5 s dostaje provider.
@@ -375,12 +379,16 @@ nie goi się sam. Klienci mogą na chwilę zobaczyć `implementation(nowa kopia)
 ### Kontrola wołającego (`callerPolicy`)
 
 `PluginServiceWrapper.callerPolicy: CallerPolicy?` domyślnie ma wartość `null`. W kontrakcie v4
-wrapper z kontekstem aplikacji stosuje wtedy domyślną `PackageCallerPolicy` dla kontrolera uprawnień,
-`initialize`, `execute`, `executePayload` i `onSettingChanged`. Ogranicza to również pośrednie
-wywoływanie dialogów przez obce aplikacje. Gdy ustawiona, **każda** transakcja `IHardwarePlugin` jest sprawdzana przez
-`CallerPolicy.isAllowed(Binder.getCallingUid())`; odmowa → `SecurityException` bez dotykania pluginu.
-Provider SDK włącza ją zawsze (własny uid + HAL, zob. [`embedded-plugins.md`](embedded-plugins.md)).
-Autor bundla może się zdecydować od razu po utworzeniu wrappera:
+samodzielny bundle przekazuje `applicationContext` do konstruktora. Wrapper stosuje wtedy
+`PackageCallerPolicy` (własny UID i HAL) przy pobraniu i używaniu kontrolera uprawnień, `initialize`,
+`execute`, `executePayload`, `onSettingChanged`, `releaseForHandover`, `registerEventCallback` oraz
+`unregisterEventCallback`. Bez kontekstu wrapper dopuszcza do operacji tylko własny UID i nie udostępnia
+kontrolera uprawnień. Domyślnie odczyt metadanych pozostaje publiczny.
+
+Jawne ustawienie `callerPolicy` obejmuje **każdą** transakcję, w tym odczyt metadanych. Odmowa
+`CallerPolicy.isAllowed(Binder.getCallingUid())` kończy się `SecurityException` przed wywołaniem pluginu.
+Provider SDK zawsze ustawia tę politykę (zob. [`embedded-plugins.md`](embedded-plugins.md)).
+Autor bundla może ustawić ją przed zwróceniem bindera.
 
 ```kotlin
 val wrapper = PluginServiceWrapper(plugin, applicationContext)

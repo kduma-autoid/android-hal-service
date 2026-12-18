@@ -204,6 +204,10 @@ class SunmiSs2222ScannerPlugin internal constructor(
     override fun requestUsbPermission(deviceKey: String, attempt: String): Boolean =
         driver?.requestUsbPermission(deviceKey, attempt) == true
 
+    override fun onUsbPermissionHostChanged(managed: Boolean) {
+        driver?.onUsbPermissionHostChanged(managed)
+    }
+
     override fun refreshUsbPermission(deviceKey: String) {
         driver?.refreshUsbPermission(deviceKey)
     }

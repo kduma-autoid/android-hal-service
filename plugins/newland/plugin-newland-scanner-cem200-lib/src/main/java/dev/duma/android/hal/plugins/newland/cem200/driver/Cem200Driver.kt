@@ -107,6 +107,8 @@ internal class Cem200Driver(context: Context, private val listener: Listener) {
 
     fun requestUsbPermission(deviceKey: String, attempt: String) = lifecycle.requestUsbPermission(deviceKey, attempt)
 
+    fun onUsbPermissionHostChanged(managed: Boolean) = lifecycle.onUsbPermissionHostChanged(managed)
+
     fun refreshUsbPermission(deviceKey: String) = lifecycle.refreshUsbPermission(deviceKey)
 
     fun close() = lifecycle.close()

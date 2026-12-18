@@ -6,6 +6,9 @@ import android.content.Intent
 import android.hardware.usb.UsbDevice
 import android.hardware.usb.UsbManager
 import android.os.Build
+import android.os.Handler
+import android.os.Looper
+import android.os.SystemClock
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 
@@ -21,6 +24,7 @@ class UsbPermissionGate(
     private val findDevice: () -> UsbDevice?,
     private val onWaiting: () -> Unit = {},
     private val onDenied: () -> Unit = {},
+    private val onRequestFailed: () -> Unit = {},
     private val onGranted: () -> Unit,
 ) {
     private val usb = context.getSystemService(Context.USB_SERVICE) as UsbManager
@@ -33,7 +37,59 @@ class UsbPermissionGate(
     val blocked: Boolean
         @Synchronized get() = current != null && state != PermissionState.Granted
 
-    private data class Request(val generation: Int, val attempt: String)
+    private data class Request(val generation: Int, val attempt: String, val started: Long = SystemClock.uptimeMillis())
+
+    // A standalone embedded app or an old HAL has no coordinator. Serialize its local prompts
+    // within this process and yield to the next reader before retrying an unanswered request.
+    private var localTurn: Runnable? = null
+
+    private fun enqueueLocal(retryOf: Request? = null) {
+        if (localTurn != null) return
+        val turn = object : Runnable {
+            override fun run() = pollLocal(this, retryOf)
+        }
+        localTurn = turn
+        if (LocalUsbQueue.add(turn)) turn.run()
+    }
+
+    private fun stopLocal() {
+        val turn = localTurn ?: return
+        localTurn = null
+        LocalUsbQueue.remove(turn)
+    }
+
+    @Synchronized
+    private fun pollLocal(turn: Runnable, retryOf: Request?) {
+        if (localTurn !== turn) return
+        val key = current?.deviceName ?: return
+        // Until our next turn, a late refusal still belongs to the last unanswered prompt.
+        if (pending === retryOf) pending = null
+        val outstanding = pending
+        if (outstanding == null) {
+            if (!request(key, "")) return
+        } else {
+            refresh(key)
+            if (localTurn !== turn) return
+            if (SystemClock.uptimeMillis() - outstanding.started >= LOCAL_TIMEOUT_MS) {
+                stopLocal()
+                if (owner?.reportUsbPermission(key, state) != true) enqueueLocal(outstanding)
+                return
+            }
+        }
+        if (localTurn === turn) LocalUsbQueue.pollLater(turn)
+    }
+
+    /** Keep a visible dialog across a change of host, but never send the old host's attempt id. */
+    @Synchronized
+    fun hostChanged(managed: Boolean) {
+        val key = current?.deviceName ?: return
+        stopLocal()
+        pending = pending?.copy(attempt = "")
+        refresh(key)
+        if (!managed && state == PermissionState.Missing && owner?.reportUsbPermission(key, state) != true) {
+            enqueueLocal()
+        }
+    }
 
     private fun matches(device: UsbDevice): Boolean =
         current?.deviceName == device.deviceName && current?.deviceId == device.deviceId
@@ -53,7 +109,7 @@ class UsbPermissionGate(
         if (state == PermissionState.NotApplicable || state == PermissionState.Granted) {
             waiting()
             if (owner?.reportUsbPermission(device.deviceName, state) != true) {
-                request(device.deviceName, "")
+                enqueueLocal()
             }
         }
         return false
@@ -75,7 +131,16 @@ class UsbPermissionGate(
             else owner?.reportUsbPermission(deviceKey, PermissionState.Granted, attempt)
             return true
         }
-        if (pending?.attempt == attempt) return true
+        if (attempt.isNotEmpty()) stopLocal()
+        val outstanding = pending
+        if (outstanding?.attempt == attempt) return true
+        if (outstanding != null && outstanding.attempt.isEmpty() &&
+            SystemClock.uptimeMillis() - outstanding.started < LOCAL_TIMEOUT_MS
+        ) {
+            // A new coordinator can adopt the existing local dialog instead of opening a second.
+            pending = outstanding.copy(attempt = attempt)
+            return true
+        }
         val request = Request(nextGeneration.incrementAndGet(), attempt)
         pending = request
         if (state != PermissionState.Missing) waiting()
@@ -88,8 +153,10 @@ class UsbPermissionGate(
             true
         } catch (_: RuntimeException) {
             pending = null
+            stopLocal()
             state = PermissionState.Restricted
             owner?.setPluginAvailability(false, UnavailableReason.DriverError)
+            onRequestFailed()
             false
         }
     }
@@ -126,6 +193,7 @@ class UsbPermissionGate(
             if (granted(attached)) onGranted()
         } else {
             pending = null
+            stopLocal()
             state = PermissionState.Denied
             owner?.setPluginAvailability(false, UnavailableReason.UsbPermissionDenied)
             owner?.reportUsbPermission(device.deviceName, state, request.attempt)
@@ -136,6 +204,7 @@ class UsbPermissionGate(
     private fun granted(device: UsbDevice, attempt: String = pending?.attempt.orEmpty()): Boolean {
         if (state == PermissionState.Granted) return false
         pending = null
+        stopLocal()
         state = PermissionState.Granted
         owner?.reportUsbPermission(device.deviceName, state, attempt)
         return true
@@ -145,6 +214,7 @@ class UsbPermissionGate(
     fun reset(device: UsbDevice? = null) {
         val previous = current ?: return
         if (device != null && !matches(device)) return
+        stopLocal()
         current = null
         pending = null
         state = PermissionState.NotApplicable
@@ -159,6 +229,28 @@ class UsbPermissionGate(
     }
 
     companion object {
+        private const val LOCAL_TIMEOUT_MS = 60_000L
         private val nextGeneration = AtomicInteger()
+    }
+}
+
+/** Queue operations never call another gate under a lock. The next gate runs on the main loop. */
+private object LocalUsbQueue {
+    private val main = Handler(Looper.getMainLooper())
+    private val turns = linkedSetOf<Runnable>()
+
+    @Synchronized
+    fun add(turn: Runnable): Boolean = turns.add(turn) && turns.size == 1
+
+    @Synchronized
+    fun remove(turn: Runnable) {
+        main.removeCallbacks(turn)
+        val active = turns.firstOrNull() === turn
+        turns.remove(turn)
+        if (active) turns.firstOrNull()?.let { main.post(it) }
+    }
+
+    fun pollLater(turn: Runnable) {
+        main.postDelayed(turn, 2_000L)
     }
 }

@@ -79,6 +79,7 @@ class HostedPluginInstance(
     /** One initialize generation: its lease, observer and a flag that silences late callbacks. */
     private inner class Attachment(val remoteContext: PluginContext) {
         @Volatile var active = true
+        var detached = false // guarded by lock, distinct from being superseded
 
         /** Completed on the main thread once the lease attempt is over (successful or not). */
         val ready = CompletableDeferred<Unit>()
@@ -150,17 +151,15 @@ class HostedPluginInstance(
     /** Binder thread: only creates the attachment; the lease is taken on the main thread. */
     override fun initialize(remoteContext: PluginContext) {
         val next: Attachment
-        val previous: Attachment?
         synchronized(lock) {
             if (closed) return
-            previous = attachment
+            // Publish the replacement and its predecessor together so a racing unbind sees both.
+            // Keep the old lease until the new one holds one to avoid disposing the live plugin.
+            attachment?.active = false
             next = Attachment(remoteContext)
+            next.superseded = attachment
             attachment = next
         }
-        // Silence the old attachment now, but keep its lease until the new one holds one: releasing first
-        // could take the lease count to zero and make the host dispose and re-initialize the plugin.
-        previous?.active = false
-        next.superseded = previous
         mainHandler.post { startOnMain(next) }
     }
 
@@ -185,8 +184,16 @@ class HostedPluginInstance(
         val lease = try {
             if ((next.remoteContext as? RemotePluginContext)?.supportsPermissions == true) {
                 val registration = access.observePermissions(pluginId, next.permissionObserver)
-                synchronized(lock) {
-                    if (next.active) next.permissionRegistration = registration else registration.close()
+                val detached = synchronized(lock) {
+                    if (!next.detached) next.permissionRegistration = registration
+                    next.detached
+                }
+                // Keep a superseded observer until its replacement takes over. Closing it here
+                // would briefly authorize local USB prompts during a concurrent re-initialize.
+                if (detached) registration.close()
+                if (!next.active) {
+                    next.ready.complete(Unit)
+                    return
                 }
             }
             access.acquireOnMainThread(pluginId, LeaseOwner.REMOTE)
@@ -331,12 +338,16 @@ class HostedPluginInstance(
 
     private fun detach(a: Attachment) {
         a.active = false
-        val older = synchronized(lock) { a.superseded.also { a.superseded = null } }
+        val older = synchronized(lock) {
+            a.detached = true
+            a.superseded.also { a.superseded = null }
+        }
         older?.let { detach(it) }
         val registration = synchronized(lock) { a.registration.also { a.registration = null } }
         runCatching { registration?.close() }
-        runCatching { a.permissionRegistration?.close() }
+        // Drop REMOTE ownership first. Only a surviving local user should resume local USB prompts.
         a.lease.getAndSet(null)?.release()
+        runCatching { a.permissionRegistration?.close() }
         // Unblock waiters. A main-thread start still in flight sees the attachment is no longer current
         // and releases whatever lease it took.
         a.ready.complete(Unit)

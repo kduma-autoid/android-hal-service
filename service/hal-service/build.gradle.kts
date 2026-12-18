@@ -109,6 +109,11 @@ androidComponents {
         if (variant.name.startsWith("sunmiDevelopment")) {
             variant.compileConfiguration.extendsFrom(sunmiDevelopmentOnly)
             variant.runtimeConfiguration.extendsFrom(sunmiDevelopmentOnly)
+            // Tests of these drivers need the same classpath as the matching APK.
+            variant.hostTests.values.forEach { test ->
+                test.compileConfiguration.extendsFrom(sunmiDevelopmentOnly)
+                test.runtimeConfiguration.extendsFrom(sunmiDevelopmentOnly)
+            }
         }
     }
 }

@@ -145,6 +145,121 @@ class UsbScannerLifecycleTest {
     }
 
     @Test
+    fun `local requests take turns after a timeout and recover a grant without a broadcast`() {
+        val first = device(1)
+        val second = device(2)
+        val prompts = mutableListOf<UsbDevice>()
+        val replies = mutableListOf<PendingIntent>()
+        every { usb.hasPermission(any<UsbDevice>()) } returns false
+        every { usb.requestPermission(capture(prompts), capture(replies)) } returns Unit
+        val main = shadowOf(Looper.getMainLooper())
+        var opened = 0
+        val a = UsbPermissionGate(context, null, "A", { first }) { opened++ }
+        val b = UsbPermissionGate(context, null, "B", { second }) { opened++ }
+        try {
+            a.observe(first)
+            b.observe(second)
+            assertEquals(listOf(first), prompts)
+            main.idleFor(60, TimeUnit.SECONDS)
+            assertEquals(listOf(first, second), prompts)
+            b.onResult(second, Intent(shadowOf(replies[1]).savedIntent))
+            main.idle()
+            assertEquals(listOf(first, second, first), prompts)
+            // Stale refusal must not end the new request for A.
+            a.onResult(first, Intent(shadowOf(replies.first()).savedIntent))
+            every { usb.hasPermission(first) } returns true
+            main.idleFor(2, TimeUnit.SECONDS)
+            assertEquals(1, opened)
+            main.idleFor(120, TimeUnit.SECONDS)
+            assertEquals(3, prompts.size)
+            assertEquals(1, opened)
+        } finally {
+            a.close()
+            b.close()
+        }
+    }
+
+    @Test
+    fun `a late local refusal cancels a retry still waiting behind another device`() {
+        val first = device(1)
+        val second = device(2)
+        val prompts = mutableListOf<PendingIntent>()
+        every { usb.hasPermission(any<UsbDevice>()) } returns false
+        every { usb.requestPermission(any<UsbDevice>(), capture(prompts)) } returns Unit
+        val main = shadowOf(Looper.getMainLooper())
+        val a = UsbPermissionGate(context, null, "A", { first }) {}
+        val b = UsbPermissionGate(context, null, "B", { second }) {}
+        try {
+            a.observe(first)
+            b.observe(second)
+            main.idleFor(60, TimeUnit.SECONDS)
+            assertEquals(2, prompts.size)
+            a.onResult(first, Intent(shadowOf(prompts.first()).savedIntent))
+            b.reset(second)
+            main.idleFor(120, TimeUnit.SECONDS)
+            assertEquals(2, prompts.size)
+        } finally {
+            a.close()
+            b.close()
+        }
+    }
+
+    @Test
+    fun `an embedded reader resumes locally and a new host adopts its existing prompt`() {
+        val scanner = device(1)
+        val owner = mockk<PluginContext>(relaxed = true)
+        val key = scanner.deviceName
+        var managed = true
+        every { owner.reportUsbPermission(any(), any(), any()) } answers { managed }
+        every { usb.hasPermission(scanner) } returns false
+        val prompts = mutableListOf<PendingIntent>()
+        every { usb.requestPermission(scanner, capture(prompts)) } returns Unit
+        val gate = UsbPermissionGate(context, owner, "USB", { scanner }) {}
+        try {
+            gate.observe(scanner)
+            assertTrue(prompts.isEmpty())
+            managed = false
+            gate.hostChanged(false)
+            assertEquals(1, prompts.size)
+            managed = true
+            gate.hostChanged(true)
+            assertTrue(gate.request(scanner.deviceName, "new"))
+            shadowOf(Looper.getMainLooper()).idleFor(62, TimeUnit.SECONDS)
+            assertEquals(1, prompts.size)
+            gate.onResult(scanner, Intent(shadowOf(prompts.single()).savedIntent))
+            verify { owner.reportUsbPermission(key, PermissionState.Denied, "new") }
+            managed = false
+            gate.hostChanged(false)
+            shadowOf(Looper.getMainLooper()).idleFor(62, TimeUnit.SECONDS)
+            assertEquals(1, prompts.size)
+        } finally {
+            gate.close()
+        }
+    }
+
+    @Test
+    fun `a failed permission launch leaves waiting and an explicit retry can start`() {
+        val scanner = device(1)
+        val key = scanner.deviceName
+        devices[key] = scanner
+        val owner = mockk<PluginContext>(relaxed = true)
+        every { owner.reportUsbPermission(any(), any(), any()) } returns true
+        every { usb.hasPermission(scanner) } returns false
+        every { usb.requestPermission(scanner, any()) } throws SecurityException()
+        val lifecycle = lifecycle()
+        lifecycle.open(owner)
+        verify { owner.reportUsbPermission(key, PermissionState.Missing, "") }
+        assertFalse(lifecycle.requestUsbPermission(scanner.deviceName, "first"))
+        assertEquals(UsbScannerLifecycle.Link.ERROR, lifecycle.link)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(listOf("permission_request_failed"), recorder.errors)
+        verify { owner.setPluginAvailability(false, UnavailableReason.DriverError, null) }
+        every { usb.requestPermission(scanner, any()) } returns Unit
+        assertTrue(lifecycle.requestUsbPermission(scanner.deviceName, "retry"))
+        assertEquals(UsbScannerLifecycle.Link.WAITING_FOR_PERMISSION, lifecycle.link)
+    }
+
+    @Test
     fun `managed requests wait for a turn and ignore stale replies across retry and detach`() {
         val scanner = device(1)
         val key = scanner.deviceName

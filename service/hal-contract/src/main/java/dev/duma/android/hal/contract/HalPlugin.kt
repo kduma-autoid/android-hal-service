@@ -32,6 +32,9 @@ interface HalPlugin {
     /** The coordinator selected this attached device. Recheck access before requesting it. */
     fun requestUsbPermission(deviceKey: String, attempt: String): Boolean = false
 
+    /** An embedded instance kept alive locally gained or lost a HAL permission coordinator. */
+    fun onUsbPermissionHostChanged(managed: Boolean) {}
+
     /** Recheck and report actual USB access without starting a dialog. */
     fun refreshUsbPermission(deviceKey: String) {}
 

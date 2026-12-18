@@ -155,9 +155,16 @@ class UsbScannerLifecycle<C : UsbScannerLifecycle.Connection>(
                 publish(Link.DISCONNECTED)
                 publishError("permission_denied", "USB permission was denied")
             },
+            onRequestFailed = {
+                publish(Link.ERROR)
+                publishError("permission_request_failed", "Could not request USB permission")
+            },
             onGranted = { scope.launch { discoverAndConnect() } },
         )
         registerReceivers()
+        // Report initial permissions before initialize returns. Opening the transport and handling
+        // ambiguous or changing attachments stays in the serialized background discovery path.
+        if (owner != null) usb.deviceList.values.singleOrNull(matches)?.let { permissions?.observe(it) }
         scope.launch { discoverAndConnect() }
     }
 
@@ -322,6 +329,10 @@ class UsbScannerLifecycle<C : UsbScannerLifecycle.Connection>(
 
     fun requestUsbPermission(deviceKey: String, attempt: String): Boolean =
         permissions?.request(deviceKey, attempt) == true
+
+    fun onUsbPermissionHostChanged(managed: Boolean) {
+        permissions?.hostChanged(managed)
+    }
 
     fun refreshUsbPermission(deviceKey: String) {
         permissions?.refresh(deviceKey)

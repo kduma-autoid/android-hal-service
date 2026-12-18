@@ -32,6 +32,7 @@ class TPlugin(
     @Volatile var disposeCount = 0
     @Volatile var disposeFailure = false
     @Volatile var callback: HalPluginEventCallback? = null
+    val usbHosts = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
     val contexts = java.util.concurrent.CopyOnWriteArrayList<PluginContext>()
     val settingChanges = java.util.concurrent.CopyOnWriteArrayList<Pair<String, Boolean>>()
     val ctx: PluginContext get() = contexts.last()
@@ -52,6 +53,7 @@ class TPlugin(
         disposeCount++
     }
     override fun setEventCallback(callback: HalPluginEventCallback?) { this.callback = callback }
+    override fun onUsbPermissionHostChanged(managed: Boolean) { usbHosts += managed }
     override fun onSettingChanged(key: String, value: Boolean) { settingChanges += key to value }
     override suspend fun execute(method: String, params: String): CommandResult {
         if (method == "block") { blocked = true; blockGate.await(30, java.util.concurrent.TimeUnit.SECONDS) }
@@ -67,7 +69,7 @@ class TPlugin(
  * fixed set of plugins; each test uses its own plugin id so tests do not influence each other.
  */
 object Fixture {
-    val shared = (1..17).associate { "t.shared$it" to TPlugin("t.shared$it") }
+    val shared = (1..19).associate { "t.shared$it" to TPlugin("t.shared$it") }
     /** SHARED plugins whose `initialize` throws (a device that cannot be opened). */
     val failing = (1..3).associate { "t.failing$it" to TPlugin("t.failing$it", initFailure = "cannot open the device") }
     /** SHARED plugins for the hand-over tests. */

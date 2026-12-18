@@ -19,6 +19,7 @@ import dev.duma.android.hal.contract.InterfaceBinding
 import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
+import dev.duma.android.hal.contract.UsbDeviceSelection
 import dev.duma.android.hal.contract.UsbPermissionGate
 import dev.duma.android.hal.contract.stripExperimental
 import kotlinx.coroutines.CoroutineScope
@@ -64,7 +65,7 @@ class SunmiCardPlugin(
     private var pluginContext: PluginContext? = null
     private var receiverRegistered = false
 
-    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val readerLock = Any()
     /** Guarded by [readerLock]. */
     private var readerJob: Job? = null
@@ -80,6 +81,8 @@ class SunmiCardPlugin(
 
     @Volatile private var permissions: UsbPermissionGate? = null
 
+    private val selection = UsbDeviceSelection(::isCardReader)
+
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
             @Suppress("DEPRECATION")
@@ -87,7 +90,7 @@ class SunmiCardPlugin(
             if (!isCardReader(dev)) return
             when (intent.action) {
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> onAttached(dev, settle = true)
-                UsbManager.ACTION_USB_DEVICE_DETACHED -> onDetached()
+                UsbManager.ACTION_USB_DEVICE_DETACHED -> onDetached(dev)
                 ACTION_USB_PERMISSION -> permissions?.onResult(dev, intent)
             }
         }
@@ -117,11 +120,15 @@ class SunmiCardPlugin(
         ContextCompat.registerReceiver(ctx, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         receiverRegistered = true
         pluginContext.setPluginAvailable(false)
-        findDevice()?.let { onAttached(it, settle = false) }
+        selection.first(usbManager)?.let { onAttached(it, settle = false) }
     }
 
     override fun requestUsbPermission(deviceKey: String, attempt: String): Boolean =
         permissions?.request(deviceKey, attempt) == true
+
+    override fun onUsbPermissionHostChanged(managed: Boolean) {
+        permissions?.hostChanged(managed)
+    }
 
     override fun refreshUsbPermission(deviceKey: String) {
         permissions?.refresh(deviceKey)
@@ -131,6 +138,7 @@ class SunmiCardPlugin(
         disposed = true
         permissions?.close()
         permissions = null
+        selection.clear()
         stopReader()
         connected = false
         firmwareVersion = null
@@ -151,16 +159,19 @@ class SunmiCardPlugin(
     }
 
     private fun onAttached(dev: UsbDevice, settle: Boolean) {
+        if (!selection.attach(dev)) return
         if (permissions?.observe(dev) == true) startReader(settle)
     }
 
-    private fun onDetached() {
+    private fun onDetached(dev: UsbDevice) {
+        if (!selection.detach(dev)) return
         stopReader()
-        permissions?.reset()
+        permissions?.reset(dev)
         markDisconnected()
+        selection.first(usbManager, excluding = dev)?.let { onAttached(it, settle = true) }
     }
 
-    private fun findDevice(): UsbDevice? = usbManager?.deviceList?.values?.firstOrNull(::isCardReader)
+    private fun findDevice(): UsbDevice? = selection.current(usbManager)
 
     private fun isCardReader(dev: UsbDevice) =
         dev.vendorId == SunmiMsrProtocol.VENDOR_ID && dev.productId == SunmiMsrProtocol.PRODUCT_ID

@@ -19,6 +19,7 @@ import dev.duma.android.hal.contract.InterfaceBinding
 import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
+import dev.duma.android.hal.contract.UsbDeviceSelection
 import dev.duma.android.hal.contract.UsbPermissionGate
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -57,7 +58,7 @@ class DymoM10Plugin(
     private var receiversRegistered = false
     @Volatile private var permissions: UsbPermissionGate? = null
 
-    private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+    @Volatile private var scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     private val readLock = Any()
     /** Guarded by [readLock]. */
     private var readJob: Job? = null
@@ -72,6 +73,8 @@ class DymoM10Plugin(
     private val usbManager: UsbManager?
         get() = appContext?.getSystemService(Context.USB_SERVICE) as? UsbManager
 
+    private val selection = UsbDeviceSelection(::isDymo)
+
     private val usbReceiver = object : BroadcastReceiver() {
         override fun onReceive(c: Context, intent: Intent) {
             @Suppress("DEPRECATION")
@@ -79,7 +82,7 @@ class DymoM10Plugin(
             if (!isDymo(dev)) return
             when (intent.action) {
                 UsbManager.ACTION_USB_DEVICE_ATTACHED -> onAttached(dev)
-                UsbManager.ACTION_USB_DEVICE_DETACHED -> onDetached()
+                UsbManager.ACTION_USB_DEVICE_DETACHED -> onDetached(dev)
                 ACTION_USB_PERMISSION -> permissions?.onResult(dev, intent)
             }
         }
@@ -109,12 +112,16 @@ class DymoM10Plugin(
         ContextCompat.registerReceiver(ctx, usbReceiver, filter, ContextCompat.RECEIVER_NOT_EXPORTED)
         receiversRegistered = true
 
-        val dev = findDevice()
+        val dev = selection.first(usbManager)
         if (dev != null) onAttached(dev, emit = false) else pluginContext.setPluginAvailable(false)
     }
 
     override fun requestUsbPermission(deviceKey: String, attempt: String): Boolean =
         permissions?.request(deviceKey, attempt) == true
+
+    override fun onUsbPermissionHostChanged(managed: Boolean) {
+        permissions?.hostChanged(managed)
+    }
 
     override fun refreshUsbPermission(deviceKey: String) {
         permissions?.refresh(deviceKey)
@@ -124,6 +131,7 @@ class DymoM10Plugin(
         disposed = true
         permissions?.close()
         permissions = null
+        selection.clear()
         stopReading()
         scope.cancel()
         if (receiversRegistered) {
@@ -141,6 +149,7 @@ class DymoM10Plugin(
     }
 
     private fun onAttached(dev: UsbDevice, emit: Boolean = true) {
+        if (!selection.attach(dev)) return
         if (permissions?.observe(dev) == true) onGranted()
         if (emit) emitEvent(EVENT_ATTACHED, "{}")
     }
@@ -150,15 +159,17 @@ class DymoM10Plugin(
         startReading()
     }
 
-    private fun onDetached() {
+    private fun onDetached(dev: UsbDevice) {
+        if (!selection.detach(dev)) return
         stopReading()
         synchronized(stateLock) { state.clear() }
-        permissions?.reset()
+        permissions?.reset(dev)
         pluginContext?.setPluginAvailable(false)
         emitEvent(EVENT_DETACHED, "{}")
+        selection.first(usbManager, excluding = dev)?.let { onAttached(it) }
     }
 
-    private fun findDevice(): UsbDevice? = usbManager?.deviceList?.values?.firstOrNull(::isDymo)
+    private fun findDevice(): UsbDevice? = selection.current(usbManager)
 
     private fun isDymo(dev: UsbDevice) =
         dev.vendorId == DymoM10Protocol.VENDOR_ID && dev.productId == DymoM10Protocol.PRODUCT_ID
