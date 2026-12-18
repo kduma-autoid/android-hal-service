@@ -205,6 +205,50 @@ jobs:
           retention-days: 1
           overwrite: true
 
+  build-dotnet:
+    name: Test and pack .NET SDK and build MAUI example
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    steps:
+      - uses: actions/checkout@v6
+      - uses: actions/setup-java@v5
+        with:
+          distribution: temurin
+          java-version: '21'
+      - uses: gradle/actions/setup-gradle@v6
+      - uses: actions/setup-dotnet@v5
+        with:
+          dotnet-version: 10.0.x
+      - name: Install MAUI and Android build tools
+        working-directory: clients/dotnet
+        run: |
+          dotnet workload install maui-android
+          "$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "platforms;android-36" "platforms;android-36.1" "platforms;android-37.0" "build-tools;36.0.0" "build-tools;37.0.0"
+
+      - name: Test and pack .NET client and consume it from the MAUI example
+        run: scripts/ci/build-dotnet.sh
+        env:
+          JAVA_TOOL_OPTIONS: -Drobolectric.dependency.repo.url=https://maven-central.storage-download.googleapis.com/maven2
+
+      - name: Check NuGet package identity offline
+        run: python3 -I scripts/registry/publish_nuget.py --dry-run build/dotnet
+
+      - uses: actions/upload-artifact@v7
+        with:
+          name: unsigned-maui
+          path: build/mobile-examples/maui.apk
+          if-no-files-found: error
+          retention-days: 1
+          overwrite: true
+      - uses: actions/upload-artifact@v7
+        with:
+          name: dotnet-sdk
+          path: build/dotnet/*.nupkg
+          if-no-files-found: error
+          overwrite: true
+
   build-android:
     name: Build Android packages
     runs-on: ubuntu-latest
@@ -271,6 +315,7 @@ jobs:
           :clients:android:hal-client-embedded:lintDebug
           :clients:android:hal-client-provider:lintDebug
           :clients:android:hal-client:lintDebug
+          :clients:dotnet:native:lintDebug
           :service:hal-contract:lintDebug
           :service:transport:transport-aidl:lintDebug
           :service:transport:transport-broadcast:lintDebug
@@ -380,7 +425,7 @@ jobs:
 
   publish-android:
     name: Sign examples and publish Android packages
-    needs: [build-android, mobile-example]
+    needs: [build-android, mobile-example, build-dotnet]
     runs-on: ubuntu-latest
     timeout-minutes: 45
     permissions:
@@ -401,7 +446,7 @@ jobs:
       - name: Install APK signing tools
         run: '"$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager" "build-tools;37.0.0"'
 
-      - name: Sign and verify both standalone examples
+      - name: Sign and verify standalone examples
         env:
           SIGNING_STORE_PASSWORD: ${{ secrets.SIGNING_STORE_PASSWORD }}
           SIGNING_KEY_PASSWORD: ${{ secrets.SIGNING_KEY_PASSWORD }}
@@ -454,5 +499,17 @@ jobs:
       - name: Verify published Android packages
         if: startsWith(github.ref, 'refs/tags/')
         run: python3 scripts/registry/verify_registry.py maven --auth oidc --staging build/registry-staging --group dev.duma.android.hal
+        env:
+          REGISTRY_OIDC_PROJECT: ${{ vars.REGISTRY_OIDC_PROJECT }}
+
+      - uses: actions/download-artifact@v6
+        if: startsWith(github.ref, 'refs/tags/')
+        with:
+          name: dotnet-sdk
+          path: build/dotnet
+
+      - name: Publish and verify .NET SDK on the Serverless Registry
+        if: startsWith(github.ref, 'refs/tags/')
+        run: python3 -I scripts/registry/publish_nuget.py build/dotnet
         env:
           REGISTRY_OIDC_PROJECT: ${{ vars.REGISTRY_OIDC_PROJECT }}

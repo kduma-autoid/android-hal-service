@@ -1,0 +1,35 @@
+<Project>
+  <UsingTask TaskName="KDuma.AutoId.Hal.Build.GenerateHalPlugins"
+             AssemblyFile="$(MSBuildThisFileDirectory)../../tools/Hal.Build.dll" />
+  <PropertyGroup>
+    <HalMavenUrl Condition="'$(HalMavenUrl)' == ''">https://hal-registry.duma.dev/maven</HalMavenUrl>
+    <_HalTools>$(MSBuildThisFileDirectory)../../tools/</_HalTools>
+  </PropertyGroup>
+  <ItemDefinitionGroup>
+    <HalEmbeddedPlugin>
+      <Exposure>private</Exposure>
+      <Version>0</Version>
+    </HalEmbeddedPlugin>
+  </ItemDefinitionGroup>
+
+  <!-- Run only for Android apps embedding plugins. Remote clients need no Gradle installation. -->
+  <Target Name="PrepareHalPlugins" BeforeTargets="_CategorizeAndroidLibraries"
+          Condition="'$(AndroidApplication)' == 'true' and '@(HalEmbeddedPlugin)' != '' and '$(DesignTimeBuild)' != 'true'">
+    <PropertyGroup>
+      <_HalDir>$(IntermediateOutputPath)hal/</_HalDir>
+      <_HalJava Condition="'$(JavaSdkDirectory)' != ''">$(JavaSdkDirectory)/bin/</_HalJava>
+    </PropertyGroup>
+    <ReadLinesFromFile File="$(_HalTools)version.txt">
+      <Output TaskParameter="Lines" PropertyName="_HalVersion" />
+    </ReadLinesFromFile>
+    <GenerateHalPlugins Items="@(HalEmbeddedPlugin)" OutputDir="$(_HalDir)" SdkVersion="$(_HalVersion)" Repository="$(HalMavenUrl)" />
+    <Copy SourceFiles="$(_HalTools)build.gradle;$(_HalTools)settings.gradle" DestinationFolder="$(_HalDir)" SkipUnchangedFiles="true" />
+    <Exec WorkingDirectory="$(_HalDir)"
+          Command="&quot;$(_HalJava)java&quot; -classpath &quot;$(_HalTools)gradle-wrapper.jar&quot; org.gradle.wrapper.GradleWrapperMain --quiet --no-daemon --max-workers=2 stagePlugins" />
+    <ItemGroup>
+      <AndroidLibrary Include="$(_HalDir)libs/*.jar;$(_HalDir)libs/*.aar" Bind="false" />
+      <AndroidJavaSource Include="$(_HalDir)HalGeneratedPlugins.java" Bind="false" />
+      <AndroidManifestOverlay Include="$(_HalDir)AndroidManifest.xml" />
+    </ItemGroup>
+  </Target>
+</Project>

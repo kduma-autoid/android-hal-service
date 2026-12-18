@@ -1,0 +1,45 @@
+// An isolated, per-app Gradle project in obj/. Only data, never Gradle source, comes from the app.
+def coordinates = file('dependencies.txt').readLines('UTF-8')
+def halRepository = coordinates.remove(0)
+repositories {
+    maven { url = uri(halRepository) }
+    google { content { excludeGroupByRegex('dev[.]duma[.]android[.]hal.*') } }
+    mavenCentral { content { excludeGroupByRegex('dev[.]duma[.]android[.]hal.*') } }
+}
+configurations {
+    pluginsRuntime {
+        canBeConsumed = false
+        attributes {
+            attribute(Usage.USAGE_ATTRIBUTE, objects.named(Usage, Usage.JAVA_RUNTIME))
+            attribute(Attribute.of('com.android.build.api.attributes.ProductFlavor:stability', String), 'stable')
+            attribute(Category.CATEGORY_ATTRIBUTE, objects.named(Category, Category.LIBRARY))
+        }
+        // Already included in the client NuGet package and its Kotlin runtime dependencies.
+        ['hal-client', 'hal-client-core', 'hal-client-contract', 'hal-client-routing',
+         'hal-client-aidl', 'hal-routing-core'].each { exclude group: 'dev.duma.android.hal', module: it }
+        exclude group: 'org.jetbrains.kotlin'
+        exclude group: 'org.jetbrains.kotlinx', module: 'kotlinx-coroutines-core'
+        exclude group: 'org.jetbrains.kotlinx', module: 'kotlinx-coroutines-android'
+        exclude group: 'org.jetbrains.kotlinx', module: 'kotlinx-serialization-json'
+        exclude group: 'org.jetbrains', module: 'annotations'
+    }
+}
+dependencies {
+    coordinates.each { pluginsRuntime it }
+    // Vendor POMs have a single unclassified AAR and no Gradle module metadata.
+    components.all {
+        if (id.group == 'dev.duma.android.hal.vendor') {
+            def aar = "${id.name}-${id.version}.aar"
+            allVariants {
+                withFiles {
+                    removeAllFiles()
+                    addFile(aar)
+                }
+            }
+        }
+    }
+}
+tasks.register('stagePlugins', Sync) {
+    from configurations.pluginsRuntime
+    into 'libs'
+}

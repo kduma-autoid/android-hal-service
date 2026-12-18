@@ -18,6 +18,7 @@ plugins, over HTTP, WebSocket, AIDL, intents and broadcasts.
 | `service/transport/*` | Communication channels: HTTP, WebSocket, AIDL, intents, broadcasts |
 | `plugins/` | Plugins — generic hardware interfaces, Sunmi devices — and their standalone bundle apps |
 | `clients/android` | Android client SDK (`hal-client` and its modules) and an example app |
+| `clients/dotnet` | .NET for Android client, embedded plugin tooling and MAUI example |
 | `clients/ts` | TypeScript client library, the Expo and Capacitor integrations, and the demo apps |
 | `shared/` | Routing logic shared by the service and the client SDK (`hal-routing-core`) |
 | `docs/spec` | Specification (in Polish) |
@@ -48,6 +49,15 @@ dependencies {
 ```
 
 Apps that embed plugins also add `hal-client-embedded` (and `hal-client-provider` to share them with HAL Service).
+
+**.NET for Android and MAUI** — install `KDuma.AutoId.Hal.Client` from the HAL NuGet feed.
+The [C# SDK](clients/dotnet/README.md) targets .NET 10 and Android API 24 or later.
+See the [MAUI example](clients/dotnet/example/README.md) for local commands, events and the shared demo plugin.
+
+```sh
+dotnet nuget add source https://hal-registry.duma.dev/nuget/index.json --name hal
+dotnet add package KDuma.AutoId.Hal.Client
+```
 
 **TypeScript, Expo and Capacitor** — npm packages in the `@kduma-autoid` scope, served from
 `https://hal-registry.duma.dev/npm/`. Point the scope at the registry in your project's `.npmrc`
