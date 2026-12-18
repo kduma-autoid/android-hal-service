@@ -94,4 +94,5 @@
     <string name="interfaces_hint_nothing">Nothing provides it on this device</string>
     <string name="interfaces_provider_off">Provider off</string>
     <string name="interfaces_ready">%1$s · %2$d of %3$d ready</string>
+    <string name="attention_plugin_notice_title">%1$s needs attention</string>
 </resources>

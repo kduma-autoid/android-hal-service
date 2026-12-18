@@ -405,6 +405,7 @@ private fun attentionTexts(item: AttentionItem): Pair<String, String> = when (it
         val n = item.args[0].toInt()
         pluralStringResource(R.plurals.attention_plugins_title, n, n) to stringResource(R.string.attention_plugins_body)
     }
+    AttentionKind.PluginNotice -> stringResource(R.string.attention_plugin_notice_title, item.args[0]) to item.args[1]
     AttentionKind.LanReachable -> stringResource(R.string.attention_lan_title) to stringResource(R.string.attention_lan_body)
     AttentionKind.RequestsNotShown -> {
         val n = item.args[0].toInt()

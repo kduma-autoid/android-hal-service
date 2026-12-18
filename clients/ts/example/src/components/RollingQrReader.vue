@@ -53,7 +53,7 @@ const bind = serialized(async (pluginId?: string) => {
     scanner.value = bound;
     selectedBackend.value = bound.backend;
     bindError.value = '';
-    // A USB scanner (SS2222, Newland CEM200) reads continuously and can hold its beep until the payload is complete.
+    // A USB scanner (SS2222, Newland CEM200, NS021) reads continuously and can hold its beep until the payload is complete.
     features.value = await scannerFeatures(c, bound.backend).catch(() => null);
   } catch (e) {
     await stopScanSubscription();

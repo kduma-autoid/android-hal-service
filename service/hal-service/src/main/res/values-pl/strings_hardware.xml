@@ -210,6 +210,26 @@
     <string name="hw_collapse">Zwiń</string>
     <string name="hw_if_group_available">Dostępne · %1$d</string>
     <string name="hw_if_group_unavailable">Niedostępne na tym urządzeniu · %1$d</string>
+    <!-- Komunikaty pluginów i kody konfiguracyjne -->
+    <string name="hw_tab_setup_codes">Kody konfiguracyjne %1$d</string>
+    <plurals name="hw_notice_warnings">
+        <item quantity="one">%d ostrzeżenie</item>
+        <item quantity="few">%d ostrzeżenia</item>
+        <item quantity="many">%d ostrzeżeń</item>
+        <item quantity="other">%d ostrzeżenia</item>
+    </plurals>
+    <plurals name="hw_notice_errors">
+        <item quantity="one">%d błąd</item>
+        <item quantity="few">%d błędy</item>
+        <item quantity="many">%d błędów</item>
+        <item quantity="other">%d błędu</item>
+    </plurals>
+    <string name="hw_notice_show_code">Pokaż kod: %1$s</string>
+    <string name="hw_setup_intro">Pokaż kod skanerowi urządzenia, aby zmienić jego konfigurację. Dotknij kodu, aby wyświetlić go na pełnym ekranie.</string>
+    <string name="hw_setup_show">Pokaż na pełnym ekranie</string>
+    <string name="hw_setup_close">Zamknij</string>
+    <string name="hw_setup_fnc3">FNC3 + %1$s</string>
+    <string name="hw_setup_cannot_draw">Tego kodu nie da się tu narysować. Jego treść jest podana niżej.</string>
 
     <!-- Źródło implementacji (szczegóły pluginu, Przegląd) -->
     <string name="hw_source_app_embedded">W aplikacji</string>

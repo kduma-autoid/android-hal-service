@@ -101,6 +101,16 @@ class OverviewMapperTest {
         assertEquals(NavTarget.Hardware(HardwareTab.Plugins), item.target)
     }
 
+    @Test fun `a plugin with a warning notice gets its own row that opens the plugin`() {
+        val s = PreviewHalState.allGood.copy(
+            plugins = PreviewHalState.plugins + PluginFact("newland.ns021", "Newland NS021", PluginKind.NotConnected, alertNotice = "Keyboard mode"),
+        )
+        val item = OverviewMapper.attention(s).single()
+        assertEquals(AttentionKind.PluginNotice, item.kind)
+        assertEquals(listOf("Newland NS021", "Keyboard mode", "newland.ns021"), item.args)
+        assertEquals(NavTarget.Hardware(HardwareTab.Plugins, HardwareRef.Plugin("newland.ns021")), item.target)
+    }
+
     @Test fun `not connected and not supported plugins never raise attention`() {
         val s = PreviewHalState.allGood
         assertTrue(s.plugins.any { it.kind == PluginKind.NotConnected } && s.plugins.any { it.kind == PluginKind.NotSupported })

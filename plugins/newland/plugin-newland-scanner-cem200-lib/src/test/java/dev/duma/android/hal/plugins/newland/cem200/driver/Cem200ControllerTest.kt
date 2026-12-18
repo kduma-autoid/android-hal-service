@@ -1,7 +1,8 @@
 package dev.duma.android.hal.plugins.newland.cem200.driver
 
 import dev.duma.android.hal.plugins.common.usbscanner.ScannerException
-import dev.duma.android.hal.plugins.newland.cem200.NlsProtocol
+import dev.duma.android.hal.plugins.newland.nls.NlsController
+import dev.duma.android.hal.plugins.newland.nls.NlsProtocol
 import kotlinx.coroutines.test.runTest
 import org.junit.jupiter.api.Test
 import kotlin.test.assertContentEquals
@@ -11,7 +12,7 @@ import kotlin.test.assertTrue
 
 /** A CEM200 that answers as the real one does (docs/spec/newland-cem200-protocol.md), from a table of settings. */
 private class FakeScanner(var feature: Int = 0, val model: String = "NLS-CEM200-SM") : Cem200Link {
-    lateinit var controller: Cem200Controller
+    lateinit var controller: NlsController
     val factory = mutableMapOf(
         "AIDENA" to 0, "SCNMOD" to 2, "ORTSET" to 10000, "GRBENA" to 1, "TSUENA" to 1, "E13ENA" to 1, "E13CHK" to 2, "EA8EXP" to 0, "RRDENA" to 1,
     )
@@ -62,13 +63,13 @@ private class FakeScanner(var feature: Int = 0, val model: String = "NLS-CEM200-
     override suspend fun close() { closed = true }
 }
 
-private class MemoryStore(var saved: Map<String, Int> = emptyMap()) : Cem200Controller.SnapshotStore {
+private class MemoryStore(var saved: Map<String, Int> = emptyMap()) : NlsController.SnapshotStore {
     override fun load() = saved
     override fun save(values: Map<String, Int>) { saved = values.toMap() }
     override fun clear() { saved = emptyMap() }
 }
 
-private class RecordingEvents : Cem200Controller.Events {
+private class RecordingEvents : NlsController.Events {
     val barcodes = mutableListOf<String>()
     var ended = 0
     var timeouts = 0
@@ -78,9 +79,9 @@ private class RecordingEvents : Cem200Controller.Events {
 }
 
 class Cem200ControllerTest {
-    private fun fixture(scanner: FakeScanner = FakeScanner(), store: MemoryStore = MemoryStore()): Triple<FakeScanner, MemoryStore, Pair<Cem200Controller, RecordingEvents>> {
+    private fun fixture(scanner: FakeScanner = FakeScanner(), store: MemoryStore = MemoryStore()): Triple<FakeScanner, MemoryStore, Pair<NlsController, RecordingEvents>> {
         val events = RecordingEvents()
-        val controller = Cem200Controller(scanner, store, events, commandTimeoutMs = 200)
+        val controller = NlsController(scanner, Cem200Profile(scanner), store, events, commandTimeoutMs = 200)
         scanner.controller = controller
         return Triple(scanner, store, controller to events)
     }
@@ -135,7 +136,7 @@ class Cem200ControllerTest {
         controller.onMessage("]E05901234123457\r".toByteArray())
         assertEquals(listOf("]E05901234123457\r"), events.barcodes)
         assertEquals(1, events.ended)
-        assertEquals(Cem200Controller.Session.NONE, controller.session)
+        assertEquals(NlsController.Session.NONE, controller.session)
         controller.stop() // idle: nothing to send
         assertEquals(listOf(0, 1), scanner.triggers)
     }
@@ -183,7 +184,7 @@ class Cem200ControllerTest {
         val stuck = object : Cem200Link by FakeScanner() {
             override suspend fun readFeature(): Int = 0
         }
-        val controller = Cem200Controller(stuck, MemoryStore(), RecordingEvents(), commandTimeoutMs = 200)
+        val controller = NlsController(stuck, Cem200Profile(stuck), MemoryStore(), RecordingEvents(), commandTimeoutMs = 200)
         assertEquals("feature_failed", assertFailsWith<ScannerException> { controller.initialize(muteBeep = false) }.code)
     }
 }

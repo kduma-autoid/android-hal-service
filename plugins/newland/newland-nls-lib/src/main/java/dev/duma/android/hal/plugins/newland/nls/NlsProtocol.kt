@@ -1,4 +1,4 @@
-package dev.duma.android.hal.plugins.newland.cem200
+package dev.duma.android.hal.plugins.newland.nls
 
 /**
  * Newland's text command protocol, as the CEM200 speaks it over HID (docs/spec/newland-cem200-protocol.md §4).
@@ -8,11 +8,12 @@ package dev.duma.android.hal.plugins.newland.cem200
  * and a query's echo carries the value in place of the `*`. Only `#` is ever sent: it lasts until the scanner loses power;
  * `@` would write its flash.
  */
-internal object NlsProtocol {
+object NlsProtocol {
     val COMMAND_PREFIX = byteArrayOf(0x7E, 0x01, 0x30, 0x30, 0x30, 0x30)
     val REPLY_PREFIX = byteArrayOf(0x02, 0x01, 0x30, 0x30, 0x30, 0x30)
     val REPLY_END = byteArrayOf(0x03)
     private const val TEMPORARY: Byte = 0x23 // '#'
+    private const val STORED: Byte = 0x40 // '@'
 
     /** Longest command one output report carries (report 04: id, length, 62 bytes). */
     const val MAX_COMMAND_SIZE = 62
@@ -50,6 +51,12 @@ internal object NlsProtocol {
         /** The settings' current values, factory values or ranges. */
         data class Query(val keys: List<Key>, val kind: QueryKind = QueryKind.CURRENT) : Command
 
+        /**
+         * The values kept in flash, which the scanner returns to at power-up, whatever `#` changed since (NS021: `@KEY*`).
+         * Never a write: the only `@` command HAL sends.
+         */
+        data class StoredQuery(val keys: List<Key>) : Command
+
         /** Temporary values; whether a value may be written is checked by the caller's table, not here. */
         data class Write(val values: Map<Key, Int>) : Command
 
@@ -86,6 +93,10 @@ internal object NlsProtocol {
                 require(command.keys.isNotEmpty()) { "Nothing to query" }
                 command.keys.map { it to "${it.sub}${command.kind.char}" }
             }
+            is Command.StoredQuery -> {
+                require(command.keys.isNotEmpty()) { "Nothing to query" }
+                command.keys.map { it to "${it.sub}${QueryKind.CURRENT.char}" }
+            }
             is Command.Write -> {
                 require(command.values.isNotEmpty()) { "Nothing to write" }
                 command.values.map { (key, value) ->
@@ -94,11 +105,12 @@ internal object NlsProtocol {
                 }
             }
         }
+        val mode = if (command is Command.StoredQuery) STORED else TEMPORARY
         val frames = ArrayList<ByteArray>()
         val body = StringBuilder()
         var lastTag: String? = null
         fun flush() {
-            if (body.isNotEmpty()) frames += frame(body.toString())
+            if (body.isNotEmpty()) frames += frame(mode, body.toString())
             body.clear()
             lastTag = null
         }
@@ -124,8 +136,8 @@ internal object NlsProtocol {
 
     private fun size(bodyLength: Int) = COMMAND_PREFIX.size + 1 + bodyLength + 2
 
-    private fun frame(body: String): ByteArray =
-        COMMAND_PREFIX + TEMPORARY + body.toByteArray(Charsets.US_ASCII) + byteArrayOf(0x3B, 0x03)
+    private fun frame(mode: Byte, body: String): ByteArray =
+        COMMAND_PREFIX + mode + body.toByteArray(Charsets.US_ASCII) + byteArrayOf(0x3B, 0x03)
 
     /** One setting in a reply: [value] is what follows the subtag (a query's answer, or the value written). */
     data class Entry(val tag: String, val sub: String, val value: String, val status: Status) {
@@ -144,7 +156,7 @@ internal object NlsProtocol {
      * it is not one, such as a barcode that arrived in its place.
      */
     fun parseBody(body: ByteArray): Reply? {
-        if (body.size < 3 || (body[0] != TEMPORARY && body[0] != 0x40.toByte()) || body.last() != 0x3B.toByte()) return null
+        if (body.size < 3 || (body[0] != TEMPORARY && body[0] != STORED) || body.last() != 0x3B.toByte()) return null
         val entries = ArrayList<Entry>()
         var tag: String? = null
         var start = 1

@@ -97,6 +97,7 @@ class HostedInitializationReportTest {
             override fun hasCapability(capability: String) = false
             override fun setPluginAvailable(available: Boolean) { calls += "available:$available" }
             override fun getSetting(key: String): String? = null
+            override fun setNoticesJson(json: String?) {}
             // What an unknown transaction does to the caller on a pre-v3 HAL: it fails, and must not matter.
             override fun onInitialized(success: Boolean, error: String?): Unit = throw UnsupportedOperationException("unknown transaction")
         }

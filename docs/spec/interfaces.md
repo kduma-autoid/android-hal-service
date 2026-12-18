@@ -242,7 +242,8 @@ szyny.
   mapuje na sprzętowe `autoOut` (feed+cut). Zastępuje dawny `GenericPrinterPlugin`.
 - **`barcodeScanner`** (definer `BarcodeScannerInterface`): `barcodeScanner.trigger/stop`, event `barcodeScanner.onScan
   {data, format, rawData?}`. Providerzy, od najwyższego `priority`: `sunmi.scanner.ss2222` (USB, 110),
-  `newland.scanner.cem200` (USB, 105), `sunmi.scanner.inner` (wbudowany, 100), `sunmi.scanner.external`,
+  `newland.scanner.cem200` (USB, 105), [`newland.scanner.ns021`](newland-ns021.md) (USB, 104),
+  `sunmi.scanner.inner` (wbudowany, 100), `sunmi.scanner.external`,
   [`sunmi.scanner.camera`](sunmi-camera-scanner.md) (kamera z dekoderem Sunmi, bez UI, 40) oraz skanery kamerowe na
   każde urządzenie [`mlkit.scanner.camera`](camera-scanner.md) (35) i `zxingcpp.scanner.camera` (30), a najniżej
   [`sunmi.scanner.legacycamera`](sunmi-legacy-camera-scanner.md) (pełnoekranowa aplikacja Sunmi, 25). Skanery USB są dostępne dopiero po podłączeniu; bez nich default to `sunmi.scanner.inner`. Ten z kolei jest niedostępny, gdy ScannerHead zgłasza model głowicy `NONE` (D3 Mini, T2 Mini — sprawdzane po połączeniu z usługą i po `setScannerModel`); wtedy default to kamera. Każdy emituje `barcodeScanner.onScan` obok

@@ -110,7 +110,7 @@ async function subscribe(c: HalClient, bound: SunmiBarcodeScannerClient) {
 
   await stateSubscription.clear();
   reported.value = null;
-  // USB scanners (SS2222, Newland CEM200) publish their state; the descriptor says which do.
+  // USB scanners (SS2222, Newland CEM200, NS021) publish their state; the descriptor says which do.
   const stateEvent = (await scannerFeatures(c, bound.backend).catch(() => null))?.stateEvent;
   if (!stateEvent) return;
   await stateSubscription

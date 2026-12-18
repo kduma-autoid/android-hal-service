@@ -1,4 +1,4 @@
-package dev.duma.android.hal.plugins.newland.cem200
+package dev.duma.android.hal.plugins.newland.nls
 
 import dev.duma.android.hal.plugins.common.usbscanner.HidReportAssembler
 import org.junit.jupiter.api.Test
@@ -38,6 +38,27 @@ class NlsReplyAssemblerTest {
         assertEquals("QRY", info.tag)
         assertTrue(info.value.contains("Firmware Version: UJ101.YM.G04.1"))
         assertTrue(info.value.endsWith("Manufacturing Date: 2025-12-09\r\n"))
+    }
+
+    @Test
+    fun `the NS021 sends a whole reply in one message, over continued reports`() {
+        // ND10217500948 over HID POS (FLEX 3): #QRYSYS answered in four reports, the first three continued.
+        val hex = listOf(
+            "02 38 02 01 30 30 30 30 23 51 52 59 53 59 53 50 72 6F 64 75 63 74 20 4E 61 6D 65 3A 20 4E 53 30 32 31 0D 0A 46 69 72 6D 77 61 72 65 20 56 65 72 73 69 6F 6E 3A 20 31 2E 30 30 00 00 00 00 00 01",
+            "02 38 2E 30 31 35 0D 0A 44 65 63 6F 64 65 72 20 56 65 72 73 69 6F 6E 3A 20 34 2E 37 33 2E 31 30 30 2E 42 31 32 39 44 31 0D 0A 48 61 72 64 77 61 72 65 20 56 65 72 73 69 6F 6E 00 00 00 00 00 01",
+            "02 38 3A 20 56 31 2E 32 0D 0A 53 65 72 69 61 6C 20 4E 75 6D 62 65 72 3A 20 4E 44 31 30 32 31 37 35 30 30 39 34 38 0D 0A 4F 45 4D 20 53 65 72 69 61 6C 20 4E 75 6D 62 65 72 3A 00 00 00 00 00 01",
+            "02 26 20 0D 0A 4D 61 6E 75 66 61 63 74 75 72 69 6E 67 20 44 61 74 65 3A 20 32 30 32 31 2D 30 37 2D 31 33 0D 0A 06 3B 03 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00 00",
+        )
+        val hid = HidReportAssembler(reportId = 0x02)
+        val message = hex.map { line -> ByteArray(64) { line.split(' ')[it].toInt(16).toByte() } }
+            .firstNotNullOf { hid.accept(it, 0) }
+        val replies = NlsReplyAssembler()
+        val result = assertIs<NlsReplyAssembler.Result.Reply>(replies.accept(message, awaitingReply = true))
+        assertTrue(result.reply.entries.single().value.contains("Serial Number: ND10217500948"))
+        // A code is never taken for a reply while nothing waits.
+        assertIs<NlsReplyAssembler.Result.Barcode>(replies.accept(message, awaitingReply = false))
+        val short = byteArrayOf(0x02, 0x01, 0x30, 0x30, 0x30, 0x30) + "#AIDENA0\u0006;".toByteArray() + 0x03
+        assertEquals("0", assertIs<NlsReplyAssembler.Result.Reply>(replies.accept(short, awaitingReply = true)).reply.entries.single().value)
     }
 
     @Test

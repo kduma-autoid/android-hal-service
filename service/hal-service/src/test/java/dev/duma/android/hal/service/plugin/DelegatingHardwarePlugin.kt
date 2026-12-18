@@ -25,6 +25,7 @@ open class DelegatingHardwarePlugin(protected val inner: IHardwarePlugin) : IHar
     override fun getSettingsJson(): String? = inner.settingsJson
     override fun onSettingChanged(key: String, value: Boolean) = inner.onSettingChanged(key, value)
     override fun getKeyboardFilterRulesJson(): String? = inner.keyboardFilterRulesJson
+    override fun getSetupCodesJson(): String? = inner.setupCodesJson
     override fun getMetadataJson(): String? = inner.metadataJson
     override fun getContractVersion(): Int = inner.contractVersion
     override fun executePayload(method: String, params: HalPayload?): HalResponse = inner.executePayload(method, params)

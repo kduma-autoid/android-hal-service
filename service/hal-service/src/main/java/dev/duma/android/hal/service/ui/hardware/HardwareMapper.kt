@@ -1,9 +1,12 @@
 package dev.duma.android.hal.service.ui.hardware
 
 import dev.duma.android.hal.contract.EventDescriptor
+import dev.duma.android.hal.contract.HalPlugin
 import dev.duma.android.hal.contract.InterfaceContract
 import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginDescriptor
+import dev.duma.android.hal.contract.PluginNotice
+import dev.duma.android.hal.contract.SetupCode
 import dev.duma.android.hal.contract.allEvents
 import dev.duma.android.hal.contract.allMethods
 import dev.duma.android.hal.contract.isInterfaceDefinerOnly
@@ -51,6 +54,7 @@ class HardwareMapper(
             // A pure definer whose contracts are all honoured has nothing of its own to show; the interface is
             // listed under Interfaces. One whose contract was refused stays, as "Contract ignored".
             if (d.isInterfaceDefinerOnly && d.definesInterfaces.all { it.interfaceId in held }) return@mapNotNull null
+            val notices = reg.noticesOf(d.pluginId)
             PluginListItem(
                 id = d.pluginId,
                 name = d.name,
@@ -61,6 +65,8 @@ class HardwareMapper(
                 events = d.allEvents.size,
                 keyboardFilterOff = !filterOn && reg.keyboardFilterRulesOf(d.pluginId).isNotEmpty(),
                 description = d.description,
+                warningNotices = notices.count { it.level == PluginNotice.Level.WARNING },
+                errorNotices = notices.count { it.level == PluginNotice.Level.ERROR },
             )
         }.sortedBy { it.name.lowercase() }
 
@@ -97,6 +103,11 @@ class HardwareMapper(
 
         val plugin = reg.getPlugin(id)
         val declared = try { plugin?.getSettings().orEmpty() } catch (_: Exception) { emptyList() }
+        val setupCodes = plugin?.let(::setupCodesOf).orEmpty()
+        val codeIds = setupCodes.map { it.id }.toSet()
+        val notices = reg.noticesOf(id)
+            .map { n -> n.copy(setupCodes = n.setupCodes.filter { it in codeIds }) }
+            .sortedByDescending { it.level.ordinal }
 
         val allMethods = d.groups.flatMap { g -> g.methods.map { g.name.orEmpty() to it } }
         val allEvents = d.groups.flatMap { g -> g.events.map { g.name.orEmpty() to it } }
@@ -171,9 +182,22 @@ class HardwareMapper(
                     ownRecord(reg.bundleStates.snapshot(), pkg, id)?.let { bundleApps(listOf(it)).single() }
                 },
                 description = d.description,
+                notices = notices,
+                setupCodes = setupCodes,
                 implementation = reg.getPluginSlot(id)?.let(::implementation),
             ),
         )
+    }
+
+    /** Setup codes per plugin instance: constant for an instance, and over Binder for a bundle, so asked once. */
+    private val setupCodeCache = java.util.WeakHashMap<HalPlugin, List<SetupCode>>()
+
+    /** A plugin that fails to answer has none; the failure is not remembered, so the next read asks again. */
+    private fun setupCodesOf(plugin: HalPlugin): List<SetupCode> {
+        synchronized(setupCodeCache) { setupCodeCache[plugin] }?.let { return it }
+        val codes = try { plugin.getSetupCodes() } catch (_: Exception) { return emptyList() }
+        synchronized(setupCodeCache) { setupCodeCache[plugin] = codes }
+        return codes
     }
 
     // ------------------------------------------------------------------ interface detail

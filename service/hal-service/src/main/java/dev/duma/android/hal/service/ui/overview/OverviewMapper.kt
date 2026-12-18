@@ -78,6 +78,11 @@ object OverviewMapper {
         if (pluginProblems > 0) {
             add(AttentionItem(AttentionKind.PluginProblems, NavTarget.Hardware(HardwareTab.Plugins), args = listOf(pluginProblems.toString())))
         }
+        // A plugin saying its hardware needs fixing (say a scanner in a mode HAL can only partly use): one row each.
+        s.plugins.forEach { p ->
+            val notice = p.alertNotice ?: return@forEach
+            add(AttentionItem(AttentionKind.PluginNotice, NavTarget.Hardware(HardwareTab.Plugins, HardwareRef.Plugin(p.id)), args = listOf(p.name, notice, p.id)))
+        }
         s.interfaces.forEach { i ->
             val target = NavTarget.Hardware(HardwareTab.Interfaces, HardwareRef.Interface(i.id))
             when (i.severity) {

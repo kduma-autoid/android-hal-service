@@ -173,6 +173,11 @@ class PluginServiceWrapper(
         }
     }
 
+    override fun getSetupCodesJson(): String {
+        enforceCaller()
+        return Json.encodeToString(plugin.getSetupCodes())
+    }
+
     override fun registerEventCallback(callback: IPluginEventCallback) {
         enforceCaller()
         if (!disposed) callbackList.register(callback)

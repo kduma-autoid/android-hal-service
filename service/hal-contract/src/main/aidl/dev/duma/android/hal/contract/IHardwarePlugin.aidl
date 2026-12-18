@@ -42,4 +42,7 @@ interface IHardwarePlugin {
     // Appended last: an older bundle answers 0 (unknown), and HAL falls back to unbinding it first.
     /** 1 = released, 2 = timed out, 3 = failed, 4 = reclaimed, 0 = unknown (older binder). */
     int releaseForHandover(long timeoutMs);
+
+    // Appended last, as above. JSON array of SetupCode; an older bundle has none.
+    String getSetupCodesJson();
 }

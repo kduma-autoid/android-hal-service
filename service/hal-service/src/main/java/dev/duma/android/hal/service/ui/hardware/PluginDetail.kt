@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.selection.toggleable
@@ -16,8 +17,11 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.ChevronRight
 import androidx.compose.material.icons.outlined.Keyboard
 import androidx.compose.material.icons.outlined.OpenInNew
+import androidx.compose.material.icons.outlined.QrCode2
 import androidx.compose.material.icons.outlined.Schema
 import androidx.compose.material.icons.outlined.Science
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
@@ -46,15 +50,19 @@ import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
+import dev.duma.android.hal.contract.PluginNotice
+import dev.duma.android.hal.contract.SetupCode
 import dev.duma.android.hal.service.R
 import dev.duma.android.hal.service.ui.components.Banner
 import dev.duma.android.hal.service.ui.components.LabeledValue
 import dev.duma.android.hal.service.ui.components.SectionHeader
 import dev.duma.android.hal.service.ui.components.Status
 import dev.duma.android.hal.service.ui.components.StatusLabel
+import dev.duma.android.hal.service.ui.components.defaultStatusIcon
+import dev.duma.android.hal.service.ui.components.statusColors
 import dev.duma.android.hal.service.ui.theme.HalType
 
-enum class PluginTab { Overview, Methods, Events, Interfaces }
+enum class PluginTab { Overview, Methods, Events, Interfaces, SetupCodes }
 
 /** Width of readable text inside a detail page (spec 5.4/6.4). */
 val DetailTextMaxWidth = 720.dp
@@ -75,10 +83,14 @@ fun PluginDetailContent(
         if (ui.methods.isNotEmpty()) add(PluginTab.Methods)
         if (ui.events.isNotEmpty()) add(PluginTab.Events)
         if (ui.interfaceCount > 0) add(PluginTab.Interfaces)
+        if (ui.setupCodes.isNotEmpty()) add(PluginTab.SetupCodes)
     }
     val initialTab0 = LocalHardwareInitial.current.pluginTab
     var selected by rememberSaveable(ui.id) { mutableStateOf(initialTab0) }
     val tab = selected.takeIf { it in tabs } ?: PluginTab.Overview
+    // The setup code shown full screen, by id; it closes by itself if the plugin stops offering it.
+    var shownCode by rememberSaveable(ui.id) { mutableStateOf<String?>(null) }
+    ui.setupCodes.firstOrNull { it.id == shownCode }?.let { SetupCodeDialog(it, onDismiss = { shownCode = null }) }
 
     Column(modifier.fillMaxSize()) {
         Column(Modifier.padding(horizontal = 16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -95,7 +107,10 @@ fun PluginDetailContent(
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
-            PluginStatusLabel(ui.status)
+            LabelRow {
+                PluginStatusLabel(ui.status)
+                NoticeCountLabels(ui.notices.count { it.level == PluginNotice.Level.WARNING }, ui.notices.count { it.level == PluginNotice.Level.ERROR })
+            }
         }
         SecondaryScrollableTabRow(
             selectedTabIndex = tabs.indexOf(tab),
@@ -109,12 +124,13 @@ fun PluginDetailContent(
                     PluginTab.Methods -> stringResource(R.string.hw_tab_methods, ui.methods.size)
                     PluginTab.Events -> stringResource(R.string.hw_tab_events, ui.events.size)
                     PluginTab.Interfaces -> stringResource(R.string.hw_tab_plugin_interfaces, ui.interfaceCount)
+                    PluginTab.SetupCodes -> stringResource(R.string.hw_tab_setup_codes, ui.setupCodes.size)
                 }
                 Tab(selected = t == tab, onClick = { selected = t }, text = { Text(label, maxLines = 1) })
             }
         }
         when (tab) {
-            PluginTab.Overview -> PluginOverview(ui, callbacks, Modifier.weight(1f))
+            PluginTab.Overview -> PluginOverview(ui, callbacks, { shownCode = it }, Modifier.weight(1f))
             PluginTab.Methods -> DocList(
                 rows = remember(ui.methods) { methodRows(ui.methods, ui.methods.commonPermission()) },
                 stateKey = "${ui.id}/methods",
@@ -131,6 +147,7 @@ fun PluginDetailContent(
                 modifier = Modifier.weight(1f),
             )
             PluginTab.Interfaces -> PluginInterfaces(ui, callbacks, Modifier.weight(1f))
+            PluginTab.SetupCodes -> SetupCodeList(ui.setupCodes, onShow = { shownCode = it }, Modifier.weight(1f))
         }
     }
 }
@@ -142,8 +159,13 @@ fun List<MethodItem>.commonPermission(): String? =
 // ------------------------------------------------------------------ Overview
 
 @Composable
-private fun PluginOverview(ui: PluginDetailUi, callbacks: HardwareCallbacks, modifier: Modifier = Modifier) {
+private fun PluginOverview(ui: PluginDetailUi, callbacks: HardwareCallbacks, onShowCode: (String) -> Unit, modifier: Modifier = Modifier) {
     LazyColumn(modifier.fillMaxWidth(), contentPadding = PaddingValues(top = 8.dp, bottom = 24.dp)) {
+        // What the plugin itself says is wrong comes first: it is what the user has to act on.
+        items(ui.notices.size, key = { "n-" + ui.notices[it].id }) { i ->
+            Box16(top = if (i == 0) 0.dp else 8.dp) { NoticeCard(ui.notices[i], ui.setupCodes, onShowCode) }
+        }
+        if (ui.notices.isNotEmpty() && hasBanner(ui)) item(key = "banner-gap") { androidx.compose.foundation.layout.Spacer(Modifier.size(8.dp)) }
         if (hasBanner(ui)) item(key = "banner") { Box16 { StatusBanner(ui) } }
         if (ui.settings.isNotEmpty()) {
             item(key = "settings-h") { SectionHeader(stringResource(R.string.hw_settings_title), top = 16.dp) }
@@ -250,6 +272,41 @@ private fun StatusBanner(ui: PluginDetailUi) {
             )
         }
     }
+}
+
+/** A notice of the plugin, styled by its level, with a button for each setup code that fixes it. */
+@Composable
+private fun NoticeCard(notice: PluginNotice, codes: List<SetupCode>, onShowCode: (String) -> Unit) {
+    val status = when (notice.level) {
+        PluginNotice.Level.INFO -> Status.Info
+        PluginNotice.Level.WARNING -> Status.Warning
+        PluginNotice.Level.ERROR -> Status.Error
+    }
+    val c = statusColors(status)
+    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = c.container, contentColor = c.content)) {
+        Row(Modifier.padding(16.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+            Icon(defaultStatusIcon(status), null, Modifier.size(24.dp))
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(notice.title, style = MaterialTheme.typography.titleSmall)
+                if (notice.description.isNotEmpty()) {
+                    Text(notice.description, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.widthIn(max = DetailTextMaxWidth))
+                }
+                notice.setupCodes.mapNotNull { id -> codes.firstOrNull { it.id == id } }.forEach { code ->
+                    FilledTonalButton({ onShowCode(code.id) }, Modifier.padding(top = 4.dp)) {
+                        Icon(Icons.Outlined.QrCode2, null, Modifier.padding(end = 8.dp))
+                        Text(stringResource(R.string.hw_notice_show_code, code.title))
+                    }
+                }
+            }
+        }
+    }
+}
+
+/** "2 warnings", "1 error": labels for a plugin's WARNING and ERROR notices; nothing when it has none. */
+@Composable
+fun NoticeCountLabels(warnings: Int, errors: Int) {
+    if (errors > 0) StatusLabel(Status.Error, pluralStringResource(R.plurals.hw_notice_errors, errors, errors))
+    if (warnings > 0) StatusLabel(Status.Warning, pluralStringResource(R.plurals.hw_notice_warnings, warnings, warnings))
 }
 
 /** A settings row: title, full description (no line limit), switch aligned to the top; the whole row toggles. */

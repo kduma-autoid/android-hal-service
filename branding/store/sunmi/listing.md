@@ -14,7 +14,7 @@ Native Android apps and web apps can use it over HTTP, WebSocket, AIDL, intents 
 
 This variant includes plugins for specific hardware:
 • Sunmi: printers, built-in and SS2222 USB scanners, NFC, UHF RFID, status lights, customer screen, LCD, cash drawer, device information
-• Other: MSR605X magnetic card reader/writer, Dymo M10 scale, Newland CEM200 scanner
+• Other: MSR605X magnetic card reader/writer, Dymo M10 scale, Newland CEM200 and NS021 scanners
 • Camera barcode scanning (ML Kit, zxing-cpp)
 ```
 
@@ -27,7 +27,7 @@ Mogą z niego korzystać natywne aplikacje Android oraz aplikacje webowe przez H
 
 Ten wariant zawiera wtyczki do konkretnego sprzętu:
 • Sunmi: drukarki, skaner wbudowany i skaner USB SS2222, NFC, RFID UHF, lampki statusu, ekran klienta, LCD, szuflada kasowa, informacje o urządzeniu
-• Inne: czytnik/programator kart magnetycznych MSR605X, waga Dymo M10, skaner Newland CEM200
+• Inne: czytnik/programator kart magnetycznych MSR605X, waga Dymo M10, skanery Newland CEM200 i NS021
 • Skanowanie kodów kamerą (ML Kit, zxing-cpp)
 ```
 
@@ -40,7 +40,7 @@ Native Android-Apps und Web-Apps nutzen den Dienst über HTTP, WebSocket, AIDL, 
 
 Diese Variante enthält Plugins für bestimmte Hardware:
 • Sunmi: Drucker, integrierter Scanner und USB-Scanner SS2222, NFC, UHF-RFID, Statusleuchten, Kundendisplay, LCD, Kassenschublade, Geräteinformationen
-• Weitere: Magnetkartenleser/-schreiber MSR605X, Waage Dymo M10, Scanner Newland CEM200
+• Weitere: Magnetkartenleser/-schreiber MSR605X, Waage Dymo M10, Scanner Newland CEM200 und NS021
 • Barcodescannen mit der Kamera (ML Kit, zxing-cpp)
 ```
 
@@ -53,7 +53,7 @@ Las aplicaciones Android nativas y las aplicaciones web lo usan mediante HTTP, W
 
 Esta variante incluye complementos para hardware específico:
 • Sunmi: impresoras, escáner integrado y escáner USB SS2222, NFC, RFID UHF, luces de estado, pantalla de cliente, LCD, cajón portamonedas, información del dispositivo
-• Otros: lector/grabador de tarjetas magnéticas MSR605X, báscula Dymo M10, escáner Newland CEM200
+• Otros: lector/grabador de tarjetas magnéticas MSR605X, báscula Dymo M10, escáneres Newland CEM200 y NS021
 • Lectura de códigos de barras con la cámara (ML Kit, zxing-cpp)
 ```
 
@@ -66,7 +66,7 @@ Les applications Android natives et les applications web l’utilisent via HTTP,
 
 Cette variante inclut des plugins pour du matériel spécifique :
 • Sunmi : imprimantes, scanner intégré et scanner USB SS2222, NFC, RFID UHF, voyants d’état, écran client, LCD, tiroir-caisse, informations sur l’appareil
-• Autres : lecteur/encodeur de cartes magnétiques MSR605X, balance Dymo M10, scanner Newland CEM200
+• Autres : lecteur/encodeur de cartes magnétiques MSR605X, balance Dymo M10, scanners Newland CEM200 et NS021
 • Lecture de codes-barres par caméra (ML Kit, zxing-cpp)
 ```
 
@@ -79,6 +79,6 @@ Aplicativos Android nativos e aplicativos web usam o serviço por HTTP, WebSocke
 
 Esta variante inclui plugins para hardware específico:
 • Sunmi: impressoras, leitor integrado e leitor USB SS2222, NFC, RFID UHF, luzes de status, tela do cliente, LCD, gaveta de dinheiro, informações do dispositivo
-• Outros: leitor/gravador de cartões magnéticos MSR605X, balança Dymo M10, leitor Newland CEM200
+• Outros: leitor/gravador de cartões magnéticos MSR605X, balança Dymo M10, leitores Newland CEM200 e NS021
 • Leitura de códigos de barras pela câmera (ML Kit, zxing-cpp)
 ```

@@ -125,6 +125,7 @@ class FakeHalContext : IPluginContext.Stub() {
     override fun hasCapability(capability: String) = false
     override fun setPluginAvailable(available: Boolean) { availability += available; calls += "available:$available" }
     override fun getSetting(key: String): String? = null
+    override fun setNoticesJson(json: String?) {}
     override fun onInitialized(success: Boolean, error: String?) {
         initialized += if (success) "ok" else "failed:$error"
         calls += if (success) "initialized" else "initFailed"

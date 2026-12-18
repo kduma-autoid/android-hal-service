@@ -108,4 +108,5 @@
     <string name="interfaces_hint_nothing">Nic go nie dostarcza na tym urządzeniu</string>
     <string name="interfaces_provider_off">Dostawca wyłączony</string>
     <string name="interfaces_ready">%1$s · gotowe: %2$d z %3$d</string>
+    <string name="attention_plugin_notice_title">%1$s wymaga uwagi</string>
 </resources>

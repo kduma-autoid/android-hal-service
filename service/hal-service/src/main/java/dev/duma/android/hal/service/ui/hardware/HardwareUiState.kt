@@ -1,5 +1,7 @@
 package dev.duma.android.hal.service.ui.hardware
 
+import dev.duma.android.hal.contract.PluginNotice
+import dev.duma.android.hal.contract.SetupCode
 import dev.duma.android.hal.routing.SelectionReason
 import dev.duma.android.hal.service.plugin.BundleErrorKind
 import dev.duma.android.hal.service.ui.components.EventDocUi
@@ -52,7 +54,12 @@ data class PluginListItem(
     val keyboardFilterOff: Boolean = false,
     /** The descriptor's short summary (what it does, which hardware), shown under the name. */
     val description: String? = null,
-)
+    /** WARNING and ERROR notices the plugin publishes ([PluginNotice]); INFO ones are left to the detail page. */
+    val warningNotices: Int = 0,
+    val errorNotices: Int = 0,
+) {
+    val alertNotices: Int get() = warningNotices + errorNotices
+}
 
 /**
  * Sections of the plugin list, in display order (round 9). [Problem] is the only warning: a contract the registry
@@ -242,6 +249,13 @@ data class PluginDetailUi(
     val bundle: BundleAppUi? = null,
     /** The descriptor's short summary, shown under the header. */
     val description: String? = null,
+    /**
+     * What the plugin currently tells the user, worst first. Each notice's [PluginNotice.setupCodes] only names codes
+     * found in [setupCodes], so every one can be opened.
+     */
+    val notices: List<PluginNotice> = emptyList(),
+    /** Barcodes that configure the plugin's hardware ([SetupCode]); empty when it has none or could not be asked. */
+    val setupCodes: List<SetupCode> = emptyList(),
     /** Which implementation serves the plugin; null when there is nothing to choose or explain (one active candidate). */
     val implementation: ImplementationUi? = null,
 ) {

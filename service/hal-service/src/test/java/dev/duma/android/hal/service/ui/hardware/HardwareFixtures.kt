@@ -15,6 +15,7 @@ import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginContext
 import dev.duma.android.hal.contract.PluginDescriptor
 import dev.duma.android.hal.contract.PluginSetting
+import dev.duma.android.hal.contract.SetupCode
 import dev.duma.android.hal.service.config.ExperimentalConfig
 import dev.duma.android.hal.service.config.InterfacePreferenceConfig
 import dev.duma.android.hal.service.config.PluginSettingsConfig
@@ -35,10 +36,12 @@ class FakePlugin(
     private val settings: List<PluginSetting> = emptyList(),
     private val rules: List<KeyboardFilterRule> = emptyList(),
     private val description: String? = null,
+    private val setupCodes: List<SetupCode> = emptyList(),
     private val buildCode: Long? = null,
 ) : HalPlugin {
     override val buildInfo: PluginBuildInfo? get() = buildCode?.let { PluginBuildInfo(it) }
     val changes = mutableListOf<Pair<String, Boolean>>()
+    var setupCodeReads = 0
     override fun isSupported() = supported
     override fun getCapabilities() = capabilities
     override fun getDescriptor() = PluginDescriptor(pluginId, name, version, experimental, capabilities, groups, defines, binds, description)
@@ -48,6 +51,7 @@ class FakePlugin(
     override fun getSettings() = settings
     override fun onSettingChanged(key: String, value: Boolean) { changes += key to value }
     override fun getKeyboardFilterRules() = rules
+    override fun getSetupCodes(): List<SetupCode> { setupCodeReads++; return setupCodes }
 }
 
 fun method(name: String, permission: String = name, superRequired: Boolean = false, experimental: Boolean = false, params: String = "{}", result: String = "{}") =

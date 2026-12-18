@@ -47,6 +47,7 @@ class PluginInitializationReportTest {
         override fun hasCapability(capability: String) = false
         override fun setPluginAvailable(available: Boolean) {}
         override fun getSetting(key: String): String? = null
+        override fun setNoticesJson(json: String?) {}
         override fun onInitialized(success: Boolean, error: String?) {
             failOnReport?.let { throw it }
             reports += if (success) "ok" else "failed:$error"
@@ -91,6 +92,7 @@ class PluginInitializationReportTest {
         override fun getSettingsJson(): String? = null
         override fun onSettingChanged(key: String, value: Boolean) {}
         override fun getKeyboardFilterRulesJson(): String? = null
+        override fun getSetupCodesJson(): String? = null
         override fun getMetadataJson(): String? = null
         override fun getContractVersion() = PluginContract.CONTRACT_VERSION
         override fun releaseForHandover(timeoutMs: Long): Int = HandoverCode.UNKNOWN

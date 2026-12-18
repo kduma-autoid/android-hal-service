@@ -44,6 +44,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.semantics.contentDescription
@@ -257,6 +258,8 @@ fun PluginRow(item: PluginListItem, selected: Boolean, inset: Boolean, onClick: 
         append(", ").append(item.id).append(", ").append(meta)
         if (item.status != PluginStatus.Active) append(", ").append(status)
         if (item.keyboardFilterOff) append(", ").append(stringResource(R.string.hw_filter_off))
+        if (item.errorNotices > 0) append(", ").append(pluralStringResource(R.plurals.hw_notice_errors, item.errorNotices, item.errorNotices))
+        if (item.warningNotices > 0) append(", ").append(pluralStringResource(R.plurals.hw_notice_warnings, item.warningNotices, item.warningNotices))
     }
     val kindCd = stringResource(when (item.source) {
         SourceKind.External -> R.string.hw_plugin_external_cd
@@ -287,16 +290,20 @@ fun PluginRow(item: PluginListItem, selected: Boolean, inset: Boolean, onClick: 
                         Text(item.id, Modifier.weight(1f), style = HalType.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                         PluginStatusLabel(item.status)
                     }
+                    if (item.alertNotices > 0) {
+                        LabelRow(Modifier.padding(top = 4.dp)) { NoticeCountLabels(item.warningNotices, item.errorNotices) }
+                    }
                 } else {
                     Text(item.id, style = HalType.monoSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     if (!quiet || muted) Text(meta)
-                    val exceptional = (item.status != PluginStatus.Active && !muted) || item.keyboardFilterOff
+                    val exceptional = (item.status != PluginStatus.Active && !muted) || item.keyboardFilterOff || item.alertNotices > 0
                     if (exceptional) {
                         LabelRow(Modifier.padding(top = 4.dp)) {
                             if (item.status != PluginStatus.Active) PluginStatusLabel(item.status)
                             if (item.keyboardFilterOff) {
                                 StatusLabel(Status.Warning, stringResource(R.string.hw_filter_off), icon = Icons.Outlined.Keyboard)
                             }
+                            NoticeCountLabels(item.warningNotices, item.errorNotices)
                         }
                     }
                 }

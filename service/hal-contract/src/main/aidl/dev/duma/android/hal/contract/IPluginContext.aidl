@@ -19,4 +19,7 @@ interface IPluginContext {
     // initialized once IHardwarePlugin.initialize returned).
     /** `success=false`: the plugin could not start (HAL fails over to the next copy); `error` is a short reason. */
     void onInitialized(boolean success, String error);
+
+    // Appended last, as above. JSON array of PluginNotice replacing the plugin's notices; an older host ignores it.
+    void setNoticesJson(String json);
 }

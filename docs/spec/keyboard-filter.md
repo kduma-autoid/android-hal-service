@@ -30,7 +30,7 @@ jeden:
 
 | Reguła | Dopasowuje | Kiedy |
 |--------|------------|-------|
-| `UsbDevice(vendorId, productId)` | każde zdarzenie z urządzenia wejściowego o tym VID/PID | urządzenie samo jest klawiaturą USB HID (keyboard wedge), np. skanery SS2222 (PR #9) i Newland CEM200 (`1EAB:1D22`) |
+| `UsbDevice(vendorId, productId)` | każde zdarzenie z urządzenia wejściowego o tym VID/PID | urządzenie samo jest klawiaturą USB HID (keyboard wedge), np. skanery SS2222 (PR #9) i Newland CEM200 (`1EAB:1D22`); Newland NS021 reguły nie ma, bo w trybie klawiatury plugin przejmuje urządzenie sam ([`newland-ns021.md`](newland-ns021.md)) |
 
 Nowy rodzaj reguły to kolejny wariant z własnym `@SerialName`.
 

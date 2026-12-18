@@ -64,6 +64,7 @@ private class FakeBundle(private val contract: Int?, private val v3: Boolean) : 
     override fun getSettingsJson(): String? = null
     override fun onSettingChanged(key: String, value: Boolean) {}
     override fun getKeyboardFilterRulesJson(): String? = null
+    override fun getSetupCodesJson(): String? = null
     override fun getMetadataJson(): String? = null
     override fun getContractVersion(): Int = contract ?: throw UnsupportedOperationException("no such transaction")
     override fun releaseForHandover(timeoutMs: Long): Int = HandoverCode.UNKNOWN
@@ -231,6 +232,7 @@ class PluginPayloadAndHostedTest {
         override fun hasCapability(capability: String) = false
         override fun setPluginAvailable(available: Boolean) {}
         override fun getSetting(key: String): String? = null
+        override fun setNoticesJson(json: String?) {}
         override fun onInitialized(success: Boolean, error: String?) {}
     }
 

@@ -24,6 +24,7 @@ import dev.duma.android.hal.contract.KeyboardFilterRule
 import dev.duma.android.hal.contract.MethodDescriptor
 import dev.duma.android.hal.contract.PluginBuildInfo
 import dev.duma.android.hal.contract.PluginDescriptor
+import dev.duma.android.hal.contract.PluginNotice
 import dev.duma.android.hal.contract.allEvents
 import dev.duma.android.hal.contract.allMethods
 import dev.duma.android.hal.contract.asPluginResult
@@ -321,6 +322,13 @@ class PluginRegistry {
     @Volatile
     var keyboardFilterRules: Set<KeyboardFilterRule> = emptySet()
         private set
+
+    /**
+     * Notices each plugin published through its context ([PluginContext.setNotices]), for the UI only: clients never
+     * see them. Written under [availabilityLock] together with the generation check, and dropped whenever the
+     * instance or its initialize generation changes, so a displaced or re-initialized plugin's notices never stay.
+     */
+    private val noticesByPlugin = ConcurrentHashMap<String, List<PluginNotice>>()
 
     /** Where the *active* implementation of each plugin comes from. */
     private val pluginInfo = ConcurrentHashMap<String, PluginInfo>()
@@ -840,6 +848,7 @@ class PluginRegistry {
             // implementation has the same plugin id.
             activeInitialization.remove(id)
             failedInitialization.remove(id)
+            noticesByPlugin.remove(id)
             if (plugin != null) capabilityToPlugin.values.removeAll { it === plugin }
         }
         pluginInfo.remove(id)
@@ -1310,6 +1319,28 @@ class PluginRegistry {
         addRecord(record)
         return record
     }
+
+    /**
+     * Replaces [pluginId]'s notices; an empty list clears them. Only the context of the current instance and
+     * initialize generation may do so (same rule as [setPluginAvailability]). No plugin or Binder call is made, so
+     * this is safe from any thread, a Binder callback included. Availability does not matter: a plugin may well
+     * explain why its hardware is unusable while it is.
+     */
+    internal fun setPluginNotices(
+        pluginId: String,
+        notices: List<PluginNotice>,
+        ownerPlugin: HalPlugin?,
+        initializeGeneration: Long?
+    ) {
+        synchronized(availabilityLock) {
+            if (plugins[pluginId] == null) return
+            if (!isContextCurrentLocked(pluginId, ownerPlugin, initializeGeneration)) return
+            if (notices.isEmpty()) noticesByPlugin.remove(pluginId) else noticesByPlugin[pluginId] = notices.toList()
+        }
+    }
+
+    /** The notices [pluginId] currently publishes; empty when none or not registered. Read by the UI on each poll. */
+    fun noticesOf(pluginId: String): List<PluginNotice> = noticesByPlugin[pluginId] ?: emptyList()
 
     /**
      * Finds plugin services other apps declare ([ACTION_HARDWARE_PLUGIN] with `plugin.id` meta-data)
@@ -1818,6 +1849,8 @@ class PluginRegistry {
             if (plugins[pluginId] !== plugin) return
             generation = nextInitializationGeneration.incrementAndGet()
             activeInitialization[pluginId] = InitializationToken(plugin, generation)
+            // Notices belong to one initialize; the new one publishes its own (possibly from initialize itself).
+            noticesByPlugin.remove(pluginId)
             failedInitialization.remove(pluginId) // a report of the previous generation no longer applies
         }
         val context = PluginContextImpl(
@@ -2253,6 +2286,7 @@ class PluginRegistry {
             toDispose = plugins.entries.map { it.key to it.value } +
                 slots.values.flatMap { it.values }.filter { it.reserved }.mapNotNull { r -> r.plugin?.let { r.pluginId to it } }
             activeInitialization.clear()
+            noticesByPlugin.clear()
             failedInitialization.clear()
             plugins.clear()
             activeSource.clear()
