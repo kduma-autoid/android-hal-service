@@ -165,6 +165,15 @@ class SunmiCameraScannerPluginTest {
         assertEquals("false", status["previewShown"].toString())
     }
 
+    @Test fun `a missing grant in a shared app directs the operator to HAL without a local prompt`() {
+        initialize(permission = PermissionState.Missing)
+        frames.failures += "permission_denied"
+        val failure = run("barcodeScanner.trigger") as CommandResult.Failure
+        assertEquals("permission_denied", failure.code)
+        assertTrue(failure.message.contains("Device and permissions"))
+        assertEquals(0, ui.acquired)
+    }
+
     @Test fun `denied by coordinator does not open a second permission window`() {
         initialize(permission = PermissionState.Denied)
         frames.failures += "permission_denied"

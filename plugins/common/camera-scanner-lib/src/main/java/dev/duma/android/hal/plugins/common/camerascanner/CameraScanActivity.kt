@@ -70,13 +70,15 @@ class CameraScanActivity : Activity() {
     }
 
     override fun onDestroy() {
-        if (current === this) current = null
-        ready?.complete(false)
+        if (current === this) {
+            current = null
+            if (!isChangingConfigurations) ready?.complete(false)
+        }
         super.onDestroy()
     }
 
     internal companion object {
-        private const val EXTRA_ALLOW_PROMPT = "allowPrompt"
+        const val EXTRA_ALLOW_PROMPT = "allowPrompt"
         private const val REQUEST_CAMERA = 1
         @Volatile private var current: CameraScanActivity? = null
         @Volatile private var ready: CompletableDeferred<Boolean>? = null

@@ -381,7 +381,11 @@ abstract class CameraScannerPlugin(
             }
             // Only legacy contexts ask from CameraScanActivity. A v4 host owns the entire prompt.
             if (grant != PermissionState.Granted && grant != PermissionState.Unknown) {
-                throw ScannerException("permission_denied", "Camera permission required ($grant)")
+                throw ScannerException(
+                    "permission_denied",
+                    "Camera permission required ($grant). Open Device and permissions in HAL Service " +
+                        "and allow the camera for ${context.packageName}.",
+                )
             }
             if (permissions !== owner) throw ScannerException("unavailable", "Scanner stopped")
             if (!ui.acquireCameraAccess(context, grant == PermissionState.Unknown)) {
