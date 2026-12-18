@@ -350,7 +350,7 @@ class PluginPayloadAndHostedTest {
     }
 
     @Test
-    fun `no caller policy keeps the standalone behaviour`() {
+    fun `standalone discovery remains public without an explicit caller policy`() {
         val wrapper = PluginServiceWrapper(EchoPlugin(), context)
         try {
             ShadowBinder.setCallingUid(12_345)

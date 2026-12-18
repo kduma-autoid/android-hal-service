@@ -8,5 +8,5 @@ import dev.duma.android.hal.plugins.sunmi.printerx.manager.SunmiPrinterXManagerP
 
 class SunmiPrinterXManagerService : Service() {
     override fun onBind(intent: Intent): IBinder =
-        PluginServiceWrapper(SunmiPrinterXManagerPlugin(applicationContext))
+        PluginServiceWrapper(SunmiPrinterXManagerPlugin(applicationContext), applicationContext)
 }

@@ -6,6 +6,8 @@ import android.app.Application
 import android.content.Context
 import android.content.pm.PackageManager
 import android.content.pm.PermissionInfo
+import android.os.Binder
+import android.os.IBinder
 import android.os.Looper
 import dev.duma.android.hal.contract.buildinfo.ok.OkPlugin
 import kotlinx.coroutines.CompletableDeferred
@@ -92,15 +94,64 @@ class PluginPermissionsTest {
     fun standaloneChecksPermissionCallerOnEveryTransaction() {
         val wrapper = PluginServiceWrapper(Driver(), app)
         val endpoint = assertNotNull(wrapper.permissionController)
+        val localOnly = PluginServiceWrapper(Driver())
+        val callback = IPluginEventCallback.Default()
         try {
             ShadowBinder.setCallingUid(android.os.Process.myUid() + 1)
-            assertFailsWith<SecurityException> { wrapper.permissionController }
-            assertFailsWith<SecurityException> { wrapper.initialize(IPluginContext.Default()) }
-            assertFailsWith<SecurityException> { wrapper.execute("trigger", "{}") }
+            for (service in listOf(wrapper, localOnly)) {
+                assertFailsWith<SecurityException> { service.permissionController }
+                assertFailsWith<SecurityException> { service.initialize(IPluginContext.Default()) }
+                assertFailsWith<SecurityException> { service.execute("trigger", "{}") }
+                assertFailsWith<SecurityException> { service.executePayload("trigger", null) }
+                assertFailsWith<SecurityException> { service.onSettingChanged("key", true) }
+                assertFailsWith<SecurityException> { service.registerEventCallback(callback) }
+                assertFailsWith<SecurityException> { service.unregisterEventCallback(callback) }
+                assertFailsWith<SecurityException> { service.releaseForHandover(100L) }
+            }
             assertFailsWith<SecurityException> { endpoint.preparePermission(camera, "forged") }
             assertFailsWith<SecurityException> { endpoint.requestUsbPermission("usb", "forged") }
         } finally {
             ShadowBinder.reset()
+            wrapper.dispose()
+            localOnly.dispose()
+        }
+    }
+
+    @Test
+    fun onlyAnAbsentPermissionHostAllowsLegacyLocalPrompts() = runBlocking {
+        val legacy = RemotePluginContext(IPluginContext.Default(), app)
+        assertEquals(PermissionState.Unknown, legacy.ensureRuntimePermission(camera))
+        var death: IBinder.DeathRecipient? = null
+        val token = object : IBinder by Binder() {
+            override fun linkToDeath(recipient: IBinder.DeathRecipient, flags: Int) {
+                assertNull(death)
+                death = recipient
+            }
+
+            override fun unlinkToDeath(recipient: IBinder.DeathRecipient, flags: Int): Boolean {
+                if (death !== recipient) return false
+                death = null
+                return true
+            }
+        }
+        val host = object : IPermissionHost.Default() {
+            override fun asBinder(): IBinder = token
+            override fun ensureRuntimePermission(permission: String, callback: IPermissionResult) {
+                when (permission) {
+                    camera -> assertNotNull(death).binderDied()
+                    "unknown" -> callback.complete("Unknown")
+                    else -> callback.complete("FutureState")
+                }
+            }
+        }
+        val remote = RemotePluginContext(object : IPluginContext.Default() {
+            override fun getPermissionHost(): IPermissionHost = host
+        }, app)
+        withTimeout(5000L) {
+            for (permission in listOf("unknown", "future", camera)) {
+                assertEquals(PermissionState.Restricted, remote.ensureRuntimePermission(permission))
+                assertNull(death)
+            }
         }
     }
 

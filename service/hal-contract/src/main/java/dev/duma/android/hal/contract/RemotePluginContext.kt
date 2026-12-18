@@ -1,6 +1,7 @@
 package dev.duma.android.hal.contract
 
 import android.content.Context
+import android.os.IBinder
 import android.os.RemoteException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
@@ -79,18 +80,30 @@ class RemotePluginContext(
         }
         val result = CompletableDeferred<PermissionState>()
         val callback = object : IPermissionResult.Stub() {
-            override fun complete(state: String) {
-                result.complete(PermissionState.fromWire(state))
+            override fun complete(state: String?) {
+                // Only a missing endpoint authorizes legacy local prompts. An unfamiliar v4+
+                // reply must not let a camera plugin start a second Android dialog.
+                val decoded = PermissionState.fromWire(state)
+                result.complete(if (decoded == PermissionState.Unknown) PermissionState.Restricted else decoded)
             }
         }
+        val endpoint = host.asBinder()
+        val death = IBinder.DeathRecipient { result.complete(PermissionState.Restricted) }
         try {
-            host.ensureRuntimePermission(permission, callback)
-        } catch (_: Exception) {
+            endpoint.linkToDeath(death, 0)
+        } catch (_: RemoteException) {
             return@withContext PermissionState.Restricted
         }
         try {
+            try {
+                host.ensureRuntimePermission(permission, callback)
+            } catch (_: Exception) {
+                return@withContext PermissionState.Restricted
+            }
+            // The calling operation owns its timeout. Losing HAL ends the wait immediately.
             result.await()
         } finally {
+            runCatching { endpoint.unlinkToDeath(death, 0) }
             if (!result.isCompleted) runCatching { host.cancelRuntimePermission(callback) }
         }
     }

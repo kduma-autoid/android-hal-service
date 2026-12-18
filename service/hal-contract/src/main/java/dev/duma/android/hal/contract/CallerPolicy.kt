@@ -22,7 +22,7 @@ fun interface CallerPolicy {
  * uid - is accepted without restarting this process. On API 30+ the packages must be visible to this
  * app (`<queries><package .../></queries>`); the provider SDK declares HAL's package itself.
  *
- * Opt-in for a standalone bundle:
+ * To protect metadata reads as well as operations in a standalone bundle:
  * ```
  * wrapper.callerPolicy = PackageCallerPolicy(this, listOf(PackageCallerPolicy.HAL_SERVICE_PACKAGE))
  * ```
